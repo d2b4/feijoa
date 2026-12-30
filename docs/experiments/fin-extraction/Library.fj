@@ -1,0 +1,27 @@
+module Library
+
+-- Programs over the library's Fin, for docs/design/finite-types-in-programs.md.
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Fin
+import Hierarchy.Monoid
+import Hierarchy.FinSegments
+import Hierarchy.FinNat
+import Combinatorics.FiniteType
+import Combinatorics.NatDivMod
+import Combinatorics.FiniteSubset
+import Combinatorics.FiniteInjSurj
+import Combinatorics.FiniteDecidable
+
+-- The first place where the sequence 0, 1, ..., n, 0, 1, ... repeats, in Fin (succ n).
+def repeated_in (n : Nat) : Nat := fst (@finite_enumeration_repeats.{0} (Fin (succ n)) finite_fin (fun k => @fin_nat n k))
+def repeated_10 : Nat := repeated_in 9
+def repeated_20 : Nat := repeated_in 19
+def repeated_30 : Nat := repeated_in 29
+
+-- The number of classes of the finest relation on Fin n, for which the search never stops early.
+def classes_in (n : Nat) : Nat :=
+  quot_card n (fun x y => decBool (nat_dec_paths (@fin_to_nat n x) (@fin_to_nat n y)))
+def classes_30 : Nat := classes_in 30
+def classes_100 : Nat := classes_in 100

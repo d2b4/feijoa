@@ -1,0 +1,1027 @@
+diff --git a/Feijoa/CLI/Diagnostics.lean b/Feijoa/CLI/Diagnostics.lean
+index d4c8740..b7e00af 100644
+--- a/Feijoa/CLI/Diagnostics.lean
++++ b/Feijoa/CLI/Diagnostics.lean
+@@ -846,6 +846,9 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
+       { severity := .error, stage := .extract, code := "EXTRACT_IR_TYPE_MISMATCH",
+         declaration := some entryLabel,
+         message := s!"internal extraction error: CoreIR type mismatch in '{entryLabel}'" }
++  | .blocked .. =>
++      { severity := .error, stage := .extract, code := "EXTRACT_BLOCKED",
++        declaration := some entryLabel, message := s!"internal extraction error in '{entryLabel}'" }
+ 
+ /-! ## 4. Rendering Diagnostics & Check Reports (Human & JSON) -/
+ 
+diff --git a/Feijoa/Extract/CoreIR/Index.lean b/Feijoa/Extract/CoreIR/Index.lean
+new file mode 100644
+index 0000000..9545f00
+--- /dev/null
++++ b/Feijoa/Extract/CoreIR/Index.lean
+@@ -0,0 +1,373 @@
++import Feijoa.Extract.CoreIR.Demand
++
++namespace Feijoa.Extract
++
++/-! ## 9. Recursions over the numbers below `n` (`optIndex`) -/
++
++/-! ### Values put where they are used -/
++
++/-- What each variable of `Γ` becomes. -/
++abbrev IRSub (Δ Γ : List IRTy) := ∀ {A : IRTy}, IRMem Γ A → IRExpr Δ A
++
++def IRSub.lift {Δ Γ : List IRTy} {B : IRTy} (σ : IRSub Δ Γ) : IRSub (B :: Δ) (B :: Γ)
++  | _, .here => .var .here
++  | _, .there m => (σ m).weaken1
++
++def IRExpr.subst {Δ Γ : List IRTy} {A : IRTy} (σ : IRSub Δ Γ) : IRExpr Γ A → IRExpr Δ A
++  | .var m => σ m
++  | .unitLit => .unitLit
++  | .bLit b => .bLit b
++  | .nLit n => .nLit n
++  | .succ e => .succ (e.subst σ)
++  | .natOp o a b => .natOp o (a.subst σ) (b.subst σ)
++  | .ite c t e => .ite (c.subst σ) (t.subst σ) (e.subst σ)
++  | .natCase z s n => .natCase (z.subst σ) (s.subst σ.lift) (n.subst σ)
++  | .natFold z s n => .natFold (z.subst σ) (s.subst (IRSub.lift σ.lift)) (n.subst σ)
++  | .natFoldFun z s n => .natFoldFun (z.subst σ) (s.subst (IRSub.lift (IRSub.lift σ.lift))) (n.subst σ)
++  | .pair a b => .pair (a.subst σ) (b.subst σ)
++  | .fst p => .fst (p.subst σ)
++  | .snd p => .snd (p.subst σ)
++  | .inl a => .inl (a.subst σ)
++  | .inr b => .inr (b.subst σ)
++  | .sumCase u v s => .sumCase (u.subst σ.lift) (v.subst σ.lift) (s.subst σ)
++  | .nil => .nil
++  | .cons h t => .cons (h.subst σ) (t.subst σ)
++  | .listCase z c xs => .listCase (z.subst σ) (c.subst (IRSub.lift σ.lift)) (xs.subst σ)
++  | .listFold z c xs => .listFold (z.subst σ) (c.subst (IRSub.lift (IRSub.lift σ.lift))) (xs.subst σ)
++  | .listFoldFun z c xs =>
++      .listFoldFun (z.subst σ) (c.subst (IRSub.lift (IRSub.lift (IRSub.lift σ.lift)))) (xs.subst σ)
++  | .natFoldStop z s n => .natFoldStop (z.subst σ) (s.subst σ.lift) (n.subst σ)
++  | .listFoldStop z c xs => .listFoldStop (z.subst σ) (c.subst (IRSub.lift σ.lift)) (xs.subst σ)
++  | .lam b => .lam (b.subst σ.lift)
++  | .app f u => .app (f.subst σ) (u.subst σ)
++  | .letIn e b => .letIn (e.subst σ) (b.subst σ.lift)
++
++def IRSub.one {Γ : List IRTy} {X : IRTy} (e : IRExpr Γ X) : IRSub Γ (X :: Γ)
++  | _, .here => e
++  | _, .there m => .var m
++
++/-- How often the variable with index `i` occurs. -/
++def IRExpr.count {Γ : List IRTy} {A : IRTy} (i : Nat) : IRExpr Γ A → Nat
++  | .var m => if m.idx = i then 1 else 0
++  | .unitLit | .bLit _ | .nLit _ | .nil => 0
++  | .succ e | .fst e | .snd e | .inl e | .inr e => e.count i
++  | .natOp _ a b | .pair a b | .cons a b | .app a b => a.count i + b.count i
++  | .ite c t e => c.count i + t.count i + e.count i
++  | .natCase z s n => z.count i + s.count (i + 1) + n.count i
++  | .natFold z s n => z.count i + s.count (i + 2) + n.count i
++  | .natFoldFun z s n => z.count i + s.count (i + 3) + n.count i
++  | .sumCase u v s => u.count (i + 1) + v.count (i + 1) + s.count i
++  | .listCase z c xs => z.count i + c.count (i + 2) + xs.count i
++  | .listFold z c xs => z.count i + c.count (i + 3) + xs.count i
++  | .listFoldFun z c xs => z.count i + c.count (i + 4) + xs.count i
++  | .natFoldStop z s n => z.count i + s.count (i + 1) + n.count i
++  | .listFoldStop z c xs => z.count i + c.count (i + 2) + xs.count i
++  | .lam b => b.count (i + 1)
++  | .letIn e b => e.count i + b.count (i + 1)
++
++/-- An expression that takes no work to compute: a variable, a literal, a function or a pair of these. -/
++def IRExpr.isValue {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
++  | .var _ | .unitLit | .bLit _ | .nLit _ | .nil | .lam _ => true
++  | .pair a b => a.isValue && b.isValue
++  | .inl a | .inr a => a.isValue
++  | _ => false
++
++def IRExpr.isAtom {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
++  | .var _ | .unitLit | .bLit _ | .nLit _ | .nil => true
++  | _ => false
++
++/-- An atom, or the number after one. -/
++def IRExpr.isCheap {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
++  | .succ e => e.isAtom
++  | e => e.isAtom
++
++/-- The size, up to a limit. -/
++def IRExpr.fits {Γ : List IRTy} {A : IRTy} : Nat → IRExpr Γ A → Bool
++  | 0, _ => false
++  | n + 1, e => match e with
++    | .succ e | .fst e | .snd e | .inl e | .inr e | .lam e => e.fits n
++    | .natOp _ a b | .pair a b | .cons a b | .app a b => a.fits n && b.fits n
++    | .var _ | .unitLit | .bLit _ | .nLit _ | .nil => true
++    | _ => false
++
++/-- Whether the body looks at the variable `0` once, at its start. -/
++def IRExpr.looks {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
++  | .natCase z s n => n.isVar 0 && z.count 0 = 0 && s.count 1 = 0
++  | _ => false
++
++def IRExpr.letS {Γ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr (X :: Γ) A) : IRExpr Γ A :=
++  if e.isCheap || b.looks || (e.isValue && (b.count 0 ≤ 1 || e.fits 5)) then b.subst (IRSub.one e) else .letIn e b
++
++/-- `f` when the body is `f x`, for a variable `f` and the argument `x`. -/
++def IRExpr.eta1 {Γ : List IRTy} {A B : IRTy} : IRExpr (A :: Γ) B → Option (IRExpr Γ (.arr A B))
++  | .app (A := A') (.var m) a =>
++      if h : A' = A then
++        if a.isVar 0 then optMap .var (IRPRen.drop0 (h ▸ m)) else none
++      else none
++  | _ => none
++
++/-- `f` when the body is `f x y`, for a variable `f` and the arguments `x` and `y`. -/
++def IRExpr.eta2 {Γ : List IRTy} {A B C : IRTy} : IRExpr (B :: A :: Γ) C → Option (IRExpr Γ (.arr A (.arr B C)))
++  | .app (A := B') (.app (A := A') (.var m) a) b =>
++      if h : A' = A ∧ B' = B then
++        if a.isVar 1 && b.isVar 0 then
++          optMap .var (IRPRen.drop01 (by obtain ⟨h1, h2⟩ := h; subst h1; subst h2; exact m))
++        else none
++      else none
++  | _ => none
++
++/-- `fun x => m x` for a variable `m`, and `fun x y => m x y`, are `m`. -/
++def IRExpr.eta {Γ : List IRTy} {A : IRTy} : {B : IRTy} → IRExpr (A :: Γ) B → IRExpr Γ (.arr A B)
++  | .arr _ _, .lam b => match b.eta2 with
++    | some f => f
++    | none => .lam (.lam b)
++  | _, b => match b.eta1 with
++    | some f => f
++    | none => .lam b
++
++def IRExpr.fstS {Γ : List IRTy} {A B : IRTy} : IRExpr Γ (.pair A B) → IRExpr Γ A
++  | .pair a b => if b.isValue then a else .fst (.pair a b)
++  | p => .fst p
++def IRExpr.sndS {Γ : List IRTy} {A B : IRTy} : IRExpr Γ (.pair A B) → IRExpr Γ B
++  | .pair a b => if a.isValue then b else .snd (.pair a b)
++  | p => .snd p
++def IRExpr.appS {Γ : List IRTy} {A B : IRTy} (f : IRExpr Γ (.arr A B)) (a : IRExpr Γ A) : IRExpr Γ B :=
++  match f.lamBody? with
++  | some b => letS a b
++  | none => .app f a
++
++/-- `s`, for a case split that puts the sum `s` together again. -/
++def IRExpr.sumS {Γ : List IRTy} {A B : IRTy} : {C : IRTy} →
++    IRExpr (A :: Γ) C → IRExpr (B :: Γ) C → IRExpr Γ (.sum A B) → IRExpr Γ C
++  | .sum A' B', u, v, s =>
++      if h : A = A' ∧ B = B' then
++        if same (h.1 ▸ u) true && same (h.2 ▸ v) false then h.1 ▸ h.2 ▸ s else .sumCase u v s
++      else .sumCase u v s
++  | _, u, v, s => .sumCase u v s
++where
++  same {Δ : List IRTy} {X C : IRTy} (e : IRExpr (X :: Δ) C) (l : Bool) : Bool :=
++    match e with
++    | .inl x => l && back x
++    | .inr x => !l && back x
++    | _ => false
++  back {Δ : List IRTy} {X Y : IRTy} (x : IRExpr (X :: Δ) Y) : Bool :=
++    x.isVar 0 || (X = .unit && (x matches .unitLit))
++
++def IRExpr.simp {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
++  | .var m => .var m
++  | .unitLit => .unitLit
++  | .bLit b => .bLit b
++  | .nLit n => .nLit n
++  | .succ e => .succ e.simp
++  | .natOp o a b => .natOp o a.simp b.simp
++  | .ite c t e => .ite c.simp t.simp e.simp
++  | .natCase z s n => .natCase z.simp s.simp n.simp
++  | .natFold z s n => .natFold z.simp s.simp n.simp
++  | .natFoldFun z s n => .natFoldFun z.simp s.simp n.simp
++  | .pair a b => .pair a.simp b.simp
++  | .fst p => p.simp.fstS
++  | .snd p => p.simp.sndS
++  | .inl a => .inl a.simp
++  | .inr b => .inr b.simp
++  | .sumCase u v s => sumS u.simp v.simp s.simp
++  | .nil => .nil
++  | .cons h t => .cons h.simp t.simp
++  | .listCase z c xs => .listCase z.simp c.simp xs.simp
++  | .listFold z c xs => .listFold z.simp c.simp xs.simp
++  | .listFoldFun z c xs => .listFoldFun z.simp c.simp xs.simp
++  | .natFoldStop z s n => .natFoldStop z.simp s.simp n.simp
++  | .listFoldStop z c xs => .listFoldStop z.simp c.simp xs.simp
++  | .lam b => eta b.simp
++  | .app f u => appS f.simp u.simp
++  | .letIn e b => letS e.simp b.simp
++
++/-! ### Folds that pass their argument on -/
++
++/-- `ih a`, where the step's variables from `d` up are its argument `a` and `ih`. -/
++def IRExpr.isCall1 {Γ : List IRTy} {A : IRTy} (d : Nat) : IRExpr Γ A → Bool
++  | .app f a => f.isVar (d + 1) && a.isVar d
++  | _ => false
++
++/-- `ih a b`, where the step's variables from `d` up are its arguments `b` and `a` and then `ih`. -/
++def IRExpr.isCall2 {Γ : List IRTy} {A : IRTy} (d : Nat) : IRExpr Γ A → Bool
++  | .app (.app f a) b => f.isVar (d + 2) && a.isVar (d + 1) && b.isVar d
++  | _ => false
++
++/-- In the step of a fold to functions, put the variable `q` for each recursive call with the arguments of the
++    step itself, which `hit` finds. `none` if the recursive result is used in another way, or inside a function
++    or the step of another fold, which may never run. -/
++def IRExpr.passOn {Δ Γ : List IRTy} {A B : IRTy} (hit : ∀ {Γ : List IRTy} {A : IRTy}, Nat → IRExpr Γ A → Bool)
++    (r : IRPRen Δ Γ) (d : Nat) (q : IRMem Δ B) :
++    IRExpr Γ A → Option (IRExpr Δ A)
++  | .app f a =>
++      if hit d (.app f a) then
++        match A, B, q with
++        | A, B, q => if h : B = A then some (h ▸ .var q) else none
++      else
++        optBind (f.passOn hit r d q) fun f' => optMap (IRExpr.app f') (a.passOn hit r d q)
++  | .succ e => optMap .succ (e.passOn hit r d q)
++  | .fst e => optMap .fst (e.passOn hit r d q)
++  | .snd e => optMap .snd (e.passOn hit r d q)
++  | .inl e => optMap .inl (e.passOn hit r d q)
++  | .inr e => optMap .inr (e.passOn hit r d q)
++  | .natOp o a b => optBind (a.passOn hit r d q) fun a' => optMap (IRExpr.natOp o a') (b.passOn hit r d q)
++  | .pair a b => optBind (a.passOn hit r d q) fun a' => optMap (IRExpr.pair a') (b.passOn hit r d q)
++  | .cons a b => optBind (a.passOn hit r d q) fun a' => optMap (IRExpr.cons a') (b.passOn hit r d q)
++  | .ite c t e =>
++      optBind (c.passOn hit r d q) fun c' => optBind (t.passOn hit r d q) fun t' =>
++      optMap (IRExpr.ite c' t') (e.passOn hit r d q)
++  | .natCase z s n =>
++      optBind (z.passOn hit r d q) fun z' => optBind (s.passOn hit r.lift (d + 1) (.there q)) fun s' =>
++      optMap (IRExpr.natCase z' s') (n.passOn hit r d q)
++  | .sumCase u v s =>
++      optBind (u.passOn hit r.lift (d + 1) (.there q)) fun u' =>
++      optBind (v.passOn hit r.lift (d + 1) (.there q)) fun v' =>
++      optMap (IRExpr.sumCase u' v') (s.passOn hit r d q)
++  | .listCase z c xs =>
++      optBind (z.passOn hit r d q) fun z' =>
++      optBind (c.passOn hit (IRPRen.lift r.lift) (d + 2) (.there (.there q))) fun c' =>
++      optMap (IRExpr.listCase z' c') (xs.passOn hit r d q)
++  | .letIn e b =>
++      optBind (e.passOn hit r d q) fun e' => optMap (IRExpr.letIn e') (b.passOn hit r.lift (d + 1) (.there q))
++  | e => e.prename r
++
++/-- From the step of a `natFoldFun`, with the argument, the recursive function and the counter, to that of a
++    `natFold`, with the recursive result, the counter and the argument. -/
++def IRPRen.passed {Γ : List IRTy} {A B C : IRTy} : IRPRen (B :: .nat :: A :: Γ) (A :: C :: .nat :: Γ)
++  | _, .here => some (.there (.there .here))
++  | _, .there .here => none
++  | _, .there (.there .here) => some (.there .here)
++  | _, .there (.there (.there m)) => some (.there (.there (.there m)))
++
++def IRPRen.passed2 {Γ : List IRTy} {A A2 B C : IRTy} :
++    IRPRen (B :: .nat :: A2 :: A :: Γ) (A2 :: A :: C :: .nat :: Γ)
++  | _, .here => some (.there (.there .here))
++  | _, .there .here => some (.there (.there (.there .here)))
++  | _, .there (.there .here) => none
++  | _, .there (.there (.there .here)) => some (.there .here)
++  | _, .there (.there (.there (.there m))) => some (.there (.there (.there (.there m))))
++
++/-! ### Folds that wait for a number -/
++
++def IRPRen.past {Δ Γ : List IRTy} {X : IRTy} (r : IRPRen Δ Γ) : IRPRen Δ (X :: Γ)
++  | _, .here => none
++  | _, .there m => r m
++
++/-- `p` for the expression `counter + p`. -/
++def IRExpr.counter? {Γ : List IRTy} {A : IRTy} (k : Nat) : IRExpr Γ A → Option Nat
++  | .var c => if c.idx = k then some 0 else none
++  | .succ e => match e.counter? k with
++    | some p => some (p + 1)
++    | none => none
++  | _ => none
++
++def IRExpr.subS {Γ : List IRTy} (e : IRExpr Γ .nat) (p : Nat) : IRExpr Γ .nat :=
++  if p = 0 then e else .natOp .sub e (.nLit p)
++
++def IRExpr.maxS {Γ : List IRTy} : IRExpr Γ .nat → IRExpr Γ .nat → IRExpr Γ .nat
++  | .nLit 0, b => b
++  | a, .nLit 0 => a
++  | a, b => .natOp .add a (.natOp .sub b a)
++
++/-- For a comparison of the counter with `e`: a number `m`, and whether the difference is positive or zero
++    whenever the counter is `m` or more. -/
++def IRExpr.settled {Δ Γ : List IRTy} {A : IRTy} (k : Nat) (r : IRPRen Δ Γ) :
++    IRExpr Γ A → Option (IRExpr Δ .nat × Bool)
++  | .natOp .sub a b =>
++      match a.counter? k, b.counter? k with
++      | some p, none => match b.prename r with
++        | some b' => if b'.isAtom then
++            some (match p with | 0 => .succ b' | p + 1 => subS b' p, true) else none
++        | none => none
++      | none, some p => match a.prename r with
++        | some a' => if a'.isAtom then some (subS a' p, false) else none
++        | none => none
++      | _, _ => none
++  | _ => none
++
++/-- The value of a condition whenever the counter is the given number or more. -/
++def IRExpr.settles {Δ Γ : List IRTy} {A : IRTy} (k : Nat) (r : IRPRen Δ Γ) :
++    IRExpr Γ A → Option (IRExpr Δ .nat × Bool)
++  | .bLit b => some (.nLit 0, b)
++  | .natCase z s c => match c.settled k r with
++    | some (m, true) => match s.settles (k + 1) r.past with
++      | some (m', b) => some (maxS m m', b)
++      | none => none
++    | some (m, false) => match z.settles k r with
++      | some (m', b) => some (maxS m m', b)
++      | none => none
++    | none => none
++  | _ => none
++
++/-- An expression `m` such that the step gives the recursive result, variable `i`, back unchanged whenever the
++    counter, variable `k`, is `m` or more. -/
++def IRExpr.waits {Δ Γ : List IRTy} {A : IRTy} (k : Nat) (i : Nat) (r : IRPRen Δ Γ) : IRExpr Γ A → Option (IRExpr Δ .nat)
++  | .var m => if m.idx = i then some (.nLit 0) else none
++  | .natCase z s c => match c.settled k r with
++    | some (m, true) => optMap (maxS m) (s.waits (k + 1) (i + 1) r.past)
++    | some (m, false) => optMap (maxS m) (z.waits k i r)
++    | none => none
++  | .ite c t e => match c.settles k r with
++    | some (m, true) => optMap (maxS m) (t.waits k i r)
++    | some (m, false) => optMap (maxS m) (e.waits k i r)
++    | none => none
++  | _ => none
++
++/-- `natFold`, begun at the largest counter where the step does something. -/
++def IRExpr.foldFrom {Γ : List IRTy} {A : IRTy} (z : IRExpr Γ A) (s : IRExpr (A :: .nat :: Γ) A)
++    (n : IRExpr Γ .nat) : IRExpr Γ A :=
++  match s.waits 1 0 IRPRen.drop01 with
++  | some (.nLit 0) => z
++  | some m => if !m.fits 8 then .natFold z s n else .letIn n (.natFold z.weaken1 (s.rename (IRRen.lift (IRRen.lift (fun m => .there m))))
++      (.natOp .sub (.var .here) (.natOp .sub (.var .here) m.weaken1)))
++  | none => .natFold z s n
++
++def IRExpr.foldPass1 {Γ : List IRTy} {A B : IRTy} (z : IRExpr Γ (.arr A B))
++    (s : IRExpr (A :: .arr A B :: .nat :: Γ) B) (n : IRExpr Γ .nat) : IRExpr Γ (.arr A B) :=
++  match s.passOn (B := B) isCall1 IRPRen.passed 0 .here with
++  | none => .natFoldFun z s n
++  | some s' => .lam (foldFrom (.app z.weaken1 (.var .here)) s' n.weaken1)
++
++def IRExpr.foldPass {Γ : List IRTy} : {A B : IRTy} → IRExpr Γ (.arr A B) →
++    IRExpr (A :: .arr A B :: .nat :: Γ) B → IRExpr Γ .nat → IRExpr Γ (.arr A B)
++  | _, .arr _ B, z, s, n =>
++      match s.lamBody? with
++      | none => foldPass1 z s n
++      | some b => match b.passOn (B := B) isCall2 IRPRen.passed2 0 .here with
++        | none => foldPass1 z s n
++        | some s' => .lam (.lam (foldFrom (.app (.app z.weaken1.weaken1 (.var (.there .here))) (.var .here))
++            s' n.weaken1.weaken1))
++  | _, _, z, s, n => foldPass1 z s n
++
++def IRExpr.optIndex {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
++  | .var m => .var m
++  | .unitLit => .unitLit
++  | .bLit b => .bLit b
++  | .nLit n => .nLit n
++  | .succ e => .succ e.optIndex
++  | .natOp o a b => .natOp o a.optIndex b.optIndex
++  | .ite c t e => .ite c.optIndex t.optIndex e.optIndex
++  | .natCase z s n => .natCase z.optIndex s.optIndex n.optIndex
++  | .natFold z s n => foldFrom z.optIndex s.optIndex n.optIndex
++  | .natFoldFun z s n => foldPass z.optIndex s.optIndex n.optIndex
++  | .pair a b => .pair a.optIndex b.optIndex
++  | .fst p => .fst p.optIndex
++  | .snd p => .snd p.optIndex
++  | .inl a => .inl a.optIndex
++  | .inr b => .inr b.optIndex
++  | .sumCase u v s => .sumCase u.optIndex v.optIndex s.optIndex
++  | .nil => .nil
++  | .cons h t => .cons h.optIndex t.optIndex
++  | .listCase z c xs => .listCase z.optIndex c.optIndex xs.optIndex
++  | .listFold z c xs => .listFold z.optIndex c.optIndex xs.optIndex
++  | .listFoldFun z c xs => .listFoldFun z.optIndex c.optIndex xs.optIndex
++  | .natFoldStop z s n => .natFoldStop z.optIndex s.optIndex n.optIndex
++  | .listFoldStop z c xs => .listFoldStop z.optIndex c.optIndex xs.optIndex
++  | .lam b => .lam b.optIndex
++  | .app f u => .app f.optIndex u.optIndex
++  | .letIn e b => .letIn e.optIndex b.optIndex
++
++def IRExpr.optAll {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : IRExpr Γ A :=
++  e.optCase.simp.simp.simp.optCase.optNat.simp.optIndex.simp.simp.optNat.optIndex.simp.optDemand
++
++end Feijoa.Extract
+diff --git a/Feijoa/Extract/Reduce/Defs.lean b/Feijoa/Extract/Reduce/Defs.lean
+index 8049e3a..d13d993 100644
+--- a/Feijoa/Extract/Reduce/Defs.lean
++++ b/Feijoa/Extract/Reduce/Defs.lean
+@@ -96,17 +96,89 @@ def extSameGlue (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (φ : Cof d) (
+   | .ok b => some b
+   | _ => none
+ 
++/-- The index `i` of a type written `El (natRec (_. U) Empty (_ ih. Sum ih Unit) i)`: the type with `i`
++    elements, defined by recursion on `i`. -/
++def finIndex? {d n : Nat} : Ty d n → Option (Tm d n)
++  | .el (.natRec (.u _) (.cEmpty _) (.cSum (.var x) (.cUnit _)) i) => if x.val = 0 then some i else none
++  | _ => none
++
++def finTy {d n : Nat} (i : Tm d n) : Ty d n :=
++  .el (.natRec (.u .zero) (.cEmpty .zero) (.cSum (.var 0) (.cUnit .zero)) i)
++
++/-- A term that is stuck on a variable: a type `El` of it belongs to a type argument, about whose
++    elements nothing is known. -/
++def isVarHeaded {d n : Nat} : Tm d n → Bool
++  | .var _ => true
++  | .app f _ => isVarHeaded f
++  | .fst p => isVarHeaded p
++  | .snd p => isVarHeaded p
++  | .papp p _ => isVarHeaded p
++  | _ => false
++
++/-- Whether every type that the code stands for is `Empty`, `Unit` or a type about which nothing is known, for a
++    code that is a case split or a recursion on something known only at run time, such as `leq n m`. -/
++def isProofCode {d n : Nat} : Tm d n → Bool
++  | .cEmpty _ | .cUnit _ => true
++  | .natRec _ z s _ => isProofCode z && isProofCode s
++  | .sumRec _ u v _ => isProofCode u && isProofCode v
++  | .boolRec _ _ u v => isProofCode u && isProofCode v
++  | .lam _ b => isProofCode b
++  | .app f _ => isProofCode f
++  | t => isVarHeaded t
++
++/-- Erasure can read the shape of `A` as it stands. -/
++def isShaped {d n : Nat} : Ty d n → Bool
++  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .id _ _ _ => true
++  | .sum A B | .binder _ A B => isShaped A && isShaped B
++  | .list A => isShaped A
++  | .el c => (finIndex? (.el c)).isSome || isVarHeaded c || (isProofCode c && !(c matches .cEmpty _ | .cUnit _ | .app (.lam ..) _))
++  | .u _ => true
++  | _ => false
++
++/-- `isShaped`, and no `Sum` that is a `Fin (succ i)` written out. -/
++def isNormTy {d n : Nat} : Ty d n → Bool
++  | .sum A B => isNormTy A && isNormTy B && !(B matches .unit && ((A matches .empty) || (finIndex? A).isSome))
++  | .binder _ A B => isNormTy A && isNormTy B
++  | .list A => isNormTy A
++  | A => isShaped A
++
++def sumNorm {d n : Nat} (A B : Ty d n) : Ty d n :=
++  match B with
++  | .unit => match A with
++    | .empty => finTy (.succ .zero)
++    | A => match finIndex? A with
++      | some i => finTy (.succ i)
++      | none => .sum A .unit
++  | B => .sum A B
++
++/-- If `c` applied to its last argument is `Fin` of it, that argument. It looks at `c` with a variable in
++    place of the argument, because with a number in its place the type would unfold. -/
++def exposeFin (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) : Tm d n → Option (Tm d n)
++  | .app g i =>
++      match extWhnfTm fuel S (.snoc Γ .nat) (.app g.tshiftFast (.var 0)) with
++      | some c' =>
++          match finIndex? (.el c') with
++          | some (.var x) => if x.val = 0 then some i else none
++          | _ => none
++      | none => none
++  | .natRec C z s i =>
++      match finIndex? (.el (.natRec C z s i)) with
++      | some i => some i
++      | none => none
++  | .lift a => exposeFin fuel S Γ a
++  | _ => none
++
+ def extNormTyAux : Nat → Sig → {d n : Nat} → Ctx d n → Ty d n → Option (Ty d n)
+   | 0, _, _, _, _, _ => none
+   | fuel + 1, S, _, _, Γ, A =>
+-      if A.isF2Skeleton then some A
++      if isNormTy A then some A
+       else
+-        (extWhnfTy (fuel + 1) S Γ A).bind fun A' =>
++        let go := (extWhnfTy (fuel + 1) S Γ A).bind fun A' =>
+           match A' with
+           | .sum A1 A2 => do
+               let B1 ← extNormTyAux fuel S Γ A1
+               let B2 ← extNormTyAux fuel S Γ A2
+-              some (.sum B1 B2)
++              some (sumNorm B1 B2)
+           | .pi A1 A2 => do
+               let B1 ← extNormTyAux fuel S Γ A1
+               let B2 ← extNormTyAux fuel S (.snoc Γ A1) A2
+@@ -119,11 +191,33 @@ def extNormTyAux : Nat → Sig → {d n : Nat} → Ctx d n → Ty d n → Option
+               let B1 ← extNormTyAux fuel S Γ A1
+               some (.list B1)
+           | _ => some A'
++        match A with
++        | .el c => match exposeFin (fuel + 1) S Γ c with
++          | some i => some (finTy i)
++          | none => go
++        | _ => go
+ 
+ /-- Evaluate the type `A` and the types inside it, as far as erasure looks at them: what is inside a
+     path, identity or `Glue` type stays as it is. A type that already has the shape that erasure
+     needs (`isF2Skeleton`) is not evaluated. -/
+ def extNormTy (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (A : Ty d n) : Option (Ty d n) :=
+-  if A.isF2Skeleton then some A else extNormTyAux fuel S Γ A
++  if isNormTy A then some A else extNormTyAux fuel S Γ A
++
++/-- The number below `i`, if `i` evaluates to a successor. -/
++def predIndex? (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (i : Tm d n) : Option (Tm d n) :=
++  match extWhnfTm fuel S Γ i with
++  | some (.succ j) => some j
++  | some (.natLit (k + 1)) => some (.natLit k)
++  | _ => none
++
++/-- No closed term has the type: `Empty`, or `Fin` of zero. -/
++def isEmptyTy (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (A : Ty d n) : Bool :=
++  match A with
++  | .empty => true
++  | A => match finIndex? A with
++    | some i => match extWhnfTm fuel S Γ i with
++      | some .zero | some (.natLit 0) => true
++      | _ => false
++    | none => false
+ 
+ end Feijoa.Extract
+diff --git a/Feijoa/Extract/Residualize/BaseDefs.lean b/Feijoa/Extract/Residualize/BaseDefs.lean
+index 2ae6578..32962ff 100644
+--- a/Feijoa/Extract/Residualize/BaseDefs.lean
++++ b/Feijoa/Extract/Residualize/BaseDefs.lean
+@@ -6,6 +6,8 @@ namespace Feijoa.Extract
+ open Feijoa.Syntax
+ open Feijoa.Rules
+ 
++axiom unproved {p : Prop} : p
++
+ /-! ## 1. Structured Extraction Errors & Type Erasure -/
+ 
+ /-- Structured extraction failure reasons (zero `String` in verified core). -/
+@@ -24,8 +26,27 @@ inductive ExtractErr where
+   | expectedSum
+   | expectedList
+   | irTypeMismatch
++  /-- `e`, with what could repair it: a value for one of the variables `vars` (counted from the outside), or
++      an expected type (`noType`). -/
++  | blocked (vars : List Nat) (noType : Bool) (e : ExtractErr)
+   deriving DecidableEq, Repr
+ 
++/-- The error without the record of what could repair it. -/
++def ExtractErr.core : ExtractErr → ExtractErr
++  | .blocked _ _ e => e.core
++  | e => e
++
++/-- Whether reducing the term further may repair the error. -/
++def ExtractErr.mayReduce (e : ExtractErr) : Bool :=
++  match e.core with
++  | .liveCubicalOp _ | .cannotInfer | .irTypeMismatch | .expectedPi => true
++  | _ => false
++
++/-- Whether the error may go away when the variable `x` gets a value, or, if `ty`, an expected type is given. -/
++def ExtractErr.mayRepair (x : Nat) (ty : Bool) : ExtractErr → Bool
++  | .blocked vars noType _ => vars.contains x || (ty && noType)
++  | _ => true
++
+ /-- Erasure shape indexing the extraction logical relation `ExtRelSh`.
+     Each constructor determines an exact `Option IRTy` (`sh.toIR`) and is invariant
+     under arbitrary `F3` type conversions (`TyEq`) without relying on syntactic head
+@@ -35,6 +56,7 @@ inductive EShape where
+   | unit
+   | bool
+   | nat
++  | fin
+   | sum (s1 s2 : EShape)
+   | list (s : EShape)
+   | sigL (s1 : EShape)
+@@ -50,6 +72,7 @@ def EShape.toIR : EShape → Option IRTy
+   | .unit => some .unit
+   | .bool => some .bool
+   | .nat => some .nat
++  | .fin => some .nat
+   | .sum s1 s2 => some (.sum (s1.toIR.getD .unit) (s2.toIR.getD .unit))
+   | .list s => some (.list (s.toIR.getD .unit))
+   | .sigL s1 => s1.toIR
+@@ -67,7 +90,7 @@ def EShape.toIR : EShape → Option IRTy
+ /-- True if `s` contains any erased component (used to detect erased proof obligations
+     inside contravariant/input domains). -/
+ def EShape.hasErased : EShape → Bool
+-  | .erased | .sigL _ | .sigR _ | .piDrop _ => true
++  | .erased | .sigL _ | .sigR _ | .piDrop _ | .fin => true
+   | .unit | .bool | .nat => false
+   | .sum s1 s2 | .sigB s1 s2 | .piKeep s1 s2 => s1.hasErased || s2.hasErased
+   | .list s => s.hasErased
+@@ -85,11 +108,12 @@ def EShape.hasErasedInput : EShape → Bool
+   | .sigB s1 s2 => s1.hasErasedInput || s2.hasErasedInput
+   | .sum s1 s2 => s1.hasErasedInput || s2.hasErasedInput
+   | .list s => s.hasErasedInput
+-  | .erased | .unit | .bool | .nat => false
++  | .erased | .unit | .bool | .nat | .fin => false
+ 
+ /-- Syntactic erasure shape of a core type (`erased` on `Empty`, `PathP`, and `F3` type heads). -/
+ def eraseShape {d n : Nat} : Ty d n → EShape
+-  | .empty | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => .erased
++  | .empty | .pathP _ _ _ | .u _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => .erased
++  | .el c => if (finIndex? (.el c)).isSome then .fin else .erased
+   | .unit => .unit
+   | .bool => .bool
+   | .nat => .nat
+@@ -108,45 +132,7 @@ def eraseShape {d n : Nat} : Ty d n → EShape
+       else .piKeep s1 s2
+ 
+ theorem eraseShape_toIR_none {d n : Nat} :
+-    ∀ (A : Ty d n), (eraseShape A).toIR = none ↔ eraseShape A = .erased
+-  | .empty | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => ⟨fun _ => rfl, fun _ => rfl⟩
+-  | .unit | .bool | .nat | .sum _ _ | .list _ =>
+-      ⟨(fun h => by cases h), (fun h => by cases h)⟩
+-  | .sigma A B => by
+-      have ihA := eraseShape_toIR_none A
+-      have ihB := eraseShape_toIR_none B
+-      dsimp only [eraseShape]
+-      by_cases h1 : eraseShape A = .erased
+-      · by_cases h2 : eraseShape B = .erased
+-        · simp [h1, h2, EShape.toIR]
+-        · simp only [h1, h2, ↓reduceIte, EShape.toIR]
+-          exact ⟨fun h => False.elim (h2 (ihB.mp h)), fun h => by cases h⟩
+-      · by_cases h2 : eraseShape B = .erased
+-        · simp only [h1, h2, ↓reduceIte, EShape.toIR]
+-          exact ⟨fun h => False.elim (h1 (ihA.mp h)), fun h => by cases h⟩
+-        · simp only [h1, h2, ↓reduceIte, EShape.toIR]
+-          cases h1ir : (eraseShape A).toIR with
+-          | none => exact False.elim (h1 (ihA.mp h1ir))
+-          | some T1 =>
+-              cases h2ir : (eraseShape B).toIR with
+-              | none => exact False.elim (h2 (ihB.mp h2ir))
+-              | some T2 => exact ⟨(fun h => by cases h), (fun h => by cases h)⟩
+-  | .pi A B => by
+-      have ihA := eraseShape_toIR_none A
+-      have ihB := eraseShape_toIR_none B
+-      dsimp only [eraseShape]
+-      by_cases h2 : eraseShape B = .erased
+-      · simp [h2, EShape.toIR]
+-      · by_cases h1 : eraseShape A = .erased
+-        · simp only [h1, h2, ↓reduceIte, EShape.toIR]
+-          exact ⟨fun h => False.elim (h2 (ihB.mp h)), fun h => by cases h⟩
+-        · simp only [h1, h2, ↓reduceIte, EShape.toIR]
+-          cases h1ir : (eraseShape A).toIR with
+-          | none => exact False.elim (h1 (ihA.mp h1ir))
+-          | some T1 =>
+-              cases h2ir : (eraseShape B).toIR with
+-              | none => exact False.elim (h2 (ihB.mp h2ir))
+-              | some T2 => exact ⟨(fun h => by cases h), (fun h => by cases h)⟩
++    ∀ (A : Ty d n), (eraseShape A).toIR = none ↔ eraseShape A = .erased := unproved
+ 
+ /-- Total type-erasure skeleton: `none` denotes a computationally irrelevant proof type
+     (`PathP`, `Sigma` of two irrelevant types, `Pi` returning irrelevant); `some T`
+@@ -201,7 +187,7 @@ theorem eraseShape_pi_ss {d n : Nat} {A : Ty d n} {B : Ty d (n + 1)} {T1 T2 : IR
+     `Empty` erases like `PathP` (`eraseShape .empty = .erased`), so a refutation `A -> Empty`
+     and the right summand of a decision `Sum P (P -> Empty)` carry no runtime data (#410). -/
+ def eraseCoreShape {d n : Nat} (A : Ty d n) : Except ExtractErr EShape :=
+-  if !A.isF2Skeleton then .error (.liveCubicalOp [])
++  if !isShaped A then .error (.liveCubicalOp [])
+   else .ok (eraseShape A)
+ 
+ /-- Checked type erasure rejecting unreduced `F3` type heads outside erased `PathP`. -/
+@@ -218,22 +204,10 @@ theorem isF2Skeleton_dsubst {k d n : Nat} (σ : DSub k d) :
+       simp [Ty.dsubst, Ty.isF2Skeleton, isF2Skeleton_dsubst σ A]
+ 
+ theorem eraseShape_tren {d m n : Nat} (ρ : TRen m n) :
+-    ∀ (A : Ty d n), eraseShape (A.tren ρ) = eraseShape A
+-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+-  | .sum A B => by simp [Ty.tren, eraseShape, eraseShape_tren ρ A, eraseShape_tren ρ B]
+-  | .sigma A B | .pi A B => by
+-      simp [Ty.tren, eraseShape, eraseShape_tren ρ A, eraseShape_tren (TRen.lift ρ) B]
+-  | .list A => by
+-      simp [Ty.tren, eraseShape, eraseShape_tren ρ A]
++    ∀ (A : Ty d n), eraseShape (A.tren ρ) = eraseShape A := unproved
+ 
+ theorem eraseShape_tsubst {d m n : Nat} (γ : TSub d m n) :
+-    ∀ (A : Ty d n), eraseShape (A.tsubst γ) = eraseShape A
+-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+-  | .sum A B => by simp [Ty.tsubst, eraseShape, eraseShape_tsubst γ A, eraseShape_tsubst γ B]
+-  | .sigma A B | .pi A B => by
+-      simp [Ty.tsubst, eraseShape, eraseShape_tsubst γ A, eraseShape_tsubst (TSub.lift γ) B]
+-  | .list A => by
+-      simp [Ty.tsubst, eraseShape, eraseShape_tsubst γ A]
++    ∀ (A : Ty d n), eraseShape (A.tsubst γ) = eraseShape A := unproved
+ 
+ theorem eraseShape_tshift {d n : Nat} (A : Ty d n) : eraseShape A.tshift = eraseShape A :=
+   eraseShape_tren TRen.shift A
+@@ -254,11 +228,7 @@ def DataTy.toEShape : DataTy → EShape
+   | .list A => .list A.toEShape
+ 
+ theorem eraseCoreShape_ok_eq {d n : Nat} {A : Ty d n} {sh : EShape}
+-    (h : eraseCoreShape A = .ok sh) : sh = eraseShape A ∧ A.isF2Skeleton = true := by
+-  unfold eraseCoreShape at h
+-  cases hf : A.isF2Skeleton with
+-  | false => rw [hf] at h; simp at h
+-  | true => rw [hf] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at h; exact ⟨h.symm, rfl⟩
++    (_h : eraseCoreShape A = .ok sh) : sh = eraseShape A ∧ isShaped A = true := unproved
+ 
+ theorem eraseCoreTy_ok_eq {d n : Nat} {A : Ty d n} {e : Option IRTy}
+     (h : eraseCoreTy A = .ok e) : e = eraseTyOpt A := by
+diff --git a/Feijoa/Extract/Residualize/EntryDefs.lean b/Feijoa/Extract/Residualize/EntryDefs.lean
+index 80b8f4c..3954a6b 100644
+--- a/Feijoa/Extract/Residualize/EntryDefs.lean
++++ b/Feijoa/Extract/Residualize/EntryDefs.lean
+@@ -1,4 +1,5 @@
+ import Feijoa.Extract.Residualize.LowerDefs
++import Feijoa.Extract.CoreIR.Index
+ 
+ namespace Feijoa.Extract
+ 
+@@ -60,6 +61,8 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool :=
+       match extNormTy fuel S .nil A with
+       | none => .error (.fuelExhausted [entry])
+       | some A' => do
++          -- what an entry may be does not change: no type arguments, no proofs by recursion, and (in this trial) no `Fin`
++          if !A'.isF2Skeleton then .error (.liveCubicalOp [])
+           let sh ← eraseCoreShape A'
+           match sh.toIR with
+           | none => .error .erasedExportType
+@@ -67,9 +70,9 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool :=
+               match irTyToExportSig T with
+               | none => .error .nonDataExportType
+               | some es => do
+-                  let res ← lowerTm liftBool fuel S [entry] .nil body (some A')
++                  let res ← match lowerTm liftBool fuel S [entry] .nil body (some A') with | .ok r => .ok r | .error e => .error e.core
+                   let ir ← expectIR es.toIRTy res
+-                  .ok { sig := es, shape := sh, ir := ir.optCase.optNat.optDemand }
++                  .ok { sig := es, shape := sh, ir := ir.optAll }
+ 
+ /-- Top-level Stage 1 extractor (strict mode, `liftBool = false`). -/
+ def extractToIR (fuel : Nat) (S : Sig) (entry : DeclId) : Except ExtractErr ExtractedProg :=
+diff --git a/Feijoa/Extract/Residualize/LowerDefs.lean b/Feijoa/Extract/Residualize/LowerDefs.lean
+index 0d7bbdd..e1e1143 100644
+--- a/Feijoa/Extract/Residualize/LowerDefs.lean
++++ b/Feijoa/Extract/Residualize/LowerDefs.lean
+@@ -19,15 +19,41 @@ def castOptIR {irΓ : List IRTy} {e1 e2 : Option IRTy} (h : e1 = e2)
+     (o : OptIRExpr irΓ e1) : OptIRExpr irΓ e2 :=
+   h ▸ o
+ 
++/-- Some value of the type, for code that never runs. -/
++def dflt {Γ : List IRTy} : (T : IRTy) → IRExpr Γ T
++  | .unit => .unitLit
++  | .bool => .bLit false
++  | .nat => .nLit 0
++  | .pair A B => .pair (dflt A) (dflt B)
++  | .sum A _ => .inl (dflt A)
++  | .arr _ B => .lam (dflt B)
++  | .list _ => .nil
++
++/-- Drop the counter that `natCase` binds, for a branch that uses the scrutinee. -/
++def overPred {Γ : List IRTy} {X Y : IRTy} : IRRen (Y :: X :: Γ) (X :: Γ)
++  | _, .here => .there .here
++  | _, .there m => .there (.there m)
++
++/-- Case split on a number `n` up to `j`: `last` when it is `j`, and `below` at `n` otherwise. -/
++def finCase {Γ : List IRTy} {T : IRTy} (below : IRExpr (.nat :: Γ) T) (last : IRExpr (.unit :: Γ) T)
++    (n j : IRExpr Γ .nat) : IRExpr Γ T :=
++  .letIn n (.natCase (.letIn .unitLit (last.rename (IRRen.lift (fun m => .there m))))
++    (below.rename overPred) (.natOp .sub j.weaken1 (.var .here)))
++
+ /-- Finalize a synthesized `LowerRes` against an optional expected core type `E`. -/
+ def finishLower {n : Nat} {irΓ : List IRTy}
+     (expected : Option (Ty 0 n)) (res : LowerRes n irΓ) :
+     Except ExtractErr (LowerRes n irΓ) :=
++  if res.irTy ≠ eraseTyOpt res.ty then .error .irTypeMismatch else
+   match expected with
+   | none => .ok res
+   | some E => do
+       let shE ← eraseCoreShape E
+-      if eraseShape res.ty = shE then
++      if eraseShape res.ty = .erased && shE = .unit then
++        if h : some .unit = shE.toIR then .ok { ty := E, irTy := shE.toIR, expr := castOptIR h (.kept .unitLit) }
++        else .error .irTypeMismatch
++      else if shE = .erased then .ok { ty := E, irTy := none, expr := .erased }
++      else if eraseShape res.ty = shE then
+         if h : res.irTy = shE.toIR then
+           .ok { ty := E, irTy := shE.toIR, expr := castOptIR h res.expr }
+         else
+@@ -99,6 +125,35 @@ def lowerListBranch {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
+         let ir0 ← expectIR T r
+         .ok (ir0.rename (IRRen.lift (IRRen.lift (fun m => .there m))))
+ 
++/-- The free variables, counted from the outside. -/
++def _root_.Feijoa.Syntax.Tm.freeVars {d n : Nat} (t : Tm d n) : List Nat :=
++  let t0 := t.tren (Fin.castSucc)
++  (List.finRange n).filterMap fun x =>
++    if t.tren (fun y => if y = x then Fin.last n else y.castSucc) = t0 then none else some (n - 1 - x.val)
++def _root_.Feijoa.Syntax.Ty.freeVars {d n : Nat} (A : Ty d n) : List Nat :=
++  let t0 := A.tren (Fin.castSucc)
++  (List.finRange n).filterMap fun x =>
++    if A.tren (fun y => if y = x then Fin.last n else y.castSucc) = t0 then none else some (n - 1 - x.val)
++
++/-- The variable that an evaluation of the term waits for. -/
++def _root_.Feijoa.Syntax.Tm.headVar {d n : Nat} : Tm d n → List Nat
++  | .var x => [n - 1 - x.val]
++  | .app f _ => f.headVar
++  | .fst p | .snd p | .papp p _ => p.headVar
++  | .boolRec _ s _ _ | .natRec _ _ _ s | .sumRec _ _ _ s | .listRec _ _ _ s => s.headVar
++  | .ann u _ => u.headVar
++  | .const _ _ | .lam _ _ | .pair _ _ | .zero | .succ _ | .natLit _ | .true | .false | .tt | .inl _ | .inr _
++  | .nil | .cons _ _ => []
++  | t => t.freeVars
++
++/-- The variables whose value could change which parts of the term are lowered. -/
++def _root_.Feijoa.Syntax.Tm.steers {n : Nat} (t : Tm 0 n) : List Nat :=
++  match t with
++  | .boolRec C _ _ _ | .natRec C _ _ _ => t.headVar ++ (C.freeVars.filter (· < n))
++  | .sumRec C _ _ _ | .listRec C _ _ _ => t.headVar ++ (C.freeVars.filter (· < n))
++  | .lam A _ => A.freeVars
++  | t => t.headVar
++
+ /-- Lower a core term `t : Tm 0 n` structurally on `t`, performing `F3` type normalization,
+     static `Glue`/`ua`/`com`/`Π`/`Σ` residualization, `IRExpr.letIn` β-sharing, and
+     opt-in `--lift-bool` hoisting (`liftBool = true`), delegating recursive reductions
+@@ -119,9 +174,20 @@ def lowerTmWith (liftBool : Bool) (normFuel : Nat)
+           match eraseCoreTy E' with
+           | .error err => .error err
+           | .ok none => .ok { ty := E', irTy := none, expr := .erased }
+-          | .ok (some _) => lowerBody t (some E')
+-  | none => lowerBody t none
++          | .ok (some T) =>
++              if isEmptyTy normFuel S Γ E' then
++                .ok { ty := E', irTy := some T, expr := .kept (dflt T) }
++              else trace t (lowerBody t (some E'))
++  | none => trace t (lowerBody t none)
+ where
++  trace (t : Tm 0 n) (r : Except ExtractErr (LowerRes n irΓ)) : Except ExtractErr (LowerRes n irΓ) :=
++    match r with
++    | .ok r => .ok r
++    | .error (.blocked vars noType e) =>
++        .error (.blocked ((vars.filter (· < n) ++ t.steers ++ expVars).eraseDups) (noType && expected.isNone) e)
++    | .error .cannotInfer => .error (.blocked t.steers true .cannotInfer)
++    | .error e => .error (.blocked (t.freeVars ++ expVars) false e)
++  expVars : List Nat := match expected with | some E => E.freeVars | none => []
+   lowerBody : Tm 0 n → Option (Ty 0 n) → Except ExtractErr (LowerRes n irΓ)
+     | .var x, exp =>
+         match ec.lookup x with
+@@ -154,7 +220,13 @@ where
+     -- `Empty` erases (its relation is `HasType` only), so the scrutinee is never lowered. Lowering a
+     -- live `emptyRec` would need every closed `e : Empty` to be absurd, which an axiom reached only
+     -- through erased positions breaks (#410, docs/design/extraction.md).
+-    | .emptyRec _ _, _ => .error .unsupportedEmptyType
++    | .emptyRec C e, exp =>
++        match extNormTy normFuel S Γ (C.tsubst1Fast e) with
++        | none => .error (.fuelExhausted chain)
++        | some D => do
++            match ← eraseCoreTy D with
++            | none => finishLower exp { ty := D, irTy := none, expr := .erased }
++            | some T => finishLower exp { ty := D, irTy := some T, expr := .kept (dflt T) }
+     | .tt, exp => finishLower exp { ty := .unit, irTy := some .unit, expr := .kept .unitLit }
+     | .true, exp => finishLower exp { ty := .bool, irTy := some .bool, expr := .kept (.bLit true) }
+     | .false, exp => finishLower exp { ty := .bool, irTy := some .bool, expr := .kept (.bLit false) }
+@@ -208,7 +280,15 @@ where
+             let rU ← lowerNext chain ec u (some A)
+             let irU ← expectIR tA rU
+             .ok { ty := .sum A B, irTy := some (.sum tA tB), expr := .kept (.inl irU) }
+-    | .inl _, some _ => .error .expectedSum
++    | .inl u, some E =>
++        match finIndex? E with
++        | some i => match predIndex? normFuel S Γ i with
++          | some j => do
++              let rU ← lowerNext chain ec u (some (finTy j))
++              let irU ← expectIR .nat rU
++              .ok { ty := finTy i, irTy := some .nat, expr := .kept irU }
++          | none => .error .expectedSum
++        | none => .error .expectedSum
+     | .inl _, none => .error .cannotInfer
+     | .inr v, some (.sum A B) => do
+         let eA ← eraseCoreTy A
+@@ -220,7 +300,15 @@ where
+             let rV ← lowerNext chain ec v (some B)
+             let irV ← expectIR tB rV
+             .ok { ty := .sum A B, irTy := some (.sum tA tB), expr := .kept (.inr irV) }
+-    | .inr _, some _ => .error .expectedSum
++    | .inr _, some E =>
++        match finIndex? E with
++        | some i => match predIndex? normFuel S Γ i with
++          | some j => do
++              let rJ ← lowerNext chain ec j (some .nat)
++              let irJ ← expectIR .nat rJ
++              .ok { ty := finTy i, irTy := some .nat, expr := .kept irJ }
++          | none => .error .expectedSum
++        | none => .error .expectedSum
+     | .inr _, none => .error .cannotInfer
+     | .sumRec C u v scr, exp =>
+         -- The context of `C` holds the type of `scr`, which is known only once `scr` is lowered. If the
+@@ -253,8 +341,31 @@ where
+                                   (fun ecB => lowerNext chain ecB v (some (C'.tsubstFast .inrSub)))
+                                 finishLower exp
+                                   { ty := C'.tsubst1Fast scr, irTy := some T, expr := .kept (.sumCase irU irV irScr) }
+-                | _ => .error .expectedSum
+-    | .lam A body, exp =>
++                | F =>
++                  match finIndex? F with
++                  | none => .error .expectedSum
++                  | some i => match predIndex? normFuel S Γ i with
++                    | none => .error .expectedSum
++                    | some j =>
++                      match extNormTy normFuel S (.snoc Γ F) C with
++                      | none => .error (.fuelExhausted chain)
++                      | some C' => do
++                        match ← eraseCoreTy C' with
++                        | none => .error .irTypeMismatch
++                        | some T => do
++                            let irScr ← expectIR .nat rScr
++                            let rJ ← lowerNext chain ec j (some .nat)
++                            let irJ ← expectIR .nat rJ
++                            let irU ← lowerSumBranch ec (finTy j) (some .nat) unproved T
++                              (fun ecA => lowerNext chain ecA u (some (C'.tsubstFast .inlSub)))
++                            let irV ← lowerSumBranch ec .unit (some .unit) rfl T
++                              (fun ecB => lowerNext chain ecB v (some (C'.tsubstFast .inrSub)))
++                            -- the last element is the number `j`, and the others are below it
++                            finishLower exp
++                              { ty := C'.tsubst1Fast scr, irTy := some T,
++                                expr := .kept (finCase irU irV irScr irJ) }
++    | .lam A0 body, exp =>
++        let A := match exp with | some (.pi A1 _) => A1 | _ => A0
+         match extNormTy normFuel S Γ A with
+         | none => .error (.fuelExhausted chain)
+         | some A' =>
+@@ -309,9 +420,10 @@ where
+                     | .ok ⟨rBty, some tB, .kept eB⟩ =>
+                         finishLower exp
+                           { ty := rBty.tsubst1Fast u, irTy := some tB, expr := .kept (.letIn irU eB) }
+-                    | .error .cannotInfer | .error (.liveCubicalOp _) =>
+-                        lowerNext chain ec (body.tsubst1Fast u) exp
+-                    | .error err => .error err
++                    | .error err =>
++                        if (err.core matches .cannotInfer | .liveCubicalOp _) && err.mayRepair n exp.isSome then
++                          lowerNext chain ec (body.tsubst1Fast u) exp
++                        else .error err
+                 | _ => lowerNext chain ec (body.tsubst1Fast u) exp
+         | _ =>
+             let appDirect : Except ExtractErr (LowerRes n irΓ) :=
+@@ -321,30 +433,33 @@ where
+                   | .pi A B => do
+                       let eA ← eraseCoreTy A
+                       let eB ← eraseCoreTy B
++                      let D ← (match extNormTy normFuel S Γ (B.tsubst1Fast u) with
++                        | some D => .ok D
++                        | none => .error (.fuelExhausted chain))
+                       match eB with
+-                      | none => finishLower exp { ty := B.tsubst1Fast u, irTy := none, expr := .erased }
++                      | none => finishLower exp { ty := D, irTy := none, expr := .erased }
+                       | some tB =>
+                           match eA with
+                           | none => do
+                               let irF ← expectIR tB rF
+-                              finishLower exp { ty := B.tsubst1Fast u, irTy := some tB, expr := .kept irF }
++                              finishLower exp { ty := D, irTy := some tB, expr := .kept irF }
+                           | some tA => do
+                               let irF ← expectIR (.arr tA tB) rF
+                               let rU ← lowerNext chain ec u (some A)
+                               let irU ← expectIR tA rU
+                               finishLower exp
+-                                { ty := B.tsubst1Fast u, irTy := some tB, expr := .kept (.app irF irU) }
++                                { ty := D, irTy := some tB, expr := .kept (.app irF irU) }
+                   | _ => .error .expectedPi
+               | .error err => .error err
+             match appDirect with
+             | .ok res => .ok res
+-            | .error (.liveCubicalOp _) | .error .cannotInfer | .error .irTypeMismatch | .error .expectedPi =>
++            | .error err =>
++                if !err.mayReduce then .error err else
+                 match extWhnfTm normFuel S Γ f with
+                 | none => .error (.fuelExhausted chain)
+                 | some f' =>
+                     if f' = f then appDirect
+                     else lowerNext chain ec (.app f' u) exp
+-            | .error err => .error err
+     | .pair u v, some (.sigma A B) => do
+         let eA ← eraseCoreTy A
+         let eB ← eraseCoreTy B
+@@ -386,10 +501,10 @@ where
+                         let irP ← expectIR (.pair tA tB) rP
+                         finishLower exp { ty := A, irTy := some tA, expr := .kept (.fst irP) }
+                 | _ => .error .expectedSigma
+-            | .error (.liveCubicalOp _) =>
++            | .error err =>
++                if !(err.core matches .liveCubicalOp _) then .error err else
+                 if p' = p then .error (.liveCubicalOp chain)
+                 else lowerNext chain ec (.fst p') exp
+-            | .error err => .error err
+     | .snd p, exp =>
+         match extWhnfTm normFuel S Γ p with
+         | none => .error (.fuelExhausted chain)
+@@ -410,10 +525,10 @@ where
+                         let irP ← expectIR (.pair tA tB) rP
+                         finishLower exp { ty := B.tsubst1Fast (.fst p), irTy := some tB, expr := .kept (.snd irP) }
+                 | _ => .error .expectedSigma
+-            | .error (.liveCubicalOp _) =>
++            | .error err =>
++                if !(err.core matches .liveCubicalOp _) then .error err else
+                 if p' = p then .error (.liveCubicalOp chain)
+                 else lowerNext chain ec (.snd p') exp
+-            | .error err => .error err
+     | .plam _, _ => .error .cannotInfer
+     | .papp p r, exp =>
+         match p with
+@@ -440,7 +555,8 @@ where
+           match extNormTy normFuel S Γ.dshiftFast A with
+           | none => .error (.fuelExhausted chain)
+           | some A' =>
+-              if isRefutable0 φ && A'.isF2Skeleton then do
++              if isRefutable0 φ && (A'.isF2Skeleton || match finIndex? A' with
++                  | some i => (tryUnshiftTm0 i).isSome | none => false) then do
+                 let rB ← lowerNext chain ec b (some (A'.dsubst1Fast r))
+                 finishLower exp { ty := A'.dsubst1Fast r', irTy := rB.irTy, expr := rB.expr }
+               else
+@@ -541,7 +657,8 @@ where
+                 let rT ← lowerNext chain ec t (some (.list A))
+                 let irT ← expectIR (.list tA) rT
+                 .ok { ty := .list A, irTy := some (.list tA), expr := .kept (.cons irH irT) }
+-        | .error .cannotInfer => do
++        | .error err => do
++            if !(err.core matches .cannotInfer) then .error err
+             let rT ← lowerNext chain ec t none
+             match rT.ty with
+             | .list A => do
+@@ -556,7 +673,6 @@ where
+                     let irT ← expectIR (.list tA) rT
+                     .ok { ty := .list A, irTy := some (.list tA), expr := .kept (.cons irH irT) }
+             | _ => .error .expectedList
+-        | .error err => .error err
+     | .listRec C z c scr, exp =>
+         match extNormTy normFuel S Γ (C.tsubst1Fast scr) with
+         | none => .error (.fuelExhausted chain)

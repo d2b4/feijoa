@@ -78,7 +78,18 @@ def hygVerdict (v2 : SurfaceModule) (v1 : CoreModule) : Nat :=
   | .error (.valErr (.stmtMismatch _ _ _)) => 2
   | .error _ => 3
 
+/-- `r` with only the error of the kernel, where that comes with an explanation. Most tests are about the
+    verdict; `ErrorPositions` has those about the explanation. -/
+def plain (r : Except SurfaceFrontErr CheckSurfaceReport) : Except SurfaceFrontErr CheckSurfaceReport :=
+  r.mapError fun
+    | .falseEq err _ => .certErr (.coreErr err)
+    | e => e
+
+def checkFiles (files : ModulePath → Option String) (root : ModulePath) (fuel : Nat) :
+    Except SurfaceFrontErr CheckSurfaceReport :=
+  plain (checkSurfaceFiles files root fuel)
+
 def hygFile (name src : String) : Except SurfaceFrontErr CheckSurfaceReport :=
-  checkSurfaceFiles (fun k => if k == name then some src else none) name 128
+  checkFiles (fun k => if k == name then some src else none) name 128
 
 end Feijoa.Surface.Tests

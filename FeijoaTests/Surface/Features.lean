@@ -72,13 +72,13 @@ private def indFiles (clientSrc : String) : String → Option String
 #guard match checkSurfaceFiles (indFiles "module IndClient\nimport IndTB\ndef bad : IndTA.Fn := fun x => x\n") "IndClient" 128 with
   | .error (.elabErr (.unknownQualName _ _ _ m nm)) => m == ["IndTA".toList] && nm == "Fn".toList
   | _ => false
-#guard match checkSurfaceFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.applyF (fun x => true)\n") "IndClient" 128 with
+#guard match checkFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.applyF (fun x => true)\n") "IndClient" 128 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .typeMismatch))) => true
   | _ => false
-#guard match checkSurfaceFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.usePt (<i> succ zero)\n") "IndClient" 128 with
+#guard match checkFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.usePt (<i> succ zero)\n") "IndClient" 128 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .leftBoundaryMismatch))) => true
   | _ => false
-#guard match checkSurfaceFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.usePr (true, zero)\n") "IndClient" 128 with
+#guard match checkFiles (indFiles "module IndClient\nimport IndTB\ndef bad : Nat := IndTB.usePr (true, zero)\n") "IndClient" 128 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .typeMismatch))) => true
   | _ => false
 
@@ -133,7 +133,7 @@ private def m102QuotSurfaceSrc : String :=
 #guard match checkSurfaceFiles (fun m => if m == "BadQ4" then some "module BadQ4\ndef bad (n : Nat) : Unit := quotRec _ (_. tt) (fun a b r => <i> tt) (fun x y p q cx cy cp cq => <i> <j> tt) n\n" else none) "BadQ4" 64 with
   | .error (.elabErr (.expectedQuot _ _ _)) => true
   | _ => false
-#guard match checkSurfaceFiles (fun m => if m == "BadQ5" then some "module BadQ5\ndef bad : Path (Quot Bool (x y. Unit)) (quotIn true) (quotIn true) := <i> quotEq true false tt i\n" else none) "BadQ5" 64 with
+#guard match checkFiles (fun m => if m == "BadQ5" then some "module BadQ5\ndef bad : Path (Quot Bool (x y. Unit)) (quotIn true) (quotIn true) := <i> quotEq true false tt i\n" else none) "BadQ5" 64 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .rightBoundaryMismatch))) => true
   | _ => false
 
@@ -796,7 +796,7 @@ private def m104bPushoutSrc : String :=
   | .error (.elabErr (.expectedPushout _ _ _)) => true
   | _ => false
 
-#guard match checkSurfaceFiles (fun m => if m == "BadP5" then some
+#guard match checkFiles (fun m => if m == "BadP5" then some
     "module BadP5\ndef bad : Path (Pushout Bool Bool Unit (fun _ => true) (fun _ => false)) (inlP true) (inrP true) := <i> glueP tt i\n"
     else none) "BadP5" 64 with
   | .error (.certErr (.coreErr (.kernelError _ _ _ .rightBoundaryMismatch))) => true
@@ -957,10 +957,10 @@ private def advCoePushoutLetCapCore : CoreModule := mustParseCore
   | .error (.certErr (.coreErr (.kernelError _ _ _ .typeMismatch))) => true
   | _ => false
 
--- 55. Phase 11.2: Non-dependent `let` under a shadowing binder lowered to capture-avoiding beta-redex
---     Covers unqualified global shadowing, outer type-variable shadowing in the Pi annotation,
---     Nat/Sum/List pattern binder shadowing, root `let` above a recursive `match`, and `--emit-core`
---     round-trip through `checkCoreFiles`.
+-- 55. A `let` whose value names something that a binder below hides. Core has the outer thing under that
+--     binder, which numbers tell apart (ADR-31). Covers unqualified global shadowing, outer
+--     type-variable shadowing, Nat/Sum/List pattern binder shadowing, root `let` above a recursive
+--     `match`, and `--emit-core` round-trip through `checkCoreFiles`.
 
 -- 55a. Unqualified global shadowing (`let y := g in fun (g : Nat) => y`)
 #guard match hygFile "P112GlobalShadow"
@@ -978,7 +978,7 @@ private def advCoePushoutLetCapCore : CoreModule := mustParseCore
   | .error (.certErr (.coreErr _)) => true
   | _ => false
 
--- 55b. Outer type-variable shadowing (`let T := x in x` where `bodyTy = T` uses fresh Pi binder)
+-- 55b. Outer type-variable shadowing (`let T := x in x` where the body's type is the outer `T`)
 #guard match hygFile "P112TypeVarShadow"
     "module P112TypeVarShadow\n\
      def f (T : U 0) (x : T) : T := let T := x in x\n\
@@ -1261,6 +1261,38 @@ private def letProbeSrc : String :=
    def probeBeta (x : Nat) : Nat :=\n\
      let a : Nat := succ x in\n\
      k2 a a\n\
+   def probeInFun (x : Nat) : Nat -> Nat :=\n\
+     let a : Nat := succ x in\n\
+     fun (y : Nat) => k2 a y\n\
+   def probeInFunHidden (x : Nat) : Nat -> Nat :=\n\
+     let a : Nat := succ x in\n\
+     fun (x : Nat) => k2 a x\n\
+   def probeInStep (x n : Nat) : Nat :=\n\
+     let a : Nat := succ x in\n\
+     match n with | zero => zero | succ k => k2 a k end\n\
+   def probeInListStep (x : Nat) (l : List Nat) : Nat :=\n\
+     let a : Nat := succ x in\n\
+     match l with | nil => zero | cons h t => k2 a h end\n\
+   def probeInLet (x : Nat) : Nat -> Nat :=\n\
+     let a : Nat := succ x in\n\
+     let b : Nat := succ x in\n\
+     fun (y : Nat) => k2 (k2 b b) (k2 a y)\n\
+   def probeOnce (x : Nat) : Nat :=\n\
+     let a : Nat := succ x in\n\
+     k2 a x\n\
+   def probeOnceInBranch (x : Nat) (s : Sum Nat Nat) : Nat :=\n\
+     let a : Nat := succ x in\n\
+     match s with | inl y => k2 a y | inr z => z end\n\
+   def probeOnceInLet (x : Nat) : Nat :=\n\
+     let a : Nat := succ x in\n\
+     let b : Nat := succ x in\n\
+     k2 (k2 b b) a\n\
+   def probeFreeVar (x : Nat) : Nat -> Nat :=\n\
+     let a : Nat := x in\n\
+     fun (y : Nat) => k2 a y\n\
+   def probeFreeFun (x : Nat) : Nat -> Nat :=\n\
+     let a : Nat -> Nat := fun (w : Nat) => k2 w x in\n\
+     fun (y : Nat) => a y\n\
    theorem probeShareImp (x : Nat) (p : x = x) : x = x :=\n\
      let a := trans.{0} p p in\n\
      trans.{0} a a\n\
@@ -1314,6 +1346,13 @@ private def letProbeMentions (nm pat : String) : Bool :=
 #guard letProbeMentions "probeShareImp" "(fun (a :"
 #guard letProbeMentions "probeShareImpPoly" "(fun (a :"
 #guard letProbeMentions "probeShareAnn" "(fun (a :"
+-- A value whose one use can run again stays shared (#593): in a function, in the step of a recursion, and
+-- under an inner `let`.
+#guard ["probeInFun", "probeInFunHidden", "probeInStep", "probeInListStep", "probeInLet"].all
+  (letProbeMentions · "(fun (a : Nat) =>")
+-- One use that runs at most once is expanded, and so is a value that costs nothing.
+#guard ["probeOnce", "probeOnceInBranch", "probeOnceInLet", "probeFreeVar", "probeFreeFun"].all fun nm =>
+  (letProbeBody? nm).isSome && !letProbeMentions nm "fun (a"
 -- Dependent match-scrutinee, dependent `Sigma` projection, and HIT boundary uses zeta-expand cleanly.
 #guard (letProbeBody? "probeDepMatchScrut").isSome && !letProbeMentions "probeDepMatchScrut" "fun (b"
 #guard (letProbeBody? "probeDepSigma").isSome && !letProbeMentions "probeDepSigma" "fun (b"
