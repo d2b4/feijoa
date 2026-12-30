@@ -444,6 +444,12 @@ Henk Barendregt and Freek Wiedijk. *The challenge of computer mathematics.* Phil
 
 A survey of what formalised mathematics had achieved by 2005 and what it still needed. Its §3 says when a proof assistant satisfies the [de Bruijn criterion](terminology.md#de-bruijn-criterion). Read: in full, in the author's copy.
 
+### Brent and Zimmermann 2010
+
+Richard P. Brent and Paul Zimmermann. *Modern Computer Arithmetic.* Cambridge University Press, 2010. Read in the authors' version 0.5.1: [arXiv:1004.4710](https://arxiv.org/abs/1004.4710)
+
+Its Algorithms 1.25 and 1.26 read and print a long number by halves, as extracted programs do ([reading and printing long numbers](design/extraction.md#reading-and-printing-long-numbers-586)). Read: §1.7. Stored copy: `sha256:2ef065f13156ec2c449f60bc9cd8eeaf22572c426825fda3d212c92c7f00e89b`.
+
 ### Harrison 2006
 
 John Harrison. *Towards self-verification of HOL Light.* IJCAR 2006, LNCS 4130, pp. 177–191, 2006. [doi:10.1007/11814771_17](https://doi.org/10.1007/11814771_17) · [author's copy](https://www.cl.cam.ac.uk/~jrh13/papers/holhol.pdf)
@@ -504,6 +510,18 @@ The Lean developers. The compiler of Lean 4.36.0, `Lean.Compiler.LCNF`, with `Le
 
 The compiler evaluates types with the elaborator's evaluator (`Meta.whnfD` and `Meta.whnf`), and the kernel has its own evaluator ([ADR-30](decisions/adr-30-one-evaluator.md)). Read: the calls to an evaluator in `ToLCNF.lean` and `Types.lean`, and the comments on the kernel's interface in `Environment.lean`. Stored copies: `sha256:361561e3430c1cff09ea14b089ec2bf6007c29ea0c1d3fc247d12c8853f4a96e`, `sha256:66faec7a6974d2ab29b302a06ceed44d5af1c40f009ac700a088eec6c1f8d0ae` and `sha256:e7b97a029388b84c3f69c58e8df9e30064415e34a863781e1843e8c6c15e0e8f`.
 
+### Lean 4 structural recursion
+
+The Lean developers. The elaborator of recursive definitions of Lean 4.36.0, `Lean.Elab.PreDefinition`. [Source](https://github.com/leanprover/lean4/tree/v4.36.0/src/Lean/Elab/PreDefinition)
+
+`structuralRecursion` turns a definition into the recursor for the kernel, and hands the compiler the definition as written, with its recursive calls (`addAndCompilePartialRec`): what Feijoa's [folds that stop early](design/extraction.md#folds-that-stop-early-592-599) are compared with. Read: these two functions, in `Structural/Main.lean` and `Basic.lean`. Stored copies: `sha256:8a86ae2d1bae7f1b6c3e52a86f20e3460eecf0dbb7f7a891a16f89971d36be29` and `sha256:44501571eeb51e3104469864f568f7fad02f66a5fea9e1ae94b9500fc249cb74`.
+
+### Berger, Lawrence, Nordvall Forsberg and Seisenberger 2015
+
+Ulrich Berger, Andrew Lawrence, Fredrik Nordvall Forsberg and Monika Seisenberger. *Extracting verified decision procedures: DPLL and resolution.* Logical Methods in Computer Science 11(1:6), 2015. [arXiv:1502.02131](https://arxiv.org/abs/1502.02131)
+
+Extracts a SAT solver with Minlog. Section 4 says that Minlog's eager evaluation computes a recursive call whether or not it is used, and that the translation to Haskell avoids this, the problem that Feijoa's [folds that stop early](design/extraction.md#folds-that-stop-early-592-599) solve in another way. Read: the abstract and section 4. Stored copy: `sha256:aded9ecd2d6d92b4004a8aabf05707371c002b2d04e713558c874d29b680f118`.
+
 ### Rocq extraction
 
 The Rocq development team. The extraction plugin of Rocq 9.1.1, `plugins/extraction/extraction.ml`, with `pretyping/reductionops.ml` and `kernel/conversion.ml`. [Source pages](https://ocaml.org/p/rocq-runtime/9.1.1/doc/index.html)
@@ -516,17 +534,29 @@ The Rocq development team. `ExtrOcamlNatInt.v` of the Rocq standard library 9.1.
 
 Maps `nat` to OCaml's `int`, with uncertified replacements for named functions, and says that the mapping alone does not change the complexity of a function: the first of the ways that Feijoa's [folds over `Nat`](design/extraction.md#folds-over-nat-568) are compared with. Read: the file. Stored copy: `sha256:5f732282e25788f8786ae811980fcea4dbf964b60d217ba7b2f464eb97ecccaa`.
 
+### Peyton Jones, Partain and Santos 1996
+
+Simon Peyton Jones, Will Partain and André Santos. *Let-floating: moving bindings to give faster programs.* ICFP 1996. [Authors' copy](https://www.microsoft.com/en-us/research/wp-content/uploads/1996/05/float.pdf)
+
+Moves a `let` inwards to the branch that uses it, and never into a function, in a compiler for a lazy language. Extracted programs do the same with a strict `let` ([folds that stop early](design/extraction.md#folds-that-stop-early-592-599)). Read: sections 1, 2 and 3.1. Stored copy: `sha256:1a514b986073e8c0544880e8b37702b8a6216fbb75c70dbf49453de2c659c052`.
+
+### Rocq division of naturals
+
+The Rocq development team. `Nat.v` of the core library of Rocq 9.1.1. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/theories/Corelib/Init/Nat.v)
+
+Defines division and remainder by `divmod`, one recursion on the dividend with two accumulators. Coq-HoTT's `nat_div_mod`, which `lib/` has ported, is the same recursion. The extractor recognizes its step ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: `divmod`, `div`, `modulo` and the comments on them. Stored copy: `sha256:aa616444db20a48256223c0a065731883ba105947ff13f1e63d4e6fc9e397666`.
+
 ### Lean 4 natural numbers
 
 The Lean developers. The type `Nat` of Lean 4.36.0, in `Init/Prelude.lean`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Init/Prelude.lean)
 
-The kernel and the compiler treat `Nat` specially and use binary numbers for it, and an attribute on each arithmetic function names the C function that replaces it ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the comment on `Nat` and the attributes on its functions. Stored copy: `sha256:4e328f8f9ab8c511907489e361c418d0d0ea31759d33863f166536c4f827133e`.
+The kernel and the compiler treat `Nat` specially and use binary numbers for it, and an attribute on each arithmetic function names the C function that replaces it ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the comment on `Nat` and the attributes on its functions; `lean_nat_pow` in [`runtime/object.cpp`](https://github.com/leanprover/lean4/blob/v4.36.0/src/runtime/object.cpp), which refuses an exponent of 2³² or more for a base above 1; `Nat.repr` and `toDigits` in `Init/Data/Repr.lean`, which divide by ten once for each digit of a large number. Stored copies: `sha256:4e328f8f9ab8c511907489e361c418d0d0ea31759d33863f166536c4f827133e`, `sha256:8191f01219b25f6e5c2d31cec7484fb2af079376f2678f1ec9382760b10df2e7` and `sha256:d61665f84f97f41c7d49a6e7746621dd6842878b127306ea67a27d706187ec15`.
 
 ### Agda built-in naturals
 
 The Agda team. *Built-ins,* in the user manual of Agda 2.8.0. [Source](https://github.com/agda/agda/blob/v2.8.0/doc/user-manual/language/built-ins.lagda.rst)
 
-A pragma binds a user's definition to a primitive such as `NATPLUS`, and the primitive computes on closed terms ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the section on natural numbers. Stored copy: `sha256:9a248fdfdb3160e9fc05a50bfd6ef03bbdcc0000c0d432163e5918b6472036f5`.
+A pragma binds a user's definition to a primitive such as `NATPLUS`, and the primitive computes on closed terms ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Before it accepts a binding, Agda checks that the definition satisfies the equations of the operation, among them the ones for division and remainder. Read: the section on natural numbers; the checks for division and remainder in [`TypeChecking/Rules/Builtin.hs`](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Rules/Builtin.hs), and the formula that computes them in [`TypeChecking/Primitive.hs`](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Primitive.hs). Stored copies: `sha256:9a248fdfdb3160e9fc05a50bfd6ef03bbdcc0000c0d432163e5918b6472036f5`, `sha256:dc9f6915ca68764dcf1e5f87d6a07d2df224584e78a9a2542d7f2256d84b5637` and `sha256:72d52c8e8f820ec6d3a0b4b8ae7e00560b0e1fc645de0afccca60ae55768c9cd`.
 
 ### Idris 2 naturals
 

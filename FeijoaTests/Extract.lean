@@ -348,7 +348,7 @@ example :
 
 #guard emitIRExpr 0 .nil (IRExpr.lam (Γ := []) (A := .sum .nat .nat)
     (.sumCase (.var .here) (.succ (.var .here)) (.var .here))) ==
-  "(fun (_v0 : (Sum Nat Nat)) => (Sum.casesOn _v0 (fun (_v1 : Nat) => _v1) (fun (_v1 : Nat) => (Nat.succ _v1))))"
+  "(fun (_v0 : (Sum Nat Nat)) => (Sum.casesOn _v0 (fun (_v1 : Nat) => _v1) (fun (_v1 : Nat) => (Nat.succ _v1)) : Nat))"
 
 -- Issue #151: `EnvNames` enforces exact multi-binder ordering (`listFold` pushes `vih : B`,
 -- `vt : List A`, `vh : A` onto `Γ`, and nested `letIn` advances `depth` strictly so `_v<k>`
@@ -408,6 +408,37 @@ private abbrev NN : IRTy := .arr .nat .nat
     (.natOp .add (.var (.there .here)) (.var .here)) (.nLit 5)).optNat =
   .natFold (.nLit 0) (.natOp .add (.var (.there .here)) (.var .here)) (.nLit 5)
 
+-- `nat_pow`: a product in the step becomes a power, on either side of the product. A factor that uses the
+-- counter, as in a factorial, does not.
+#guard (IRExpr.natFold (Γ := [.nat]) (.nLit 1)
+    (.natOp .mul (.var (.there (.there .here))) (.var .here)) (.nLit 5)).optNat =
+  .natOp .pow (.var .here) (.nLit 5)
+#guard (IRExpr.natFold (Γ := [.nat]) (.nLit 3)
+    (.natOp .mul (.var .here) (.var (.there (.there .here)))) (.nLit 5)).optNat =
+  .natOp .mul (.natOp .pow (.var .here) (.nLit 5)) (.nLit 3)
+#guard (IRExpr.natFold (Γ := []) (.nLit 1)
+    (.natOp .mul (.succ (.var (.there .here))) (.var .here)) (.nLit 5)).optNat =
+  .natFold (.nLit 1) (.natOp .mul (.succ (.var (.there .here))) (.var .here)) (.nLit 5)
+
+/-- `nat_div_mod` in `lib/`, with the step given. -/
+private def divModIR (s : IRExpr [.nat, .arr .nat (.arr .nat (.arr .nat (.pair .nat .nat))), .nat, .nat]
+    (.arr .nat (.arr .nat (.pair .nat .nat)))) :
+    IRExpr [] (.arr .nat (.arr .nat (.arr .nat (.arr .nat (.pair .nat .nat))))) :=
+  .lam (.natFold (.lam (.lam (.lam (.pair (.var (.there .here)) (.var .here))))) (.lam s) (.var .here))
+
+-- `nat_div_mod`: no fold is left, and the result is that of the recursion, also from the middle of a block.
+#guard !(emitIRExprAST (divModIR .divModStep).optNat).contains "Fold"
+#guard (List.range 40).all fun x => (List.range 5).all fun y => (List.range 7).all fun u =>
+  (divModIR .divModStep).optNat.eval () x y 2 u == (divModIR .divModStep).eval () x y 2 u
+
+-- A step that starts the next block from `q` and not from `y` stays a recursion.
+#guard (emitIRExprAST (divModIR (.lam (.lam (.natCase
+    (.app (.app (.app (.var (.there (.there (.there .here)))) (.var (.there (.there .here))))
+      (.succ (.var (.there .here)))) (.var (.there .here)))
+    (.app (.app (.app (.var (.there (.there (.there (.there .here)))))
+      (.var (.there (.there (.there .here))))) (.var (.there (.there .here)))) (.var .here))
+    (.var .here))))).optNat).contains "IRExpr.natFoldFun"
+
 /-- `fun a b => match a, b with | 0, _ => 0 | succ k, 0 => u | succ k, succ j => t`, where `u` may use the
     counter `k`, and `t` also the recursive result, which is a function of `j`. -/
 private def twoNats (u : IRExpr [.nat, NN, .nat, .nat] .nat)
@@ -452,6 +483,82 @@ example :
     IRExpr.eval (IRExpr.lam (Γ := []) (.natFoldFun (.lam (.var .here))
       (.natOp .sub (.app (.var (.there .here)) (.var .here)) (.nLit 1)) (.var .here))) () :=
   rfl
+
+/-! ### Values only where they are used (#592, #599) -/
+
+/-- Insert into a sorted list: `match h - x with | 0 => cons h ih | succ _ => cons x (cons h t)`, where
+    `ih` is the insertion into `t`. -/
+private def insertIR : IRExpr [] (.arr .nat (.arr (.list .nat) (.list .nat))) :=
+  .lam (.lam (.listFold (.cons (.var (.there .here)) .nil)
+    (.natCase (.cons (.var (.there (.there .here))) (.var .here))
+      (.cons (.var (.there (.there (.there (.there (.there .here))))))
+        (.cons (.var (.there (.there (.there .here)))) (.var (.there (.there .here)))))
+      (.natOp .sub (.var (.there (.there .here))) (.var (.there (.there (.there (.there .here)))))))
+    (.var .here)))
+
+-- One branch does not use the recursive result, so the fold stops there.
+#guard (emitIRExprAST insertIR.optDemand).contains "IRExpr.listFoldStop"
+#guard [(0, [1, 2]), (2, [1, 3]), (9, [1, 3]), (4, [])].map (fun (x, l) => insertIR.optDemand.eval () x l) =
+  [[0, 1, 2], [1, 2, 3], [1, 3, 9], [4]]
+#guard emitIRExpr 0 .nil insertIR.optDemand = emitIRExprSpec 0 .nil insertIR.optDemand
+#guard emitIRExprAST insertIR.optDemand = emitIRExprASTSpec insertIR.optDemand
+
+/-- `fun n => natFold 5 (match a with | 0 => b | succ _ => c) n`, where the counter is variable 1. -/
+private def natStep (a b : IRExpr [.nat, .nat, .nat] .nat) (c : IRExpr [.nat, .nat, .nat, .nat] .nat) :
+    IRExpr [] (.arr .nat .nat) :=
+  .lam (.natFold (.nLit 5) (.natCase b c a) (.var .here))
+
+-- A branch without the recursive result makes the fold stop, unless only the last step takes that branch.
+-- A step that always uses the result, and one that uses it to choose the branch, keep the loop.
+#guard (emitIRExprAST (natStep (.natOp .sub (.var (.there .here)) (.nLit 3))
+  (.var (.there .here)) (.natOp .mul (.var (.there .here)) (.var (.there .here)))).optDemand).contains
+  "IRExpr.natFoldStop"
+#guard (emitIRExprAST (natStep (.var (.there .here))
+  (.nLit 1) (.natOp .mul (.var (.there .here)) (.var (.there .here)))).optDemand).contains "IRExpr.natFold "
+#guard (emitIRExprAST (natStep (.natOp .sub (.var (.there .here)) (.nLit 3))
+  (.var .here) (.natOp .mul (.var (.there .here)) (.var (.there .here)))).optDemand).contains
+  "IRExpr.natFold "
+#guard (emitIRExprAST (natStep (.var .here)
+  (.var (.there .here)) (.var .here)).optDemand).contains "IRExpr.natFold "
+#guard (List.range 12).all fun n =>
+  let e := natStep (.natOp .sub (.var (.there .here)) (.nLit 3))
+    (.var (.there .here)) (.natOp .mul (.var (.there .here)) (.var (.there .here)))
+  e.optDemand.eval () n == e.eval () n
+
+-- A fold over a list to functions whose step is a `lam` starts at the front.
+private def zipSumIR : IRExpr [] (.arr (.list .nat) (.arr .nat .nat)) :=
+  .lam (.listFold (.lam (.var .here)) (.lam (.natCase (.nLit 0)
+    (.natOp .add (.var (.there (.there (.there (.there .here)))))
+      (.app (.var (.there (.there .here))) (.var .here))) (.var .here))) (.var .here))
+#guard (emitIRExprAST zipSumIR.optDemand).contains "IRExpr.listFoldFun"
+#guard [0, 2, 9].map (zipSumIR.optDemand.eval () [10, 20, 30]) = [0, 30, 66]
+#guard emitIRExpr 0 .nil zipSumIR.optDemand = emitIRExprSpec 0 .nil zipSumIR.optDemand
+#guard emitIRExprAST zipSumIR.optDemand = emitIRExprASTSpec zipSumIR.optDemand
+
+-- A `let` moves into the one branch that uses it, also out of a function that is applied. It stays where every
+-- branch uses it, and where the use is in a `lam` or a fold, which may run many times.
+private abbrev G1 : List IRTy := [.nat, .bool, .arr .nat .nat]
+private def slow : IRExpr G1 .nat := .app (.var (.there (.there .here))) (.var .here)
+private def pick (t e : IRExpr (.nat :: G1) .nat) : IRExpr G1 .nat := .letIn slow (.ite (.var (.there (.there .here))) t e)
+#guard (pick (.nLit 1) (.succ (.var .here))).optDemand =
+  .ite (.var (.there .here)) (.nLit 1) (.succ (.letIn slow (.var .here)))
+#guard (IRExpr.app (.lam (.ite (.var (.there (.there .here))) (.nLit 1) (.var .here))) slow).optDemand =
+  .ite (.var (.there .here)) (.nLit 1) (.letIn slow (.var .here))
+#guard (pick (.var .here) (.succ (.var .here))).optDemand = pick (.var .here) (.succ (.var .here))
+#guard (IRExpr.letIn slow (.ite (.var (.there (.there .here))) (.lam (.var .here))
+    (.lam (.var (.there .here))))).optDemand =
+  .ite (.var (.there .here)) (.lam (.var .here)) (.letIn slow (.lam (.var (.there .here))))
+
+-- Where two branches of three use it, a small value is copied and a large one becomes a function.
+private def pick3 (e : IRExpr G1 .nat) : IRExpr G1 .nat :=
+  .letIn e (.ite (.var (.there (.there .here))) (.nLit 1)
+    (.natCase (.succ (.var .here)) (.natOp .add (.var .here) (.var (.there .here))) (.var (.there .here))))
+#guard (pick3 (.var .here)).optDemand = .ite (.var (.there .here)) (.nLit 1)
+  (.natCase (.succ (.letIn (.var .here) (.var .here)))
+    (.natOp .add (.var .here) (.letIn (.var (.there .here)) (.var .here))) (.var .here))
+#guard ((emitIRExprAST (pick3 slow).optDemand).splitOn "IRExpr.app").length = 4
+#guard [0, 1, 5].all fun n => [true, false].all fun b =>
+  (pick3 slow).optDemand.eval (n, b, (· * 7), ()) == (pick3 slow).eval (n, b, (· * 7), ())
 
 /-! ### Structural equality and the evaluator (issue #124, row 2)
 

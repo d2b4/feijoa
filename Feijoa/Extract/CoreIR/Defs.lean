@@ -10,6 +10,11 @@ inductive IRMem : List IRTy → IRTy → Type where
   | there {Γ : List IRTy} {A B : IRTy} : IRMem Γ A → IRMem (B :: Γ) A
   deriving DecidableEq, Repr
 
+/-- Numeric de Bruijn index of a typed `IRMem Γ A` witness. -/
+def IRMem.idx : {Γ : List IRTy} → {A : IRTy} → IRMem Γ A → Nat
+  | _ :: _, _, .here => 0
+  | _ :: _, _, .there m => m.idx + 1
+
 /-- Runtime environment for a `CoreIR` context. -/
 @[reducible] def EnvIR : List IRTy → Type
   | [] => Unit
@@ -21,14 +26,17 @@ def EnvIR.get {Γ : List IRTy} {A : IRTy} : IRMem Γ A → EnvIR Γ → A.denote
 
 /-- The operations that compiled Lean runs on big integers in binary, instead of counting. -/
 inductive NatOp where
-  | add | sub | mul
+  | add | sub | mul | div | mod | pow
   deriving DecidableEq, Repr
 
-/-- What each operation computes. `sub` stops at zero. -/
+/-- What each operation computes. `sub` stops at zero, and `pow` has the base first. -/
 def NatOp.eval : NatOp → Nat → Nat → Nat
   | .add => Nat.add
   | .sub => Nat.sub
   | .mul => Nat.mul
+  | .div => Nat.div
+  | .mod => Nat.mod
+  | .pow => Nat.pow
 
 /-- Intrinsically typed `CoreIR` expressions for Fragments `F1`–`F4`. -/
 inductive IRExpr : List IRTy → IRTy → Type where
@@ -67,6 +75,17 @@ inductive IRExpr : List IRTy → IRTy → Type where
       IRExpr Γ B → IRExpr (.list A :: A :: Γ) B → IRExpr Γ (.list A) → IRExpr Γ B
   | listFold {Γ : List IRTy} {A B : IRTy} :
       IRExpr Γ B → IRExpr (B :: .list A :: A :: Γ) B → IRExpr Γ (.list A) → IRExpr Γ B
+  /-- A `listFold` to functions whose step is a `lam`. The body has the argument, the recursive result,
+      the tail and the head. -/
+  | listFoldFun {Γ : List IRTy} {A B C : IRTy} :
+      IRExpr Γ (.arr B C) → IRExpr (B :: .arr B C :: .list A :: A :: Γ) C → IRExpr Γ (.list A) →
+        IRExpr Γ (.arr B C)
+  /-- A `natFold` whose step has its result (`inl`), or is a function of the recursive one (`inr`). -/
+  | natFoldStop {Γ : List IRTy} {A : IRTy} :
+      IRExpr Γ A → IRExpr (.nat :: Γ) (.sum A (.arr A A)) → IRExpr Γ .nat → IRExpr Γ A
+  /-- A `listFold` whose step has its result, or is a function of the recursive one. -/
+  | listFoldStop {Γ : List IRTy} {A B : IRTy} :
+      IRExpr Γ B → IRExpr (.list A :: A :: Γ) (.sum B (.arr B B)) → IRExpr Γ (.list A) → IRExpr Γ B
   | lam {Γ : List IRTy} {A B : IRTy} :
       IRExpr (A :: Γ) B → IRExpr Γ (.arr A B)
   | app {Γ : List IRTy} {A B : IRTy} :
@@ -99,6 +118,11 @@ def IRExpr.eval {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → EnvIR Γ → A.den
   | .cons h t, ρ => h.eval ρ :: t.eval ρ
   | .listCase z c xs, ρ => List.casesOn (xs.eval ρ) (z.eval ρ) (fun h t => c.eval (t, h, ρ))
   | .listFold z c xs, ρ => listFoldHost (z.eval ρ) (fun h t ih => c.eval (ih, t, h, ρ)) (xs.eval ρ)
+  | .listFoldFun z c xs, ρ =>
+      listFoldFunHost (z.eval ρ) (fun h t ih b => c.eval (b, ih, t, h, ρ)) (xs.eval ρ)
+  | .natFoldStop z s n, ρ => natFoldStopHost (fun _ => z.eval ρ) (fun k => s.eval (k, ρ)) (n.eval ρ)
+  | .listFoldStop z c xs, ρ =>
+      listFoldStopHost (fun _ => z.eval ρ) (fun h t => c.eval (t, h, ρ)) (xs.eval ρ)
   | .lam body, ρ => fun x => body.eval (x, ρ)
   | .app f u, ρ => f.eval ρ (u.eval ρ)
   | .letIn e body, ρ => body.eval (e.eval ρ, ρ)
@@ -136,6 +160,12 @@ def IRExpr.rename {Δ Γ : List IRTy} {A : IRTy} (r : IRRen Δ Γ) : IRExpr Γ A
       .listCase (z.rename r) (c.rename (IRRen.lift (IRRen.lift r))) (xs.rename r)
   | .listFold z c xs =>
       .listFold (z.rename r) (c.rename (IRRen.lift (IRRen.lift (IRRen.lift r)))) (xs.rename r)
+  | .listFoldFun z c xs =>
+      .listFoldFun (z.rename r) (c.rename (IRRen.lift (IRRen.lift (IRRen.lift (IRRen.lift r)))))
+        (xs.rename r)
+  | .natFoldStop z s n => .natFoldStop (z.rename r) (s.rename r.lift) (n.rename r)
+  | .listFoldStop z c xs =>
+      .listFoldStop (z.rename r) (c.rename (IRRen.lift (IRRen.lift r))) (xs.rename r)
   | .lam body => .lam (body.rename r.lift)
   | .app f u => .app (f.rename r) (u.rename r)
   | .letIn e body => .letIn (e.rename r) (body.rename r.lift)
@@ -224,6 +254,18 @@ def IRExpr.prename {Δ Γ : List IRTy} {A : IRTy} (r : IRPRen Δ Γ) : IRExpr Γ
       optBind (z.prename r) fun z' =>
       optBind (c.prename (IRPRen.lift (IRPRen.lift (IRPRen.lift r)))) fun c' =>
       optMap (IRExpr.listFold z' c') (xs.prename r)
+  | .listFoldFun z c xs =>
+      optBind (z.prename r) fun z' =>
+      optBind (c.prename (IRPRen.lift (IRPRen.lift (IRPRen.lift (IRPRen.lift r))))) fun c' =>
+      optMap (IRExpr.listFoldFun z' c') (xs.prename r)
+  | .natFoldStop z s n =>
+      optBind (z.prename r) fun z' =>
+      optBind (s.prename r.lift) fun s' =>
+      optMap (IRExpr.natFoldStop z' s') (n.prename r)
+  | .listFoldStop z c xs =>
+      optBind (z.prename r) fun z' =>
+      optBind (c.prename (IRPRen.lift (IRPRen.lift r))) fun c' =>
+      optMap (IRExpr.listFoldStop z' c') (xs.prename r)
   | .lam body => optMap .lam (body.prename r.lift)
   | .app f u =>
       optBind (f.prename r) fun f' =>
@@ -268,6 +310,9 @@ def IRExpr.optCase {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
       match c'.prename IRPRen.drop0 with
       | some c'' => .listCase z' c'' xs'
       | none => .listFold z' c' xs'
+  | .listFoldFun z c xs => .listFoldFun z.optCase c.optCase xs.optCase
+  | .natFoldStop z s n => .natFoldStop z.optCase s.optCase n.optCase
+  | .listFoldStop z c xs => .listFoldStop z.optCase c.optCase xs.optCase
   | .lam body => .lam body.optCase
   | .app f u => .app f.optCase u.optCase
   | .letIn e body => .letIn e.optCase body.optCase
@@ -296,10 +341,17 @@ def IRExpr.mulAdd {Γ : List IRTy} (n a z : IRExpr Γ .nat) : IRExpr Γ .nat :=
   | .nLit 0 => .natOp .mul n a
   | z => .natOp .add (.natOp .mul n a) z
 
-/-- A fold to `Nat`, when it adds.
+/-- `a ^ n * z`, without the product when `z` is the literal `1`. -/
+def IRExpr.powMul {Γ : List IRTy} (n a z : IRExpr Γ .nat) : IRExpr Γ .nat :=
+  match z with
+  | .nLit 1 => .natOp .pow a n
+  | z => .natOp .mul (.natOp .pow a n) z
+
+/-- A fold to `Nat`, when it adds or multiplies.
     - The step `succ ih` counts up from `z`, so the fold is `n + z`.
     - The step `a + ih` or `ih + a`, for an `a` that uses neither `ih` nor the counter, adds `a` each
-      time, so the fold is `n * a + z`. -/
+      time, so the fold is `n * a + z`.
+    - The step `a * ih` or `ih * a`, for such an `a`, makes it `a ^ n * z`. -/
 def IRExpr.foldNat {Γ : List IRTy} (z : IRExpr Γ .nat) (s : IRExpr (.nat :: .nat :: Γ) .nat)
     (n : IRExpr Γ .nat) : IRExpr Γ .nat :=
   match s with
@@ -311,6 +363,14 @@ def IRExpr.foldNat {Γ : List IRTy} (z : IRExpr Γ .nat) (s : IRExpr (.nat :: .n
   | .natOp .add (.var .here) a =>
       match a.prename IRPRen.drop01 with
       | some a' => mulAdd n a' z
+      | none => .natFold z s n
+  | .natOp .mul a (.var .here) =>
+      match a.prename IRPRen.drop01 with
+      | some a' => powMul n a' z
+      | none => .natFold z s n
+  | .natOp .mul (.var .here) a =>
+      match a.prename IRPRen.drop01 with
+      | some a' => powMul n a' z
       | none => .natFold z s n
   | s => .natFold z s n
 
@@ -365,6 +425,35 @@ def IRExpr.descendSucc? {Γ : List IRTy} (z : IRExpr Γ (.arr .nat .nat))
               (.natOp .sub (.var (.there (.there .here))) (.var .here))))))
       else none
 
+/-- The step of Rocq's `divmod`, which `nat_div` and `nat_mod` in `lib/` run, after its first `lam`:
+
+    `fun y q u => match u with | zero => ih y (succ q) y | succ u' => ih y q u'`.
+
+    It counts `u` down, and each time `u` runs out it adds one to `q` and starts again from `y`. -/
+def IRExpr.divModStep {Γ : List IRTy} {B : IRTy} :
+    IRExpr (.nat :: .arr .nat (.arr .nat (.arr .nat B)) :: .nat :: Γ) (.arr .nat (.arr .nat B)) :=
+  .lam (.lam (.natCase
+    (.app (.app (.app (.var (.there (.there (.there .here)))) (.var (.there (.there .here))))
+      (.succ (.var (.there .here)))) (.var (.there (.there .here))))
+    (.app (.app (.app (.var (.there (.there (.there (.there .here)))))
+      (.var (.there (.there (.there .here))))) (.var (.there (.there .here)))) (.var .here))
+    (.var .here)))
+
+/-- What `n` steps of `divModStep` come to: `z y (q + (n + y - u) / succ y) u'`, where `u'` is `u - n`
+    when `n ≤ u`, and `y - (n - u - 1) % succ y` otherwise. -/
+def IRExpr.divModFold {Γ : List IRTy} {B : IRTy} (z : IRExpr Γ (.arr .nat (.arr .nat (.arr .nat B))))
+    (n : IRExpr Γ .nat) : IRExpr Γ (.arr .nat (.arr .nat (.arr .nat B))) :=
+  -- Inside the three `lam`s, the variables are `u`, `q`, `y`, `z` and `n`.
+  .letIn n (.letIn z.weaken1 (.lam (.lam (.lam
+    (.app (.app (.app (.var (.there (.there (.there .here)))) (.var (.there (.there .here))))
+      (.natOp .add (.var (.there .here))
+        (.natOp .div (.natOp .sub (.natOp .add (.var (.there (.there (.there (.there .here)))))
+          (.var (.there (.there .here)))) (.var .here)) (.succ (.var (.there (.there .here)))))))
+      (.natCase (.natOp .sub (.var .here) (.var (.there (.there (.there (.there .here))))))
+        (.natOp .sub (.var (.there (.there (.there .here))))
+          (.natOp .mod (.var .here) (.succ (.var (.there (.there (.there .here)))))))
+        (.natOp .sub (.var (.there (.there (.there (.there .here))))) (.var .here))))))))
+
 /-- A fold to functions whose step is a `lam` with body `s`. -/
 def IRExpr.foldFun {Γ : List IRTy} : {A B : IRTy} → IRExpr Γ (.arr A B) →
     IRExpr (A :: .arr A B :: .nat :: Γ) B → IRExpr Γ .nat → IRExpr Γ (.arr A B)
@@ -375,6 +464,12 @@ def IRExpr.foldFun {Γ : List IRTy} : {A B : IRTy} → IRExpr Γ (.arr A B) →
           match descendSucc? z s n with
           | some e => e
           | none => .natFoldFun z s n
+  | .nat, .arr .nat (.arr .nat _), z, s, n =>
+      if s = divModStep then divModFold z n
+      else
+        match descend? z s n with
+        | some e => e
+        | none => .natFoldFun z s n
   | .nat, _, z, s, n =>
       match descend? z s n with
       | some e => e
@@ -401,6 +496,7 @@ def IRExpr.natOpFun? {Γ : List IRTy} (f : IRExpr Γ (.arr .nat (.arr .nat .nat)
   if f = natOpFun .add then some .add
   else if f = natOpFun .mul then some .mul
   else if f = natOpFun .sub then some .sub
+  else if f = natOpFun .pow then some .pow
   else none
 
 /-- `app f b` for an `f` from `Nat` to `Nat`, or the operation itself when `f` is a `natOpFun` with its
@@ -451,6 +547,9 @@ def IRExpr.optNat {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
   | .cons h t => .cons h.optNat t.optNat
   | .listCase z c xs => .listCase z.optNat c.optNat xs.optNat
   | .listFold z c xs => .listFold z.optNat c.optNat xs.optNat
+  | .listFoldFun z c xs => .listFoldFun z.optNat c.optNat xs.optNat
+  | .natFoldStop z s n => .natFoldStop z.optNat s.optNat n.optNat
+  | .listFoldStop z c xs => .listFoldStop z.optNat c.optNat xs.optNat
   | .lam body => .lam body.optNat
   | .app f u => appOpt f.optNat u.optNat
   | .letIn e body => .letIn e.optNat body.optNat
