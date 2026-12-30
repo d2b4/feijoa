@@ -188,3 +188,4 @@ import Combinatorics.FiniteSumTypes
 import Programs.BoolTest
 import Programs.KeyEq
 import Programs.AssocList
+import Programs.FiniteMap
