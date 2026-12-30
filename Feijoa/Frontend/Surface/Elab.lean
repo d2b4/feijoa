@@ -11,7 +11,7 @@ Untrusted total surface-to-core elaborator (`M5.2`, ADR-15):
   type position, general recursive `reifyCode` for type formers under `U l`, and
   multi-step `lift^k` for `U j` under `U l` (`j < l`).
 - Dual `let` lowering: annotated sharing beta-redex when non-dependent and used `≥ 2`
-  times, definitional zeta-expansion otherwise (validated via `letBetaAnn`/`letZeta`).
+  times or where it can run again, definitional zeta-expansion otherwise (validated via `letBetaAnn`/`letZeta`).
 - Optional eliminator motives (`emptyRec _`, `boolRec _`, `natRec _`, `sumRec _`,
   `listRec _`, `s1Rec _`) with depth-indexed `_m<depth>` motive inference.
 - 100% coverage of all `F1`–`F4` core constructs (`abort`, `split`, `coe`, `hcom`, `com`,
@@ -784,9 +784,34 @@ def elabMethodHead? (env : ElabEnv) (lctx : List LocalEntry) (st : ElabState) (f
         | structs => .error (.ambiguousMethod env.mod env.decl env.span f structs)
     | _ => .ok none
 
+/-- Whether a use of `.lvar i` in `t` can run more than once each time that `t` runs: it is in the body of a
+    function, or in the step of a recursion over `Nat` or `List`. The body of a `let` that stayed a
+    β-redex runs once. Uses that `scanVarUsage` calls dependent are not looked for. -/
+def ETm.runsAgain (i : Nat) : ETm → Bool
+  | .binOp .app (.binOp .ann (.lam _ _ b) _) v => b.runsAgain (i + 1) || v.runsAgain i
+  | .binOp _ a b => a.runsAgain i || b.runsAgain i
+  | .unOp _ a => a.runsAgain i
+  | .lam _ _ b => b.countVar (i + 1) != 0
+  | .natRec _ _ z _ _ s n => z.runsAgain i || s.countVar (i + 2) != 0 || n.runsAgain i
+  | .listRec _ _ z _ _ _ s xs => z.runsAgain i || s.countVar (i + 3) != 0 || xs.runsAgain i
+  | .boolRec _ _ u a b => u.runsAgain i || a.runsAgain i || b.runsAgain i
+  | .sumRec _ _ _ a _ b u => a.runsAgain (i + 1) || b.runsAgain (i + 1) || u.runsAgain i
+  | .truncRec _ _ _ f _ u => f.runsAgain (i + 1) || u.runsAgain i
+  | .emptyRec _ _ u | .s1Rec _ _ _ _ _ u | .suspRec _ _ _ _ _ _ _ u | .quotRec _ _ _ _ _ _ u
+  | .pushoutRec _ _ _ _ _ _ _ _ _ u | .idRec _ _ _ _ _ u _ => u.runsAgain i
+  | _ => false
+
+/-- A value that takes no steps to compute: a variable, a constant of the language, or a function. -/
+def ETm.isWorkFree : ETm → Bool
+  | .binOp .ann a _ => a.isWorkFree
+  | .leaf (.gvar ..) => false
+  | .lvar _ | .leaf _ | .lam .. => true
+  | _ => false
+
 /-- The tail of `.letIn` once the value and the body are elaborated (issues #97, #98, #100): zonk,
     then either keep the binding as a β-redex, sharing the value, or substitute the zonked value
-    into the zonked body. Returns the term and its type. `st1` is the state before the body was
+    into the zonked body. Substituting is for a dependent use, and for a single use that runs at most
+    once or costs nothing (issue #593). Returns the term and its type. `st1` is the state before the body was
     elaborated and `st2` the state after; `annotated` is whether the `let` had a type annotation. -/
 def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : List LocalEntry)
     (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
@@ -810,7 +835,7 @@ def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : Li
   let canBeta :=
     !AZ.hasAnyMeta && !bodyTyZ.hasAnyMeta &&
     usesInTy == 0 && !uBody.depUse && synthTyClean
-  if uses != 1 && canBeta then
+  if (uses != 1 || (bodyZ.runsAgain 0 && !eValZ.isWorkFree)) && canBeta then
     let piNm := pickFreshGenName freshMotiveName lctx globals [decl]
     (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit piNm A' bodyTy)) eVal', retTy)
   else
@@ -2215,8 +2240,8 @@ mutual
                     | .ok chain => do
                         let (st2, tmOut, tyOut) ← applyStructProjChain env dctx.length Φ lctx chain st1 e' eTyFolded
                         fin st2 tmOut tyOut
-        -- Dual `let` lowering: annotated sharing beta-redex (non-dep & used 0 or >= 2) vs.
-        -- zeta-expansion
+        -- Dual `let` lowering: annotated sharing beta-redex (non-dep, and used 0 or >= 2 times or
+        -- where it can run again) vs. zeta-expansion
         | .letIn x ty? eVal body => do
             let (st1, eVal', A') ←
               match ty? with
