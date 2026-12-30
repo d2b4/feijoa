@@ -802,7 +802,10 @@ def elabMethodHead? (env : ElabEnv) (lctx : List LocalEntry) (st : ElabState) (f
 
 /-- Whether a use of `.lvar i` in `t` can run more than once each time that `t` runs: it is in the body of a
     function, or in the step of a recursion over `Nat` or `List`. The body of a `let` that stayed a
-    β-redex runs once. Uses that `scanVarUsage` calls dependent are not looked for. -/
+    β-redex runs once. Uses that `scanVarUsage` calls dependent are not looked for, because the `let`
+    is expanded for them anyway: those in types, path abstractions and cells, in the first part of a pair,
+    and in the branches of `s1Rec`, `quotRec` and `pushoutRec`, among others. Nor are those in the proofs
+    that `truncRec` and `quotRec` carry, which do not run. -/
 def ETm.runsAgain (i : Nat) : ETm → Bool
   | .binOp .app (.binOp .ann (.lam _ _ b) _) v => b.runsAgain (i + 1) || v.runsAgain i
   | .binOp _ a b => a.runsAgain i || b.runsAgain i

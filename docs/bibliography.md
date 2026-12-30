@@ -542,9 +542,9 @@ Moves a `let` inwards to the branch that uses it, and never into a function, in 
 
 ### Peyton Jones and Marlow 1999
 
-Simon Peyton Jones and Simon Marlow. *Secrets of the Glasgow Haskell Compiler Inliner.* Workshop on Implementing Declarative Languages, 1999. [authors' version](https://www.microsoft.com/en-us/research/wp-content/uploads/2002/07/inline.pdf)
+Simon Peyton Jones and Simon Marlow. *Secrets of the Glasgow Haskell Compiler Inliner.* Workshop on Implementing Declarative Languages, 1999. [authors' version](https://www.microsoft.com/en-us/research/wp-content/uploads/2002/07/inline.pdf) · journal version, 2002: [doi:10.1017/S0956796802004331](https://doi.org/10.1017/S0956796802004331)
 
-Section 2.2 says why a value with a single use must not be moved into a function: it is then computed at each call, and the program can become slower without bound. The elaborator follows this for `let` ([Elaborator choice](design/elaborator.md)). [GHC 9.12.1](https://github.com/ghc/ghc/blob/ghc-9.12.1-release/compiler/GHC/Core/Opt/Simplify/Utils.hs#L1515) makes the exception for constants and functions that Feijoa makes (`canInlineInLam`). Read: section 2.2 and the kinds of occurrence that the paper tells apart. Stored copy: `sha256:1aa0cd530e4ca6c220782b8b5fc603b95e1004cc0a25eef6f946adb1918211a5`.
+Section 2.2 says why a value with a single use must not be moved into a function: it is then computed at each call, and the program can become slower without bound. The elaborator follows this for `let` ([Elaborator choice](design/elaborator.md)). [GHC 9.12.1](https://github.com/ghc/ghc/blob/ghc-9.12.1-release/compiler/GHC/Core/Opt/Simplify/Utils.hs#L1515) makes the exception for constants and functions that Feijoa makes (`canInlineInLam`). Read, in the workshop version: section 2.2 and the kinds of occurrence that the paper tells apart. Stored copy: `sha256:1aa0cd530e4ca6c220782b8b5fc603b95e1004cc0a25eef6f946adb1918211a5`.
 
 ### Rocq division of naturals
 

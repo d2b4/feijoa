@@ -77,7 +77,7 @@ end
 
 These follow from how extraction works at `1322fb8`, and each can go when its cause does.
 
-- Pass a pair to a function if you need both of its parts. A `let` whose value is a pair is [computed again for each part](https://github.com/d2b4/feijoa/issues/593).
+- Pass a slow value to a function instead of naming it with `let`, in two cases: it is a pair and you need both of its parts, or you use it inside a `fun` that is in the first part of a pair. There a `let` is [computed again at each use or call](https://github.com/d2b4/feijoa/issues/593). The second case is the simplest one of a use that the elaborator [calls dependent](elaborator.md).
 - Do not call a recursive result in a branch that may not need it without [delaying it](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/design-goals.md).
 - Do not transport between implementations in a program. The extractor [refuses most of these](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/queue-trial.md).
 
