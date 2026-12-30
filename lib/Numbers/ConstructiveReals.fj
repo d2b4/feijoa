@@ -1,0 +1,364 @@
+-- Ported from Quince: theories/Numbers/ConstructiveReals.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The constructive reals as an interface: an Archimedean constructive ordered field in which
+-- every Cauchy approximation has a limit, with no decidable trichotomy. Two elements are
+-- `e`-close when each is below the other plus `e`; at a positive rational this is the closeness
+-- `closeness_cof` of a premetric space (`Numbers.Premetric`). A field is Archimedean when a
+-- rational lies strictly between any two elements `x < y`, and an Archimedean field is
+-- a premetric space. So a Cauchy approximation has at most one limit, and being the constructive
+-- reals is a property. The rationals are Archimedean, and there the closeness is
+-- `Numbers.PremetricQ`'s. The notions are the HoTT Book's (sections 11.2 and 11.3.4).
+--
+-- A `Context` instance of `IsConstructiveOrderedField` or `IsConstructiveReals` is an instance
+-- binder (ADR-19); the operations of `IsConstructiveReals` are explicit arguments. `Qed` and an
+-- `Example` are `theorem`, a `Definition` or `Instance` with a term body is `def`, `merely` is
+-- `Trunc`, `<->` is the pair of the two implications, and `Funext` is dropped (proved in Feijoa).
+-- Quince's elements `a`, `b` are `x`, `y`, since `a` is a universe level here, and so the `x` of
+-- `lt_plus_of_sub_lt` and `sub_lt_of_lt_plus` is `t`; `u`, `v`, `w` of `close_triangular_lt` are
+-- `x`, `y`, `t` for the same reason.
+
+module Numbers.ConstructiveReals
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Integers
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Apartness
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.ApartRing
+import Hierarchy.Field
+import Hierarchy.PseudoOrder
+import Hierarchy.PseudoOrderedRing
+import Hierarchy.ConstructiveOrderedField
+import Hierarchy.OrderedRing
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Int
+import Numbers.Rationals
+import Numbers.RationalsRing
+import Numbers.RationalsField
+import Numbers.RationalsOrder
+import Numbers.RationalsOrderedField
+import Numbers.RationalsTactic
+import Numbers.RationalsMinMax
+import Numbers.RationalsConstructive
+import Numbers.OfQConstructive
+import Numbers.QPos
+import Numbers.Premetric
+import Numbers.PremetricQ
+
+section Closeness
+  universe u a v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {apRel : Apart.{u, a} A} {rec : Recip.{u, a} A z apRel}
+    {le : Le.{u, v} A} {lt : Lt.{u, w} A} {meet : Meet.{u} A} {join : Join.{u} A}
+    [COF : IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join]
+  include COF
+
+  -- ==========================================================================
+  -- 1. Closeness
+  -- ==========================================================================
+
+  def close (e : Q) (x y : A) : U w :=
+    lt x (plus y (cof_of_Q.{u, a, v, w} {{COF}} e)) *
+      lt y (plus x (cof_of_Q.{u, a, v, w} {{COF}} e))
+
+  def close_sym (e : Q) (x y : A) (c : close.{u, a, v, w} {{COF}} e x y) :
+      close.{u, a, v, w} {{COF}} e y x :=
+    (snd c, fst c)
+
+  theorem close_refl (e : Q) (p : lt_Q zero_Q e) (x : A) : close.{u, a, v, w} {{COF}} e x x :=
+    let q := pseudo_lt_plus_pos.{u, a, v, w} {{COF.cof_ring_order}} x
+      (cof_of_Q.{u, a, v, w} {{COF}} e) (cof_of_Q_pos.{u, a, v, w} {{COF}} e p) in
+    (q, q)
+
+  -- Closeness at a positive rational `e` is the closeness of a premetric space. `within_cof_Q`
+  -- shows that at `Q` it agrees with `closeness_Q`.
+  def closeness_cof : Closeness.{u, w} A :=
+    fun e x y => close.{u, a, v, w} {{COF}} (fst e) x y
+
+  -- ==========================================================================
+  -- 2. The Archimedean property
+  -- ==========================================================================
+
+  def IsCofArchimedean : U (max u w) :=
+    Pi (x y : A) -> lt x y ->
+      Trunc (Sigma (q : Q) *
+        (lt x (cof_of_Q.{u, a, v, w} {{COF}} q) * lt (cof_of_Q.{u, a, v, w} {{COF}} q) y))
+
+  -- ==========================================================================
+  -- 3. An Archimedean field is a premetric space
+  -- ==========================================================================
+
+  theorem lt_plus_of_sub_lt (x y t : A) (p : lt (plus x (neg y)) t) : lt x (plus y t) :=
+    transport.{u, w} (fun s => lt s (plus y t))
+      (abgroup_op_inv_cancel.{u} COF.cof_field.field_cring.ring_plus_group y x)
+      (COF.cof_ring_order.pseudo_ordered_ring_plus_lt_l y (plus x (neg y)) t p)
+
+  theorem sub_lt_of_lt_plus (x y t : A) (p : lt x (plus y t)) : lt (plus x (neg y)) t :=
+    pseudo_plus_lt_cancel_l.{u, a, v, w} {{COF.cof_ring_order}} y (plus x (neg y)) t
+      (transport.{u, w} (fun s => lt s (plus y t))
+        (sym.{u} (abgroup_op_inv_cancel.{u} COF.cof_field.field_cring.ring_plus_group y x)) p)
+
+  theorem cof_lt_trans (x y t : A) (p : lt x y) (q : lt y t) : lt x t :=
+    let PO := COF.cof_ring_order.pseudo_ordered_ring_order.fullpseudo_pseudo in
+    (isstrictorder_pseudoorder.{u, a, w} {{PO}}).strict_order_transitive x y t p q
+
+  theorem close_lt_mono (d e : Q) (x y : A) (p : lt_Q d e)
+      (c : lt x (plus y (cof_of_Q.{u, a, v, w} {{COF}} d))) :
+      lt x (plus y (cof_of_Q.{u, a, v, w} {{COF}} e)) :=
+    let gd : A := cof_of_Q.{u, a, v, w} {{COF}} d in
+    let ge : A := cof_of_Q.{u, a, v, w} {{COF}} e in
+    cof_lt_trans.{u, a, v, w} {{COF}} x (plus y gd) (plus y ge) c
+      (COF.cof_ring_order.pseudo_ordered_ring_plus_lt_l y gd ge
+        (cof_of_Q_lt.{u, a, v, w} {{COF}} d e p))
+
+  theorem close_mono (d e : Q) (x y : A) (p : lt_Q d e)
+      (c : close.{u, a, v, w} {{COF}} d x y) : close.{u, a, v, w} {{COF}} e x y :=
+    (close_lt_mono.{u, a, v, w} {{COF}} d e x y p (fst c),
+     close_lt_mono.{u, a, v, w} {{COF}} d e y x p (snd c))
+
+  theorem close_triangular_lt (e d : Q) (x y t : A)
+      (p : lt x (plus y (cof_of_Q.{u, a, v, w} {{COF}} e)))
+      (q : lt y (plus t (cof_of_Q.{u, a, v, w} {{COF}} d))) :
+      lt x (plus t (cof_of_Q.{u, a, v, w} {{COF}} (plus_Q e d))) :=
+    let G := COF.cof_field.field_cring.ring_plus_group in
+    let ge : A := cof_of_Q.{u, a, v, w} {{COF}} e in
+    let gd : A := cof_of_Q.{u, a, v, w} {{COF}} d in
+    transport.{u, w} (fun s => lt x s)
+      (trans.{u} (sym.{u} (G.sg_assoc t gd ge))
+        (ap.{u, u} (plus t)
+          (trans.{u} (G.abgroup_comm gd ge) (sym.{u} (cof_of_Q_plus.{u, a, v, w} {{COF}} e d)))))
+      (cof_lt_trans.{u, a, v, w} {{COF}} x (plus y ge) (plus (plus t gd) ge) p
+        (pseudo_plus_lt_r.{u, a, v, w} {{COF.cof_ring_order}} y (plus t gd) ge q))
+
+  -- Below `y` by every positive rational, `x` is not above `y`: a rational `q` below `x - y`
+  -- would give `x < y + q < x`.
+  theorem not_lt_of_close_all (arch : IsCofArchimedean.{u, a, v, w} {{COF}}) (x y : A)
+      (c : Pi (e : Qpos) -> lt x (plus y (cof_of_Q.{u, a, v, w} {{COF}} (fst e)))) :
+      lt y x -> Empty :=
+    fun l =>
+      let PR := COF.cof_ring_order in
+      let g : Q -> A := cof_of_Q.{u, a, v, w} {{COF}} in
+      let s : A := plus x (neg y) in
+      truncRecProp.{w, 0} isPropEmpty
+        (fun (r : Sigma (q : Q) * (lt z (g q) * lt (g q) s)) =>
+          let q := fst r in
+          let k : lt (plus y (g q)) x :=
+            transport.{u, w} (fun t => lt (plus y (g q)) t)
+              (abgroup_op_inv_cancel.{u} COF.cof_field.field_cring.ring_plus_group y x)
+              (PR.pseudo_ordered_ring_plus_lt_l y (g q) s (snd (snd r))) in
+          PR.pseudo_ordered_ring_order.fullpseudo_pseudo.pseudo_order_antisym x (plus y (g q))
+            (c (q, cof_of_Q_pos_reflect.{u, a, v, w} {{COF}} q (fst (snd r))), k))
+        (arch z s (fst (pseudo_lt_minus_pos.{u, a, v, w} {{PR}} y x) l))
+
+  -- For `x` within `e` of `y`, rationals `q1` above `x - y` and `q2` above `y - x`, both below
+  -- `e`; the larger of `q1`, `q2` and `e / 2` is a smaller index at which they are close.
+  theorem close_rounded (arch : IsCofArchimedean.{u, a, v, w} {{COF}}) (e : Qpos) (x y : A)
+      (c : close.{u, a, v, w} {{COF}} (fst e) x y) :
+      Trunc (Sigma (d : Qpos) * Sigma (d_prime : Qpos) *
+        ((e = qpos_plus d d_prime) * close.{u, a, v, w} {{COF}} (fst d) x y)) :=
+    let FP := COF.cof_ring_order.pseudo_ordered_ring_order in
+    let g : Q -> A := cof_of_Q.{u, a, v, w} {{COF}} in
+    let ge : A := g (fst e) in
+    let s : A := plus x (neg y) in
+    let t : A := plus y (neg x) in
+    let below : Pi (r : A) (q m : Q) -> lt r (g q) -> le_Q q m -> lt r (g m) :=
+      fun r q m l p =>
+        pseudo_lt_le_trans.{u, a, v, w} {{FP}} r (g q) (g m) l
+          (cof_of_Q_le.{u, a, v, w} {{COF}} q m p) in
+    truncRecProp.{w, w} isPropTrunc.{w}
+      (fun (r1 : Sigma (q : Q) * (lt s (g q) * lt (g q) ge)) =>
+        truncRecProp.{w, w} isPropTrunc.{w}
+          (fun (r2 : Sigma (q : Q) * (lt t (g q) * lt (g q) ge)) =>
+            let q1 : Q := fst r1 in
+            let q2 : Q := fst r2 in
+            let h : Q := fst (qpos_half e) in
+            let k : Q := Q_max q1 q2 in
+            let m : Q := Q_max k h in
+            let km : le_Q k m := Q_le_max_l k h in
+            let mpos : lt_Q zero_Q m :=
+              Q_lt_le_trans zero_Q h m (snd (qpos_half e)) (Q_le_max_r k h) in
+            let me : lt_Q m (fst e) :=
+              Q_max_lt (fst e) k h
+                (Q_max_lt (fst e) q1 q2
+                  (cof_of_Q_lt_reflect.{u, a, v, w} {{COF}} q1 (fst e) (snd (snd r1)))
+                  (cof_of_Q_lt_reflect.{u, a, v, w} {{COF}} q2 (fst e) (snd (snd r2))))
+                (Q_half_lt (fst e) (snd e)) in
+            let d : Qpos := (m, mpos) in
+            let d_prime := qpos_diff m (fst e) me in
+            inTrunc
+              (d, (d_prime, (@path_qpos e (qpos_plus d d_prime) (qpos_diff_pr m (fst e) me),
+                (lt_plus_of_sub_lt.{u, a, v, w} {{COF}} x y (g m)
+                   (below s q1 m (fst (snd r1)) (Q_le_trans q1 k m (Q_le_max_l q1 q2) km)),
+                 lt_plus_of_sub_lt.{u, a, v, w} {{COF}} y x (g m)
+                   (below t q2 m (fst (snd r2)) (Q_le_trans q2 k m (Q_le_max_r q1 q2) km)))))))
+          (arch t ge (sub_lt_of_lt_plus.{u, a, v, w} {{COF}} y x ge (snd c))))
+      (arch s ge (sub_lt_of_lt_plus.{u, a, v, w} {{COF}} x y ge (fst c)))
+
+  theorem ispremetric_cof (arch : IsCofArchimedean.{u, a, v, w} {{COF}}) :
+      IsPreMetric.{u, w} (closeness_cof.{u, a, v, w} {{COF}}) :=
+    let PO := COF.cof_ring_order.pseudo_ordered_ring_order.fullpseudo_pseudo in
+    let g : Q -> A := cof_of_Q.{u, a, v, w} {{COF}} in
+    let hm : Pi (e : Qpos) (x y : A) -> isProp.{w} (close.{u, a, v, w} {{COF}} (fst e) x y) :=
+      fun e x y =>
+        isPropProd.{w, w} (PO.pseudo_order_mere x (plus y (g (fst e))))
+          (PO.pseudo_order_mere y (plus x (g (fst e)))) in
+    IsPreMetric_mk
+      hm
+      (fun e x => close_refl.{u, a, v, w} {{COF}} (fst e) (snd e) x)
+      (fun e x y => close_sym.{u, a, v, w} {{COF}} (fst e) x y)
+      (fun x y c =>
+        nlt_antisym.{u, a, w} {{PO}} x y
+          (not_lt_of_close_all.{u, a, v, w} {{COF}} arch y x (fun e => snd (c e)))
+          (not_lt_of_close_all.{u, a, v, w} {{COF}} arch x y (fun e => fst (c e))))
+      (fun x y t e d p q =>
+        (close_triangular_lt.{u, a, v, w} {{COF}} (fst e) (fst d) x y t (fst p) (fst q),
+         transport.{0, w} (fun r => lt t (plus x (g r))) (Q_plus_comm (fst d) (fst e))
+           (close_triangular_lt.{u, a, v, w} {{COF}} (fst d) (fst e) t y x (snd q) (snd p))))
+      (fun e x y =>
+        (close_rounded.{u, a, v, w} {{COF}} arch e x y,
+         truncRecProp.{w, w} (hm e x y)
+           (fun (r : Sigma (d : Qpos) * Sigma (d_prime : Qpos) *
+               ((e = qpos_plus d d_prime) * close.{u, a, v, w} {{COF}} (fst d) x y)) =>
+             let d := fst r in
+             let d_prime := fst (snd r) in
+             transport.{0, w} (fun (t : Qpos) => close.{u, a, v, w} {{COF}} (fst t) x y)
+               (sym (fst (snd (snd r))))
+               (close_mono.{u, a, v, w} {{COF}} (fst d) (plus_Q (fst d) (fst d_prime)) x y
+                 (strict_ordered_ring_lt_plus_pos.{0, 0, 0} isstrictorderedring_Q (fst d)
+                   (fst d_prime) (snd d_prime))
+                 (snd (snd (snd r)))))))
+end Closeness
+
+-- ============================================================================
+-- 4. The interface `IsConstructiveReals`; limits are unique
+-- ============================================================================
+
+structure IsConstructiveReals.{u, a, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (apRel : Apart.{u, a} A) (rec : Recip.{u, a} A z apRel) (le : Le.{u, v} A) (lt : Lt.{u, w} A)
+    (meet : Meet.{u} A) (join : Join.{u} A) : U (max u (max a (max v w))) where
+  cr_field : IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join;
+  cr_archimedean : IsCofArchimedean.{u, a, v, w} {{cr_field}};
+  cr_limit : Pi (x : Approximation.{u, w} (closeness_cof.{u, a, v, w} {{cr_field}})) ->
+    Sigma (l : A) * IsApproxLimit.{u, w} x l
+end
+
+section ConstructiveReals
+  universe u a v w
+  variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
+    {neg : Neg.{u} A} {apRel : Apart.{u, a} A} {rec : Recip.{u, a} A z apRel}
+    {le : Le.{u, v} A} {lt : Lt.{u, w} A} {meet : Meet.{u} A} {join : Join.{u} A}
+    [CR : IsConstructiveReals.{u, a, v, w} plus mult z o neg apRel rec le lt meet join]
+  include CR
+
+  def ispremetric_cr : IsPreMetric.{u, w} (closeness_cof.{u, a, v, w} {{CR.cr_field}}) :=
+    ispremetric_cof.{u, a, v, w} {{CR.cr_field}} CR.cr_archimedean
+
+  -- In the constructive reals the limit of a constant approximation is its value.
+  theorem cr_limit_const (c : A) :
+      fst (CR.cr_limit (const_approximation.{u, w} (ispremetric_cr.{u, a, v, w} {{CR}}) c)) = c :=
+    let PM := ispremetric_cr.{u, a, v, w} {{CR}} in
+    let x := const_approximation.{u, w} PM c in
+    approx_limit_unique.{u, w} PM x (fst (CR.cr_limit x)) c (snd (CR.cr_limit x))
+      (approx_limit_const.{u, w} PM c)
+end ConstructiveReals
+
+-- Cauchy completeness gives the limit itself, but the limit is unique
+-- (`approx_limit_unique`), so being the constructive reals is a property.
+theorem ishprop_isconstructivereals.{u, a, v, w} {A : U u}
+    (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (o : One.{u} A) (neg : Neg.{u} A)
+    (apRel : Apart.{u, a} A) (rec : Recip.{u, a} A z apRel) (le : Le.{u, v} A) (lt : Lt.{u, w} A)
+    (meet : Meet.{u} A) (join : Join.{u} A) :
+    isProp.{max u (max a (max v w))}
+      (IsConstructiveReals.{u, a, v, w} plus mult z o neg apRel rec le lt meet join) :=
+  let K : U (max u (max a (max v w))) :=
+    IsConstructiveOrderedField.{u, a, v, w} plus mult z o neg apRel rec le lt meet join in
+  let Arch : K -> U (max u w) := fun F => IsCofArchimedean.{u, a, v, w} {{F}} in
+  let Limit : K -> U (max u w) :=
+    fun F =>
+      Pi (x : Approximation.{u, w} (closeness_cof.{u, a, v, w} {{F}})) ->
+        Sigma (l : A) * IsApproxLimit.{u, w} x l in
+  let hArch : Pi (F : K) -> isProp.{max u w} (Arch F) :=
+    fun F f g => <i> fun x y p => (isPropTrunc.{w} (f x y p) (g x y p)) @ i in
+  let hRest : Pi (F : K) -> isProp.{max u w} (Arch F * Limit F) :=
+    fun F s t =>
+      <i> ((hArch F (fst s) (fst t)) @ i,
+           fun x =>
+             (ishprop_approx_limit.{u, w} (ispremetric_cof.{u, a, v, w} {{F}} (fst s)) x
+               (snd s x) (snd t x)) @ i) in
+  let hS : isProp.{max u (max a (max v w))} (Sigma (F : K) * (Arch F * Limit F)) :=
+    @isPropSigma.{max u (max a (max v w)), max u w} K (fun F => Arch F * Limit F)
+      (ishprop_isconstructiveorderedfield.{u, a, v, w} plus mult z o neg apRel rec le lt meet join)
+      hRest in
+  fun c d =>
+    let sc : Sigma (F : K) * (Arch F * Limit F) :=
+      (c.cr_field, (c.cr_archimedean, c.cr_limit)) in
+    let sd : Sigma (F : K) * (Arch F * Limit F) :=
+      (d.cr_field, (d.cr_archimedean, d.cr_limit)) in
+    let q : sc = sd := hS sc sd in
+    <i> @IsConstructiveReals_mk.{u, a, v, w} A plus mult z o neg apRel rec le lt meet join
+      (fst (q @ i)) (fst (snd (q @ i))) (snd (snd (q @ i)))
+
+-- ============================================================================
+-- 5. The rationals
+-- ============================================================================
+
+-- The midpoint of `x < y` lies between them, so the rationals are Archimedean as a constructive
+-- ordered field.
+theorem iscofarchimedean_Q : IsCofArchimedean.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} :=
+  fun x y p =>
+    let m : Q := Q_mid x y in
+    let e := sym (cof_of_Q_Q m) in
+    inTrunc
+      (m, (transport (fun t => lt_Q x t) e (Q_mid_lt_l x y p),
+           transport (fun t => lt_Q t y) e (Q_mid_lt_r x y p)))
+
+-- Closeness at `Q` is decided by computation.
+theorem close_Q :
+    close.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} (frac (int_of_nat 1) (int_of_nat 2) tt)
+      zero_Q (frac (int_of_nat 1) (int_of_nat 3) tt) :=
+  (<i> true, <i> true)
+
+theorem Q_close_of_lt (e x y : Q) (p : lt_Q x (plus_Q y e)) (q : lt_Q y (plus_Q x e)) :
+    lt_Q (neg_Q e) (plus_Q x (neg_Q y)) * lt_Q (plus_Q x (neg_Q y)) e :=
+  let l : lt_Q (neg_Q e) (plus_Q x (neg_Q y)) := by { linarith isorderedfield_Q } in
+  let r : lt_Q (plus_Q x (neg_Q y)) e := by { linarith isorderedfield_Q } in
+  (l, r)
+
+theorem Q_lt_of_close (e x y : Q) (p : lt_Q (neg_Q e) (plus_Q x (neg_Q y)))
+    (q : lt_Q (plus_Q x (neg_Q y)) e) : lt_Q x (plus_Q y e) * lt_Q y (plus_Q x e) :=
+  let l : lt_Q x (plus_Q y e) := by { linarith isorderedfield_Q } in
+  let r : lt_Q y (plus_Q x e) := by { linarith isorderedfield_Q } in
+  (l, r)
+
+-- At `Q` the closeness of the ordered field is `Numbers.PremetricQ`'s: `q < r + e` and
+-- `r < q + e` exactly when `- e < q - r < e`.
+theorem within_cof_Q (e : Qpos) (q r : Q) :
+    (closeness_cof.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} e q r -> closeness_Q e q r) *
+      (closeness_Q e q r -> closeness_cof.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} e q r) :=
+  let h := cof_of_Q_Q (fst e) in
+  (fun c =>
+     Q_close_of_lt (fst e) q r (transport (fun t => lt_Q q (plus_Q r t)) h (fst c))
+       (transport (fun t => lt_Q r (plus_Q q t)) h (snd c)),
+   fun c =>
+     let s := Q_lt_of_close (fst e) q r (fst c) (snd c) in
+     (transport (fun t => lt_Q q (plus_Q r t)) (sym h) (fst s),
+      transport (fun t => lt_Q r (plus_Q q t)) (sym h) (snd s)))
+
+-- The constant approximation at `1/3` converges to `1/3`.
+theorem approx_limit_const_Q :
+    IsApproxLimit.{0, 0}
+      (const_approximation.{0, 0}
+        (ispremetric_cof.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} iscofarchimedean_Q)
+        (frac (int_of_nat 1) (int_of_nat 3) tt))
+      (frac (int_of_nat 1) (int_of_nat 3) tt) :=
+  approx_limit_const.{0, 0}
+    (ispremetric_cof.{0, 0, 0, 0} {{isconstructiveorderedfield_Q}} iscofarchimedean_Q)
+    (frac (int_of_nat 1) (int_of_nat 3) tt)

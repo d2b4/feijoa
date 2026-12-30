@@ -22,7 +22,7 @@
 | `nat_min` | 10⁷ and 10⁷ | 0.7 s, 1.0 GB | under 0.01 s, 9 MB |
 | `nat_div` | 10⁹ by 3 | killed, over 12 GB | 1.8 s, 9 MB |
 
-- **What got worse:** a recursion that does work after its call, run inside `feijoa`. A review of #569 found it with `nat_min`, whose step `succ (ih b')` is now one of the recognized shapes. A minimum that adds two at each step still shows it, on two equal numbers. "Before" is `main` at `9fb4007`.
+- **What got worse:** a recursion that does work after its call, run inside `feijoa`. A review of #569 found it with `nat_min`, whose step `succ (ih b')` is now one of the recognized shapes. A minimum that adds two at each step still shows it, on two equal numbers. "Before" is `main` at `9fb4007`. The program recurses on `a` and `b` together, with `zero` when either is `zero` and `succ (succ (f a' b'))` otherwise.
 
 | Equal inputs | `--run`, before | `--run`, after | Compiled, before | Compiled, after |
 | --- | --- | --- | --- | --- |

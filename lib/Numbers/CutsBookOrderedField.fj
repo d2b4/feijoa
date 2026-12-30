@@ -1,0 +1,51 @@
+-- Ported from Quince: theories/Numbers/CutsBookOrderedField.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The Dedekind cuts form an ordered Archimedean field in the HoTT Book's sense (Theorem 11.2.8,
+-- p. 381): `IsBookOrderedField` of `Numbers.BookOrderedField` at `Cut`, with a rational strictly
+-- between any two cuts `x < y`. Archimedean is `IsCofArchimedean` of
+-- `Numbers.ConstructiveReals`, through the embedding `cof_of_Q` of the rationals that every such
+-- field has; `Numbers.CutsConstructiveReals` proves it (`iscofarchimedean_cut`).
+--
+-- `Qed` and an `Example` are `theorem`, `merely` is `Trunc`, and `Univalence` is dropped (proved
+-- in Feijoa). The field, which Quince finds by instance search, is passed explicitly.
+
+module Numbers.CutsBookOrderedField
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.ConstructiveOrderedField
+import Numbers.Rationals
+import Numbers.ConstructiveReals
+import Numbers.Cuts
+import Numbers.CutsOrder
+import Numbers.CutsRing
+import Numbers.CutsApart
+import Numbers.CutsMinMax
+import Numbers.CutsConstructiveField
+import Numbers.CutsConstructiveReals
+import Numbers.BookOrderedField
+
+-- ============================================================================
+-- 1. Theorem 11.2.8
+-- ============================================================================
+
+-- The HoTT Book's Theorem 11.2.8.
+theorem cut_book_ordered_archimedean :
+    @IsBookOrderedField.{1, 0, 0, 0} Cut plus_cut mult_cut zero_cut one_cut neg_cut apart_cut
+        le_cut lt_cut meet_cut join_cut *
+      @IsCofArchimedean.{1, 0, 0, 0} Cut plus_cut mult_cut zero_cut one_cut neg_cut apart_cut
+        recip_cut le_cut lt_cut meet_cut join_cut isconstructiveorderedfield_cut :=
+  (@isbookorderedfield_cof.{1, 0, 0, 0} Cut plus_cut mult_cut zero_cut one_cut neg_cut apart_cut
+     recip_cut le_cut lt_cut meet_cut join_cut isconstructiveorderedfield_cut,
+   iscofarchimedean_cut)
+
+-- ============================================================================
+-- 2. Examples
+-- ============================================================================
+
+-- A positive sum of cuts has a positive summand, clause (vi).
+theorem cut_pos_plus (x y : Cut) (p : cut_lt zero_cut (plus_cut x y)) :
+    Trunc (Sum (cut_lt zero_cut x) (cut_lt zero_cut y)) :=
+  (fst cut_book_ordered_archimedean).bof_pos_plus x y p
