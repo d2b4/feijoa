@@ -63,6 +63,18 @@ PROGRAMS = {
     "carry": ("def f (n : Nat) : Bool -> Bool := match n return (k. Bool -> Bool) with | zero => fun a => a"
               " | succ k => fun a => f k (match a with | true => false | false => true end) end\n",
               lambda n: f"Path Bool (f {2 * (n // 2)} true) true := <i> true"),
+    # These two show what bounds the depth. With the default --fuel they should end with OUT_OF_FUEL, and
+    # not with an overflow of the stack. h n applies neg 2^n times, each to a result not computed yet.
+    "nested": ("def neg (b : Bool) : Bool := match b with | true => false | false => true end\n"
+               "def h (n : Nat) : Bool -> Bool := match n with | zero => fun x => neg x"
+               " | succ k => fun x => h k (h k x) end\n",
+               lambda n: f"Path Bool (h {n} true) true := <i> true"),
+    # n definitions, each of which needs the one before at the bottom of a recursion 900 deep.
+    "deep definitions": (lambda n: "def neg (b : Bool) : Bool := match b with | true => false | false => true end\n"
+                         "def f (n : Nat) (x : Bool) : Bool := match n with | zero => x | succ k => neg (f k x) end\n"
+                         "def a0 : Bool := true\n"
+                         + "".join(f"def a{i} : Bool := f 900 a{i - 1}\n" for i in range(1, n + 1)),
+                         lambda n: f"Path Bool a{n} true := <i> true"),
     # Two calls on different arguments: 2^n steps in any evaluator.
     "branch": ("def f (n : Nat) : Nat -> Bool := match n return (k. Nat -> Bool) with | zero => fun a => true"
                " | succ k => fun a => match f k (succ a) with | true => f k (succ (succ a)) | false => false end end\n",

@@ -2,12 +2,14 @@
 
 For docs/design/shared-evaluation.md. The language has functions, pairs, numbers with recursion, and
 definitions that can stay folded. `whnf` substitutes and evaluates an argument at each use, as Feijoa's
-`whnfTm` does. `eval` runs a term in an environment of delayed values, each computed at most once.
+`whnfTm` does. `eval` runs a term in an environment. An argument is a cell of a table that `eval` passes
+along, and it is evaluated when it is first needed. The table also keeps the values of definitions.
 
-* `machine_iff`: `eval` answers `r` with some fuel exactly when `whnf` does.
+* `machine_complete`: what `whnf` answers, `eval` answers with the same fuel.
+* `machine_sound`: what `eval` answers, `whnf` answers with some fuel.
 * `machine_mono`: with more fuel, `eval` gives the same answer.
 
-Check it with `lean Model.lean`. It takes about 20 seconds and imports nothing. -/
+Check it with `lean Model.lean`. It imports nothing. -/
 
 inductive Tm : Nat → Type where
   | var (i : Fin n) : Tm n
@@ -114,78 +116,120 @@ def whnf (D : Defs) : Nat → Bool → Tm n → Option (Tm n)
       | m => some (.natRec z s m)
     | t => some t
 
-set_option genSizeOf false in
-mutual
-/-- A value: its parts are delayed. `other` is a stuck term, already read back. -/
+/-! ## The evaluator with a table -/
+
+/-- An argument: a variable of the ambient context, or the number of a cell. -/
+inductive Arg (n : Nat) : Type where
+  | free (i : Fin n)
+  | ref (a : Nat)
+/-- A value: its parts are arguments. `other` is a stuck term, already read back. -/
 inductive Val (n : Nat) : Type where
-  | lam {k : Nat} (b : Tm (k + 1)) (ρ : Fin k → Delayed n)
-  | pair (a b : Delayed n)
+  | lam {k : Nat} (b : Tm (k + 1)) (ρ : Fin k → Arg n)
+  | pair (a b : Arg n)
   | zero
-  | succ (m : Delayed n)
+  | succ (m : Arg n)
   | other (t : Tm n)
-/-- A term, and its value with definitions folded and unfolded. -/
-inductive Delayed (n : Nat) : Type where
-  | mk (tm : Tm n) (folded unfolded : Thunk (Option (Val n)))
-end
+/-- A term in an environment, what it reads back to, and its folded value once that is known. -/
+structure Cell (n : Nat) : Type where
+  {k : Nat}
+  t : Tm k
+  ρ : Fin k → Arg n
+  tm : Tm n
+  val : Option (Val n)
+structure Heap (n : Nat) : Type where
+  next : Nat
+  cell : Nat → Option (Cell n)
+  defs : Nat → Option (Val n)
 
-def Delayed.tm : Delayed n → Tm n | .mk t _ _ => t
-def Delayed.get : Delayed n → Bool → Option (Val n)
-  | .mk _ f _, false => f.get
-  | .mk _ _ v, true => v.get
-def Val.tm : Val n → Tm n
-  | .lam b ρ => .lam (b.sub (up fun i => (ρ i).tm))
-  | .pair a b => .pair a.tm b.tm
+def Heap.tm (H : Heap n) : Arg n → Tm n
+  | .free i => .var i
+  | .ref a => match H.cell a with | some c => c.tm | none => .zero
+abbrev Heap.tms (H : Heap n) (ρ : Fin k → Arg n) : Fin k → Tm n := fun i => H.tm (ρ i)
+def Val.tm (H : Heap n) : Val n → Tm n
+  | .lam b ρ => .lam (b.sub (up (H.tms ρ)))
+  | .pair a b => .pair (H.tm a) (H.tm b)
   | .zero => .zero
-  | .succ m => .succ m.tm
+  | .succ m => .succ (H.tm m)
   | .other t => t
-/-- The unfolded value starts from the folded one, so the two share their work. -/
-def Delayed.make (t : Tm n) (folded : Unit → Option (Val n)) (unfold : Nat → Option (Val n)) :
-    Delayed n :=
-  let f := Thunk.mk folded
-  .mk t f (Thunk.mk fun _ => f.get.bind fun
-    | .other (.const c) => unfold c
-    | v => some v)
 
-mutual
-def eval (D : Defs) : Nat → Bool → {k : Nat} → Tm k → (Fin k → Delayed n) → Option (Val n)
-  | 0, _, _, _, _ => none
-  | G + 1, u, _, t, ρ =>
-    let unfold := fun c => eval D G true (.const c : Tm 0) nil
-    let delay := fun a => Delayed.make (a.sub fun i => (ρ i).tm) (fun _ => eval D G false a ρ) unfold
-    match t with
-    | .var i => (ρ i).get u
-    | .const c => match u, D c with
-      | true, some t => eval D G true t nil
-      | _, _ => some (.other (.const c))
-    | .lam b => some (.lam b ρ)
-    | .pair a b => some (.pair (delay a) (delay b))
-    | .zero => some .zero
-    | .succ m => some (.succ (delay m))
-    | .app f a => (eval D G true f ρ).bind fun
-      | .lam b ρ' => eval D G u b (cons (delay a) ρ')
-      | v => some (.other (.app v.tm (a.sub fun i => (ρ i).tm)))
-    | .fst p => (eval D G true p ρ).bind fun
-      | .pair a _ => a.get u
-      | v => some (.other (.fst v.tm))
-    | .snd p => (eval D G true p ρ).bind fun
-      | .pair _ b => b.get u
-      | v => some (.other (.snd v.tm))
-    | .natRec z s m => evalNat D G u z s ρ (delay m)
-/-- The recursion on a delayed number. The recursive result is itself delayed. -/
-def evalNat (D : Defs) : Nat → Bool → {k : Nat} → Tm k → Tm (k + 2) → (Fin k → Delayed n) →
-    Delayed n → Option (Val n)
-  | 0, _, _, _, _, _, _ => none
-  | G + 1, u, _, z, s, ρ, d => (d.get true).bind fun
-    | .zero => eval D G u z ρ
-    | .succ m => eval D G u s (cons
-        (Delayed.make (Tm.sub (fun i => (cons m ρ i).tm) (.natRec (z.ren Fin.succ) (s.ren (upr (upr Fin.succ))) (.var 0)))
-          (fun _ => evalNat D G false z s ρ m) (fun c => eval D G true (.const c : Tm 0) nil))
-        (cons m ρ))
-    | v => some (.other (.natRec (z.sub fun i => (ρ i).tm) (s.sub (up (up fun i => (ρ i).tm))) v.tm))
-end
+def Heap.put (H : Heap n) (a : Nat) (c : Cell n) : Nat → Option (Cell n) :=
+  fun b => if b = a then some c else H.cell b
+/-- A new cell for `t`. A variable needs none. -/
+def Heap.alloc (H : Heap n) : {k : Nat} → Tm k → (Fin k → Arg n) → Arg n × Heap n
+  | _, .var i, ρ => (ρ i, H)
+  | _, t, ρ => (.ref H.next, ⟨H.next + 1, H.put H.next ⟨t, ρ, t.sub (H.tms ρ), none⟩, H.defs⟩)
+def Heap.setVal (H : Heap n) (a : Nat) (c : Cell n) (v : Val n) : Heap n :=
+  ⟨H.next, H.put a { c with val := some v }, H.defs⟩
+def Heap.setDef (H : Heap n) (c : Nat) (v : Val n) : Heap n :=
+  ⟨H.next, H.cell, fun d => if d = c then some v else H.defs d⟩
 
+/-- An evaluator, to be called with less fuel. -/
+abbrev Ev (n : Nat) := Bool → (k : Nat) → Tm k → (Fin k → Arg n) → Heap n → Option (Val n × Heap n)
 
-/-! ## Proofs -/
+/-- The value of a definition, from the table if it is there. -/
+def unfold (D : Defs) (ev : Ev n) (c : Nat) (H : Heap n) : Option (Val n × Heap n) :=
+  match H.defs c with
+  | some v => some (v, H)
+  | none => match D c with
+    | some t => (ev true 0 t nil H).map fun r => (r.1, r.2.setDef c r.1)
+    | none => some (.other (.const c), H)
+def finish (D : Defs) (ev : Ev n) (u : Bool) (r : Val n × Heap n) : Option (Val n × Heap n) :=
+  match u, r.1 with
+  | true, .other (.const c) => unfold D ev c r.2
+  | _, _ => some r
+/-- The value of an argument, from its cell if it is there. -/
+def force (D : Defs) (ev : Ev n) (u : Bool) (x : Arg n) (H : Heap n) : Option (Val n × Heap n) :=
+  match x with
+  | .free i => some (.other (.var i), H)
+  | .ref a => match H.cell a with
+    | none => none
+    | some c => match c.val with
+      | some v => finish D ev u (v, H)
+      | none => (ev false _ c.t c.ρ H).bind fun r =>
+          (r.2.cell a).bind fun c' => finish D ev u (r.1, r.2.setVal a c' r.1)
+/-- Evaluate `t`. A variable takes no fuel of its own, as with substitution. -/
+def run (D : Defs) (ev : Ev n) (u : Bool) : {k : Nat} → Tm k → (Fin k → Arg n) → Heap n →
+    Option (Val n × Heap n)
+  | _, .var i, ρ, H => force D ev u (ρ i) H
+  | _, t, ρ, H => ev u _ t ρ H
+
+/-- The recursor of a delayed recursive result: its number is the first variable. -/
+def recTm (z : Tm k) (s : Tm (k + 2)) : Tm (k + 1) :=
+  .natRec (z.ren Fin.succ) (s.ren (upr (upr Fin.succ))) (.var 0)
+
+def eval (D : Defs) : Nat → Ev n
+  | 0, _, _, _, _, _ => none
+  | G + 1, u, _, t, ρ, H => match t with
+    | .var i => force D (eval D G) u (ρ i) H
+    | .const c => if u then unfold D (eval D G) c H else some (.other (.const c), H)
+    | .lam b => some (.lam b ρ, H)
+    | .pair a b =>
+      let x := H.alloc a ρ
+      let y := x.2.alloc b ρ
+      some (.pair x.1 y.1, y.2)
+    | .zero => some (.zero, H)
+    | .succ m => let x := H.alloc m ρ; some (.succ x.1, x.2)
+    | .app f a => (run D (eval D G) true f ρ H).bind fun r => match r.1 with
+      | .lam b ρ' => let x := r.2.alloc a ρ; run D (eval D G) u b (cons x.1 ρ') x.2
+      | v => some (.other (.app (v.tm r.2) (a.sub (r.2.tms ρ))), r.2)
+    | .fst p => (run D (eval D G) true p ρ H).bind fun r => match r.1 with
+      | .pair a _ => force D (eval D G) u a r.2
+      | v => some (.other (.fst (v.tm r.2)), r.2)
+    | .snd p => (run D (eval D G) true p ρ H).bind fun r => match r.1 with
+      | .pair _ b => force D (eval D G) u b r.2
+      | v => some (.other (.snd (v.tm r.2)), r.2)
+    | .natRec z s m => (run D (eval D G) true m ρ H).bind fun r => match r.1 with
+      | .zero => run D (eval D G) u z ρ r.2
+      | .succ m =>
+        let x := r.2.alloc (recTm z s) (cons m ρ)
+        run D (eval D G) u s (cons x.1 (cons m ρ)) x.2
+      | v => some (.other (.natRec (z.sub (r.2.tms ρ)) (s.sub (up (up (r.2.tms ρ)))) (v.tm r.2)), r.2)
+
+/-- Evaluate a term with an empty table and read the value back. -/
+def machine (D : Defs) (G : Nat) (u : Bool) (t : Tm n) : Option (Tm n) :=
+  (run D (eval D G) u t Arg.free ⟨0, fun _ => none, fun _ => none⟩).map fun r => r.1.tm r.2
+
+/-! ## Facts about substitution alone -/
 
 /-- More fuel gives the same answer. -/
 theorem whnf_mono (D : Defs) : ∀ {F G : Nat} {n : Nat} {u : Bool} {t r : Tm n}, F ≤ G →
@@ -283,718 +327,715 @@ def stuck : Tm n → Bool
   | .lam _ | .pair _ _ | .zero | .succ _ => false
   | _ => true
 
-/-! ### First direction: what the machine answers, substitution answers -/
+theorem whnf_det {D : Defs} {F G u} {t r s : Tm n} (h : whnf D F u t = some r)
+    (h' : whnf D G u t = some s) : r = s := by
+  have a := whnf_mono D (Nat.le_max_left F G) h
+  have b := whnf_mono D (Nat.le_max_right F G) h'
+  exact Option.some.inj (a.symm.trans b)
 
-mutual
-/-- A delayed term is right when each value it gives is one that `whnf` gives. -/
-inductive Good (D : Defs) : {n : Nat} → Delayed n → Prop where
-  | mk {n : Nat} {d : Delayed n} (h : ∀ u v, d.get u = some v → ∃ F, whnf D F u d.tm = some v.tm)
-      (hv : ∀ u v, d.get u = some v → GoodV D v) : Good D d
-inductive GoodV (D : Defs) : {n : Nat} → Val n → Prop where
-  | lam {n k : Nat} {b : Tm (k + 1)} {ρ : Fin k → Delayed n} (h : ∀ i, Good D (ρ i)) :
-      GoodV D (.lam b ρ)
-  | pair {n : Nat} {a b : Delayed n} (ha : Good D a) (hb : Good D b) : GoodV D (.pair a b)
-  | zero {n : Nat} : GoodV D (.zero : Val n)
-  | succ {n : Nat} {m : Delayed n} (h : Good D m) : GoodV D (.succ m)
-  | other {n : Nat} {t : Tm n} (h : stuck t = true) : GoodV D (.other t)
-end
-
-theorem Good.get {D : Defs} {d : Delayed n} (h : Good D d) {u v} (e : d.get u = some v) :
-    (∃ F, whnf D F u d.tm = some v.tm) ∧ GoodV D v := by
-  cases h with | mk h hv => exact ⟨h u v e, hv u v e⟩
-
-@[simp] theorem make_tm (t : Tm n) (f g) : (Delayed.make t f g).tm = t := rfl
-@[simp] theorem make_false (t : Tm n) (f g) : (Delayed.make t f g).get false = f () := rfl
-theorem make_true (t : Tm n) (f g) : (Delayed.make t f g).get true =
-    (f ()).bind fun | .other (.const c) => g c | v => some v := rfl
-
-theorem good_make {D : Defs} {t : Tm n} {f g}
-    (hf : ∀ v, f () = some v → (∃ F, whnf D F false t = some v.tm) ∧ GoodV D v)
-    (hg : ∀ c v, g c = some v → (∃ F, whnf D F true (.const c : Tm n) = some v.tm) ∧ GoodV D v) :
-    Good D (Delayed.make t f g) := by
-  have key : ∀ u v, (Delayed.make t f g).get u = some v →
-      (∃ F, whnf D F u t = some v.tm) ∧ GoodV D v := by
-    intro u v h
-    cases u with
-    | false => exact hf v h
-    | true =>
-      rw [make_true, Option.bind_eq_some_iff] at h
-      obtain ⟨w, hw, h⟩ := h
-      obtain ⟨⟨F, hF⟩, gw⟩ := hf w hw
+/-- With the same fuel, the folded evaluation answers too, with the same or with a definition that
+    unfolds to it. -/
+theorem whnf_folded (D : Defs) : ∀ {F : Nat} {n : Nat} {t r : Tm n}, whnf D F true t = some r →
+    ∃ r', whnf D F false t = some r' ∧
+      ((∃ c, r' = .const c ∧ whnf D F true (.const c : Tm n) = some r) ∨ ((∀ c, r' ≠ .const c) ∧ r' = r)) := by
+  intro F
+  induction F with
+  | zero => intro n t r h; simp [whnf] at h
+  | succ F ih =>
+    intro n t r h
+    have go : ∀ {t' : Tm n}, whnf D F true t' = some r → ∃ r', whnf D F false t' = some r' ∧
+        ((∃ c, r' = .const c ∧ whnf D (F + 1) true (.const c : Tm n) = some r) ∨
+          ((∀ c, r' ≠ .const c) ∧ r' = r)) := by
+      intro t' h'
+      obtain ⟨r', h1, h2⟩ := ih h'
+      exact ⟨r', h1, h2.imp (fun ⟨c, e, h⟩ => ⟨c, e, whnf_mono D (Nat.le_succ F) h⟩) id⟩
+    cases t with
+    | const c => exact ⟨.const c, by simp [whnf], .inl ⟨c, rfl, h⟩⟩
+    | app f a =>
+      simp only [whnf, Option.bind_eq_some_iff] at h
+      obtain ⟨g, hg, h⟩ := h
+      simp only [whnf, hg, Option.bind_some]
       split at h
-      · obtain ⟨⟨G, hG⟩, gv⟩ := hg _ _ h
-        exact ⟨(whnf_unfold D hF).1 hG ⟨_, rfl⟩, gv⟩
-      · next hne =>
-        cases h
-        refine ⟨(whnf_unfold D hF).2 fun c hc => ?_, gw⟩
-        cases v <;> simp_all [Val.tm]
-  exact .mk (fun u v h => (key u v h).1) (fun u v h => (key u v h).2)
+      · exact go h
+      · cases h; exact ⟨_, rfl, .inr ⟨by simp, rfl⟩⟩
+    | fst p =>
+      simp only [whnf, Option.bind_eq_some_iff] at h
+      obtain ⟨g, hg, h⟩ := h
+      simp only [whnf, hg, Option.bind_some]
+      split at h
+      · exact go h
+      · cases h; exact ⟨_, rfl, .inr ⟨by simp, rfl⟩⟩
+    | snd p =>
+      simp only [whnf, Option.bind_eq_some_iff] at h
+      obtain ⟨g, hg, h⟩ := h
+      simp only [whnf, hg, Option.bind_some]
+      split at h
+      · exact go h
+      · cases h; exact ⟨_, rfl, .inr ⟨by simp, rfl⟩⟩
+    | natRec z s m =>
+      simp only [whnf, Option.bind_eq_some_iff] at h
+      obtain ⟨g, hg, h⟩ := h
+      simp only [whnf, hg, Option.bind_some]
+      split at h
+      · exact go h
+      · exact go h
+      · cases h; exact ⟨_, rfl, .inr ⟨by simp, rfl⟩⟩
+    | _ => simp only [whnf, Option.some.injEq] at h; subst h; exact ⟨_, rfl, .inr ⟨by simp, rfl⟩⟩
 
-abbrev tms (ρ : Fin k → Delayed n) : Fin k → Tm n := fun i => (ρ i).tm
-theorem tms_cons (d : Delayed n) (ρ : Fin k → Delayed n) :
-    (fun i => (cons d ρ i).tm) = cons d.tm fun i => (ρ i).tm := by
+/-! ## The table is right -/
+
+def Arg.In (H : Heap n) : Arg n → Prop
+  | .free _ => True
+  | .ref a => ∃ c, H.cell a = some c
+def Val.In (H : Heap n) : Val n → Prop
+  | .lam _ ρ => ∀ i, (ρ i).In H
+  | .pair a b => a.In H ∧ b.In H
+  | .zero => True
+  | .succ m => m.In H
+  | .other t => stuck t = true
+def isVar : Tm n → Bool
+  | .var _ => true
+  | _ => false
+structure Cell.Ok (D : Defs) (H : Heap n) (c : Cell n) : Prop where
+  var : isVar c.t = false
+  env : ∀ i, (c.ρ i).In H
+  tm : c.tm = c.t.sub (H.tms c.ρ)
+  val : ∀ v, c.val = some v → v.In H ∧ ∃ F, whnf D F false c.tm = some (v.tm H)
+structure Heap.Ok (D : Defs) (H : Heap n) : Prop where
+  fresh : ∀ a, H.next ≤ a → H.cell a = none
+  cell : ∀ a c, H.cell a = some c → c.Ok D H
+  defs : ∀ c v, H.defs c = some v → v.In H ∧ ∃ F, whnf D F true (.const c) = some (v.tm H)
+/-- `H'` has the cells of `H`, and they stand for the same terms. -/
+def Heap.Le (H H' : Heap n) : Prop :=
+  ∀ a c, H.cell a = some c → ∃ c', H'.cell a = some c' ∧ c'.tm = c.tm
+
+theorem Heap.Le.refl (H : Heap n) : H.Le H := fun _ c h => ⟨c, h, rfl⟩
+theorem Heap.Le.trans {H H' H'' : Heap n} (h : H.Le H') (h' : H'.Le H'') : H.Le H'' := by
+  intro a c e
+  obtain ⟨c', e', t'⟩ := h a c e
+  obtain ⟨c'', e'', t''⟩ := h' a c' e'
+  exact ⟨c'', e'', t''.trans t'⟩
+theorem Arg.In.mono {H H' : Heap n} (h : H.Le H') {x : Arg n} (hx : x.In H) : x.In H' := by
+  cases x with
+  | free i => trivial
+  | ref a => obtain ⟨c, e⟩ := hx; obtain ⟨c', e', _⟩ := h a c e; exact ⟨c', e'⟩
+theorem Heap.Le.tm {H H' : Heap n} (h : H.Le H') {x : Arg n} (hx : x.In H) : H'.tm x = H.tm x := by
+  cases x with
+  | free i => rfl
+  | ref a => obtain ⟨c, e⟩ := hx; obtain ⟨c', e', t⟩ := h a c e; simp only [Heap.tm, e, e', t]
+theorem Heap.Le.tms {H H' : Heap n} (h : H.Le H') {ρ : Fin k → Arg n} (hρ : ∀ i, (ρ i).In H) :
+    H'.tms ρ = H.tms ρ := funext fun i => h.tm (hρ i)
+theorem Val.In.mono {H H' : Heap n} (h : H.Le H') {v : Val n} (hv : v.In H) : v.In H' := by
+  cases v with
+  | lam b ρ => exact fun i => (hv i).mono h
+  | pair a b => exact ⟨hv.1.mono h, hv.2.mono h⟩
+  | zero => trivial
+  | succ m => exact Arg.In.mono h hv
+  | other t => exact hv
+theorem Heap.Le.val {H H' : Heap n} (h : H.Le H') {v : Val n} (hv : v.In H) : v.tm H' = v.tm H := by
+  cases v with
+  | lam b ρ => simp only [Val.tm, h.tms hv]
+  | pair a b => simp only [Val.tm, h.tm hv.1, h.tm hv.2]
+  | zero => rfl
+  | succ m => simp only [Val.tm, h.tm hv]
+  | other t => rfl
+theorem Cell.Ok.mono {D : Defs} {H H' : Heap n} (h : H.Le H') {c : Cell n} (hc : c.Ok D H) :
+    c.Ok D H' where
+  var := hc.var
+  env i := (hc.env i).mono h
+  tm := by rw [hc.tm, h.tms hc.env]
+  val v e := by
+    obtain ⟨hv, F, hF⟩ := hc.val v e
+    exact ⟨hv.mono h, F, by rw [hF, h.val hv]⟩
+
+theorem in_cons {H : Heap n} {x : Arg n} {ρ : Fin k → Arg n} (hx : x.In H) (hρ : ∀ i, (ρ i).In H) :
+    ∀ i, (cons x ρ i).In H := by
+  intro i; cases i using Fin.cases with | zero => exact hx | succ i => exact hρ i
+theorem tms_cons (H : Heap n) (x : Arg n) (ρ : Fin k → Arg n) :
+    H.tms (cons x ρ) = cons (H.tm x) (H.tms ρ) := by
   funext i; cases i using Fin.cases <;> rfl
-theorem good_cons {D : Defs} {d : Delayed n} {ρ : Fin k → Delayed n} (hd : Good D d)
-    (h : ∀ i, Good D (ρ i)) : ∀ i, Good D (cons d ρ i) := by
-  intro i; cases i using Fin.cases with | zero => exact hd | succ i => exact h i
-theorem good_nil {D : Defs} : ∀ i, Good D ((nil : Fin 0 → Delayed n) i) := fun i => i.elim0
+
+/-- What a step that starts with the table `H` has to give. -/
+structure Step (D : Defs) (H : Heap n) (u : Bool) (t : Tm n) (r : Val n × Heap n) : Prop where
+  ok : r.2.Ok D
+  le : H.Le r.2
+  val : r.1.In r.2
+  ans : ∃ F, whnf D F u t = some (r.1.tm r.2)
+
+theorem alloc_ok {D : Defs} {H : Heap n} (hH : H.Ok D) {t : Tm k} {ρ : Fin k → Arg n}
+    (hρ : ∀ i, (ρ i).In H) : (H.alloc t ρ).2.Ok D ∧ H.Le (H.alloc t ρ).2 ∧
+      (H.alloc t ρ).1.In (H.alloc t ρ).2 ∧ (H.alloc t ρ).2.tm (H.alloc t ρ).1 = t.sub (H.tms ρ) := by
+  have new : isVar t = false → let H' : Heap n :=
+        ⟨H.next + 1, H.put H.next ⟨t, ρ, t.sub (H.tms ρ), none⟩, H.defs⟩
+      H'.Ok D ∧ H.Le H' ∧ (Arg.ref H.next).In H' ∧ H'.tm (.ref H.next) = t.sub (H.tms ρ) := by
+    intro ht H'
+    have hn : H.cell H.next = none := hH.fresh _ (Nat.le_refl _)
+    have le : H.Le H' := by
+      intro a c e
+      refine ⟨c, ?_, rfl⟩
+      show H.put H.next _ a = some c
+      unfold Heap.put
+      split
+      · next h => subst h; rw [hn] at e; cases e
+      · exact e
+    refine ⟨⟨?_, ?_, ?_⟩, le, ⟨_, ite_eq_left rfl⟩, ?_⟩
+    · intro a ha
+      have ha : H.next + 1 ≤ a := ha
+      show H.put H.next _ a = none
+      unfold Heap.put
+      rw [ite_eq_right (by omega)]
+      exact hH.fresh a (by omega)
+    · intro a c e
+      have e : H.put H.next _ a = some c := e
+      unfold Heap.put at e
+      split at e
+      · cases e
+        exact ⟨ht, fun i => (hρ i).mono le, by rw [le.tms hρ], fun v h => by cases h⟩
+      · exact (hH.cell a c e).mono le
+    · intro c v e
+      obtain ⟨hv, F, hF⟩ := hH.defs c v e
+      exact ⟨hv.mono le, F, by rw [hF, le.val hv]⟩
+    · show (match H.put H.next _ H.next with | some c => c.tm | none => .zero) = _
+      simp only [Heap.put, ite_true]
+  cases t with
+  | var i => exact ⟨hH, .refl H, hρ i, rfl⟩
+  | _ => exact new rfl
+
+theorem setVal_ok {D : Defs} {H : Heap n} (hH : H.Ok D) {a : Nat} {c : Cell n} {v : Val n}
+    (e : H.cell a = some c) (hv : v.In H) (hw : ∃ F, whnf D F false c.tm = some (v.tm H)) :
+    (H.setVal a c v).Ok D ∧ H.Le (H.setVal a c v) := by
+  have le : H.Le (H.setVal a c v) := by
+    intro b d h
+    by_cases hb : b = a
+    · subst hb; rw [e] at h; cases h; exact ⟨_, ite_eq_left rfl, rfl⟩
+    · exact ⟨d, (ite_eq_right hb).trans h, rfl⟩
+  refine ⟨⟨?_, ?_, ?_⟩, le⟩
+  · intro b hb
+    have hb' := hH.fresh b hb
+    refine (ite_eq_right fun h => ?_).trans hb'
+    subst h; rw [e] at hb'; cases hb'
+  · intro b d h
+    have h : H.put a _ b = some d := h
+    unfold Heap.put at h
+    split at h
+    · cases h
+      have hc := (hH.cell a c e).mono le
+      refine ⟨hc.var, hc.env, hc.tm, fun w h => ?_⟩
+      cases h
+      obtain ⟨F, hF⟩ := hw
+      exact ⟨hv.mono le, F, by rw [← le.val hv] at hF; exact hF⟩
+    · exact (hH.cell b d h).mono le
+  · intro d w h
+    obtain ⟨hw, F, hF⟩ := hH.defs d w h
+    exact ⟨hw.mono le, F, by rw [hF, le.val hw]⟩
+
+theorem setDef_ok {D : Defs} {H : Heap n} (hH : H.Ok D) {c : Nat} {v : Val n} (hv : v.In H)
+    (hw : ∃ F, whnf D F true (.const c) = some (v.tm H)) :
+    (H.setDef c v).Ok D ∧ H.Le (H.setDef c v) := by
+  have le : H.Le (H.setDef c v) := fun a c h => ⟨c, h, rfl⟩
+  refine ⟨⟨hH.fresh, fun a d h => (hH.cell a d h).mono le, ?_⟩, le⟩
+  intro d w h
+  have h : (if d = c then some v else H.defs d) = some w := h
+  split at h
+  · next e =>
+    cases h; subst e
+    obtain ⟨F, hF⟩ := hw
+    exact ⟨hv.mono le, F, by rw [hF, le.val hv]⟩
+  · obtain ⟨hw, F, hF⟩ := hH.defs d w h
+    exact ⟨hw.mono le, F, by rw [hF, le.val hw]⟩
+
+/-! ## First direction: what the machine answers, substitution answers -/
+
+def Good (D : Defs) (ev : Ev n) : Prop := ∀ {u k} {t : Tm k} {ρ : Fin k → Arg n} {H : Heap n} {r},
+  H.Ok D → (∀ i, (ρ i).In H) → ev u k t ρ H = some r → Step D H u (t.sub (H.tms ρ)) r
+
+theorem good_unfold {D : Defs} {ev : Ev n} (hev : Good D ev) {c} {H : Heap n} {r} (hH : H.Ok D)
+    (h : unfold D ev c H = some r) : Step D H true (.const c) r := by
+  unfold unfold at h
+  split at h
+  · next v e => cases h; exact ⟨hH, .refl H, (hH.defs c v e).1, (hH.defs c v e).2⟩
+  · split at h
+    · next t e =>
+      obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.1 h
+      have st := hev hH (fun i => i.elim0) hs
+      obtain ⟨F, hF⟩ := st.ans
+      rw [sub_nil] at hF
+      have hw : ∃ F, whnf D F true (.const c) = some (s.1.tm s.2) :=
+        ⟨F + 1, by simp only [whnf, e]; exact hF⟩
+      obtain ⟨ok, le⟩ := setDef_ok st.ok st.val hw
+      obtain ⟨G, hG⟩ := hw
+      exact ⟨ok, st.le.trans le, st.val.mono le, G, by rw [hG, ← le.val st.val]⟩
+    · next e => cases h; exact ⟨hH, .refl H, rfl, 1, by simp [whnf, e, Val.tm]⟩
+
+theorem good_finish {D : Defs} {ev : Ev n} (hev : Good D ev) {H : Heap n} {t : Tm n} {s r}
+    (hs : Step D H false t s) {u} (h : finish D ev u s = some r) : Step D H u t r := by
+  obtain ⟨F, hF⟩ := hs.ans
+  cases u with
+  | false => cases h; exact hs
+  | true =>
+    unfold finish at h
+    split at h
+    · next c _ e =>
+      have st := good_unfold hev hs.ok h
+      obtain ⟨G, hG⟩ := st.ans
+      rw [e] at hF
+      exact ⟨st.ok, hs.le.trans st.le, st.val, (whnf_unfold D hF).1 hG ⟨c, rfl⟩⟩
+    · next hne =>
+      cases h
+      refine ⟨hs.ok, hs.le, hs.val, (whnf_unfold D hF).2 fun c hc => ?_⟩
+      cases e : s.1 with
+      | other t => rw [e] at hc; exact hne c rfl (by rw [e]; exact congrArg _ hc)
+      | _ => rw [e] at hc; simp [Val.tm] at hc
+
+theorem good_force {D : Defs} {ev : Ev n} (hev : Good D ev) {u} {x : Arg n} {H : Heap n} {r}
+    (hH : H.Ok D) (hx : x.In H) (h : force D ev u x H = some r) : Step D H u (H.tm x) r := by
+  unfold force at h
+  split at h
+  · cases h; exact ⟨hH, .refl H, rfl, 1, rfl⟩
+  · next a =>
+    split at h
+    · cases h
+    · next c e =>
+      have hc := hH.cell a c e
+      have et : H.tm (.ref a) = c.tm := by simp only [Heap.tm, e]
+      rw [et]
+      split at h
+      · next v ev' =>
+        obtain ⟨hv, hw⟩ := hc.val v ev'
+        exact good_finish hev ⟨hH, .refl H, hv, hw⟩ h
+      · obtain ⟨s, hs, h⟩ := Option.bind_eq_some_iff.1 h
+        obtain ⟨c', e', h⟩ := Option.bind_eq_some_iff.1 h
+        have st := hev hH hc.env hs
+        rw [← hc.tm] at st
+        obtain ⟨d, ed, td⟩ := st.le a c e
+        rw [e'] at ed; cases ed
+        have hw : ∃ F, whnf D F false c'.tm = some (s.1.tm s.2) := by rw [td]; exact st.ans
+        obtain ⟨ok, le⟩ := setVal_ok st.ok e' st.val hw
+        refine good_finish hev ⟨ok, st.le.trans le, st.val.mono le, ?_⟩ h
+        obtain ⟨F, hF⟩ := st.ans
+        exact ⟨F, by rw [hF, ← le.val st.val]⟩
+
+theorem good_run {D : Defs} {ev : Ev n} (hev : Good D ev) {u k} {t : Tm k} {ρ : Fin k → Arg n}
+    {H : Heap n} {r} (hH : H.Ok D) (hρ : ∀ i, (ρ i).In H) (h : run D ev u t ρ H = some r) :
+    Step D H u (t.sub (H.tms ρ)) r := by
+  cases t with
+  | var i => exact good_force hev hH (hρ i) h
+  | _ => exact hev hH hρ h
 
 /-- The term of the delayed recursive result. -/
-theorem rec_tm (z : Tm k) (s : Tm (k + 2)) (m : Delayed n) (ρ : Fin k → Delayed n) :
-    Tm.sub (fun i => (cons m ρ i).tm) (.natRec (z.ren Fin.succ) (s.ren (upr (upr Fin.succ))) (.var 0)) =
-      .natRec (z.sub fun i => (ρ i).tm) (s.sub (up (up fun i => (ρ i).tm))) m.tm := by
-  simp only [sub, sub_ren, cons_zero, cons_succ]
+theorem rec_tm (z : Tm k) (s : Tm (k + 2)) (m : Tm n) (σ : Fin k → Tm n) :
+    (recTm z s).sub (cons m σ) = .natRec (z.sub σ) (s.sub (up (up σ))) m := by
+  simp only [recTm, sub, sub_ren, cons_zero, cons_succ]
   congr 2; funext i
   cases i using Fin.cases with
   | zero => rfl
   | succ i => cases i using Fin.cases <;> rfl
 
-theorem machine_sound (D : Defs) : ∀ G : Nat,
-    (∀ {n k u} {t : Tm k} {ρ : Fin k → Delayed n} {v}, (∀ i, Good D (ρ i)) →
-      eval D G u t ρ = some v → (∃ F, whnf D F u (t.sub fun i => (ρ i).tm) = some v.tm) ∧ GoodV D v) ∧
-    (∀ {n k u} {z : Tm k} {s : Tm (k + 2)} {ρ : Fin k → Delayed n} {d : Delayed n} {v},
-      (∀ i, Good D (ρ i)) → Good D d → evalNat D G u z s ρ d = some v →
-      (∃ F, whnf D F u (.natRec (z.sub fun i => (ρ i).tm) (s.sub (up (up fun i => (ρ i).tm))) d.tm)
-        = some v.tm) ∧ GoodV D v) := by
+theorem Step.then {D : Defs} {H : Heap n} {u v} {t t' t'' : Tm n} {s r : Val n × Heap n}
+    (hs : Step D H u t s) (hr : Step D s.2 v t' r)
+    (hw : ∀ {F G}, whnf D F u t = some (s.1.tm s.2) → whnf D G v t' = some (r.1.tm r.2) →
+      whnf D (max F G + 1) v t'' = some (r.1.tm r.2)) : Step D H v t'' r := by
+  obtain ⟨F, hF⟩ := hs.ans
+  obtain ⟨G, hG⟩ := hr.ans
+  exact ⟨hr.ok, hs.le.trans hr.le, hr.val, _, hw hF hG⟩
+
+theorem eval_good (D : Defs) : ∀ G : Nat, Good (n := n) D (eval D G) := by
   intro G
   induction G with
-  | zero => exact ⟨fun _ h => by simp [eval] at h, fun _ _ h => by simp [evalNat] at h⟩
+  | zero => intro u k t ρ H r _ _ h; simp [eval] at h
   | succ G ih =>
-    obtain ⟨ihE, ihN⟩ := ih
-    have unf : ∀ {n} (c : Nat) (v : Val n), eval D G true (.const c : Tm 0) nil = some v →
-        (∃ F, whnf D F true (.const c : Tm n) = some v.tm) ∧ GoodV D v :=
-      fun c v h => ihE good_nil h
-    have del : ∀ {n k} (a : Tm k) {ρ : Fin k → Delayed n}, (∀ i, Good D (ρ i)) →
-        Good D (Delayed.make (a.sub fun i => (ρ i).tm) (fun _ => eval D G false a ρ)
-          (fun c => eval D G true (.const c : Tm 0) nil)) :=
-      fun a ρ hρ => good_make (fun v h => ihE hρ h) unf
-    refine ⟨?_, ?_⟩
-    · intro n k u t ρ v hρ h
-      cases t with
-      | var i => simp only [eval] at h; exact (hρ i).get h
-      | const c =>
-        simp only [eval] at h
-        split at h
-        · next t e =>
-          obtain ⟨⟨F, hF⟩, gv⟩ := ihE good_nil h
-          refine ⟨⟨F + 1, ?_⟩, gv⟩
-          simp only [sub, whnf, e]
-          rwa [sub_nil] at hF
-        · next hn =>
-          cases h
-          refine ⟨⟨1, ?_⟩, .other rfl⟩
-          simp only [sub, whnf, Val.tm]
-      | lam b => simp only [eval] at h; cases h; exact ⟨⟨1, rfl⟩, .lam hρ⟩
-      | pair a b => simp only [eval] at h; cases h; exact ⟨⟨1, rfl⟩, .pair (del a hρ) (del b hρ)⟩
-      | zero => simp only [eval] at h; cases h; exact ⟨⟨1, rfl⟩, .zero⟩
-      | succ m => simp only [eval] at h; cases h; exact ⟨⟨1, rfl⟩, .succ (del m hρ)⟩
-      | app f a =>
-        simp only [eval, Option.bind_eq_some_iff] at h
-        obtain ⟨w, hw, h⟩ := h
-        obtain ⟨⟨F, hF⟩, gw⟩ := ihE hρ hw
-        cases w with
-        | lam b ρ' =>
-          cases gw with | lam hρ' =>
-          obtain ⟨⟨F', hF'⟩, gv⟩ := ihE (good_cons (del a hρ) hρ') h
-          refine ⟨⟨max F F' + 1, ?_⟩, gv⟩
-          simp only [sub, whnf, whnf_mono D (Nat.le_max_left F F') hF, Val.tm, Option.bind_some]
-          rw [sub_beta]
-          rw [tms_cons] at hF'
-          exact whnf_mono D (Nat.le_max_right F F') hF'
-        | other t =>
-          cases gw with | other ht =>
-          cases h
-          refine ⟨⟨F + 1, ?_⟩, .other rfl⟩
-          simp only [sub, whnf, hF, Option.bind_some, Val.tm]
-          cases t <;> simp_all [stuck]
-        | _ =>
-          cases h
-          exact ⟨⟨F + 1, by simp only [sub, whnf, hF, Option.bind_some, Val.tm]⟩, .other rfl⟩
-      | fst p =>
-        simp only [eval, Option.bind_eq_some_iff] at h
-        obtain ⟨w, hw, h⟩ := h
-        obtain ⟨⟨F, hF⟩, gw⟩ := ihE hρ hw
-        cases w with
-        | pair a b =>
-          cases gw with | pair ha hb =>
-          obtain ⟨⟨F', hF'⟩, gv⟩ := ha.get h
-          refine ⟨⟨max F F' + 1, ?_⟩, gv⟩
-          simp only [sub, whnf, whnf_mono D (Nat.le_max_left F F') hF, Val.tm, Option.bind_some]
-          exact whnf_mono D (Nat.le_max_right F F') hF'
-        | other t =>
-          cases gw with | other ht =>
-          cases h
-          refine ⟨⟨F + 1, ?_⟩, .other rfl⟩
-          simp only [sub, whnf, hF, Option.bind_some, Val.tm]
-          cases t <;> simp_all [stuck]
-        | _ =>
-          cases h
-          exact ⟨⟨F + 1, by simp only [sub, whnf, hF, Option.bind_some, Val.tm]⟩, .other rfl⟩
-      | snd p =>
-        simp only [eval, Option.bind_eq_some_iff] at h
-        obtain ⟨w, hw, h⟩ := h
-        obtain ⟨⟨F, hF⟩, gw⟩ := ihE hρ hw
-        cases w with
-        | pair a b =>
-          cases gw with | pair ha hb =>
-          obtain ⟨⟨F', hF'⟩, gv⟩ := hb.get h
-          refine ⟨⟨max F F' + 1, ?_⟩, gv⟩
-          simp only [sub, whnf, whnf_mono D (Nat.le_max_left F F') hF, Val.tm, Option.bind_some]
-          exact whnf_mono D (Nat.le_max_right F F') hF'
-        | other t =>
-          cases gw with | other ht =>
-          cases h
-          refine ⟨⟨F + 1, ?_⟩, .other rfl⟩
-          simp only [sub, whnf, hF, Option.bind_some, Val.tm]
-          cases t <;> simp_all [stuck]
-        | _ =>
-          cases h
-          exact ⟨⟨F + 1, by simp only [sub, whnf, hF, Option.bind_some, Val.tm]⟩, .other rfl⟩
-      | natRec z s m =>
-        simp only [eval] at h
-        exact ihN hρ (del m hρ) h
-    · intro n k u z s ρ d v hρ hd h
-      simp only [evalNat, Option.bind_eq_some_iff] at h
-      obtain ⟨w, hw, h⟩ := h
-      obtain ⟨⟨F, hF⟩, gw⟩ := hd.get hw
+    intro u k t ρ H r hH hρ h
+    have L : ∀ {F G u} {t r : Tm n}, whnf D F u t = some r → whnf D (max F G) u t = some r :=
+      fun h => whnf_mono D (Nat.le_max_left _ _) h
+    have R : ∀ {F G u} {t r : Tm n}, whnf D G u t = some r → whnf D (max F G) u t = some r :=
+      fun h => whnf_mono D (Nat.le_max_right _ _) h
+    cases t with
+    | var i => exact good_force ih hH (hρ i) h
+    | const c =>
+      simp only [eval] at h
+      split at h
+      · next hu => subst hu; exact good_unfold ih hH h
+      · next hu =>
+        cases h
+        exact ⟨hH, .refl H, rfl, 1, by cases u <;> simp_all [sub, whnf, Val.tm]⟩
+    | lam b => cases h; exact ⟨hH, .refl H, hρ, 1, rfl⟩
+    | pair a b =>
+      cases h
+      obtain ⟨ok, le, hx, ex⟩ := alloc_ok hH (t := a) hρ
+      obtain ⟨ok', le', hy, ey⟩ := alloc_ok ok (t := b) fun i => (hρ i).mono le
+      refine ⟨ok', le.trans le', ⟨hx.mono le', hy⟩, 1, ?_⟩
+      simp only [sub, whnf, Val.tm, le'.tm hx, ex, ey, le.tms hρ]
+    | zero => cases h; exact ⟨hH, .refl H, trivial, 1, rfl⟩
+    | succ m =>
+      cases h
+      obtain ⟨ok, le, hx, ex⟩ := alloc_ok hH (t := m) hρ
+      exact ⟨ok, le, hx, 1, by simp only [sub, whnf, Val.tm, ex]⟩
+    | app f a =>
+      obtain ⟨⟨w, H1⟩, hs, h⟩ := Option.bind_eq_some_iff.1 h
+      have st := good_run ih hH hρ hs
+      have hρ1 := fun i => (hρ i).mono st.le
+      have e1 : H1.tms ρ = H.tms ρ := st.le.tms hρ
       cases w with
-      | zero =>
-        obtain ⟨⟨F', hF'⟩, gv⟩ := ihE hρ h
-        refine ⟨⟨max F F' + 1, ?_⟩, gv⟩
-        simp only [whnf, whnf_mono D (Nat.le_max_left F F') hF, Val.tm, Option.bind_some]
-        exact whnf_mono D (Nat.le_max_right F F') hF'
-      | succ m =>
-        cases gw with | succ hm =>
-        have hr := good_make (t := Tm.sub (fun i => (cons m ρ i).tm)
-          (.natRec (z.ren Fin.succ) (s.ren (upr (upr Fin.succ))) (.var 0)))
-          (f := fun _ => evalNat D G false z s ρ m)
-          (fun v h => by rw [rec_tm]; exact ihN hρ hm h) unf
-        obtain ⟨⟨F', hF'⟩, gv⟩ := ihE (good_cons hr (good_cons hm hρ)) h
-        refine ⟨⟨max F F' + 1, ?_⟩, gv⟩
-        simp only [whnf, whnf_mono D (Nat.le_max_left F F') hF, Val.tm, Option.bind_some]
-        rw [sub_beta2]
-        rw [tms_cons, make_tm, rec_tm, tms_cons] at hF'
-        exact whnf_mono D (Nat.le_max_right F F') hF'
+      | lam b ρ' =>
+        obtain ⟨ok, le, hx, ex⟩ := alloc_ok st.ok (t := a) hρ1
+        have st' := good_run ih ok (in_cons hx fun i => (st.val i).mono le) h
+        refine st.then ⟨st'.ok, le.trans st'.le, st'.val, st'.ans⟩ fun hF hG => ?_
+        rw [tms_cons, ex, le.tms st.val, e1] at hG
+        simp only [sub, whnf, L hF, Val.tm, Option.bind_some, sub_beta]
+        exact R hG
       | other t =>
-          cases gw with | other ht =>
-          cases h
-          refine ⟨⟨F + 1, ?_⟩, .other rfl⟩
-          simp only [whnf, hF, Option.bind_some, Val.tm]
-          cases t <;> simp_all [stuck]
+        cases h
+        obtain ⟨F, hF⟩ := st.ans
+        refine ⟨st.ok, st.le, rfl, F + 1, ?_⟩
+        have ht : stuck t = true := st.val
+        simp only [sub, whnf, hF, Option.bind_some, Val.tm, e1]
+        cases t <;> simp_all [stuck]
       | _ =>
         cases h
-        exact ⟨⟨F + 1, by simp only [whnf, hF, Option.bind_some, Val.tm]⟩, .other rfl⟩
+        obtain ⟨F, hF⟩ := st.ans
+        exact ⟨st.ok, st.le, rfl, F + 1, by simp only [sub, whnf, hF, Option.bind_some, Val.tm, e1]⟩
+    | fst p =>
+      obtain ⟨⟨w, H1⟩, hs, h⟩ := Option.bind_eq_some_iff.1 h
+      have st := good_run ih hH hρ hs
+      cases w with
+      | pair a b =>
+        refine st.then (good_force ih st.ok st.val.1 h) fun hF hG => ?_
+        simp only [sub, whnf, L hF, Val.tm, Option.bind_some]
+        exact R hG
+      | other t =>
+        cases h
+        obtain ⟨F, hF⟩ := st.ans
+        refine ⟨st.ok, st.le, rfl, F + 1, ?_⟩
+        have ht : stuck t = true := st.val
+        simp only [sub, whnf, hF, Option.bind_some, Val.tm]
+        cases t <;> simp_all [stuck]
+      | _ =>
+        cases h
+        obtain ⟨F, hF⟩ := st.ans
+        exact ⟨st.ok, st.le, rfl, F + 1, by simp only [sub, whnf, hF, Option.bind_some, Val.tm]⟩
+    | snd p =>
+      obtain ⟨⟨w, H1⟩, hs, h⟩ := Option.bind_eq_some_iff.1 h
+      have st := good_run ih hH hρ hs
+      cases w with
+      | pair a b =>
+        refine st.then (good_force ih st.ok st.val.2 h) fun hF hG => ?_
+        simp only [sub, whnf, L hF, Val.tm, Option.bind_some]
+        exact R hG
+      | other t =>
+        cases h
+        obtain ⟨F, hF⟩ := st.ans
+        refine ⟨st.ok, st.le, rfl, F + 1, ?_⟩
+        have ht : stuck t = true := st.val
+        simp only [sub, whnf, hF, Option.bind_some, Val.tm]
+        cases t <;> simp_all [stuck]
+      | _ =>
+        cases h
+        obtain ⟨F, hF⟩ := st.ans
+        exact ⟨st.ok, st.le, rfl, F + 1, by simp only [sub, whnf, hF, Option.bind_some, Val.tm]⟩
+    | natRec z s m =>
+      obtain ⟨⟨w, H1⟩, hs, h⟩ := Option.bind_eq_some_iff.1 h
+      have st := good_run ih hH hρ hs
+      have hρ1 := fun i => (hρ i).mono st.le
+      have e1 : H1.tms ρ = H.tms ρ := st.le.tms hρ
+      cases w with
+      | zero =>
+        refine st.then (good_run ih st.ok hρ1 h) fun hF hG => ?_
+        rw [e1] at hG
+        simp only [sub, whnf, L hF, Val.tm, Option.bind_some]
+        exact R hG
+      | succ m' =>
+        have hm : m'.In H1 := st.val
+        have hc := in_cons hm hρ1
+        obtain ⟨ok, le, hx, ex⟩ := alloc_ok st.ok (t := recTm z s) hc
+        have st' := good_run ih ok (in_cons hx fun i => (hc i).mono le) h
+        refine st.then ⟨st'.ok, le.trans st'.le, st'.val, st'.ans⟩ fun hF hG => ?_
+        rw [tms_cons, ex, le.tms hc, tms_cons, rec_tm, e1] at hG
+        simp only [sub, whnf, L hF, Val.tm, Option.bind_some, sub_beta2]
+        exact R hG
+      | other t =>
+        cases h
+        obtain ⟨F, hF⟩ := st.ans
+        refine ⟨st.ok, st.le, rfl, F + 1, ?_⟩
+        have ht : stuck t = true := st.val
+        simp only [sub, whnf, hF, Option.bind_some, Val.tm, e1]
+        cases t <;> simp_all [stuck]
+      | _ =>
+        cases h
+        obtain ⟨F, hF⟩ := st.ans
+        exact ⟨st.ok, st.le, rfl, F + 1, by simp only [sub, whnf, hF, Option.bind_some, Val.tm, e1]⟩
 
-/-! ### Second direction: what substitution answers, the machine answers
+/-! ## Second direction: what substitution answers, the machine answers with the same fuel -/
 
-The size of a run of `whnf` counts its steps. A delayed term is good up to size `N` if the
-machine answers whenever a run of size at most `N` does. -/
+def Enough (D : Defs) (F : Nat) (ev : Ev n) : Prop :=
+  ∀ {u k} {t : Tm k} {ρ : Fin k → Arg n} {H : Heap n} {r}, H.Ok D → (∀ i, (ρ i).In H) →
+    isVar t = false → whnf D F u (t.sub (H.tms ρ)) = some r → ∃ s, ev u k t ρ H = some s
 
-inductive Run (D : Defs) : {n : Nat} → Nat → Bool → Tm n → Tm n → Prop where
-  | intro {n} {u} {t : Tm n} (h : stuck t = false) : Run D 1 u t t
-  | var {n} {u} {i : Fin n} : Run D 1 u (.var i) (.var i)
-  | unfold {n N} {c t} {r : Tm n} (e : D c = some t) (h : Run D N true (t.sub nil) r) :
-      Run D (N + 1) true (.const c) r
-  | const {n} {u} {c} (e : u = true → D c = none) : Run D 1 u (.const c : Tm n) (.const c)
-  | beta {n N M u} {f a : Tm n} {b r} (hf : Run D N true f (.lam b))
-      (h : Run D M u (b.sub (cons a .var)) r) : Run D (N + M + 1) u (.app f a) r
-  | app {n N u} {f a g : Tm n} (hf : Run D N true f g) (hg : ∀ b, g ≠ .lam b) :
-      Run D (N + 1) u (.app f a) (.app g a)
-  | fstPair {n N M u} {p a b r : Tm n} (hp : Run D N true p (.pair a b)) (h : Run D M u a r) :
-      Run D (N + M + 1) u (.fst p) r
-  | fst {n N u} {p q : Tm n} (hp : Run D N true p q) (hq : ∀ a b, q ≠ .pair a b) :
-      Run D (N + 1) u (.fst p) (.fst q)
-  | sndPair {n N M u} {p a b r : Tm n} (hp : Run D N true p (.pair a b)) (h : Run D M u b r) :
-      Run D (N + M + 1) u (.snd p) r
-  | snd {n N u} {p q : Tm n} (hp : Run D N true p q) (hq : ∀ a b, q ≠ .pair a b) :
-      Run D (N + 1) u (.snd p) (.snd q)
-  | recZero {n N M u} {z s} {m r : Tm n} (hm : Run D N true m .zero) (h : Run D M u z r) :
-      Run D (N + M + 1) u (.natRec z s m) r
-  | recSucc {n N M u} {z s} {m m' r : Tm n} (hm : Run D N true m (.succ m'))
-      (h : Run D M u (s.sub (cons (.natRec z s m') (cons m' .var))) r) :
-      Run D (N + M + 1) u (.natRec z s m) r
-  | natRec {n N u} {z s} {m m' : Tm n} (hm : Run D N true m m') (h0 : m' ≠ .zero)
-      (hs : ∀ k, m' ≠ .succ k) : Run D (N + 1) u (.natRec z s m) (.natRec z s m')
+theorem enough_unfold {D : Defs} {ev : Ev n} {F} (hev : Enough D F ev) {c} {H : Heap n} {r}
+    (hH : H.Ok D) (h : whnf D (F + 1) true (.const c : Tm n) = some r) :
+    ∃ s, unfold D ev c H = some s := by
+  unfold unfold
+  split
+  · exact ⟨_, rfl⟩
+  · split
+    · next t e =>
+      simp only [whnf, e] at h
+      rw [← sub_nil t (H.tms nil)] at h
+      obtain ⟨s, hs⟩ := hev hH (fun i => i.elim0) (by cases t <;> first | rfl | next i => exact i.elim0) h
+      exact ⟨_, by rw [hs]; rfl⟩
+    · exact ⟨_, rfl⟩
 
-theorem Run.pos {D : Defs} {N u} {t r : Tm n} (h : Run D N u t r) : 1 ≤ N := by
-  cases h <;> omega
+/-- `s` is a folded value of `t`, found by the machine. -/
+theorem enough_finish {D : Defs} {ev : Ev n} {F} (hev : Enough D F ev) {H : Heap n} {t : Tm n} {s u r}
+    (hs : Step D H false t s) (h : whnf D F u t = some r) : ∃ s', finish D ev u s = some s' := by
+  cases u with
+  | false => exact ⟨s, rfl⟩
+  | true =>
+    unfold finish
+    split
+    · next c _ e =>
+      obtain ⟨r', h', hr⟩ := whnf_folded D h
+      obtain ⟨G, hG⟩ := hs.ans
+      have er := whnf_det h' hG
+      rw [e] at er
+      rcases hr with ⟨d, ed, hd⟩ | ⟨hne, _⟩
+      · rw [er] at ed; cases ed
+        exact enough_unfold hev hs.ok (whnf_mono D (Nat.le_succ F) hd)
+      · exact absurd er (hne c)
+    · exact ⟨_, rfl⟩
 
-theorem run_of_whnf (D : Defs) : ∀ {F : Nat} {n : Nat} {u} {t r : Tm n}, whnf D F u t = some r →
-    ∃ N, Run D N u t r := by
+theorem enough_force {D : Defs} {ev : Ev n} {F} (gev : Good D ev) (hev : Enough D F ev) {u} {x : Arg n}
+    {H : Heap n} {r} (hH : H.Ok D) (hx : x.In H) (h : whnf D F u (H.tm x) = some r) :
+    ∃ s, force D ev u x H = some s := by
+  cases x with
+  | free i => exact ⟨_, rfl⟩
+  | ref a =>
+    obtain ⟨c, e⟩ := hx
+    have hc := hH.cell a c e
+    have et : H.tm (.ref a) = c.tm := by simp only [Heap.tm, e]
+    rw [et] at h
+    unfold force
+    simp only [e]
+    split
+    · next v ev' =>
+      obtain ⟨hv, hw⟩ := hc.val v ev'
+      exact enough_finish hev (H := H) ⟨hH, .refl H, hv, hw⟩ h
+    · obtain ⟨r', h'⟩ : ∃ r', whnf D F false c.tm = some r' := by
+        cases u with
+        | false => exact ⟨r, h⟩
+        | true => obtain ⟨r', h', _⟩ := whnf_folded D h; exact ⟨r', h'⟩
+      rw [hc.tm] at h'
+      obtain ⟨s, hs⟩ := hev hH hc.env hc.var h'
+      have st := gev hH hc.env hs
+      rw [← hc.tm] at st
+      obtain ⟨c', e', t'⟩ := st.le a c e
+      have hw : ∃ F, whnf D F false c'.tm = some (s.1.tm s.2) := by rw [t']; exact st.ans
+      obtain ⟨ok, le⟩ := setVal_ok st.ok e' st.val hw
+      simp only [hs, e', Option.bind_some]
+      refine enough_finish hev (H := H) ⟨ok, st.le.trans le, st.val.mono le, ?_⟩ h
+      obtain ⟨G, hG⟩ := st.ans
+      exact ⟨G, by rw [hG, ← le.val st.val]⟩
+
+theorem enough_run {D : Defs} {ev : Ev n} {F} (gev : Good D ev) (hev : Enough D F ev) {u k} {t : Tm k}
+    {ρ : Fin k → Arg n} {H : Heap n} {r} (hH : H.Ok D) (hρ : ∀ i, (ρ i).In H)
+    (h : whnf D F u (t.sub (H.tms ρ)) = some r) : ∃ s, run D ev u t ρ H = some s := by
+  cases t with
+  | var i => exact enough_force gev hev hH (hρ i) h
+  | _ => exact hev hH hρ rfl h
+
+theorem eval_enough (D : Defs) : ∀ F : Nat, Enough (n := n) D F (eval D F) := by
   intro F
   induction F with
-  | zero => intro n u t r h; simp [whnf] at h
+  | zero => intro u k t ρ H r _ _ _ h; simp [whnf] at h
   | succ F ih =>
-    intro n u t r h
+    intro u k t ρ H r hH hρ hv h
+    have gd : Good (n := n) D (eval D F) := eval_good D F
     cases t with
-    | var i => cases h; exact ⟨1, .var⟩
+    | var i => cases hv
     | const c =>
-      simp only [whnf] at h
-      split at h
-      · next e => obtain ⟨N, h⟩ := ih h; exact ⟨_, .unfold e h⟩
-      · next hn =>
-        cases h
-        refine ⟨1, .const fun hu => ?_⟩
-        cases e : D c with
-        | none => rfl
-        | some t => exact absurd e (hn t hu)
+      simp only [eval]
+      split
+      · next hu => subst hu; exact enough_unfold ih hH h
+      · exact ⟨_, rfl⟩
     | app f a =>
-      simp only [whnf, Option.bind_eq_some_iff] at h
+      simp only [sub, whnf, Option.bind_eq_some_iff] at h
       obtain ⟨g, hg, h⟩ := h
-      obtain ⟨N, hN⟩ := ih hg
-      split at h
-      · obtain ⟨M, hM⟩ := ih h; exact ⟨_, .beta hN hM⟩
-      · next hne => cases h; exact ⟨_, .app hN hne⟩
+      obtain ⟨⟨w, H1⟩, hs⟩ := enough_run gd ih hH hρ hg
+      have st := good_run gd hH hρ hs
+      have hρ1 := fun i => (hρ i).mono st.le
+      have e1 : H1.tms ρ = H.tms ρ := st.le.tms hρ
+      obtain ⟨G, hG⟩ := st.ans
+      have eg := whnf_det hg hG
+      simp only [eval, hs, Option.bind_some]
+      cases w with
+      | lam b ρ' =>
+        obtain ⟨ok, le, hx, ex⟩ := alloc_ok st.ok (t := a) hρ1
+        subst eg
+        simp only [Val.tm, sub_beta] at h
+        refine enough_run gd ih ok (in_cons hx fun i => (st.val i).mono le) (r := r) ?_
+        rw [tms_cons, ex, le.tms st.val, e1]
+        exact h
+      | _ => exact ⟨_, rfl⟩
     | fst p =>
-      simp only [whnf, Option.bind_eq_some_iff] at h
+      simp only [sub, whnf, Option.bind_eq_some_iff] at h
       obtain ⟨g, hg, h⟩ := h
-      obtain ⟨N, hN⟩ := ih hg
-      split at h
-      · obtain ⟨M, hM⟩ := ih h; exact ⟨_, .fstPair hN hM⟩
-      · next hne => cases h; exact ⟨_, .fst hN hne⟩
+      obtain ⟨⟨w, H1⟩, hs⟩ := enough_run gd ih hH hρ hg
+      have st := good_run gd hH hρ hs
+      obtain ⟨G, hG⟩ := st.ans
+      have eg := whnf_det hg hG
+      simp only [eval, hs, Option.bind_some]
+      cases w with
+      | pair a b => subst eg; exact enough_force gd ih st.ok st.val.1 h
+      | _ => exact ⟨_, rfl⟩
     | snd p =>
-      simp only [whnf, Option.bind_eq_some_iff] at h
+      simp only [sub, whnf, Option.bind_eq_some_iff] at h
       obtain ⟨g, hg, h⟩ := h
-      obtain ⟨N, hN⟩ := ih hg
-      split at h
-      · obtain ⟨M, hM⟩ := ih h; exact ⟨_, .sndPair hN hM⟩
-      · next hne => cases h; exact ⟨_, .snd hN hne⟩
+      obtain ⟨⟨w, H1⟩, hs⟩ := enough_run gd ih hH hρ hg
+      have st := good_run gd hH hρ hs
+      obtain ⟨G, hG⟩ := st.ans
+      have eg := whnf_det hg hG
+      simp only [eval, hs, Option.bind_some]
+      cases w with
+      | pair a b => subst eg; exact enough_force gd ih st.ok st.val.2 h
+      | _ => exact ⟨_, rfl⟩
     | natRec z s m =>
-      simp only [whnf, Option.bind_eq_some_iff] at h
+      simp only [sub, whnf, Option.bind_eq_some_iff] at h
       obtain ⟨g, hg, h⟩ := h
-      obtain ⟨N, hN⟩ := ih hg
+      obtain ⟨⟨w, H1⟩, hs⟩ := enough_run gd ih hH hρ hg
+      have st := good_run gd hH hρ hs
+      have hρ1 := fun i => (hρ i).mono st.le
+      have e1 : H1.tms ρ = H.tms ρ := st.le.tms hρ
+      obtain ⟨G, hG⟩ := st.ans
+      have eg := whnf_det hg hG
+      simp only [eval, hs, Option.bind_some]
+      cases w with
+      | zero =>
+        subst eg
+        exact enough_run gd ih st.ok hρ1 (r := r) (by rw [e1]; exact h)
+      | succ m' =>
+        have hm : m'.In H1 := st.val
+        have hc := in_cons hm hρ1
+        obtain ⟨ok, le, hx, ex⟩ := alloc_ok st.ok (t := recTm z s) hc
+        subst eg
+        simp only [Val.tm, sub_beta2] at h
+        refine enough_run gd ih ok (in_cons hx fun i => (hc i).mono le) (r := r) ?_
+        rw [tms_cons, ex, le.tms hc, tms_cons, rec_tm, e1]
+        exact h
+      | _ => exact ⟨_, rfl⟩
+    | _ => exact ⟨_, rfl⟩
+
+/-! ## More fuel gives the same answer -/
+
+def More (ev ev' : Ev n) : Prop := ∀ {u k} {t : Tm k} {ρ : Fin k → Arg n} {H : Heap n} {r},
+  ev u k t ρ H = some r → ev' u k t ρ H = some r
+
+theorem more_unfold {D : Defs} {ev ev' : Ev n} (hev : More ev ev') {c} {H : Heap n} {r}
+    (h : unfold D ev c H = some r) : unfold D ev' c H = some r := by
+  unfold unfold at h ⊢
+  split at h
+  · exact h
+  · split at h
+    · obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.1 h; rw [hev hs]; rfl
+    · exact h
+theorem more_finish {D : Defs} {ev ev' : Ev n} (hev : More ev ev') {u} {s r : Val n × Heap n}
+    (h : finish D ev u s = some r) : finish D ev' u s = some r := by
+  unfold finish at h ⊢
+  split at h
+  · exact more_unfold hev h
+  · exact h
+theorem more_force {D : Defs} {ev ev' : Ev n} (hev : More ev ev') {u} {x : Arg n} {H : Heap n} {r}
+    (h : force D ev u x H = some r) : force D ev' u x H = some r := by
+  unfold force at h ⊢
+  split at h
+  · exact h
+  · split at h
+    · exact h
+    · split at h
+      · exact more_finish hev h
+      · obtain ⟨s, hs, h⟩ := Option.bind_eq_some_iff.1 h
+        obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 h
+        simp only [hev hs, hc, Option.bind_some]
+        exact more_finish hev h
+theorem more_run {D : Defs} {ev ev' : Ev n} (hev : More ev ev') {u k} {t : Tm k} {ρ : Fin k → Arg n}
+    {H : Heap n} {r} (h : run D ev u t ρ H = some r) : run D ev' u t ρ H = some r := by
+  cases t with
+  | var i => exact more_force hev h
+  | _ => exact hev h
+
+theorem eval_more (D : Defs) : ∀ G : Nat, More (n := n) (eval D G) (eval D (G + 1)) := by
+  intro G
+  induction G with
+  | zero => intro u k t ρ H r h; simp [eval] at h
+  | succ G ih =>
+    intro u k t ρ H r h
+    have go : ∀ {f g : Val n × Heap n → Option (Val n × Heap n)} {t : Tm k},
+        (run D (eval D G) true t ρ H).bind f = some r → (∀ s, f s = some r → g s = some r) →
+        (run D (eval D (G + 1)) true t ρ H).bind g = some r := by
+      intro f g t h hfg
+      obtain ⟨s, hs, h⟩ := Option.bind_eq_some_iff.1 h
+      rw [more_run ih hs]
+      exact hfg s h
+    cases t with
+    | var i => exact more_force ih h
+    | const c =>
+      cases u with
+      | true => exact more_unfold (c := c) (H := H) (ev := eval D G) ih (r := r) h
+      | false => exact h
+    | app f a =>
+      refine go h fun s h => ?_
       split at h
-      · obtain ⟨M, hM⟩ := ih h; exact ⟨_, .recZero hN hM⟩
-      · obtain ⟨M, hM⟩ := ih h; exact ⟨_, .recSucc hN hM⟩
-      · next h0 hs => cases h; exact ⟨_, .natRec hN h0 hs⟩
-    | _ => cases h; exact ⟨1, .intro rfl⟩
+      · exact more_run ih h
+      · exact h
+    | fst p =>
+      refine go h fun s h => ?_
+      split at h
+      · exact more_force ih h
+      · exact h
+    | snd p =>
+      refine go h fun s h => ?_
+      split at h
+      · exact more_force ih h
+      · exact h
+    | natRec z s m =>
+      refine go h fun s h => ?_
+      split at h
+      · exact more_run ih h
+      · exact more_run ih h
+      · exact h
+    | _ => exact h
 
-theorem le_step {L M N : Nat} (h : L ≤ M) : L ≤ N + M + 1 := by omega
+/-! ## The three facts -/
 
-/-- A run with definitions unfolded, cut at the point where it meets a bare definition. -/
-theorem Run.folded {D : Defs} {N} {u} {t r : Tm n} (h : Run D N u t r) : u = true →
-    ∃ M r', M ≤ N ∧ Run D M false t r' ∧
-      ((∃ c, r' = .const c ∧ ∃ K, K ≤ N ∧ Run D K true (.const c) r) ∨ ((∀ c, r' ≠ .const c) ∧ r' = r)) := by
-  induction h with
-  | intro h => exact fun _ => ⟨1, _, Nat.le_refl _, .intro h, .inr ⟨(fun c e => by subst e; cases h), rfl⟩⟩
-  | var => exact fun _ => ⟨1, _, Nat.le_refl _, .var, .inr ⟨(fun _ e => by cases e), rfl⟩⟩
-  | @unfold N c t r e h _ =>
-    exact fun _ => ⟨1, _, Nat.succ_le_succ (Nat.zero_le _), .const (fun e => by cases e), .inl ⟨c, rfl, N + 1, Nat.le_refl _, .unfold e h⟩⟩
-  | @const u c e =>
-    rintro rfl
-    exact ⟨1, _, Nat.le_refl _, .const (fun e => by cases e), .inl ⟨c, rfl, 1, Nat.le_refl _, .const e⟩⟩
-  | @beta N M u f a b r hf h _ ih =>
-    intro hu
-    obtain ⟨K, r', hK, h', hr⟩ := ih hu
-    refine ⟨_, r', ?_, .beta hf h', hr.imp (fun ⟨c, e, L, hL, h⟩ => ⟨c, e, L, le_step hL, h⟩) id⟩; exact Nat.succ_le_succ (Nat.add_le_add_left hK _)
-  | app hf hg => exact fun _ => ⟨_, _, Nat.le_refl _, .app hf hg, .inr ⟨(fun _ e => by cases e), rfl⟩⟩
-  | @fstPair N M u p a b r hp h _ ih =>
-    intro hu
-    obtain ⟨K, r', hK, h', hr⟩ := ih hu
-    refine ⟨_, r', ?_, .fstPair hp h', hr.imp (fun ⟨c, e, L, hL, h⟩ => ⟨c, e, L, le_step hL, h⟩) id⟩; exact Nat.succ_le_succ (Nat.add_le_add_left hK _)
-  | fst hf hg => exact fun _ => ⟨_, _, Nat.le_refl _, .fst hf hg, .inr ⟨(fun _ e => by cases e), rfl⟩⟩
-  | @sndPair N M u p a b r hp h _ ih =>
-    intro hu
-    obtain ⟨K, r', hK, h', hr⟩ := ih hu
-    refine ⟨_, r', ?_, .sndPair hp h', hr.imp (fun ⟨c, e, L, hL, h⟩ => ⟨c, e, L, le_step hL, h⟩) id⟩; exact Nat.succ_le_succ (Nat.add_le_add_left hK _)
-  | snd hf hg => exact fun _ => ⟨_, _, Nat.le_refl _, .snd hf hg, .inr ⟨(fun _ e => by cases e), rfl⟩⟩
-  | @recZero N M u z s m r hm h _ ih =>
-    intro hu
-    obtain ⟨K, r', hK, h', hr⟩ := ih hu
-    refine ⟨_, r', ?_, .recZero hm h', hr.imp (fun ⟨c, e, L, hL, h⟩ => ⟨c, e, L, le_step hL, h⟩) id⟩; exact Nat.succ_le_succ (Nat.add_le_add_left hK _)
-  | @recSucc N M u z s m m' r hm h _ ih =>
-    intro hu
-    obtain ⟨K, r', hK, h', hr⟩ := ih hu
-    refine ⟨_, r', ?_, .recSucc hm h', hr.imp (fun ⟨c, e, L, hL, h⟩ => ⟨c, e, L, le_step hL, h⟩) id⟩; exact Nat.succ_le_succ (Nat.add_le_add_left hK _)
-  | natRec hm h0 hs => exact fun _ => ⟨_, _, Nat.le_refl _, .natRec hm h0 hs, .inr ⟨(fun _ e => by cases e), rfl⟩⟩
+theorem empty_ok (D : Defs) : (⟨0, fun _ => none, fun _ => none⟩ : Heap n).Ok D :=
+  { fresh := fun _ _ => rfl, cell := fun _ _ h => (nomatch h), defs := fun _ _ h => (nomatch h) }
 
-mutual
-/-- Good up to size `N`: the machine answers whenever a run of size at most `N` does. -/
-inductive GoodN (D : Defs) {n : Nat} : Nat → Delayed n → Prop where
-  | mk {N : Nat} {d : Delayed n}
-      (h : ∀ u M r, M ≤ N → Run D M u d.tm r → ∃ v, d.get u = some v ∧ v.tm = r)
-      (hv : ∀ u M r v, M ≤ N → Run D M u d.tm r → d.get u = some v → GoodVN D (N - M) v) : GoodN D N d
-inductive GoodVN (D : Defs) {n : Nat} : Nat → Val n → Prop where
-  | lam {N k : Nat} {b : Tm (k + 1)} {ρ : Fin k → Delayed n} (h : ∀ i, GoodN D N (ρ i)) :
-      GoodVN D N (.lam b ρ)
-  | pair {N : Nat} {a b : Delayed n} (ha : GoodN D N a) (hb : GoodN D N b) : GoodVN D N (.pair a b)
-  | zero {N : Nat} : GoodVN D N (.zero : Val n)
-  | succ {N : Nat} {m : Delayed n} (h : GoodN D N m) : GoodVN D N (.succ m)
-  | other {N : Nat} {t : Tm n} (h : stuck t = true) : GoodVN D N (.other t)
-end
+/-- What the machine answers, substitution answers with some fuel. -/
+theorem machine_sound {D : Defs} {G u} {t r : Tm n} (h : machine D G u t = some r) :
+    ∃ F, whnf D F u t = some r := by
+  obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.1 h
+  obtain ⟨F, hF⟩ := (good_run (eval_good D G) (empty_ok D) (ρ := Arg.free) (fun _ => trivial) hs).ans
+  exact ⟨F, by rw [← hF]; exact congrArg _ (sub_var t).symm⟩
 
-theorem GoodN.get {D : Defs} {d : Delayed n} (h : GoodN D N d) {u M r} (hM : M ≤ N)
-    (hr : Run D M u d.tm r) : ∃ v, d.get u = some v ∧ v.tm = r ∧ GoodVN D (N - M) v := by
-  cases h with | mk h hv =>
-  obtain ⟨v, e, ht⟩ := h u M r hM hr
-  exact ⟨v, e, ht, hv u M r v hM hr e⟩
+/-- What substitution answers, the machine answers with the same fuel. -/
+theorem machine_complete {D : Defs} {F u} {t r : Tm n} (h : whnf D F u t = some r) :
+    machine D F u t = some r := by
+  have h' : whnf D F u (t.sub (Heap.tms (⟨0, fun _ => none, fun _ => none⟩ : Heap n) Arg.free)) = some r := by
+    rw [← h]; exact congrArg _ (sub_var t)
+  obtain ⟨s, hs⟩ := enough_run (eval_good D F) (eval_enough D F) (empty_ok D) (ρ := Arg.free) (fun _ => trivial) h'
+  have e : machine D F u t = some (s.1.tm s.2) := by unfold machine; rw [hs]; rfl
+  obtain ⟨G, hG⟩ := machine_sound e
+  rw [e, whnf_det h hG]
 
-theorem GoodN.anti {D : Defs} {d : Delayed n} (h : GoodN D N d) : ∀ {N'}, N' ≤ N → GoodN D N' d := by
-  refine GoodN.rec (motive_1 := fun N d _ => ∀ {N'}, N' ≤ N → GoodN D N' d)
-    (motive_2 := fun N v _ => ∀ {N'}, N' ≤ N → GoodVN D N' v) ?_ ?_ ?_ ?_ ?_ ?_ h
-  · intro N d h _ ih N' hN
-    exact .mk (fun u M r hM hr => h u M r (by omega) hr)
-      (fun u M r v hM hr e => ih u M r v (by omega) hr e (by omega))
-  · intro N k b ρ _ ih N' hN; exact .lam fun i => ih i hN
-  · intro N a b _ _ iha ihb N' hN; exact .pair (iha hN) (ihb hN)
-  · intros; exact .zero
-  · intro N m _ ih N' hN; exact .succ (ih hN)
-  · intro N t h N' _; exact .other h
-theorem GoodVN.anti {D : Defs} {v : Val n} (h : GoodVN D N v) {N'} (hN : N' ≤ N) : GoodVN D N' v := by
-  cases h with
-  | lam h => exact .lam fun i => (h i).anti hN
-  | pair ha hb => exact .pair (ha.anti hN) (hb.anti hN)
-  | zero => exact .zero
-  | succ h => exact .succ (h.anti hN)
-  | other h => exact .other h
+/-- With more fuel, the machine gives the same answer. -/
+theorem machine_mono {D : Defs} {G G' u} {t r : Tm n} (hle : G ≤ G') (h : machine D G u t = some r) :
+    machine D G' u t = some r := by
+  induction hle with
+  | refl => exact h
+  | step _ ih =>
+    obtain ⟨s, hs, e⟩ := Option.map_eq_some_iff.1 ih
+    unfold machine
+    rw [more_run (eval_more D _) hs]
+    exact congrArg some e
 
-theorem goodN_make {D : Defs} {t : Tm n} {f g}
-    (hf : ∀ {M r}, M ≤ N → Run D M false t r → ∃ v, f () = some v ∧ v.tm = r ∧ GoodVN D (N - M) v)
-    (hg : ∀ {c M r}, M ≤ N → Run D M true (.const c) r →
-      ∃ v, g c = some v ∧ v.tm = r ∧ GoodVN D (N - M) v) : GoodN D N (Delayed.make t f g) := by
-  have key : ∀ {u M r}, M ≤ N → Run D M u t r →
-      ∃ v, (Delayed.make t f g).get u = some v ∧ v.tm = r ∧ GoodVN D (N - M) v := by
-    intro u M r hM hr
-    cases u with
-    | false => exact hf hM hr
-    | true =>
-      obtain ⟨M', r', hM', hr', h⟩ := hr.folded rfl
-      obtain ⟨v, e, ht, gv⟩ := hf (by omega) hr'
-      rw [make_true, e]
-      rcases h with ⟨c, rfl, K, hK, hc⟩ | ⟨hne, rfl⟩
-      · obtain ⟨w, eg, hw, gw⟩ := hg (by omega) hc
-        cases v <;> simp only [Val.tm, reduceCtorEq] at ht
-        subst ht
-        exact ⟨w, eg, hw, gw.anti (by omega)⟩
-      · refine ⟨v, ?_, ht, gv.anti (by omega)⟩
-        simp only [Option.bind_some]
-        split
-        · next c => exact absurd ht.symm (hne c)
-        · rfl
-  exact .mk (fun u M r hM hr => let ⟨v, e, ht, _⟩ := key hM hr; ⟨v, e, ht⟩)
-    (fun u M r v hM hr e => by
-      obtain ⟨w, e', _, gw⟩ := key hM hr
-      cases e.symm.trans e'; exact gw)
-
-theorem goodN_cons {D : Defs} {d : Delayed n} {ρ : Fin k → Delayed n} (hd : GoodN D N d)
-    (h : ∀ i, GoodN D N (ρ i)) : ∀ i, GoodN D N (cons d ρ i) := by
-  intro i; cases i using Fin.cases with | zero => exact hd | succ i => exact h i
-
-set_option hygiene false in
-/-- `omega`, away from hypotheses that make it use `Classical.choice`. -/
-macro "arith" : tactic => `(tactic| ((try clear hg); (try clear h0); (try clear hs); omega))
-
-theorem machine_complete (D : Defs) : ∀ G : Nat,
-    (∀ {N n k u} {t : Tm k} {ρ : Fin k → Delayed n} {M r}, 2 * N ≤ G → (∀ i, GoodN D N (ρ i)) →
-      M ≤ N → Run D M u (t.sub fun i => (ρ i).tm) r →
-      ∃ v, eval D G u t ρ = some v ∧ v.tm = r ∧ GoodVN D (N - M) v) ∧
-    (∀ {N n k u} {z : Tm k} {s : Tm (k + 2)} {ρ : Fin k → Delayed n} {d : Delayed n} {M r},
-      2 * N ≤ G + 1 → (∀ i, GoodN D N (ρ i)) → GoodN D (N - 1) d → M ≤ N →
-      Run D M u (.natRec (z.sub fun i => (ρ i).tm) (s.sub (up (up fun i => (ρ i).tm))) d.tm) r →
-      ∃ v, evalNat D G u z s ρ d = some v ∧ v.tm = r ∧ GoodVN D (N - M) v) := by
-  intro G
-  induction G with
-  | zero =>
-    exact ⟨fun hN _ hM hr => False.elim (by have := hr.pos; omega), fun hN _ _ hM hr => False.elim (by have := hr.pos; omega)⟩
-  | succ G ih =>
-    obtain ⟨ihE, ihN⟩ := ih
-    have unf : ∀ {n N c M} {r : Tm n}, 2 * N ≤ G → M ≤ N → Run D M true (.const c) r →
-        ∃ v, eval D G true (.const c : Tm 0) nil = some v ∧ v.tm = r ∧ GoodVN D (N - M) v :=
-      fun hN hM hr => ihE hN (fun i => i.elim0) hM hr
-    have del : ∀ {n k N} (a : Tm k) {ρ : Fin k → Delayed n}, 2 * N ≤ G → (∀ i, GoodN D N (ρ i)) →
-        GoodN D N (Delayed.make (a.sub fun i => (ρ i).tm) (fun _ => eval D G false a ρ)
-          (fun c => eval D G true (.const c : Tm 0) nil)) :=
-      fun a ρ hN hρ => goodN_make (fun hM hr => ihE hN hρ hM hr) (fun hM hr => unf hN hM hr)
-    refine ⟨?_, ?_⟩
-    · intro N n k u t ρ M r hN hρ hM hr
-      have hp := hr.pos
-      cases t with
-      | var i => simp only [eval]; exact (hρ i).get hM hr
-      | const c =>
-        simp only [sub] at hr
-        cases hr with
-        | intro h => cases h
-        | @unfold K _ t _ e h =>
-          simp only [eval, e]
-          obtain ⟨v, e, ht, gv⟩ := ihE (N := N - 1) (ρ := (nil : Fin 0 → Delayed n)) (t := t) (M := K)
-            (by arith) (fun i => i.elim0) (by arith) (by rw [sub_nil]; exact h)
-          exact ⟨v, e, ht, gv.anti (by arith)⟩
-        | const e =>
-          refine ⟨.other (.const c), ?_, rfl, .other rfl⟩
-          simp only [eval]
-          split
-          · next e' => rw [e rfl] at e'; cases e'
-          · rfl
-      | lam b =>
-        cases hr with | intro _ => exact ⟨_, rfl, rfl, .lam fun i => (hρ i).anti (by arith)⟩
-      | pair a b =>
-        cases hr with | intro _ =>
-        exact ⟨_, rfl, rfl, .pair (del a (by arith) fun i => (hρ i).anti (by arith))
-          (del b (by arith) fun i => (hρ i).anti (by arith))⟩
-      | zero => cases hr with | intro _ => exact ⟨_, rfl, rfl, .zero⟩
-      | succ m =>
-        cases hr with | intro _ =>
-        exact ⟨_, rfl, rfl, .succ (del m (by arith) fun i => (hρ i).anti (by arith))⟩
-      | app f a =>
-        simp only [sub] at hr
-        simp only [eval]
-        cases hr with
-        | intro h => cases h
-        | @beta K L _ _ _ b _ hf h =>
-          have hK := hf.pos
-          obtain ⟨w, e, ht, gw⟩ := ihE (N := N - 1) (by arith) (fun i => (hρ i).anti (by arith)) (by arith) hf
-          rw [e]
-          cases w <;> simp only [Val.tm, reduceCtorEq, Tm.lam.injEq] at ht
-          · next b' ρ' =>
-            cases gw with | lam hρ' =>
-            subst ht
-            rw [sub_beta] at h
-            obtain ⟨v, e, ht, gv⟩ := ihE (N := N - 1 - K) (t := b') (M := L) (by arith)
-              (goodN_cons (del a (by arith) fun i => (hρ i).anti (by arith)) hρ')
-              (by arith) (by rw [tms_cons]; exact h)
-            exact ⟨v, e, ht, gv.anti (by arith)⟩
-          · subst ht; cases gw with | other h => cases h
-        | app hf hg =>
-          obtain ⟨w, e, ht, gw⟩ := ihE (N := N - 1) (by arith) (fun i => (hρ i).anti (by arith)) (by arith) hf
-          rw [e]; subst ht
-          cases w with
-          | lam b ρ' => exact absurd rfl (hg _)
-          | _ => exact ⟨_, rfl, rfl, .other rfl⟩
-      | fst p =>
-        simp only [sub] at hr
-        simp only [eval]
-        cases hr with
-        | intro h => cases h
-        | @fstPair K L _ _ a b _ hf h =>
-          obtain ⟨w, e, ht, gw⟩ := ihE (N := N - 1) (by arith) (fun i => (hρ i).anti (by arith)) (by arith) hf
-          rw [e]
-          cases w <;> simp only [Val.tm, reduceCtorEq, Tm.pair.injEq] at ht
-          · cases gw with | pair ha hb =>
-            obtain ⟨rfl, rfl⟩ := ht
-            obtain ⟨v, e, ht, gv⟩ := ha.get (by arith) h
-            exact ⟨v, e, ht, gv.anti (by arith)⟩
-          · subst ht; cases gw with | other h => cases h
-        | fst hf hg =>
-          obtain ⟨w, e, ht, gw⟩ := ihE (N := N - 1) (by arith) (fun i => (hρ i).anti (by arith)) (by arith) hf
-          rw [e]; subst ht
-          cases w with
-          | pair a b => exact absurd rfl (hg _ _)
-          | _ => exact ⟨_, rfl, rfl, .other rfl⟩
-      | snd p =>
-        simp only [sub] at hr
-        simp only [eval]
-        cases hr with
-        | intro h => cases h
-        | @sndPair K L _ _ a b _ hf h =>
-          obtain ⟨w, e, ht, gw⟩ := ihE (N := N - 1) (by arith) (fun i => (hρ i).anti (by arith)) (by arith) hf
-          rw [e]
-          cases w <;> simp only [Val.tm, reduceCtorEq, Tm.pair.injEq] at ht
-          · cases gw with | pair ha hb =>
-            obtain ⟨rfl, rfl⟩ := ht
-            obtain ⟨v, e, ht, gv⟩ := hb.get (by arith) h
-            exact ⟨v, e, ht, gv.anti (by arith)⟩
-          · subst ht; cases gw with | other h => cases h
-        | snd hf hg =>
-          obtain ⟨w, e, ht, gw⟩ := ihE (N := N - 1) (by arith) (fun i => (hρ i).anti (by arith)) (by arith) hf
-          rw [e]; subst ht
-          cases w with
-          | pair a b => exact absurd rfl (hg _ _)
-          | _ => exact ⟨_, rfl, rfl, .other rfl⟩
-      | natRec z s m =>
-        simp only [eval]
-        exact ihN (by arith) hρ (del m (by arith) fun i => (hρ i).anti (by arith)) hM hr
-    · intro N n k u z s ρ d M r hN hρ hd hM hr
-      have hp := hr.pos
-      simp only [evalNat]
-      cases hr with
-      | intro h => cases h
-      | @recZero K L _ _ _ _ _ hf h =>
-        have hK := hf.pos
-        obtain ⟨w, e, ht, gw⟩ := hd.get (by arith) hf
-        rw [e]
-        cases w <;> simp only [Val.tm, reduceCtorEq] at ht
-        · obtain ⟨v, e, ht, gv⟩ := ihE (N := N - 1) (by arith) (fun i => (hρ i).anti (by arith)) (by arith) h
-          exact ⟨v, e, ht, gv.anti (by arith)⟩
-        · subst ht; cases gw with | other h => cases h
-      | @recSucc K L _ _ _ _ m' _ hf h =>
-        have hK := hf.pos
-        obtain ⟨w, e, ht, gw⟩ := hd.get (by arith) hf
-        rw [e]
-        cases w <;> simp only [Val.tm, reduceCtorEq, Tm.succ.injEq] at ht
-        · next m =>
-          cases gw with | succ hm =>
-          subst ht
-          have hρ' : ∀ i, GoodN D (N - 1 - K) (ρ i) := fun i => (hρ i).anti (by arith)
-          have hr := goodN_make (N := N - 1 - K) (t := Tm.sub (fun i => (cons m ρ i).tm)
-            (.natRec (z.ren Fin.succ) (s.ren (upr (upr Fin.succ))) (.var 0)))
-            (f := fun _ => evalNat D G false z s ρ m)
-            (g := fun c => eval D G true (.const c : Tm 0) nil)
-            (fun hM h => by rw [rec_tm] at h; exact ihN (by arith) hρ' (hm.anti (by arith)) hM h)
-            (fun hM hr => unf (by arith) hM hr)
-          rw [sub_beta2] at h
-          obtain ⟨v, e, ht, gv⟩ := ihE (N := N - 1 - K) (t := s) (M := L) (by arith)
-            (goodN_cons hr (goodN_cons hm hρ')) (by arith)
-            (by rw [tms_cons, make_tm, rec_tm, tms_cons]; exact h)
-          exact ⟨v, e, ht, gv.anti (by arith)⟩
-        · subst ht; cases gw with | other h => cases h
-      | natRec hf h0 hs =>
-        obtain ⟨w, e, ht, gw⟩ := hd.get (by arith) hf
-        rw [e]; subst ht
-        cases w with
-        | zero => exact absurd rfl h0
-        | succ m => exact absurd rfl (hs _)
-        | _ => exact ⟨_, rfl, rfl, .other rfl⟩
-
-/-- **The machine and substitution agree.** On a closed term, one answers `r` with some fuel
-exactly when the other does. -/
-theorem machine_iff (D : Defs) (u : Bool) (t r : Tm 0) :
-    (∃ G v, eval D G u t (nil : Fin 0 → Delayed 0) = some v ∧ v.tm = r) ↔ ∃ F, whnf D F u t = some r := by
-  have e : t.sub (fun i => ((nil : Fin 0 → Delayed 0) i).tm) = t := by
-    rw [sub_nil, ← sub_nil t Tm.var, sub_var]
-  constructor
-  · rintro ⟨G, v, h, rfl⟩
-    have := ((machine_sound D G).1 good_nil h).1
-    rwa [e] at this
-  · rintro ⟨F, h⟩
-    obtain ⟨N, h⟩ := run_of_whnf D h
-    obtain ⟨v, hv, ht, _⟩ := (machine_complete D (2 * N)).1 (N := N) (t := t)
-      (ρ := (nil : Fin 0 → Delayed 0)) (Nat.le_refl _) (fun i => i.elim0) (Nat.le_refl _) (by rw [e]; exact h)
-    exact ⟨_, v, hv, ht⟩
-
-/-! ### More fuel gives the machine the same answer -/
-
-mutual
-/-- `d'` gives each answer that `d` gives, with the same term. -/
-inductive Le {n : Nat} : Delayed n → Delayed n → Prop where
-  | mk {d d' : Delayed n} (ht : d.tm = d'.tm) (h : ∀ u v, d.get u = some v → ∃ v', d'.get u = some v')
-      (hv : ∀ u v v', d.get u = some v → d'.get u = some v' → LeV v v') : Le d d'
-inductive LeV {n : Nat} : Val n → Val n → Prop where
-  | lam {k : Nat} {b : Tm (k + 1)} {ρ ρ' : Fin k → Delayed n} (h : ∀ i, Le (ρ i) (ρ' i)) :
-      LeV (.lam b ρ) (.lam b ρ')
-  | pair {a a' b b' : Delayed n} (ha : Le a a') (hb : Le b b') : LeV (.pair a b) (.pair a' b')
-  | zero : LeV .zero .zero
-  | succ {m m' : Delayed n} (h : Le m m') : LeV (.succ m) (.succ m')
-  | other {t : Tm n} : LeV (.other t) (.other t)
-end
-
-theorem Le.tm {d d' : Delayed n} (h : Le d d') : d.tm = d'.tm := by cases h with | mk ht _ _ => exact ht
-theorem Le.get {d d' : Delayed n} (h : Le d d') {u v} (e : d.get u = some v) :
-    ∃ v', d'.get u = some v' ∧ LeV v v' := by
-  cases h with | mk _ h hv => obtain ⟨v', e'⟩ := h u v e; exact ⟨v', e', hv u v v' e e'⟩
-theorem tms_le {ρ ρ' : Fin k → Delayed n} (h : ∀ i, Le (ρ i) (ρ' i)) :
-    (fun i => (ρ i).tm) = fun i => (ρ' i).tm := funext fun i => (h i).tm
-theorem LeV.tm {v v' : Val n} (h : LeV v v') : v.tm = v'.tm := by
-  cases h with
-  | lam h => simp only [Val.tm, tms_le h]
-  | pair ha hb => simp only [Val.tm, ha.tm, hb.tm]
-  | zero => rfl
-  | succ h => simp only [Val.tm, h.tm]
-  | other => rfl
-theorem le_other {t t' : Tm n} (h : t = t') : LeV (.other t) (.other t') := h ▸ .other
-theorem le_cons {d d' : Delayed n} {ρ ρ' : Fin k → Delayed n} (hd : Le d d')
-    (h : ∀ i, Le (ρ i) (ρ' i)) : ∀ i, Le (cons d ρ i) (cons d' ρ' i) := by
-  intro i; cases i using Fin.cases with | zero => exact hd | succ i => exact h i
-theorem le_make {t t' : Tm n} {f f' g g'} (ht : t = t')
-    (hf : ∀ v, f () = some v → ∃ v', f' () = some v' ∧ LeV v v')
-    (hg : ∀ c v, g c = some v → ∃ v', g' c = some v' ∧ LeV v v') :
-    Le (Delayed.make t f g) (Delayed.make t' f' g') := by
-  have key : ∀ u v, (Delayed.make t f g).get u = some v →
-      ∃ v', (Delayed.make t' f' g').get u = some v' ∧ LeV v v' := by
-    intro u v h
-    cases u with
-    | false => exact hf v h
-    | true =>
-      rw [make_true, Option.bind_eq_some_iff] at h
-      obtain ⟨w, hw, h⟩ := h
-      obtain ⟨w', hw', l⟩ := hf w hw
-      rw [make_true, hw']
-      cases l with
-      | @other t => cases t <;> first | exact hg _ _ h | (cases h; exact ⟨_, rfl, .other⟩)
-      | lam l => cases h; exact ⟨_, rfl, .lam l⟩
-      | pair a b => cases h; exact ⟨_, rfl, .pair a b⟩
-      | zero => cases h; exact ⟨_, rfl, .zero⟩
-      | succ l => cases h; exact ⟨_, rfl, .succ l⟩
-  exact .mk ht (fun u v e => let ⟨v', e', _⟩ := key u v e; ⟨v', e'⟩) (fun u v v' e e' => by
-    obtain ⟨w, ew, l⟩ := key u v e
-    cases e'.symm.trans ew; exact l)
-
-theorem machine_mono (D : Defs) : ∀ G : Nat,
-    (∀ {G' n k u} {t : Tm k} {ρ ρ' : Fin k → Delayed n} {v}, G ≤ G' → (∀ i, Le (ρ i) (ρ' i)) →
-      eval D G u t ρ = some v → ∃ v', eval D G' u t ρ' = some v' ∧ LeV v v') ∧
-    (∀ {G' n k u} {z : Tm k} {s : Tm (k + 2)} {ρ ρ' : Fin k → Delayed n} {d d' : Delayed n} {v},
-      G ≤ G' → (∀ i, Le (ρ i) (ρ' i)) → Le d d' → evalNat D G u z s ρ d = some v →
-      ∃ v', evalNat D G' u z s ρ' d' = some v' ∧ LeV v v') := by
-  intro G
-  induction G with
-  | zero => exact ⟨fun _ _ h => by simp [eval] at h, fun _ _ _ h => by simp [evalNat] at h⟩
-  | succ G ih =>
-    obtain ⟨ihE, ihN⟩ := ih
-    refine ⟨?_, ?_⟩
-    · intro G' n k u t ρ ρ' v hG hρ h
-      obtain ⟨G', rfl⟩ : ∃ H, G' = H + 1 := ⟨G' - 1, by omega⟩
-      have hG' : G ≤ G' := by omega
-      have unf : ∀ (c : Nat) (v : Val n), eval D G true (.const c : Tm 0) nil = some v →
-          ∃ v', eval D G' true (.const c : Tm 0) nil = some v' ∧ LeV v v' :=
-        fun c v h => ihE hG' (fun i => i.elim0) h
-      have del : ∀ a : Tm k, Le (Delayed.make (a.sub fun i => (ρ i).tm) (fun _ => eval D G false a ρ)
-            (fun c => eval D G true (.const c : Tm 0) nil))
-          (Delayed.make (a.sub fun i => (ρ' i).tm) (fun _ => eval D G' false a ρ')
-            (fun c => eval D G' true (.const c : Tm 0) nil)) :=
-        fun a => le_make (by rw [tms_le hρ]) (fun v h => ihE hG' hρ h) unf
-      cases t with
-      | var i => simp only [eval] at h ⊢; exact (hρ i).get h
-      | const c =>
-        simp only [eval] at h ⊢
-        split at h
-        · exact ihE hG' (fun i => i.elim0) h
-        · cases h; exact ⟨_, rfl, .other⟩
-      | lam b => cases h; exact ⟨_, rfl, .lam hρ⟩
-      | pair a b => cases h; exact ⟨_, rfl, .pair (del a) (del b)⟩
-      | zero => cases h; exact ⟨_, rfl, .zero⟩
-      | succ m => cases h; exact ⟨_, rfl, .succ (del m)⟩
-      | app f a =>
-        simp only [eval, Option.bind_eq_some_iff] at h
-        obtain ⟨w, hw, h⟩ := h
-        obtain ⟨w', hw', l⟩ := ihE hG' hρ hw
-        have et := l.tm
-        simp only [eval, hw', Option.bind_some]
-        cases l with
-        | lam l => exact ihE hG' (le_cons (del a) l) h
-        | _ => cases h; exact ⟨_, rfl, le_other (by rw [et, tms_le hρ])⟩
-      | fst p =>
-        simp only [eval, Option.bind_eq_some_iff] at h
-        obtain ⟨w, hw, h⟩ := h
-        obtain ⟨w', hw', l⟩ := ihE hG' hρ hw
-        have et := l.tm
-        simp only [eval, hw', Option.bind_some]
-        cases l with
-        | pair a b => exact a.get h
-        | _ => cases h; exact ⟨_, rfl, le_other (congrArg Tm.fst et)⟩
-      | snd p =>
-        simp only [eval, Option.bind_eq_some_iff] at h
-        obtain ⟨w, hw, h⟩ := h
-        obtain ⟨w', hw', l⟩ := ihE hG' hρ hw
-        have et := l.tm
-        simp only [eval, hw', Option.bind_some]
-        cases l with
-        | pair a b => exact b.get h
-        | _ => cases h; exact ⟨_, rfl, le_other (congrArg Tm.snd et)⟩
-      | natRec z s m => simp only [eval] at h ⊢; exact ihN hG' hρ (del m) h
-    · intro G' n k u z s ρ ρ' d d' v hG hρ hd h
-      obtain ⟨G', rfl⟩ : ∃ H, G' = H + 1 := ⟨G' - 1, by omega⟩
-      have hG' : G ≤ G' := by omega
-      simp only [evalNat, Option.bind_eq_some_iff] at h
-      obtain ⟨w, hw, h⟩ := h
-      obtain ⟨w', hw', l⟩ := hd.get hw
-      have et := l.tm
-      simp only [evalNat, hw', Option.bind_some]
-      cases l with
-      | zero => exact ihE hG' hρ h
-      | succ l =>
-        refine ihE hG' (le_cons (le_make ?_ (fun v h => ihN hG' hρ l h)
-          (fun c v h => ihE hG' (fun i => i.elim0) h)) (le_cons l hρ)) h
-        rw [tms_le (le_cons l hρ)]
-      | _ => cases h; exact ⟨_, rfl, le_other (by rw [et, tms_le hρ])⟩
-
-#print axioms machine_iff
+#print axioms machine_sound
+#print axioms machine_complete
 #print axioms machine_mono
