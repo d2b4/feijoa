@@ -11,7 +11,7 @@ def stepC (c : Nat) (s : QS) : Nat * QS :=
   natRec (_. Nat * QS)
     (tick 23 (bnd (takeF 0) (fun g => bnd (g (fst (fst s))) (fun h => bnd (h (snd (fst s))) (fun a =>
       bnd (takeF 0) (fun g => bnd (g (fst (fst s))) (fun h => bnd (h (snd (fst s))) (fun b =>
-        (0, ((snd a, cons (fst b) (snd s)) : QS)))))))))) 
+        (0, ((snd a, cons (fst b) (snd s)) : QS))))))))))
     (k kh. (9, ((fst (fst s), cons k (snd (fst s))), snd s))) c
 theorem parts (cs : List Nat) : S_answers.answers_steps cs =
   tick 12 (bnd (tick 3 (loopC 15 stepC cs)) (fun g => bnd (g ((nil, nil), nil)) (fun s => (0, snd s)))) := <i> S_answers.answers_steps cs

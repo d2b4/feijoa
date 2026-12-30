@@ -3,7 +3,7 @@
     bash scripts/bazel.sh build //:feijoa
     bash scripts/bazel.sh run //:lean_env -- python3 $PWD/docs/experiments/program-cost/run.py $PWD /tmp/program-cost
 
-For each entry it extracts the program, writes its steps function in Feijoa (S_<entry>.fj), checks the proofs
+It proves the two theorems of Tie.lean. For each entry it extracts the program, writes its steps function in Feijoa (S_<entry>.fj), checks the proofs
 about it, compares that function with the count in Lean, and measures steps and native instructions.
 The last part needs valgrind and prints `-` without it."""
 import concurrent.futures as cf, json, os, pathlib, re, shutil, subprocess, sys
@@ -23,8 +23,8 @@ def run(*cmd, env=env, check=True, **kw):
 
 for f in [*here.glob('*.fj'), *here.glob('*.lean')]:
     shutil.copy(f, work)
-for m in ('CountSteps', 'Quote'):
-    run('lean', '-o', f'{m}.olean', f'{m}.lean')
+for m in ('CountSteps', 'Quote', 'Tie'):
+    print(run('lean', '-o', f'{m}.olean', f'{m}.lean').stdout, end='')  # Tie prints its theorems' axioms
 
 up = lambda n: list(range(n))
 jobs = [[1, 3], [2, 0], [3, 9], [4, 20], [5, 2]]

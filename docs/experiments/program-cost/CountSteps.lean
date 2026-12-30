@@ -2,23 +2,28 @@ import Feijoa.Extract.CoreIR
 import Feijoa.Extract.Codec
 namespace Feijoa.Extract
 
-/-- Like `IRTy.denote`, but a function also returns the steps that a call takes. -/
-@[reducible] def IRTy.stepsDenote : IRTy → Type
-  | .unit => Unit
-  | .bool => Bool
-  | .nat => Nat
-  | .pair A B => A.stepsDenote × B.stepsDenote
-  | .sum A B => Sum A.stepsDenote B.stepsDenote
-  | .list A => List A.stepsDenote
-  | .arr A B => A.stepsDenote → Nat × B.stepsDenote
+/-- The type of a value of type `A` in a counted program: a function also returns the steps that a call takes. -/
+@[reducible] def IRTy.counted : IRTy → IRTy
+  | .unit => .unit
+  | .bool => .bool
+  | .nat => .nat
+  | .pair A B => .pair A.counted B.counted
+  | .sum A B => .sum A.counted B.counted
+  | .list A => .list A.counted
+  | .arr A B => .arr A.counted (.pair .nat B.counted)
 
-@[reducible] def EnvC : List IRTy → Type
-  | [] => Unit
-  | A :: Γ => A.stepsDenote × EnvC Γ
+@[reducible] def countedCtx : List IRTy → List IRTy
+  | [] => []
+  | A :: Γ => A.counted :: countedCtx Γ
 
-def EnvC.get {Γ : List IRTy} {A : IRTy} : IRMem Γ A → EnvC Γ → A.stepsDenote
-  | .here, (a, _) => a
-  | .there m, (_, ρ) => EnvC.get m ρ
+@[reducible] def IRTy.stepsDenote (A : IRTy) : Type := A.counted.denote
+@[reducible] def EnvC (Γ : List IRTy) : Type := EnvIR (countedCtx Γ)
+
+def IRMem.counted {Γ : List IRTy} {A : IRTy} : IRMem Γ A → IRMem (countedCtx Γ) A.counted
+  | .here => .here
+  | .there m => .there m.counted
+
+def EnvC.get {Γ : List IRTy} {A : IRTy} (m : IRMem Γ A) (ρ : EnvC Γ) : A.stepsDenote := EnvIR.get m.counted ρ
 
 @[specialize] def natFoldC {α : Type} (s : Nat → α → Nat × α) : Nat → Nat → Nat → α → Nat × α
   | 0, _, c, acc => (c, acc)
