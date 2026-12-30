@@ -91,6 +91,13 @@ structure MetaOrigin where
   /-- The names of the variables in scope, innermost first. -/
   ctx : List Name := []
 
+/-- `os`, newest first, with `f` applied to the origin of each metavariable from `first` on. It stops
+    at the first older one, so naming each metavariable as it is made takes linear time in all. -/
+def MetaOrigin.updateFrom (first : Nat) (f : MetaOrigin → MetaOrigin) :
+    List (Nat × MetaOrigin) → List (Nat × MetaOrigin)
+  | [] => []
+  | (i, o) :: os => if first ≤ i then (i, f o) :: updateFrom first f os else (i, o) :: os
+
 /-- What elaboration of a located copy records for error messages. -/
 structure Places where
   /-- The position of the innermost marked expression that is being elaborated. -/
@@ -260,7 +267,7 @@ def ElabState.nameMeta (st : ElabState) (id : Nat) (arg : Name) (fn? : Option Na
   | none => st
   | some p =>
       { st with places? := some { p with
-          metas := p.metas.map fun (i, o) => if i == id then (i, { o with arg? := some arg, fn?, ctx }) else (i, o) } }
+          metas := MetaOrigin.updateFrom id ({ · with arg? := some arg, fn?, ctx }) p.metas } }
 
 /-- Say that the level metavariables from `first` on are universe levels of `fn`. -/
 def ElabState.nameLvls (st : ElabState) (first : Nat) (fn : Name) : ElabState :=
@@ -268,7 +275,7 @@ def ElabState.nameLvls (st : ElabState) (first : Nat) (fn : Name) : ElabState :=
   | none => st
   | some p =>
       { st with places? := some { p with
-          lvls := p.lvls.map fun (i, o) => if first ≤ i then (i, { o with fn? := some fn }) else (i, o) } }
+          lvls := MetaOrigin.updateFrom first ({ · with fn? := some fn }) p.lvls } }
 
 
 mutual

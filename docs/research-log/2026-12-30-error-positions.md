@@ -3,7 +3,7 @@
 - **Question:** which errors do not say where the problem is, and what would fix it? Two stages of porting in a row named this as what slowed them (d2b4/danblick#108, [M12.8 report](../experiments/m12-8-loop-spaces-homotopy-groups.md)).
 - **Cause:** the parser kept a position for each declaration and none inside it, so every elaboration error pointed at the declaration. A metavariable recorded neither its place nor its argument, so the error could only give its number.
 - **Change:** a declaration that fails is elaborated once more from a copy with positions. [The design](../design/elaborator.md#where-an-error-is) has the reasons, the alternatives and what other systems do. A tactic block in a `let` of a transparent `def` now gives `TACTIC_IN_TRANSPARENT_DEF` instead of `SURFACE_BODY_MISMATCH` (#564).
-- **Mistakes in library files:** [mistakes.py](../experiments/error-positions/mistakes.py) makes one mistake at a time in eight library files: an unknown name, an argument left out, a wrong argument, or two swapped words. "Before" is `e580a0a`. Both programs gave the same codes for all 320 mistakes.
+- **Mistakes in library files:** [mistakes.py](../experiments/error-positions/mistakes.py) makes one mistake at a time in eight library files: an unknown name, an argument left out, a wrong argument, or two swapped words. "Before" is `cef4315`. Both programs gave the same codes for all 320 mistakes.
 
   | Reported by | Mistakes | Error on the line of the mistake, before | After |
   | --- | ---: | ---: | ---: |
@@ -23,6 +23,8 @@
   | `lib/Hierarchy/Ring.fj` | 0.20 s, 21 MB | 0.20 s, 25 MB |
   | A copy of `lib/Foundations/Integers.fj` (923 lines) with an unknown name in its last declaration | 0.07 s, 18 MB | 0.07 s, 22 MB |
 
+  The second run shows only when the wrong declaration itself is slow. One with 400 `let`s went from 10.9 s to 16.0 s, because a declaration that fails was already elaborated twice. That it takes 10.9 s at all is a defect of its own ([#603](https://github.com/d2b4/feijoa/issues/603)).
+
   The first version kept the tokens of each file for the second parse, and took 302 MB for the whole library. So the text is kept instead, in three bytes for each character.
 - **Proofs:** `sameDecls_eq` now says that two declarations are the same up to `located`, which is a function and cannot be compared. The theorems behind the server's stored elaborations still hold, because only a successful elaboration is stored and it does not read `located`.
-- **Replay:** build `e580a0a` and this change, then `python3 docs/experiments/error-positions/mistakes.py lib 40 BEFORE AFTER`. It takes 10 seconds.
+- **Replay:** build `cef4315` and this change, then `python3 docs/experiments/error-positions/mistakes.py lib 40 BEFORE AFTER`. It takes 10 seconds.
