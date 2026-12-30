@@ -124,7 +124,7 @@ Most other forms measured grew about linearly or quadratically.
 
 ### Speed of extracted programs
 
-No document sets a target, and the vision leaves proofs about running time open. `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gate is on the memory of four programs, below.
+No document sets a target. How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md) and not built yet. `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gate is on the memory of four programs, below.
 
 Two facts matter to a user:
 
@@ -157,7 +157,7 @@ None of these is decided. They are ordered by how much of the gap each closes fo
 
 1. **Record the library's allocation count and fail when it rises by more than a set percentage.** The count repeats exactly for one build, whatever the machine's load, and a margin would absorb a compiler change. The library already exercises the surface language, `ring` and `linarith`. This one check would cover most of the unguarded cost.
 2. **Add ladders for `ring` and for structure width.** Both can be written with the existing generator. Decide first whether the present growth is acceptable, because a ladder would lock it in.
-3. **Say what speed extracted programs should have.** "No promise" is a valid answer and would settle the row. If there is a promise, begin with the recursions over `Nat` that are still unary and the compiler flag.
+3. **Say what speed extracted programs should have.** "No promise" is a valid answer and would settle the row. [ADR-33](../decisions/adr-33-program-cost.md) lets each library program state its own cost, and makes no promise for programs in general. If there is a promise, begin with the recursions over `Nat` that are still unary and the compiler flag.
 4. **Set a time goal for an agent's edit on a library file.** Without one, 100 ms is neither good nor bad.
 5. **Require the `verify` check on GitHub,** if the runner's own rule is not considered enough.
 

@@ -1,0 +1,50 @@
+module Steps
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- What a library for counted programs could start with. The first two are what the generated functions are written with.
+def tick {X : U 0} (n : Nat) (m : Nat * X) : Nat * X := (add n (fst m), snd m)
+def bnd {X Y : U 0} (m : Nat * X) (k : X -> Nat * Y) : Nat * Y := (add (fst m) (fst (k (snd m))), snd (k (snd m)))
+
+-- A loop over a list of commands, as the extractor counts it: `over` steps for each command besides those of `st`.
+def loopC {C S : U 0} (over : Nat) (st : C -> S -> Nat * S) (cs : List C) : Nat * (S -> Nat * S) :=
+  listRec (_. Nat * (S -> Nat * S)) (0, fun (x : S) => (1, x))
+    (c t th. tick 1 (bnd th (fun ih => (1, fun (s : S) => tick over (bnd (st c s) ih))))) cs
+def size {C : U 0} (l : List C) : Nat := match l with | nil => 0 | cons _ t => succ (size t) end
+
+theorem out1 (a w : Nat) : add (add a 1) w = succ (add a w) := trans (nat_add_assoc a 1 w) (nat_add_succ_r a w)
+theorem loop_arith (v a b x m p q k : Nat) (h : leq (add a b) (add m (succ p))) (g : leq (add x p) (add k q)) :
+  leq (add (succ (add a 1)) (add v (add x b))) (add (add (add 2 v) k) (add m (succ q)) ) :=
+  let l1 : leq (add x (add a b)) (add m (succ (add k q))) :=
+    leq_trans (add x (add a b)) (add x (add m (succ p))) (add m (succ (add k q)))
+      (leq_add_mono_l x (add a b) (add m (succ p)) h)
+      (transport (fun (z : Nat) => leq z (add m (succ (add k q))))
+        (sym (trans (nat_add_swap x m (succ p)) (ap (fun (z : Nat) => add m z) (nat_add_succ_r x p))))
+        (leq_add_mono_l m (succ (add x p)) (succ (add k q)) g)) in
+  let e1 : add m (succ (add k q)) = add k (add m (succ q)) :=
+    trans (ap (fun (z : Nat) => add m z) (sym (nat_add_succ_r k q))) (nat_add_swap m k (succ q)) in
+  let l2 : leq (add x (add a b)) (add k (add m (succ q))) := transport (fun (z : Nat) => leq (add x (add a b)) z) e1 l1 in
+  let l3 : leq (add 2 (add v (add x (add a b)))) (add 2 (add v (add k (add m (succ q))))) :=
+    leq_add_mono_l v (add x (add a b)) (add k (add m (succ q))) l2 in
+  let e2 : add 2 (add v (add k (add m (succ q)))) = add (add (add 2 v) k) (add m (succ q)) :=
+    ap (fun (z : Nat) => add 2 z) (sym (nat_add_assoc v k (add m (succ q)))) in
+  let e3 : add 2 (add v (add x (add a b))) = add (succ (add a 1)) (add v (add x b)) :=
+    ap (fun (z : Nat) => succ z) (sym (trans (out1 a (add v (add x b)))
+      (ap (fun (z : Nat) => succ z) (trans (nat_add_swap a v (add x b)) (ap (fun (z : Nat) => add v z) (nat_add_swap a x b)))))) in
+  transport (fun (z : Nat) => leq (add (succ (add a 1)) (add v (add x b))) z) e2
+    (transport (fun (z : Nat) => leq z (add 2 (add v (add k (add m (succ q)))))) e3 l3)
+
+-- The potential method: if the steps of each command and the new potential are at most `k` and the old
+-- potential, then a run takes at most `2 + over + k` steps for each command, and the first potential.
+theorem potential {C S : U 0} (over k : Nat) (st : C -> S -> Nat * S) (pot : S -> Nat)
+  (H : Pi (c : C) -> Pi (s : S) -> leq (add (fst (st c s)) (pot (snd (st c s)))) (add k (pot s))) (cs : List C) :
+  Pi (s : S) -> leq (add (fst (loopC over st cs)) (fst (snd (loopC over st cs) s)))
+                    (add (mul (size cs) (add (add 2 over) k)) (succ (pot s))) :=
+  match cs with
+  | nil => fun s => leq_add_r 1 (pot s)
+  | cons c t => fun s =>
+      transport (fun (z : Nat) => leq (add (fst (loopC over st (cons c t))) (fst (snd (loopC over st (cons c t)) s))) z)
+        (sym (nat_add_assoc (add (add 2 over) k) (mul (size t) (add (add 2 over) k)) (succ (pot s))))
+        (loop_arith over (fst (loopC over st t)) (fst (snd (loopC over st t) (snd (st c s)))) (fst (st c s))
+          (mul (size t) (add (add 2 over) k)) (pot (snd (st c s))) (pot s) k (potential over k st pot H t (snd (st c s))) (H c s))
+  end

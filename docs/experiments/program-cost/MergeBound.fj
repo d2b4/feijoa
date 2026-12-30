@@ -1,0 +1,146 @@
+module MergeBound
+import Foundations.Prelude
+import Foundations.Naturals
+import Steps
+import S_mergeF
+
+def L : U 0 := List Nat
+def len (l : L) : Nat := match l with | nil => 0 | cons _ t => succ (len t) end
+
+-- The parts of the counted program, copied from S_mergeF.
+def F : U 0 := L -> Nat * (L -> Nat * (L -> Nat * L))
+def lenC (l : L) : Nat * Nat := listRec (_. Nat * Nat) (0, 0) (h t th. tick 1 (bnd th (fun (ih : Nat) => (2, (succ ih))))) l
+def revC (xs : L) : Nat * (L -> Nat * L) :=
+  listRec (_. Nat * (L -> Nat * L)) (0, fun (x : L) => (1, x))
+    (h t th. tick 1 (bnd th (fun ih => (1, fun (x : L) => tick 5 (ih (cons h x)))))) xs
+-- The test, with the difference of the two numbers as `d`, and the two branches.
+def test (d : Nat) (p q : Nat * L) : Nat * L :=
+  tick 6 (bnd ((5, fun (_ : Nat) => tick 4 (natRec (_. Nat * Bool) (6, true) (k kh. (1, false)) d)) : Nat * (Nat -> Nat * Bool))
+    (fun r => bnd (r 0) (fun b => boolRec (_. Nat * L) b p q)))
+def run3 (g : F) (x y o : L) : Nat * L := bnd (g x) (fun r => bnd (r y) (fun s => s o))
+def stepG (g : F) (x y o : L) : Nat * L :=
+  listRec (_. Nat * L)
+    (tick 2 (listRec (_. Nat * L) (1, o) (h t th. (tick 9 (run3 g nil t (cons h o)))) y))
+    (h t th. (tick 2 (listRec (_. Nat * L) (tick 9 (run3 g t nil (cons h o)))
+      (k u uh. test (sub h k) (tick 9 (run3 g t y (cons h o))) (tick 9 (run3 g x u (cons k o)))) y))) x
+def goC (n : Nat) : F :=
+  natRec (_. F) (fun (x : L) => (1, fun (y : L) => (1, fun (o : L) => (1, o))))
+    (k ih. fun (x : L) => (2, fun (y : L) => (1, fun (o : L) => tick 2 (stepG ih x y o)))) n
+theorem parts (a b : L) : S_mergeF.mergeF_steps a b =
+  tick 2 (tick 21 (bnd (tick 3 (lenC a)) (fun m => bnd (tick 3 (lenC b)) (fun n => tick 3 (bnd (goC (add m n) a) (fun f => bnd (f b) (fun g => bnd (g nil)
+    (fun r => bnd (tick 3 (revC r)) (fun g => g nil))))))))) := <i> S_mergeF.mergeF_steps a b
+
+-- Each turn of the loop takes at most 40 steps.
+theorem slack (k w m : Nat) (h : leq w (add m 3)) : leq w (add k (add m 3)) := leq_trans w (add m 3) (add k (add m 3)) h (leq_add_l k (add m 3))
+theorem test_cost (d : Nat) (p q : Nat * L) (m : Nat) (hp : leq (fst p) m) (hq : leq (fst q) m) : leq (fst (test d p q)) (add 21 m) :=
+  match d with | zero => hp | succ k => leq_trans (fst q) m (add 5 m) hq (leq_add_l 5 m) end
+theorem go_cost (n : Nat) : Pi (x y o : L) -> leq (fst (run3 (goC n) x y o)) (add (mul n 40) 3) :=
+  match n with
+  | zero => fun x y o => tt
+  | succ k => fun x y o => match x with
+    | nil => match y with
+      | nil => tt
+      | cons h t => slack 24 (fst (run3 (goC k) nil t (cons h o))) (mul k 40) (go_cost k nil t (cons h o))
+      end
+    | cons h s => match y with
+      | nil => slack 24 (fst (run3 (goC k) s nil (cons h o))) (mul k 40) (go_cost k s nil (cons h o))
+      | cons j t => leq_trans (fst (run3 (goC (succ k)) (cons h s) (cons j t) o)) (add 37 (add (mul k 40) 3)) (add 40 (add (mul k 40) 3))
+          (test_cost (sub h j) (tick 9 (run3 (goC k) s (cons j t) (cons h o))) (tick 9 (run3 (goC k) (cons h s) t (cons j o))) (add 9 (add (mul k 40) 3))
+            (go_cost k s (cons j t) (cons h o)) (go_cost k (cons h s) t (cons j o)))
+          (leq_add_l 3 (add (mul k 40) 3))
+      end
+    end
+  end
+-- The list that comes out has at most one item more for each turn.
+theorem test_len (d : Nat) (p q : Nat * L) (m : Nat) (hp : leq (len (snd p)) m) (hq : leq (len (snd q)) m) : leq (len (snd (test d p q))) m :=
+  match d with | zero => hp | succ k => hq end
+theorem longer (w k n : Nat) (h : leq w (add k (succ n))) : leq w (succ (add k n)) := transport (fun (z : Nat) => leq w z) (nat_add_succ_r k n) h
+theorem go_len (n : Nat) : Pi (x y o : L) -> leq (len (snd (run3 (goC n) x y o))) (add n (len o)) :=
+  match n with
+  | zero => fun x y o => leq_refl (len o)
+  | succ k => fun x y o => match x with
+    | nil => match y with
+      | nil => leq_add_l (succ k) (len o)
+      | cons h t => longer (len (snd (run3 (goC k) nil t (cons h o)))) k (len o) (go_len k nil t (cons h o))
+      end
+    | cons h s => match y with
+      | nil => longer (len (snd (run3 (goC k) s nil (cons h o)))) k (len o) (go_len k s nil (cons h o))
+      | cons j t => test_len (sub h j) (tick 9 (run3 (goC k) s (cons j t) (cons h o))) (tick 9 (run3 (goC k) (cons h s) t (cons j o))) (succ (add k (len o)))
+          (longer (len (snd (run3 (goC k) s (cons j t) (cons h o)))) k (len o) (go_len k s (cons j t) (cons h o)))
+          (longer (len (snd (run3 (goC k) (cons h s) t (cons j o)))) k (len o) (go_len k (cons h s) t (cons j o)))
+      end
+    end
+  end
+
+theorem lenC_len (l : L) : snd (lenC l) = len l := match l with | nil => <i> 0 | cons h t => ap (fun (z : Nat) => succ z) (lenC_len t) end
+theorem lenC_cost (l : L) : fst (lenC l) = mul (len l) 3 :=
+  match l with
+  | nil => <i> 0
+  | cons h t => trans (ap (fun (z : Nat) => succ z) (nat_add_comm (fst (lenC t)) 2)) (ap (fun (z : Nat) => add 3 z) (lenC_cost t))
+  end
+theorem rev_arith (a b n : Nat) (h : leq (add a b) (add n 1)) : leq (add (succ (add a 1)) (add 5 b)) (add 7 (add n 1)) :=
+  let e : add a (add 6 b) = add 6 (add a b) := nat_add_swap a 6 b in
+  transport (fun (z : Nat) => leq (succ z) (add 7 (add n 1))) (sym (trans (nat_add_assoc a 1 (add 5 b)) e)) h
+theorem rev_cost (xs : L) : Pi (y : L) -> leq (add (fst (revC xs)) (fst (snd (revC xs) y))) (add (mul (len xs) 7) 1) :=
+  match xs with
+  | nil => fun y => tt
+  | cons h t => fun y => rev_arith (fst (revC t)) (fst (snd (revC t) (cons h y))) (mul (len t) 7) (rev_cost t (cons h y))
+  end
+theorem mul_plus (n j k : Nat) : add (mul n j) (mul n k) = mul n (add j k) :=
+  match n with
+  | zero => <i> 0
+  | succ m =>
+      trans (nat_add_assoc j (mul m j) (add k (mul m k)))
+        (trans (ap (fun (z : Nat) => add j z) (nat_add_swap (mul m j) k (mul m k)))
+          (trans (sym (nat_add_assoc j k (add (mul m j) (mul m k)))) (ap (fun (z : Nat) => add (add j k) z) (mul_plus m j k))))
+  end
+theorem plus_mul (a b k : Nat) : add (mul a k) (mul b k) = mul (add a b) k :=
+  match a with | zero => <i> mul b k | succ m => trans (nat_add_assoc k (mul m k) (mul b k)) (ap (fun (z : Nat) => add k z) (plus_mul m b k)) end
+
+-- 26 + ca + 3 + cb + 3 + (f1 + f2 + f3) + 3 + cr + cx, with the constants in front
+theorem sort_sum (ca cb f1 f2 f3 cr cx : Nat) :
+  add 26 (add ca (add (add 3 cb) (add 3 (add f1 (add f2 (add f3 (add (add 3 cr) cx))))))) =
+  add 35 (add (add ca cb) (add (add f1 (add f2 f3)) (add cr cx))) :=
+  let R : Nat := add cr cx in
+  let e1 : add f1 (add f2 (add f3 (add 3 R))) = add 3 (add (add f1 (add f2 f3)) R) :=
+    trans (ap (fun (z : Nat) => add f1 (add f2 z)) (nat_add_swap f3 3 R))
+      (trans (ap (fun (z : Nat) => add f1 z) (nat_add_swap f2 3 (add f3 R)))
+        (trans (nat_add_swap f1 3 (add f2 (add f3 R)))
+          (ap (fun (z : Nat) => add 3 z) (sym (trans (nat_add_assoc f1 (add f2 f3) R) (ap (fun (z : Nat) => add f1 z) (nat_add_assoc f2 f3 R))))))) in
+  let G : Nat := add (add f1 (add f2 f3)) R in
+  let e2 : add ca (add 3 (add cb (add 6 G))) = add 9 (add (add ca cb) G) :=
+    trans (nat_add_swap ca 3 (add cb (add 6 G)))
+      (ap (fun (z : Nat) => add 3 z)
+        (trans (ap (fun (z : Nat) => add ca z) (nat_add_swap cb 6 G))
+          (trans (nat_add_swap ca 6 (add cb G)) (ap (fun (z : Nat) => add 6 z) (sym (nat_add_assoc ca cb G)))))) in
+  trans (ap (fun (z : Nat) => add 26 (add ca (add 3 (add cb (add 3 z))))) e1) (ap (fun (z : Nat) => add 26 z) e2)
+
+theorem total (n x y z : Nat) (hx : x = mul n 3) (hy : leq y (add (mul n 40) 3)) (hz : leq z (add (mul n 7) 1)) :
+  leq (add 35 (add x (add y z))) (add 39 (mul n 50)) :=
+  let e1 : add (add (mul n 40) 3) (add (mul n 7) 1) = add 4 (mul n 47) :=
+    trans (nat_add_assoc (mul n 40) 3 (add (mul n 7) 1))
+      (trans (nat_add_swap (mul n 40) 3 (add (mul n 7) 1))
+        (ap (fun (w : Nat) => add 3 w) (trans (ap (fun (w : Nat) => add (mul n 40) w) (nat_add_comm (mul n 7) 1))
+          (trans (nat_add_swap (mul n 40) 1 (mul n 7)) (ap (fun (w : Nat) => succ w) (mul_plus n 40 7)))))) in
+  let h1 : leq (add y z) (add 4 (mul n 47)) := transport (fun (w : Nat) => leq (add y z) w) e1 (leq_add_mono y (add (mul n 40) 3) z (add (mul n 7) 1) hy hz) in
+  let h2 : leq (add x (add y z)) (add x (add 4 (mul n 47))) := leq_add_mono_l x (add y z) (add 4 (mul n 47)) h1 in
+  let e2 : add x (add 4 (mul n 47)) = add 4 (mul n 50) :=
+    trans (nat_add_swap x 4 (mul n 47)) (ap (fun (w : Nat) => add 4 w) (trans (ap (fun (w : Nat) => add w (mul n 47)) hx) (mul_plus n 3 47))) in
+  transport (fun (w : Nat) => leq (add x (add y z)) w) e2 h2
+
+-- Merging takes at most 50 steps for each item, and 39 more.
+theorem merge_bound (a b : L) : leq (fst (S_mergeF.mergeF_steps a b)) (add 39 (mul (add (len a) (len b)) 50)) :=
+  let n : Nat := add (snd (lenC a)) (snd (lenC b)) in
+  let en : n = add (len a) (len b) := trans (ap (fun (z : Nat) => add z (snd (lenC b))) (lenC_len a)) (ap (fun (z : Nat) => add (len a) z) (lenC_len b)) in
+  let m : L := snd (run3 (goC n) a b nil) in
+  let hr : leq (add (fst (revC m)) (fst (snd (revC m) nil))) (add (mul n 7) 1) :=
+    leq_trans (add (fst (revC m)) (fst (snd (revC m) nil))) (add (mul (len m) 7) 1) (add (mul n 7) 1) (rev_cost m nil)
+      (leq_add_mono_r (mul (len m) 7) (mul n 7) 1
+        (leq_mul_mono_l (len m) n 7 (transport (fun (z : Nat) => leq (len m) z) (nat_add_zero_r n) (go_len n a b nil)))) in
+  let hc : add (fst (lenC a)) (fst (lenC b)) = mul n 3 :=
+    trans (trans (ap (fun (z : Nat) => add z (fst (lenC b))) (lenC_cost a)) (ap (fun (z : Nat) => add (mul (len a) 3) z) (lenC_cost b)))
+      (trans (plus_mul (len a) (len b) 3) (ap (fun (z : Nat) => mul z 3) (sym en))) in
+  transport (fun (k : Nat) => leq (fst (S_mergeF.mergeF_steps a b)) (add 39 (mul k 50))) en
+    (transport (fun (z : Nat) => leq z (add 39 (mul n 50)))
+      (sym (sort_sum (fst (lenC a)) (fst (lenC b)) (fst (goC n a)) (fst (snd (goC n a) b)) (fst (snd (snd (goC n a) b) nil)) (fst (revC m)) (fst (snd (revC m) nil))))
+      (total n (add (fst (lenC a)) (fst (lenC b))) (fst (run3 (goC n) a b nil)) (add (fst (revC m)) (fst (snd (revC m) nil))) hc (go_cost n a b nil) hr))

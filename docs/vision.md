@@ -70,7 +70,7 @@ These are not settled, and no work should assume an answer.
 
 1. **What belongs in the library of programming constructs, and what should come first?** Candidates include data structures, algorithms, parsers and ways of combining programs.
 2. **Should authors be able to define their own inductive types?** Version 1 left this out, and authors choose from a fixed list of built-in types. Programs often need their own trees and syntax.
-3. **Should certified programs cover effects and running time?** Today a program is a pure function on simple data, and nothing is proved about its cost.
+3. **Should certified programs cover effects?** Today a program is a pure function on simple data. The question used to include running time. On 2026-12-30 Dan asked for a way to prove the efficiency of programs that also applies to users' own, and [a design](design/program-cost.md) says how. None of it is built yet.
 4. **What result would show how far certified programming can go?** The experiment has no stated measure yet.
 
 ## Where this came from
