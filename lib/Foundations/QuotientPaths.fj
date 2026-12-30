@@ -1,0 +1,89 @@
+-- Origin: written for Feijoa in milestone M12.9. The paths in a set quotient by an equivalence relation
+-- of propositions: two points have the same class exactly when they are related. These are the parts
+-- of Coq-HoTT's `Colimits.Quotient` that Quince's `Combinatorics/FiniteSubset.v` uses, with maps
+-- between quotients and equivalences from maps that are surjective and injective.
+
+module Foundations.QuotientPaths
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Relations
+import Foundations.Truncation
+import Foundations.Quotient
+import Foundations.SetTruncation
+import Foundations.Equivalences
+
+-- 1. Classes and paths
+
+section EquivalenceRelation
+  universe u v
+  variable {A : U u} (R : A -> A -> U v) (hR : is_mere_relation.{u, v} R)
+    (Rt : Transitive.{u, v} R) (Rs : Symmetric.{u, v} R)
+  include hR Rt Rs
+
+  -- `R a b` as a proposition. It has a name because of #618: written out as a pair, it makes the pass that
+  -- looks for open goals elaborate `in_class` differently.
+  def related_hprop (a b : A) : HProp.{v} := (R a b, hR a b)
+
+  -- Whether `b` is in the class `q`, as a proposition: `R a b` when `q` is the class of `a`.
+  def in_class (q : Quotient.{u, v} R) (b : A) : HProp.{v} :=
+    Quotient_rec.{u, v, succ v} R HProp.{v} isSetHProp.{v} (fun (a : A) => related_hprop R hR Rt Rs a b)
+      (fun (a c : A) (r : R a c) =>
+        @hpropPath.{v} (related_hprop R hR Rt Rs a b) (related_hprop R hR Rt Rs c b) (Rt c a b (Rs a c r)) (Rt a c b r))
+      q
+
+  theorem related_quotient_paths (Rr : Reflexive.{u, v} R) (x y : A)
+      (p : Path (Quotient.{u, v} R) (class_of.{u, v} R x) (class_of.{u, v} R y)) : R x y :=
+    transport.{max u v, v} (fun (q : Quotient.{u, v} R) => fst (in_class R hR Rt Rs q y)) (sym p) (Rr y)
+
+  def path_quotient (Rr : Reflexive.{u, v} R) (x y : A) :
+      Equiv.{v, max u v} (R x y) (Path (Quotient.{u, v} R) (class_of.{u, v} R x) (class_of.{u, v} R y)) :=
+    propEquiv.{v, max u v} (hR x y) (ishset_quotient.{u, v} R (class_of.{u, v} R x) (class_of.{u, v} R y))
+      (fun r => qglue.{u, v} r) (related_quotient_paths R hR Rt Rs Rr x y)
+
+  theorem isProp_in_class (q : Quotient.{u, v} R) (b : A) : isProp.{v} (fst (in_class R hR Rt Rs q b)) :=
+    snd (in_class R hR Rt Rs q b)
+
+  def decidable_in_class (Rd : Pi (x y : A) -> Decidable.{v} (R x y)) (q : Quotient.{u, v} R) (b : A) :
+      Decidable.{v} (fst (in_class R hR Rt Rs q b)) :=
+    Quotient_ind_hprop.{u, v, v} R (fun q => Decidable.{v} (fst (in_class R hR Rt Rs q b)))
+      (fun q => isPropDecidable.{v} (isProp_in_class R hR Rt Rs q b)) (fun a => Rd a b) q
+end EquivalenceRelation
+
+-- 2. Maps between quotients
+
+-- The map on quotients that `f` gives when the relation on its domain is that of the values.
+def quotient_pb.{u, u2, v} {A : U u} {B : U u2} (S : B -> B -> U v) (f : A -> B) :
+    Quotient.{u, v} (fun (x y : A) => S (f x) (f y)) -> Quotient.{u2, v} S :=
+  Quotient_rec.{u, v, max u2 v} (fun (x y : A) => S (f x) (f y)) (Quotient.{u2, v} S) (ishset_quotient.{u2, v} S)
+    (fun (x : A) => class_of.{u2, v} S (f x)) (fun (x y : A) (r : S (f x) (f y)) => qglue.{u2, v} r)
+
+theorem isinj_quotient_pb.{u, u2, v} {A : U u} {B : U u2} (S : B -> B -> U v) (hS : is_mere_relation.{u2, v} S)
+    (St : Transitive.{u2, v} S) (Ss : Symmetric.{u2, v} S) (Sr : Reflexive.{u2, v} S) (f : A -> B) :
+    IsInjective.{max u v, max u2 v} (quotient_pb.{u, u2, v} S f) :=
+  Quotient_ind2_hprop.{u, v, max u (max u2 v)} (fun (x y : A) => S (f x) (f y))
+    (fun (p q : Quotient.{u, v} (fun (x y : A) => S (f x) (f y))) =>
+      quotient_pb.{u, u2, v} S f p = quotient_pb.{u, u2, v} S f q -> p = q)
+    (fun p q h k => <i> fun e =>
+      (ishset_quotient.{u, v} (fun (x y : A) => S (f x) (f y)) p q (h e) (k e)) @ i)
+    (fun a b e => @qglue.{u, v} A (fun (x y : A) => S (f x) (f y)) a b (related_quotient_paths.{u2, v} S hS St Ss Sr (f a) (f b) e))
+
+-- If every point of `B` is related to a value of `f`, the map on quotients is an equivalence.
+def equiv_quotient_pb.{u, u2, v} {A : U u} {B : U u2} (S : B -> B -> U v) (hS : is_mere_relation.{u2, v} S)
+    (St : Transitive.{u2, v} S) (Ss : Symmetric.{u2, v} S) (Sr : Reflexive.{u2, v} S) (f : A -> B)
+    (h : Pi (b : B) -> Trunc (Sigma (a : A) * S (f a) b)) :
+    Equiv.{max u v, max u2 v} (Quotient.{u, v} (fun (x y : A) => S (f x) (f y))) (Quotient.{u2, v} S) :=
+  equiv_surj_emb.{max u v, max u2 v} (quotient_pb.{u, u2, v} S f)
+    (Quotient_ind_hprop.{u2, v, max u (max u2 v)} S
+      (fun q => isContr.{max u (max u2 v)} (Trunc (hfiber.{max u v, max u2 v}
+        (Quotient.{u, v} (fun (x y : A) => S (f x) (f y))) (Quotient.{u2, v} S) (quotient_pb.{u, u2, v} S f) q)))
+      (fun _ => isPropIsContr)
+      (fun b => build_issurj.{max u v, max u2 v} (quotient_pb.{u, u2, v} S f) (class_of.{u2, v} S b)
+        (Trunc_functor (fun (w : Sigma (a : A) * S (f a) b) =>
+          ((class_of.{u, v} (fun (x y : A) => S (f x) (f y)) (fst w), qglue.{u2, v} (snd w)) :
+            hfiber.{max u v, max u2 v} (Quotient.{u, v} (fun (x y : A) => S (f x) (f y))) (Quotient.{u2, v} S)
+              (quotient_pb.{u, u2, v} S f) (class_of.{u2, v} S b)))
+          (h b))))
+    (isembedding_isinj_hset.{max u v, max u2 v} (ishset_quotient.{u2, v} S) (quotient_pb.{u, u2, v} S f)
+      (isinj_quotient_pb.{u, u2, v} S hS St Ss Sr f))

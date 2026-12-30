@@ -212,7 +212,7 @@ GitHub does not enforce this. Agents act through the owner's account, so a rule 
 ## What review cannot guarantee
 
 - A reviewer can read a definition and miss what changed. In the example, the wrong line looks reasonable.
-- Following names from a definition to the theorems on it is mechanical work that is easy to leave incomplete, as the review of #17 shows. For Lean definitions there is no command for it yet.
+- Following names from a definition to the theorems on it is mechanical work that is easy to leave incomplete, as the review of #17 shows. For Lean definitions, [a command lists the pinned theorems](../testing.md#the-pinned-lean-theorems) that a changed definition reaches. It is an experiment that no gate runs, and it reads no theorem outside `Feijoa/Audit.lean`.
 - An instruction can be skipped, and nothing fails when it is.
 - Neither the comparison nor the review says whether the *original* statement was right. For a ported module, the comparison with its source in the [ledger](../../lib/LEDGER.md) covers that.
 

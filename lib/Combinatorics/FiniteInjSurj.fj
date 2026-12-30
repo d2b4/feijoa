@@ -1,0 +1,157 @@
+-- Ported from Quince: theories/Combinatorics/FiniteInjSurj.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Spaces.Finite.Finite, lines 630-755, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, re-proved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Injections, surjections and enumerations of finite types. An embedding between finite types gives
+-- an inequality of their cardinalities, by induction on the domain's cardinality with a transposition
+-- moving the image of the last element to the last place. A surjection gives the reverse inequality,
+-- since `Fin m` is projective, so the surjection has a section, which is injective. A sequence in a
+-- finite type repeats a value.
+
+module Combinatorics.FiniteInjSurj
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Relations
+import Foundations.Sums
+import Foundations.Truncation
+import Foundations.Equivalences
+import Hierarchy.Fin
+import Hierarchy.FinSegments
+import Hierarchy.FinTranspose
+import Hierarchy.Projective
+import Combinatorics.FiniteType
+import Combinatorics.FiniteDecidable
+import Combinatorics.FiniteSubset
+
+-- 1. Injections
+
+-- An injective map that keeps the last point last sends the earlier points to earlier points.
+theorem is_inl_inj_last (n m : Nat) (h : Fin (succ n) -> Fin (succ m)) (i : IsInjective.{0, 0} h)
+    (p : Path (Fin (succ m)) (h (inr tt)) (inr tt)) (a : Fin n) : is_inl (h (inl a)) :=
+  (match h (inl a) return (s. Path (Fin (succ m)) (h (inl a)) s -> is_inl s) with
+   | inl b => fun q => tt
+   | inr u => fun q => emptyRec _ (inl_ne_inr a tt (i (inl a) (inr tt) (trans q (sym p))))
+   end) (<i> h (inl a))
+
+-- The case of `Fin n`, by induction on `n`.
+theorem leq_inj_fin (n : Nat) : Pi (m : Nat) (g : Fin n -> Fin m) -> IsInjective.{0, 0} g -> leq n m :=
+  match n return (k. Pi (m : Nat) (g : Fin k -> Fin m) -> IsInjective.{0, 0} g -> leq k m) with
+  | zero => fun m g i => tt
+  | succ k => fun m =>
+      match m return (l. Pi (g : Fin (succ k) -> Fin l) -> IsInjective.{0, 0} g -> leq (succ k) l) with
+      | zero => fun g i => emptyRec _ (g (inr tt))
+      | succ l => fun g i =>
+          let T : Equiv.{0, 0} (Fin (succ l)) (Fin (succ l)) := fin_transpose_last_with l (g (inr tt)) in
+          let h : Fin (succ k) -> Fin (succ l) := fun x => equivInv T (g x) in
+          let ih : IsInjective.{0, 0} h := fun x y p =>
+            i x y (trans (sym (equivSec T (g x))) (trans (ap (equivFun T) p) (equivSec T (g y)))) in
+          let ph : Path (Fin (succ l)) (h (inr tt)) (inr tt) :=
+            trans (ap (equivInv T) (sym (fin_transpose_last_with_last l (g (inr tt))))) (equivRet T (inr tt)) in
+          let Ha : Pi (a : Fin k) -> is_inl (h (inl a)) := is_inl_inj_last k l h ih ph in
+          leq_inj_fin k l (unfunctor_sum_l h Ha)
+            (fun x y p => path_sum_inl (ih (inl x) (inl y)
+              (trans (sym (unfunctor_sum_l_beta h Ha x))
+                (trans (ap (fun (z : Fin l) => ((inl z) : Fin (succ l))) p) (unfunctor_sum_l_beta h Ha y)))))
+      end
+  end
+
+theorem leq_inj_finite.{u, v} {X : U u} {Y : U v} [fX : Finite.{u} X] [fY : Finite.{v} Y] (f : X -> Y)
+    (i : IsEmbedding.{u, v} f) : leq (fcard X) (fcard Y) :=
+  truncRecProp (isPropLeq (fcard X) (fcard Y))
+    (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+      truncRecProp (isPropLeq (fcard X) (fcard Y))
+        (fun (d : Equiv.{v, 0} Y (Fin (fcard Y))) =>
+          leq_inj_fin (fcard X) (fcard Y) (fun x => equivFun d (f (equivInv e x)))
+            (fun x y p => equiv_inj (equiv_inverse.{u, 0} e) (isinj_embedding f i _ _ (equiv_inj d p))))
+        (merely_equiv_fin Y))
+    (merely_equiv_fin X)
+
+-- 2. Surjections
+
+theorem geq_surj_finite.{u, v} {X : U u} {Y : U v} [fX : Finite.{u} X] [fY : Finite.{v} Y] (f : X -> Y)
+    (i : IsSurjection.{u, v} f) : leq (fcard Y) (fcard X) :=
+  truncRecProp (isPropLeq (fcard Y) (fcard X))
+    (fun (e : Equiv.{u, 0} X (Fin (fcard X))) =>
+      truncRecProp (isPropLeq (fcard Y) (fcard X))
+        (fun (d : Equiv.{v, 0} Y (Fin (fcard Y))) =>
+          let g : Fin (fcard X) -> Fin (fcard Y) := fun x => equivFun d (f (equivInv e x)) in
+          let k : IsSurjection.{0, 0} g := fun b =>
+            build_issurj.{0, 0} g b
+              (Trunc_functor
+                (fun (w : hfiber.{u, v} X Y f (equivInv d b)) =>
+                  ((equivFun e (fst w),
+                    trans (ap (fun (x : X) => equivFun d (f x)) (equivRet e (fst w)))
+                      (trans (ap (equivFun d) (snd w)) (equivSec d b))) :
+                   hfiber.{0, 0} (Fin (fcard X)) (Fin (fcard Y)) g b))
+                (fst (i (equivInv d b)))) in
+          truncRecProp (isPropLeq (fcard Y) (fcard X))
+            (fun (s : Sigma (s : Fin (fcard Y) -> Fin (fcard X)) * Pi (x : Fin (fcard Y)) -> g (s x) = x) =>
+              leq_inj_fin (fcard Y) (fcard X) (fst s)
+                (fun x y p => trans (sym (snd s x)) (trans (ap g p) (snd s y))))
+            (isprojective_fin_n.{0} (fcard Y) (Fin (fcard X)) tt (Fin (fcard Y)) tt (fun x => x) g k))
+        (merely_equiv_fin Y))
+    (merely_equiv_fin X)
+
+-- 3. Enumerations
+
+-- Two places with the same value, the second after the first.
+def repeated_place.{u} {X : U u} (e : Nat -> X) : U u :=
+  Sigma (n : Nat) * Sigma (k : Nat) * e n = e (succ (add n k))
+
+section Enumeration
+  universe u
+  variable {X : U u} [fX : Finite.{u} X] (e : Nat -> X)
+  include fX e
+
+  def finite_enumeration_stage (n : Nat) :
+      Sum (IsEmbedding.{0, u} (fun (k : Fin n) => e (nat_fin n k))) (repeated_place e) :=
+    match n return (m. Sum (IsEmbedding.{0, u} (fun (k : Fin m) => e (nat_fin m k))) (repeated_place e)) with
+    | zero => inl (fun x w => emptyRec _ (fst w))
+    | succ m =>
+        match finite_enumeration_stage e m with
+        | inl IH =>
+            match @detachable_image_finite.{0, u} (Fin m) X (@finite_fin m) fX (fun (k : Fin m) => e (nat_fin m k)) IH (e m) with
+            | inl w =>
+                inr (nat_fin m (fst w), (nat_fin_compl m (fst w),
+                  trans (snd w) (ap e (sym (nat_fin_compl_compl m (fst w))))))
+            | inr ne =>
+                inl (isembedding_isinj_hset.{0, u} (isSet_decpaths.{u} (@decidablepaths_finite.{u} X fX))
+                  (fun (k : Fin (succ m)) => e (nat_fin (succ m) k))
+                  (fun x y =>
+                    match x return (a. e (nat_fin (succ m) a) = e (nat_fin (succ m) y) -> a = y) with
+                    | inl k =>
+                        match y return (b. e (nat_fin m k) = e (nat_fin (succ m) b) -> Path (Fin (succ m)) (inl k) b) with
+                        | inl l => fun p => <i> inl ((isinj_embedding (fun (k : Fin m) => e (nat_fin m k)) IH k l p) @ i)
+                        | inr t => fun p => emptyRec _ (ne (k, p))
+                        end
+                    | inr s =>
+                        match y return (b. e m = e (nat_fin (succ m) b) -> Path (Fin (succ m)) (inr tt) b) with
+                        | inl l => fun p => emptyRec _ (ne (l, sym p))
+                        | inr t => fun p => <i> inr tt
+                        end
+                    end))
+            end
+        | inr r => inr r
+        end
+    end
+
+  def finite_enumeration_repeats : repeated_place e :=
+    match finite_enumeration_stage e (succ (fcard X)) with
+    | inl p => emptyRec _ (lt_irrefl (fcard X)
+        (@leq_inj_finite.{0, u} (Fin (succ (fcard X))) X (@finite_fin (succ (fcard X))) fX
+          (fun (k : Fin (succ (fcard X))) => e (nat_fin (succ (fcard X)) k)) p))
+    | inr r => r
+    end
+end Enumeration
+
+-- 4. Examples
+
+-- A constant sequence repeats at once.
+theorem finite_enumeration_repeats_example :
+    fst (@finite_enumeration_repeats.{0} (Fin 1) finite_fin (fun _ => @fin_zero 0)) = 0 := <i> 0
+
+theorem geq_surj_finite_example : leq (fcard (Fin 2) {{finite_fin}}) (fcard (Fin 2) {{finite_fin}}) :=
+  @geq_surj_finite.{0, 0} (Fin 2) (Fin 2) finite_fin finite_fin (fun (x : Fin 2) => x)
+    (fun b => build_issurj.{0, 0} (fun (x : Fin 2) => x) b (inTrunc (b, <i> b)))
