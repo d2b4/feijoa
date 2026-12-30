@@ -2443,7 +2443,7 @@ mutual
               else env
             let (st2, body', bodyTy) ← elabSurfaceTerm fuel envBody dctx Φ lctx' st1 body expShift
             let zk (t : ETm) : ETm := match zonk env.fuel st2 t with | .ok z => z | .outOfFuel => t
-            -- The validator's zeta rule (`checkSurfaceLetZeta`) needs the source body to name `x`, so a
+            -- The validator's rule for a replaced `let` (in `Numbered.ways`) needs the source body to name `x`, so a
             -- `let` whose body never does matches only a β-redex. `finishLetIn` decides from the
             -- zonked body, where a metavariable left open counts `x` through its spine, so it is
             -- not asked here (issue #395).
@@ -2625,7 +2625,7 @@ parent projections. A candidate matches when its type is headed by the slot's cl
 matching candidates all have one type and that class has an `ishprop_*` proof; then a shortest
 one is taken, the first in context order on a tie (rule 8). The exception is two hypotheses that
 both match: they are not chosen between, as the note's `ishprop_*` proofs with `p q` require. A round can fill a slot whose type another fill determined.
-Nothing here is trusted: the validator admits a fill only through `SurfaceInstFill`. -/
+Nothing here is trusted: the validator admits a fill only through `Numbered.InstFill`. -/
 
 /-- How many projections the search applies to a hypothesis; below `instFillFuel`. -/
 def instSearchDepth : Nat := 8
@@ -2676,7 +2676,7 @@ private def instFieldMayBeStruct (env : ElabEnv) (noStructGlobals : List GlobalI
 /-- The candidate `c` projected along each field of its structure whose type is again a
     structure, then those projected the same way, breadth first, `depth` levels deep. Projections
     from a module that is neither the current one nor imported are skipped, as the validator's
-    `peelProjStep` would reject them. A projection that fails to elaborate is skipped, and so is
+    `Numbered.projStep` would reject them. A projection that fails to elaborate is skipped, and so is
     one `instFieldMayBeStruct` rules out, without elaborating it: it would leave the state and the
     list as they are. -/
 private def instParentCands (env : ElabEnv) (slot : InstSlot) :
@@ -2754,7 +2754,7 @@ def instBinderFuel : Nat := 64
     binder's without postponing a constraint, one level deep. Each result is the state, the term,
     its type, the hypotheses it is built from, and the greatest depth among its premises. An
     explicit binder ends the walk with no result: `instance def` admits none
-    (`instanceDeclShape`), and the validator's `instArgsOk` neither. -/
+    (`instanceDeclShape`), and the validator's `Numbered.instOk` neither. -/
 private def instApplyPremises (env : ElabEnv) (slot : InstSlot) (t1 : List InstCand) :
     Nat → ElabState → ETm → ETm → List Nat → Nat → List (ElabState × ETm × ETm × List Nat × Nat)
   | 0, _, _, _, _, _ => []
@@ -2907,7 +2907,7 @@ private def tryFillInstSlot (env : ElabEnv) (st : ElabState) (slot : InstSlot) (
 
 /-- The projection names and the root local of a tier-1 fill: `.lvar i`, or a global applied to
     arguments whose last is again such a fill. The arguments before the last are the projection's
-    structure parameters, which the validator's `peelProjStep` does not compare either. -/
+    structure parameters, which the validator's `Numbered.projStep` does not compare either. -/
 private def instFillHead : Nat → ETm → Option Name
   | 0, _ => none
   | _ + 1, .leaf (.gvar _ p _) => some p
@@ -2931,7 +2931,7 @@ private def etmAppSpine : ETm → List ETm → ETm × List ETm
   | .binOp .app f a, acc => etmAppSpine f (a :: acc)
   | t, acc => (t, acc)
 
-/-- `instArgsOk` (the validator's) on elaborated arguments: one argument per binder mode, every
+/-- What the validator's `Numbered.instOk` asks of a declared instance's arguments: one argument per binder mode, every
     mode implicit or instance, and `chk` admits each argument at an instance mode. -/
 private def instArgsOkE (chk : ETm → Option Bool) : List BinderMode → List ETm → Bool
   | [], [] => true
@@ -2939,7 +2939,7 @@ private def instArgsOkE (chk : ETm → Option Bool) : List BinderMode → List E
   | .inst :: ms, a :: as => (chk a).isSome && instArgsOkE chk ms as
   | _, _ => false
 
-/-- Whether a slot's fill `t` has the shape `SurfaceInstFill` admits, mirrored on the elaborated term:
+/-- Whether a slot's fill `t` has the shape `Numbered.InstFill` admits, mirrored on the elaborated term:
     `some used` when it is a hypothesis no binder shadows, a declared projection of such a fill,
     or a declared instance applied to such fills at its instance binders, with `used` telling
     whether a declared instance occurs in it; `none` otherwise. -/
@@ -3004,7 +3004,7 @@ private def solvedInstSlotFault (env : ElabEnv) (filled : List Nat) (st : ElabSt
     | _ => none
 
 /-- A slot that unification solved, not the search, must still hold a tier-1 fill, a candidate's
-    path, or the validator rejects the body (`SurfaceInstFill`): report the first that does not, as a
+    path, or the validator rejects the body (`Numbered.InstFill`): report the first that does not, as a
     name capture when its root is a shadowed hypothesis. -/
 private def checkSolvedInstSlots (env : ElabEnv) (filled : List Nat) (st : ElabState) :
     Except SurfaceElabErr ElabState :=
@@ -3132,7 +3132,7 @@ def resolveInstSlots (env : ElabEnv) (drain : ElabState → Except SurfaceElabEr
 
 /-- A declared instance (`instance def`, ADR-19 rule 4) takes only implicit and instance binders
     and has a class type, a structure: the search applies it at a slot with nothing written for
-    it, and the validator admits it there only so (`instArgsOk`). -/
+    it, and the validator admits it there only so (`Numbered.instOk`). -/
 def checkInstanceDeclShape (env : ElabEnv) (d : SurfaceDecl) (lctx : List LocalEntry) (st : ElabState)
     (retTy : ETm) : Except SurfaceElabErr Unit := do
   if !d.isInstance then return

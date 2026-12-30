@@ -88,7 +88,7 @@ def forbiddenCostConsts : List Name :=
     them, in the definition or its `_unary`/`_mutual` helper. -/
 def wellFoundedConsts : List Name := [``WellFounded.fix, ``WellFounded.Nat.fix]
 
-/-- Hot substitution, cofibration-entailment, name-comparison, surface application-spine, structural
+/-- Hot substitution, cofibration-entailment, name-comparison, matcher, structural
     equality and reduct roots that must stay free of every forbidden constant and of closure
     allocation in compiled IR. -/
 def strictCostRoots : List Name := [
@@ -124,9 +124,9 @@ def strictCostRoots : List Name := [
   `Feijoa.Frontend.nameEq, `Feijoa.Frontend.modNameEq,
   `Feijoa.Frontend.Surface.memName, `Feijoa.Frontend.Surface.allowsImportName,
   `Feijoa.Frontend.Surface.collectSurfaceApp, `Feijoa.Frontend.Surface.recLvlsMatch,
-  `Feijoa.Frontend.Surface.matchRecArgs, `Feijoa.Frontend.Surface.lookupLet,
-  `Feijoa.Frontend.Surface.collectSApp, `Feijoa.Frontend.Surface.lvlsMatch,
-  `Feijoa.Frontend.Surface.implicitGlobalHead
+  `Feijoa.Frontend.Surface.matchRecArgs, `Feijoa.Frontend.Surface.Numbered.find,
+  `Feijoa.Frontend.Surface.Numbered.spine, `Feijoa.Frontend.Surface.Numbered.lvlsOk,
+  `Feijoa.Frontend.Surface.Numbered.global
 ]
 
 /-- Compiled declarations reached from `strictCostRoots` that may call through a closure (`ap`),
@@ -179,9 +179,29 @@ def costRatchets : List CostRatchet := [
   { label := "Whnf"
     roots := [`Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
     allow := [] },
-  { label := "ValidateApp"
-    roots := [`Feijoa.Frontend.Surface.checkSurfaceAppSpine]
-    allow := [] },
+  -- The matcher (ADR-31). Most of its slow comparisons are of the numbers of binders, and `goParents`
+  -- walks the parents of a structure to find a field. Matching takes 4% of the time of elaborating
+  -- (`docs/research-log/2026-12-30-numbered-core-switch.md`), so they are pinned and not replaced.
+  { label := "Matcher"
+    roots := [`Feijoa.Frontend.Surface.Numbered.check, `Feijoa.Frontend.Surface.Numbered.checkBody]
+    allow := [
+      ("Feijoa.Frontend.Surface.Numbered.avoids", ["Decidable.decide", "instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.dimOk", ["Decidable.decide", "instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.instOk._f", ["Decidable.decide", "instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.selfCall", ["Decidable.decide", "instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.varOk", ["Decidable.decide", "instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.ways", ["Decidable.decide", "instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.call", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.Numbered.projs._f", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.Numbered.leafOk", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.projStep", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.recursion", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.same", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.selfEntry", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.EDim.dsubst1", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.ETm.countVar._f", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.ETm.same._f", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.findStructFieldPaths.goParents._mutual", ["WellFounded.fix"])] },
   -- The extractor's calls to the kernel's evaluator, with the normalization of types around them
   -- (ADR-30).
   { label := "ExtractReduce"

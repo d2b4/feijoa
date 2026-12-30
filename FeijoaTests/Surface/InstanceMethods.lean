@@ -3,10 +3,10 @@ import FeijoaTests.Surface.Base
 /-! # Instance arguments, stage 2: methods (ADR-19 rule 3, issue #384)
 
 An unqualified field name `f` of a class `S` is the projection `S_f` whose receiver is an instance
-slot. The validator admits it only through `SurfaceMatches.methodApp`: `f` is no binder, `let` or
+slot. The validator admits it only as a method (`Numbered.call`): `f` is no binder, `let` or
 global; exactly one visible structure declares the field (`resolveMethod`); the core head is that
 structure's projection; and the core spine reaches the receiver, which holds `{{e}}` or a fill
-`SurfaceInstFill` admits. Each adversarial core below is kernel-valid (`coreChecksOk`), so its rejection
+`Numbered.InstFill` admits. Each adversarial core below is kernel-valid (`coreChecksOk`), so its rejection
 is the validator's (verdict `1`), not the kernel's. -/
 
 namespace Feijoa.Surface.Tests

@@ -17,7 +17,7 @@ namespace Feijoa.Frontend.Surface
 /-- Parameter binder visibility (`(x : A)`, `{x : A}` or the instance binder `[x : A]`). An
     instance argument is not written at a call site: the elaborator fills it with a hypothesis in
     scope or a parent projection of one (ADR-19, `docs/design/instance-args.md`), and the validator
-    admits only such fills (`SurfaceInstFill`). `f {{e}}` passes it explicitly. -/
+    admits only such fills (`Numbered.InstFill`). `f {{e}}` passes it explicitly. -/
 inductive BinderMode where
   | explicit
   | implicit

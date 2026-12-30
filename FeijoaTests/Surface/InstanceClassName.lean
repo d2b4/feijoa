@@ -9,7 +9,7 @@ two candidates for an `IsJoinSL` slot. The search now keeps only candidates whos
 by the slot's class (`instOfClass`). Each case marked "before" had the stated other verdict on
 `main` at `a65c856`; the controls had the same verdict there. Not changed here: a slot that
 unification fixes before the search reaches it (#398's route) is still admitted with a hypothesis
-of another class of the same layout, and the validator's `SurfaceInstFill` admits a fill by its shape,
+of another class of the same layout, and the validator's `Numbered.InstFill` admits a fill by its shape,
 leaving its type to the kernel. -/
 
 namespace Feijoa.Surface.Tests
