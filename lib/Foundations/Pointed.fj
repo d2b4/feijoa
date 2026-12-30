@@ -1,8 +1,9 @@
 -- Origin: written for Feijoa in milestone M12.8. The parts of Coq-HoTT's `Pointed.Core` and
 -- `Pointed.Loops` that Quince's files on homotopy groups use: pointed types and maps, loop spaces
 -- and iterated loop spaces. Two pointed maps are compared by a path, not by a pointed homotopy,
--- since Feijoa proves function extensionality. The last lemma is the one that Cubical Agda's
--- library uses (`→∙Homogeneous≡`): it saves comparing the paths at the base points.
+-- since Feijoa proves function extensionality. The last lemma saves comparing the paths at the base
+-- points. It is Lemma 26 of Ljungström and Mörtberg 2024, and `→∙Homogeneous≡` in Cubical Agda's
+-- library, for loop spaces (docs/bibliography.md links both).
 
 module Foundations.Pointed
 

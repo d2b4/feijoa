@@ -179,7 +179,7 @@ theorem eckmann_hilton.{u} {A : U u} {x : A} (p q : Path (x = x) (<i> x) (<i> x)
 -- 4. Transport in a family of paths, and paths of functions over a path
 -- ============================================================================
 
-theorem transport_paths.{u} {A : U u} {x y z : A} (p : y = z) (q : x = y) :
+theorem transport_paths_r.{u} {A : U u} {x y z : A} (p : y = z) (q : x = y) :
     transport.{u, u} (fun (w : A) => x = w) p q = trans.{u} q p :=
   @path_ind.{u, u} A y
     (fun (w : A) (d : y = w) => transport.{u, u} (fun (v : A) => x = v) d q = trans.{u} q d)

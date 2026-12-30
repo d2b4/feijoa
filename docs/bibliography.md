@@ -118,6 +118,12 @@ Daniel R. Licata and Michael Shulman. *Calculating the Fundamental Group of the 
 
 Formalizes in homotopy type theory the result that the fundamental group of the circle is the integers; [`examples/surface/LoopSpace.fj`](../examples/surface/LoopSpace.fj) proves both encode–decode round trips between `base = base` and the integers.
 
+### Ljungström and Mörtberg 2024
+
+Axel Ljungström and Anders Mörtberg. *Computational Synthetic Cohomology Theory in Homotopy Type Theory.* Preprint, 2024. [arXiv:2401.16336](https://arxiv.org/abs/2401.16336)
+
+Two pointed maps into a homogeneous type are equal as soon as the maps are equal (Lemma 26, which the paper attributes to Evan Cavallo). `path_pmap_loops` in [`lib/Foundations/Pointed.fj`](../lib/Foundations/Pointed.fj) is the case of loop spaces, and builds its loop from the same three paths. We read Lemma 26 with its proof and footnote in the arXiv version (v2). Stored copy: `sha256:e1abccacda36425d675fde078e6db1ac18eb93460b2a0af8500f2471d303bbf9`.
+
 ### Swan 2016
 
 Andrew Swan. *An algebraic weak factorisation system on 01-substitution sets: a constructive proof.* Journal of Logic and Analysis 8, 2016. [doi:10.4115/jla.2016.8.1](https://doi.org/10.4115/jla.2016.8.1)
@@ -614,7 +620,7 @@ What `.vo`, `.vos` and `.vok` files hold, the digests that tie a library to thos
 
 Andrej Bauer, Jason Gross, Peter LeFanu Lumsdaine, Michael Shulman, Matthieu Sozeau and Bas Spitters. *The HoTT library: a formalization of homotopy type theory in Coq.* CPP 2017, pp. 164–172, 2017. [doi:10.1145/3018610.3018615](https://doi.org/10.1145/3018610.3018615) · [arXiv:1610.04591](https://arxiv.org/abs/1610.04591) · [GitHub](https://github.com/HoTT/Coq-HoTT)
 
-The Rocq homotopy type theory library that Quince builds on; many `lib/` modules port Quince files that come from it ([library ledger](../lib/LEDGER.md)).
+The Rocq homotopy type theory library that Quince builds on; many `lib/` modules port Quince files that come from it ([library ledger](../lib/LEDGER.md)). Its homotopy groups are the set truncations of iterated loop spaces ([`Pi`](https://github.com/HoTT/Coq-HoTT/blob/fd312335d7949eb2b29aa33ad8552d5f49018a32/theories/Homotopy/HomotopyGroup.v#L96) and [`ppi_ptr_iterated_loops`](https://github.com/HoTT/Coq-HoTT/blob/fd312335d7949eb2b29aa33ad8552d5f49018a32/theories/Homotopy/HomotopyGroup.v#L177), read at commit `fd312335`), and `lib/` defines them in the same way.
 
 ### UniMath
 
@@ -632,7 +638,7 @@ The upstream source, through Quince, of `lib/`'s Cantor and Schröder–Bernstei
 
 Andrea Vezzosi, Anders Mörtberg and Andreas Abel. *Cubical Agda: A dependently typed programming language with univalence and higher inductive types.* Proceedings of the ACM on Programming Languages 3(ICFP), pp. 1–29, 2019. [doi:10.1145/3341691](https://doi.org/10.1145/3341691). Extended version: Journal of Functional Programming 31, e8, 2021. [doi:10.1017/S0956796821000034](https://doi.org/10.1017/S0956796821000034) · [agda/cubical](https://github.com/agda/cubical)
 
-Extends Agda with univalence and higher inductive types. [Vision](vision.md) compares it with Feijoa: it computes with univalence, and its kernel and compiler are unverified.
+Extends Agda with univalence and higher inductive types. [Vision](vision.md) compares it with Feijoa: it computes with univalence, and its kernel and compiler are unverified. Its library also defines homotopy groups as set truncations of iterated loop spaces ([`π`](https://github.com/agda/cubical/blob/374ed76/Cubical/Homotopy/Group/Base.agda#L55-L56)), and has the lemma behind `path_pmap_loops` ([`→∙Homogeneous≡`](https://github.com/agda/cubical/blob/374ed76/Cubical/Foundations/Pointed/Homogeneous.agda#L41), used with [`isHomogeneousPath`](https://github.com/agda/cubical/blob/374ed76/Cubical/Foundations/Pointed/Homogeneous.agda#L169)). We read those definitions at commit `374ed76`.
 
 ### Idris 2
 
