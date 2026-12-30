@@ -158,3 +158,4 @@ import Foundations.Pointed
 import SyntheticHomotopy.LoopsFunctor
 import Hierarchy.AlgebraStructures
 import Algebra.GroupHom
+import Foundations.Circle
