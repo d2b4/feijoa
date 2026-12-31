@@ -127,3 +127,26 @@ theorem still_in_step (l : List A) : Pi (s : M.State) -> Pi (t : N.State) -> K.R
 theorem same_run (l : List A) : run M l = run N l :=
   trans (run_right M l) (trans (same_replies K l) (sym (run_right N l)))
 end Same
+
+-- 3. A service for requests that have to be turned into those of another service first, such as numbers that
+-- come with a proof that they are small
+
+section Before
+variable {A B C : U 0} (f : C -> A)
+include f
+
+def before (M : Service A B) : Service C B := Service_mk M.State M.start (fun c s => M.step (f c) s)
+
+theorem replies_before (M : Service A B) (l : List C) : Pi (s : M.State) ->
+    replies (before f M) l s = replies M (list_map f l) s :=
+  match l with
+  | nil => fun _ => <i> nil
+  | cons c t => fun s => <i> cons (snd (M.step (f c) s)) ((replies_before f M t (fst (M.step (f c) s))) @ i)
+  end
+
+theorem run_before (M : Service A B) (l : List C) : run (before f M) l = run M (list_map f l) :=
+  trans (run_right (before f M) l) (trans (replies_before f M l M.start) (sym (run_right M (list_map f l))))
+
+def before_alike {M N : Service A B} (K : InStep M N) : InStep (before f M) (before f N) := InStep_mk
+  K.R K.at_start (fun c s t r => K.each (f c) s t r)
+end Before

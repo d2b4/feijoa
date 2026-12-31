@@ -203,6 +203,7 @@ import Programs.BTreeCost
 import Programs.Queue
 import Programs.Format
 import Programs.NumberFormat
+import Programs.LimitFormat
 import Programs.Service
 import Programs.Wire
 import Reals.Pow

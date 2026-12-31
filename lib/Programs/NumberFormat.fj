@@ -3,7 +3,8 @@
 -- A number is written in base 128, last digit first, and every byte except the last has 128 added to it. This
 -- is unsigned LEB128, the format of numbers in DWARF, WebAssembly and Protocol Buffers. Reading refuses a
 -- number that is written with zeros at its end, so each number has one encoding. There is no limit on the
--- number of digits, and reading a very long number takes quadratic time (#716).
+-- number of digits, and reading a very long number takes quadratic time. A program that hears strangers should
+-- use `Programs.LimitFormat`.
 --
 -- A list is written as its length and then its items.
 
