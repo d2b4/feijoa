@@ -257,3 +257,4 @@ import LinearAlgebra.DotProduct
 import LinearAlgebra.InnerProduct
 import LinearAlgebra.InnerProductNorm
 import LinearAlgebra.EuclideanNorm
+import Hierarchy.HPropLattice

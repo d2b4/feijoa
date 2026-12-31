@@ -1,0 +1,119 @@
+-- Ported from Quince: theories/Hierarchy/HPropLattice.v at b351c18
+-- Upstream source: UniMath modules UniMath.OrderTheory.Lattice.Lattice (hProp_lattice) and UniMath.OrderTheory.Lattice.Bounded (hProp_bounded_lattice), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Propositions as a bounded lattice: conjunction is meet, disjunction is join, the empty type is the
+-- bottom and the unit type the top. Each law is a pair of implications, so a path by `hpropPath`.
+--
+-- An `HProp` is a pair of a type and its proof of `isProp`, so an `HProp` used as a type is `fst`.
+-- `Univalence` is dropped (Feijoa proves it). The propositions are those of any level `u`.
+
+module Hierarchy.HPropLattice
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Foundations.Equivalences
+import Foundations.SetTruncation
+import Hierarchy.Operations
+import Hierarchy.Lattice
+import Hierarchy.LatticeOrder
+import Hierarchy.BoundedLattice
+
+-- 1. The operations
+
+def hprop_and.{u} (P Q : HProp.{u}) : HProp.{u} := (fst P * fst Q, isPropProd (snd P) (snd Q))
+
+def hprop_or.{u} (P Q : HProp.{u}) : HProp.{u} := (Trunc (Sum (fst P) (fst Q)), isPropTrunc)
+
+def meet_hprop.{u} : Meet.{succ u} HProp.{u} := hprop_and.{u}
+def join_hprop.{u} : Join.{succ u} HProp.{u} := hprop_or.{u}
+def top_hprop.{u} : Top.{succ u} HProp.{u} := (cUnit u, fun _ _ => <i> tt)
+def bot_hprop.{u} : Bot.{succ u} HProp.{u} := (cEmpty u, fun e _ => emptyRec _ e)
+
+theorem hprop_top_example.{u} : fst top_hprop.{u} := tt
+
+theorem hprop_meet_example.{u} : fst (meet_hprop.{u} top_hprop.{u} top_hprop.{u}) := (tt, tt)
+
+theorem hprop_join_example.{u} : fst (join_hprop.{u} bot_hprop.{u} top_hprop.{u}) := inTrunc (inr tt)
+
+-- Swapping the disjuncts; `hprop_or_comm` below is the path it gives.
+def hprop_or_swap.{u} (P Q : HProp.{u}) : fst (hprop_or P Q) -> fst (hprop_or Q P) :=
+  Trunc_functor (fun (x : Sum (fst P) (fst Q)) =>
+    match x return (_. Sum (fst Q) (fst P)) with
+    | inl p => inr p
+    | inr q => inl q
+    end)
+
+theorem hprop_or_swap_example.{u} :
+    hprop_or_swap.{u} bot_hprop.{u} top_hprop.{u} (inTrunc (inr tt)) = inTrunc (inl tt) :=
+  <i> inTrunc (inl tt)
+
+-- 2. The lattice laws
+
+theorem hprop_and_assoc.{u} (P Q R : HProp.{u}) :
+    hprop_and P (hprop_and Q R) = hprop_and (hprop_and P Q) R :=
+  hpropPath.{u} (fun x => ((fst x, fst (snd x)), snd (snd x))) (fun x => (fst (fst x), (snd (fst x), snd x)))
+
+theorem hprop_and_comm.{u} (P Q : HProp.{u}) : hprop_and P Q = hprop_and Q P :=
+  hpropPath.{u} (fun x => (snd x, fst x)) (fun x => (snd x, fst x))
+
+theorem hprop_or_assoc.{u} (P Q R : HProp.{u}) : hprop_or P (hprop_or Q R) = hprop_or (hprop_or P Q) R :=
+  hpropPath.{u}
+    (truncRecProp isPropTrunc (fun (x : Sum (fst P) (fst (hprop_or Q R))) =>
+      match x with
+      | inl p => inTrunc (inl (inTrunc (inl p)))
+      | inr y => truncRecProp isPropTrunc (fun (z : Sum (fst Q) (fst R)) =>
+          match z with
+          | inl q => inTrunc (inl (inTrunc (inr q)))
+          | inr r => inTrunc (inr r)
+          end) y
+      end))
+    (truncRecProp isPropTrunc (fun (x : Sum (fst (hprop_or P Q)) (fst R)) =>
+      match x with
+      | inl y => truncRecProp isPropTrunc (fun (z : Sum (fst P) (fst Q)) =>
+          match z with
+          | inl p => inTrunc (inl p)
+          | inr q => inTrunc (inr (inTrunc (inl q)))
+          end) y
+      | inr r => inTrunc (inr (inTrunc (inr r)))
+      end))
+
+theorem hprop_or_comm.{u} (P Q : HProp.{u}) : hprop_or P Q = hprop_or Q P :=
+  hpropPath.{u} (hprop_or_swap P Q) (hprop_or_swap Q P)
+
+theorem hprop_and_absorb.{u} (P Q : HProp.{u}) : hprop_and P (hprop_or P Q) = P :=
+  hpropPath.{u} (fun x => fst x) (fun p => (p, inTrunc (inl p)))
+
+theorem hprop_or_absorb.{u} (P Q : HProp.{u}) : hprop_or P (hprop_and P Q) = P :=
+  hpropPath.{u}
+    (truncRecProp (snd P) (fun (x : Sum (fst P) (fst (hprop_and P Q))) =>
+      match x with
+      | inl p => p
+      | inr w => fst w
+      end))
+    (fun p => inTrunc (inl p))
+
+def islattice_hprop.{u} : IsLattice.{succ u} meet_hprop.{u} join_hprop.{u} :=
+  islattice_of_absorb isSetHProp.{u} hprop_and_assoc.{u} hprop_and_comm.{u} hprop_or_assoc.{u}
+    hprop_or_comm.{u} hprop_and_absorb.{u} hprop_or_absorb.{u}
+
+-- 3. The bounded lattice
+
+theorem hprop_or_empty.{u} (P : HProp.{u}) : hprop_or bot_hprop.{u} P = P :=
+  hpropPath.{u}
+    (truncRecProp (snd P) (fun (x : Sum (cEmpty u) (fst P)) =>
+      match x with
+      | inl e => emptyRec _ e
+      | inr p => p
+      end))
+    (fun p => inTrunc (inr p))
+
+theorem hprop_and_unit.{u} (P : HProp.{u}) : hprop_and top_hprop.{u} P = P :=
+  hpropPath.{u} (fun x => snd x) (fun p => (tt, p))
+
+def isboundedlattice_hprop.{u} :
+    IsBoundedLattice.{succ u} meet_hprop.{u} join_hprop.{u} top_hprop.{u} bot_hprop.{u} :=
+  IsBoundedLattice_mk islattice_hprop.{u} hprop_or_empty.{u} hprop_and_unit.{u}
+
+theorem hprop_empty_le_unit.{u} : lattice_le.{succ u} meet_hprop.{u} bot_hprop.{u} top_hprop.{u} :=
+  bot_le {{isboundedlattice_hprop.{u}}} top_hprop.{u}
