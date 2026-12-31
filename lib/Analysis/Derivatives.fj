@@ -88,10 +88,7 @@ theorem diff_quot_eq (lem : ExcludedMiddle.{1}) (f g : R -> R) (x h : R) (e1 : f
 
 theorem Rdiv_mult_cancel (lem : ExcludedMiddle.{1}) (u d : R) (n : d = R0 -> Empty) :
     Rmult (Rmult u (Rinv lem d)) d = u :=
-  let inv : R -> R := Rinv lem in
-  let F : @IsDecField.{1} R Rplus Rmult R0 R1 Ropp inv := R_decfield lem in
-  let p : Rmult (Rmult u (inv d)) d = u := by { ring F, n } in
-  p
+  by { ring (R_decfield lem), n }
 
 theorem derivable_pt_lim_ext (lem : ExcludedMiddle.{1}) (f g : R -> R) (x l : R) (h : Pi (y : R) -> f y = g y) :
     derivable_pt_lim lem f x l -> derivable_pt_lim lem g x l :=
