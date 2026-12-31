@@ -645,8 +645,7 @@ private theorem checkOneDecl_sound {modsAll : List CoreModule} {fuel : Nat}
     StateInv modsAll st' ∧
     st'.revDecls.reverse.map (fun cd => (cd.mod, cd.source)) =
       st.revDecls.reverse.map (fun cd => (cd.mod, cd.source)) ++ [(m.name, sd)] := by
-  unfold checkOneDecl at h
-  rw [elabDecl_visibleSyms] at h
+  rw [checkOneDecl_eq] at h
   cases hdup : hasDecl st.syms m.name sd.name with
   | true =>
       rw [hdup] at h

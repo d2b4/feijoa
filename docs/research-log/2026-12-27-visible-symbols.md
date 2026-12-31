@@ -12,6 +12,7 @@
   | Assumptions of each declaration | 0.9 s | not affected |
 
   Two earlier runs of the same measurement gave 4.0 s and 1.7 s, and 5.4 s and 2.5 s at a slower moment. In the last one, building the visible lists took 0.3 s. They held 35% of the entries.
+- **Since then** (2026-12-31, [#620](https://github.com/d2b4/feijoa/issues/620)): an index by name took the place of `visibleSyms`, which is gone. The replay below needs the commit named above.
 - **Replay:** in a scratch copy of the repository, copy [`Stages.lean`](../experiments/visible-symbols/Stages.lean) to the root, add `[[lean_exe]]` with `name = "stages"` and `root = "Stages"` to `lakefile.toml`, and run `lake build stages && .lake/build/bin/stages Lib lib` (about a minute after the build). It also checks that both ways give the same core for every declaration.
 - **What it is worth:** a check of the library from source takes about 60 s, nearly all of it in the elaborator, so it gains only about 2 s. The gain matters once elaborated modules are read from object files ([the design](../design/object-files.md)), because then these stages are most of the work.
 - **Not done:**

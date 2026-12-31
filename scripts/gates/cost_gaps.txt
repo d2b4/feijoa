@@ -5,6 +5,7 @@
 by hand: Feijoa.Extract.Fold.add.steps
 by hand: Feijoa.Extract.Fold.tag.steps
 by hand: Feijoa.Extract.Fold.var.steps
+by hand: Feijoa.Frontend.addName.steps
 by hand: Feijoa.Syntax.FastDSub.applyDim.steps
 Feijoa.CLI.CheckModule: Feijoa.CLI.parseCheckModuleArgs
 Feijoa.CLI.Diagnostics: Feijoa.CLI.diagnosticOfFrontErr
@@ -116,7 +117,6 @@ Feijoa.Frontend.Core: Feijoa.Frontend.Surface.instDecidableEqECof.decEq
 Feijoa.Frontend.Core: Feijoa.Frontend.Surface.instDecidableEqELvl.decEq
 Feijoa.Frontend.Lexer: Feijoa.Frontend.dropLineComment
 Feijoa.Frontend.Lexer: Feijoa.Frontend.takeIdentChars
-Feijoa.Frontend.Lexer: Feijoa.Frontend.takeNatChars
 Feijoa.Frontend.ObjectFile.Checked: Feijoa.Frontend.ObjectFile.putKCof
 Feijoa.Frontend.ObjectFile.Checked: Feijoa.Frontend.ObjectFile.putKLvl
 Feijoa.Frontend.ObjectFile.Checked: Feijoa.Frontend.ObjectFile.putKTm
@@ -131,9 +131,9 @@ Feijoa.Frontend.ObjectFile.Join: Feijoa.Frontend.ObjectFile.testAgree
 Feijoa.Frontend.ObjectFile.Term: Feijoa.Frontend.ObjectFile.putECof
 Feijoa.Frontend.ObjectFile.Term: Feijoa.Frontend.ObjectFile.putELvl
 Feijoa.Frontend.ObjectFile.Term: Feijoa.Frontend.ObjectFile.putTm
+Feijoa.Frontend.Resolve.Check.Defs: Feijoa.Frontend.Tables.collectDepAssumps
 Feijoa.Frontend.Resolve.Check.Defs: Feijoa.Frontend.checkModDecls
 Feijoa.Frontend.Resolve.Check.Defs: Feijoa.Frontend.checkModList
-Feijoa.Frontend.Resolve.Check.Defs: Feijoa.Frontend.collectDepAssumps
 Feijoa.Frontend.Resolve.Check.Defs: Feijoa.Frontend.lookupAssumptions
 Feijoa.Frontend.Resolve.Check.Defs: Feijoa.Frontend.memId
 Feijoa.Frontend.Resolve.Check.Defs: Feijoa.Frontend.tmDeps
@@ -421,6 +421,7 @@ Feijoa.Frontend.Surface.Struct: Feijoa.Frontend.Surface.structPairBody
 Feijoa.Frontend.Surface.Struct: Feijoa.Frontend.Surface.structProjExpr
 Feijoa.Frontend.Surface.Struct: Feijoa.Frontend.Surface.structSigmaBody
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.applyPeel
+Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.bindCertificate.go
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.etmBinderNamesAux
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.etmBinderNamesList
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.levelToSurface?

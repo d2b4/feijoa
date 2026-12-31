@@ -116,7 +116,7 @@ def lexSurfaceLoop : Nat → Nat → Nat → List Char → List SurfaceTok → E
       | _ =>
           match digitVal c with
           | some d =>
-              let (n, count, rest) := takeNatChars d 1 cs
+              let (n, count, rest) := takeNatChars d cs
               -- A numeral ends at a token boundary (`M10.0n`): `2n` is an error, not `2` then `n`.
               match rest with
               | c' :: _ =>

@@ -166,13 +166,13 @@ theorem checkOneDecl_eraseSpans {fuel : Nat} {curMod : ModName} {impMods : List 
   cases sd2 with | mk sp2 k2 nm2 lps2 ty2 body2 =>
   simp only [eraseCoreDeclSpan, CoreDecl.mk.injEq, true_and] at hSd
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hSd
-  cases st1 with | mk rev1 syms sig ledger =>
-  cases st2 with | mk rev2 syms2 sig2 ledger2 =>
+  cases st1 with | mk rev1 syms sig ledger tables =>
+  cases st2 with | mk rev2 syms2 sig2 ledger2 tables2 =>
   simp only [eraseStateSpans, CheckState.mk.injEq] at hSt
-  obtain ⟨hRev, rfl, rfl, rfl⟩ := hSt
-  unfold checkOneDecl at h ⊢
+  obtain ⟨hRev, rfl, rfl, rfl, ht⟩ := hSt
+  cases ht
+  rw [checkOneDecl_eq] at h ⊢
   dsimp only at h ⊢
-  rw [elabDecl_visibleSyms] at h ⊢
   split at h
   · cases h
   · split

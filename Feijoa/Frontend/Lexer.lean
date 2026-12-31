@@ -1,4 +1,5 @@
 import Feijoa.Frontend.Span
+import Feijoa.Extract.Runtime
 
 /-!
 # Tokens and Character Classes (`Feijoa.Frontend.Lexer`)
@@ -222,13 +223,21 @@ def digitVal (c : Char) : Option Nat :=
   | '5' => some 5 | '6' => some 6 | '7' => some 7 | '8' => some 8 | '9' => some 9
   | _ => none
 
-/-- Consume maximal decimal digits, returning `(value, digitCount, remainingChars)`. -/
-def takeNatChars (acc count : Nat) : List Char → Nat × Nat × List Char
+/-- Consume maximal decimal digits: their values in front of `acc`, so the last digit read is first,
+    then how many there are with the `count` before them, and the remaining characters. -/
+def takeDigits (acc : List Nat) (count : Nat) : List Char → List Nat × Nat × List Char
   | [] => (acc, count, [])
   | c :: cs =>
       match digitVal c with
-      | some d => takeNatChars (acc * 10 + d) (count + 1) cs
+      | some d => takeDigits (d :: acc) (count + 1) cs
       | none => (acc, count, c :: cs)
+
+/-- The numeral of the digit `d` and the maximal digits after it: `(value, digitCount, remainingChars)`.
+    The value joins the digits two by two, so that long numbers are multiplied a few times and not once
+    for each digit (#629). `takeNatChars_eq` says that it is the value read digit by digit. -/
+def takeNatChars (d : Nat) (cs : List Char) : Nat × Nat × List Char :=
+  let (ds, count, rest) := takeDigits [d] 1 cs
+  (Extract.digitsValueFast 64 10 ds, count, rest)
 
 /-- Consume maximal identifier continuation characters (`[A-Za-z0-9_]*`). -/
 def takeIdentChars : List Char → List Char × List Char
