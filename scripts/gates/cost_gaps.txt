@@ -219,6 +219,7 @@ Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.instParentCands
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.instPeelPis
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.instTier1.hyps
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.isNoImpHead
+Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.isTypeFormer
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.lookupDimIdx
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.lookupLocalIdx
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.markInstSelf
@@ -416,6 +417,7 @@ Feijoa.Frontend.Surface.Struct: Feijoa.Frontend.Surface.structSigmaBody
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.applyPeel
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.etmBinderNamesAux
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.etmBinderNamesList
+Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.levelToSurface?
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.linHypLctx
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.lookupLocalInGoal
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.replaceSubtermAux
@@ -426,6 +428,7 @@ Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringCompoundDenominator
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringFindPair
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringHypLctx
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringMissingNonzero
+Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringOpExpr
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringPairs
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringSpine
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringSubstAtoms
@@ -479,6 +482,7 @@ Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convBranches
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convNeutWith
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTmWith
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTyWith
+Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferBodyLvl
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvl
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvlExact
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvlExactStep

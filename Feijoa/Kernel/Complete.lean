@@ -779,7 +779,8 @@ theorem OutcomeLe.orElse {o₁ o₂ : CheckOutcome Unit} {p₁ p₂ : Unit → C
 
 theorem checkDecl_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) (d : Decl) :
     OutcomeLe (checkDecl f₁ S d) (checkDecl f₂ S d) :=
-  .orElse (checkDeclWith_mono (cmp := _) hle S d) (checkDeclWith_mono (cmp := _) hle S d)
+  .orElse (checkDeclWith_mono (cmp := _) hle S d)
+    (.orElse (checkDeclWith_mono (cmp := _) hle S d) (checkDeclWith_mono (cmp := _) hle S d))
 
 theorem checkSigAux_mono {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) :
     ∀ (acc : Sig) (ds : List Decl),
@@ -2700,7 +2701,7 @@ theorem BidirCheck_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d}
 
 end Algorithms
 
-/-- `checkDecl` accepts whatever either way of comparing accepts, also when numbers are computed by
+/-- `checkDecl` accepts whatever any of the three ways of comparing accepts, also when numbers are computed by
     unrolling every operation, with the same fuel. -/
 theorem checkDecl_of_with [cmp : GlueCmp] {fuel : Nat} {S : Sig} {d : Decl}
     (h : checkDeclWith fuel S d = .ok ()) : checkDecl fuel S d = .ok () := by
@@ -2713,6 +2714,10 @@ theorem checkDecl_of_with [cmp : GlueCmp] {fuel : Nat} {S : Sig} {d : Decl}
   | evaluated =>
       intro h
       cases checkDeclWith (cmp := .asWritten) fuel S d <;> simp only [CheckOutcome.orElse, h]
+  | bodyLevels =>
+      intro h
+      cases checkDeclWith (cmp := .asWritten) fuel S d <;>
+        cases checkDeclWith (cmp := .evaluated) fuel S d <;> simp only [CheckOutcome.orElse, h]
 
 theorem checkDecl_complete {S : Sig} {d : Decl} (h : BidirDecl S d) :
     ∃ fuel, checkDecl fuel S d = .ok () := by

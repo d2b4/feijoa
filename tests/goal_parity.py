@@ -66,6 +66,9 @@ def self_test(feijoa, fj_goals, scratch):
         "Same": "module One\n\ntheorem extra : Path Nat zero zero := <_> zero\n\ndef one : Nat := succ zero\n",
         "Hole": "module Two\nimport One\n\ndef two : Nat := ?h\n",
         "Wrong": "module Two\nimport One\n\ndef two : Nat := nothing\n",
+        # Elaborated a second time with annotations, because the kernel can't infer the type of `(A, a)` (#618).
+        "Again": "module Again\n\ndef g (P : Sigma (X : U 0) * X) (p : fst P -> fst P) : fst P -> fst P := p\n\n"
+                 "def f (A : U 0) (a : A) : A -> A := g (A, a) (fun k => k)\n",
     }
     for name, text in sources.items():
         (root / f"{name}.fj").write_text(text)
@@ -79,7 +82,7 @@ def self_test(feijoa, fj_goals, scratch):
         d = disagreement([sys.executable, "-c", STAND_IN, feijoa, mode], root, two)
         assert d and d.startswith(f"{two}: {message}"), (mode, d)
 
-    for name, imports in {"One": [], "Two": ["One"], "Same": []}.items():
+    for name, imports in {"One": [], "Two": ["One"], "Same": [], "Again": []}.items():
         subprocess.run([feijoa, "elaborate", *(a for i in imports for a in ("--interface", root / f"{i}.fji")),
                         "--write-interface", root / f"{name}.fji", "--write-core", root / f"{name}.fjo", root / f"{name}.fj"], check=True)
 
@@ -89,6 +92,7 @@ def self_test(feijoa, fj_goals, scratch):
         return r.returncode, r.stderr
 
     assert (r := goals("Two", "Two", "One")) == (0, ""), r
+    assert (r := goals("Again", "Again")) == (0, ""), r
     for args, message in {
         ("Hole", "Two", "One"): "the goal pass reports goals:",
         ("Wrong", "Two", "One"): "the goal pass rejects it:",

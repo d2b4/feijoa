@@ -114,6 +114,34 @@ The unfolded `Bind o` binds `k`. An annotated solution under that binder may men
 
 /-! ## `ETm.hasUninferableElim` and `annotateParts` -/
 
+/-! ## A motive with a `match` in it (#647)
+
+In each branch the motive stands at the branch's constructor form, and an argument that is left out is
+solved from it. Each was `CANNOT_INFER` before the branch's type named the type of that form. -/
+
+private def uMotive (body : String) : String := uElimCode (
+  "module UElim\n\
+   def tr {A : U 0} {x y z : A} (p : x = y) (q : y = z) : x = z :=\n\
+   \x20 <i> hcom (El A) 0 1 [(i = 0) \\/ (i = 1) -> j. split [(i = 0) -> x | (i = 1) -> q @ j]] (p @ i)\n\
+   def c (n : Nat) : n = n := <i> n\n\
+   def f (d : Sum Nat Nat) : Nat := match d with | inl _ => 0 | inr _ => 1 end\n\
+   def l (d : List Nat) : Nat := match d with | nil => 0 | cons _ _ => 1 end\n" ++ body)
+
+#guard uMotive "theorem a (d : Sum Nat Nat) : f d = f d :=\n\
+  \x20 match d return (e. match e with | inl _ => 0 | inr _ => 1 end = f e) with\n\
+  \x20 | inl _ => tr (c 0) (c 0)\n  | inr _ => tr (c 1) (c 1)\n  end\n" == "ok"
+#guard uMotive "theorem a (d : List Nat) : l d = l d :=\n\
+  \x20 match d return (e. match e with | nil => 0 | cons _ _ => 1 end = l e) with\n\
+  \x20 | nil => tr (c 0) (c 0)\n  | cons _ _ => tr (c 1) (c 1)\n  end\n" == "ok"
+#guard uMotive "theorem a (d : Sum Nat Nat) : f d = f d :=\n\
+  \x20 sumRec (e. match e with | inl _ => 0 | inr _ => 1 end = f e) (_. tr (c 0) (c 0)) (_. tr (c 1) (c 1)) d\n" == "ok"
+#guard uMotive "theorem a (d : Sum Nat Nat) : match d with | inl _ => 0 | inr _ => 1 end = f d := by {\n\
+  \x20 cases d;\n  exact tr (c 0) (c 0);\n  exact tr (c 1) (c 1)\n}\n" == "ok"
+-- Control: a wrong branch is still refused.
+#guard uMotive "theorem a (d : Sum Nat Nat) : f d = f d :=\n\
+  \x20 match d return (e. match e with | inl _ => 0 | inr _ => 1 end = f e) with\n\
+  \x20 | inl _ => tr (c 1) (c 1)\n  | inr _ => tr (c 1) (c 1)\n  end\n" != "ok"
+
 private def uNil : ETm := .leaf .nil
 private def uNat : ETm := .leaf .nat
 private def uListNat : ETm := .unOp .list uNat
