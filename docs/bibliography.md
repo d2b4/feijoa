@@ -580,7 +580,7 @@ The Rocq development team. *Primitive objects,* in the reference manual of Rocq 
 
 The Lean developers. The kernel of Lean 4.36.0, `src/kernel/type_checker.cpp` and `instantiate.cpp`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/kernel/type_checker.cpp)
 
-Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables. The files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
+Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables, and for [the cost of the checker](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) the fields of `type_checker.h`, among them the table of comparisons that succeeded and the one of pairs whose arguments did not match, which the kernel goes on to unfold. The files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
 
 ### Rocq lazy reduction
 
@@ -745,6 +745,42 @@ A Coq monad whose type states a property of the result and its running time toge
 AdaCore. *SPARK User's Guide*, the sections "Choosing an Assurance Target" and "How to View GNATprove Output", as of commit `8c29838`, read 2026-12-30. [Targets](https://github.com/AdaCore/spark2014/blob/8c2983873a5d84865fcc7c95dd3f909e16f97be2/docs/ug/en/usage_scenarios.rst) · [output](https://github.com/AdaCore/spark2014/blob/8c2983873a5d84865fcc7c95dd3f909e16f97be2/docs/ug/en/source/how_to_view_gnatprove_output.rst)
 
 Five levels of what is proved about a program, and a table that counts proved, justified and unproved checks. The table of claims in [ADR-33](decisions/adr-33-program-cost.md) takes up the second. Read: the first section, and the second up to the summary table. Stored copies: targets `sha256:a81f9329e574e6696adce7e935a646b51331195411d073f5263a3b330ced5173`, output `sha256:01ff9e5953cbf4873cca5d2c0cd57cf2a1c6aa86a645ba52879a6bdddb009ce1`.
+
+### Ganzinger and McAllester 2002
+
+Harald Ganzinger and David McAllester. *Logical Algorithms.* ICLP 2002, LNCS 2401, pp. 209–223. [doi:10.1007/3-540-45619-8_15](https://doi.org/10.1007/3-540-45619-8_15) · [authors' copy](https://people.mpi-inf.mpg.de/alumni/ag2/2011/hg/papers/conferences/_02ICLP.pdf)
+
+Bounds the time of an algorithm written as inference rules by the number of facts it derives and of partial matches of its rules. [What a proof of speed has to say](design/checker-cost.md#2-functions-that-search) counts the different questions of a search, and what it takes to list the ways to answer each, for the same reason. Read: the introduction and Theorem 1. Stored copy: `sha256:bfffdadeb7149b65d3bbe3dbaec2ca78dce5493f5924e7aeca9930fc8a86d6d8`.
+
+### Guéneau et al. 2018
+
+Armaël Guéneau, Arthur Charguéraud and François Pottier. *A Fistful of Dollars: Formalizing Asymptotic Complexity Claims via Deductive Program Verification.* ESOP 2018. [doi:10.1007/978-3-319-89884-1_19](https://doi.org/10.1007/978-3-319-89884-1_19) · [authors' copy](https://hal.science/hal-01926485/document)
+
+Shows how a proof with `O` can go wrong, and why a bound with exact constants makes callers' proofs break. [What a proof of speed has to say](design/checker-cost.md#what-others-do) keeps numbers and says when to change. Read: §§1 and 2. Stored copy: `sha256:090cb72e4418d7fbecfd36a278d93ce5c583fa21de1f7228cc24aade604934dc`.
+
+### Condoluci et al. 2019
+
+Andrea Condoluci, Beniamino Accattoli and Claudio Sacerdoti Coen. *Sharing Equality is Linear.* PPDP 2019. [arXiv:1907.06101](https://arxiv.org/abs/1907.06101)
+
+Decides in linear time whether two λ-terms with shared parts are equal when written out. Cited in [what others do](design/checker-cost.md#what-others-do) for how a comparison can be bounded by the size with sharing. Read: the introduction. Stored copy: `sha256:a6e3bd27a78064fad96a30dc1ae06a9d2bbd2504385a0a1bfe98829205ad1528`.
+
+### Carneiro 2019
+
+Mario Carneiro. *Metamath Zero: The Cartesian Theorem Prover.* Preprint, 2019. [arXiv:1910.10703](https://arxiv.org/abs/1910.10703)
+
+A small verifier whose proof files hold every step, also the unfolding of definitions, so that checking takes time in the length of the proof times the longest statement. The precedent for [writing choices down](design/checker-cost.md#2-functions-that-search). Read: version 2, the abstract and the section on the proof format and its verification. Stored copy: `sha256:3f7a034ca6f024d5eaaae6f99dd6591624cd3599ea443fc7f887f8bd30b12f93`.
+
+### Accattoli et al. 2021
+
+Beniamino Accattoli, Andrea Condoluci and Claudio Sacerdoti Coen. *Strong Call-by-Value is Reasonable, Implosively.* LICS 2021. [doi:10.1109/LICS52264.2021.9470630](https://doi.org/10.1109/LICS52264.2021.9470630) · [arXiv:2102.06928](https://arxiv.org/abs/2102.06928)
+
+An abstract machine that evaluates also below binders, in time bounded by the number of reductions and the size of the input. Cited with Condoluci et al. Read: the introduction. Stored copy: `sha256:cd09a81cc741b1e37128b8f842eee275d23960ee782b3de6142dfbef98ea1cee`.
+
+### Courant and Leroy 2026
+
+Nathanaëlle Courant and Xavier Leroy. *A Lazy, Concurrent Convertibility Checker.* POPL 2026. [arXiv:2510.18418](https://arxiv.org/abs/2510.18418)
+
+A comparison of λ-terms, proved correct in Rocq, that works on several ways to answer at the same time. Its §9 says why a bound in the size of the terms is useless, and gives one in the size of the smallest proof. [What a proof of speed has to say](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) rests on that section. Read: version 2, the introduction, §§6.3 and 9, the related work and the conclusion. Stored copy: `sha256:6384b268fe53f3be3b069edab81dd91c90828ab9889484ce95676bae396eb18d`.
 
 ## Programs with input and output
 
