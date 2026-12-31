@@ -139,9 +139,18 @@ theorem extSameGlue_beta {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d
         (fun ht h => whnfTm_sound (cmp := .evaluated) hSig fuel true ht h) hw ht
   · cases h
 
+theorem isShaped_of_f2 {d n : Nat} : ∀ {A : Ty d n}, A.isF2Skeleton = true → isShaped A = true
+  | .empty, _ | .unit, _ | .bool, _ | .nat, _ | .pathP _ _ _, _ | .id _ _ _, _ => rfl
+  | .sum _ _, h | .pi _ _, h | .sigma _ _, h => by
+      simp only [Ty.isF2Skeleton, Bool.and_eq_true] at h
+      simp only [isShaped, isShaped_of_f2 h.1, isShaped_of_f2 h.2, Bool.and_self]
+  | .list _, h => by
+      simp only [Ty.isF2Skeleton] at h
+      simp only [isShaped, isShaped_of_f2 h]
+
 theorem extNormTy_id_of_f2 (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) {A : Ty d n}
     (hf2 : A.isF2Skeleton = true) : extNormTy fuel S Γ A = some A := by
-  simp [extNormTy, hf2]
+  simp [extNormTy, isShaped_of_f2 hf2]
 
 private theorem extNormTyAux_sound {S : Sig} (hSig : SigWf S) : ∀ (fuel : Nat) {d n : Nat}
     {Γ : Ctx d n} {A A' : Ty d n}, TyWf S [] Γ A → extNormTyAux fuel S Γ A = some A' →

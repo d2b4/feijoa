@@ -75,13 +75,6 @@ theorem eraseTyOpt_dataTy {d n : Nat} (D : DataTy) :
     eraseTyOpt (D.toTy (d := d) (n := n)) = some D.toIR := by
   simp only [eraseTyOpt, eraseShape_dataTy, DataTy.toEShape_toIR]
 
-theorem eraseCoreTy_ok_f2 {d n : Nat} {A : Ty d n} {e : Option IRTy}
-    (h : eraseCoreTy A = .ok e) : A.isF2Skeleton = true := by
-  unfold eraseCoreTy at h
-  cases hsh : eraseCoreShape A with
-  | error _ => rw [hsh] at h; cases h
-  | ok sh => exact (eraseCoreShape_ok_eq hsh).2
-
 theorem except_ok_bind {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β}
     (h : (x >>= f) = .ok b) : ∃ a, x = .ok a ∧ f a = .ok b := by
   cases x with

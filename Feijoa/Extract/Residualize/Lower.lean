@@ -1,4 +1,4 @@
-import Feijoa.Extract.Residualize.ExtRel
+import Feijoa.Extract.Residualize.Reshape
 import Feijoa.Extract.Residualize.LowerDefs
 
 namespace Feijoa.Extract
@@ -28,48 +28,79 @@ def LowerSound (S : Sig) {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
     (expected : Option (Ty 0 n)) (res : LowerRes n irΓ) : Prop :=
   res.irTy = eraseTyOpt res.ty ∧
   TyEq S [] Γ res.ty T_true ∧
-  (∀ E, expected = some E → E.isF2Skeleton = true → res.ty = E) ∧
+  (∀ E, expected = some E → res.ty = E) ∧
   (∀ γ ρ, SubExtRel S ec γ ρ →
     ExtRelSh S (res.ty.tsubst γ) (t.tsubst γ) (eraseShape res.ty) res.irTy (res.expr.eval ρ))
 
-theorem finishLower_sound {S : Sig} (hSig : SigWf S)
+theorem LowerRes.retype_sound {S : Sig} (hSig : SigWf S)
+    {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} {ec : ECtx n Γ irΓ}
+    {t : Tm 0 n} {T_true D : Ty 0 n} {exp expected : Option (Ty 0 n)} {res out : LowerRes n irΓ}
+    (hRes : LowerSound S ec t T_true exp res) (hD : TyEq S [] Γ T_true D)
+    (hExp : ∀ E, expected = some E → D = E) (h : res.retype D = .ok out) :
+    LowerSound S ec t T_true expected out := by
+  obtain ⟨hIr, hTyEq, _, hRel⟩ := hRes
+  have hrD : TyEq S [] Γ res.ty D := hTyEq.trans hD
+  -- the relation at the type `D`, with the shape of the result's own type
+  have hRelD : ∀ γ ρ, SubExtRel S ec γ ρ →
+      ExtRelSh S (D.tsubst γ) (t.tsubst γ) (eraseShape res.ty) res.irTy (res.expr.eval ρ) := fun γ ρ hρ =>
+    ExtRelSh.conv (hrD.tsubst .nil hρ.subValid) (hRel γ ρ hρ)
+  unfold LowerRes.retype at h
+  split at h
+  · next hEr =>
+      cases h
+      refine ⟨by simp only [eraseTyOpt, hEr, EShape.toIR], hD.sym, hExp, fun γ ρ hρ => ?_⟩
+      dsimp only
+      rw [hEr]
+      exact (hRelD γ ρ hρ).hasType
+  · split at h
+    · next hU =>
+        cases h
+        refine ⟨by simp only [eraseTyOpt, hU.1, EShape.toIR], hD.sym, hExp, fun γ ρ hρ => ?_⟩
+        have ht := (hRelD γ ρ hρ).hasType
+        have hDU : HasShape S (D.tsubst γ) .unit :=
+          hU.1 ▸ hasShape_eraseShape hSig D γ ((hrD.tsubst .nil hρ.subValid).tyWfs hSig).2
+        dsimp only
+        rw [hU.1]
+        exact ⟨ht, hDU, .unit_eta (.conv ht hDU) (.tt .nil)⟩
+    · split at h
+      · next hAg =>
+          split at h
+          · next hT =>
+              cases h
+              refine ⟨rfl, hD.sym, hExp, fun γ ρ hρ => ?_⟩
+              have hEq := hrD.tsubst .nil hρ.subValid
+              have hwf := hEq.tyWfs hSig
+              have h1 := (hasShape_eraseShape hSig res.ty γ hwf.1).conv hEq
+              have h2 := hasShape_eraseShape hSig D γ hwf.2
+              have hR := (ExtRelSh.agrees hSig hAg h1 h2 _ _ _).mp (hRelD γ ρ hρ)
+              cases res with
+              | mk rty rir rex =>
+                  dsimp only at hT hR ⊢
+                  cases hT
+                  exact hR
+          · cases h
+      · cases h
+
+theorem finishLower_sound {S : Sig} (hSig : SigWf S) {fuel : Nat}
     {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} {ec : ECtx n Γ irΓ}
     {t : Tm 0 n} {T_true : Ty 0 n} (expected : Option (Ty 0 n))
     (hExp : ∀ E, expected = some E → T_true = E)
     {res out : LowerRes n irΓ}
     (hRes : LowerSound S ec t T_true none res)
-    (hFin : finishLower expected res = .ok out) :
+    (hFin : finishLower fuel S Γ expected res = .ok out) :
     LowerSound S ec t T_true expected out := by
-  obtain ⟨hIr, hTyEq, _, hRel⟩ := hRes
+  unfold finishLower at hFin
   cases expected with
   | none =>
-      simp only [finishLower, Except.ok.injEq] at hFin
-      subst hFin
-      exact ⟨hIr, hTyEq, (fun _ h _ => by cases h), hRel⟩
+      dsimp only at hFin
+      split at hFin
+      · cases hFin
+      · next D hN =>
+          have hEq := (extNormTy_sound hSig hN (hRes.2.1.tyWfs hSig).1).1
+          exact LowerRes.retype_sound hSig hRes (hRes.2.1.sym.trans hEq) (fun _ h => nomatch h) hFin
   | some E =>
-      simp only [finishLower] at hFin
-      obtain ⟨shE, hEraseE, h1⟩ := except_ok_bind hFin
-      by_cases hSh : eraseShape res.ty = shE
-      · simp only [hSh, ↓reduceIte] at h1
-        by_cases heq : res.irTy = shE.toIR
-        · simp only [heq, ↓reduceDIte, Except.ok.injEq] at h1
-          subst h1
-          have hTE : T_true = E := hExp E rfl
-          subst T_true
-          have hShE : shE = eraseShape E := (eraseCoreShape_ok_eq hEraseE).1
-          refine ⟨by dsimp only; rw [hShE]; rfl, .refl (hTyEq.tyWfs hSig).2, fun _ hE _ => by cases hE; rfl, ?_⟩
-          intro γ ρ hρ
-          have hRel0 := hRel γ ρ hρ
-          have hTySub : TyEq S [] .nil (res.ty.tsubst γ) (E.tsubst γ) := hTyEq.tsubst .nil hρ.subValid
-          have hConv := ExtRelSh.conv hTySub hRel0
-          rw [hSh, hShE] at hConv
-          cases res with
-          | mk rty rir rex =>
-              dsimp only at heq hConv ⊢
-              cases heq
-              exact hConv
-        · simp [heq] at h1
-      · simp [hSh] at h1
+      cases hExp E rfl
+      exact LowerRes.retype_sound hSig hRes (.refl (hRes.2.1.tyWfs hSig).2) (fun _ h => by cases h; rfl) hFin
 
 /-- It is enough to lower a term that `t` equals. -/
 theorem lowerSound_of_tmEq {S : Sig} (hSig : SigWf S)

@@ -96,10 +96,50 @@ def extSameGlue (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (φ : Cof d) (
   | .ok b => some b
   | _ => none
 
+/-- Whether evaluation of the term waits for the value of a variable. The type `El` of such a term belongs to a type
+    argument, or to the smaller argument of a recursion. Nothing is known about its elements. -/
+def isVarHeaded {d n : Nat} : Tm d n → Bool
+  | .var _ => true
+  | .app f _ => isVarHeaded f
+  | .fst p | .snd p | .papp p _ => isVarHeaded p
+  | _ => false
+
+/-- Whether every type that the code can stand for holds only proofs, or belongs to a type argument. An example is
+    the code `leq n m`, a recursion on numbers in which every case is `Empty`, `Unit` or `leq` of smaller numbers. -/
+def isProofCode {d n : Nat} : Tm d n → Bool
+  | .cEmpty _ | .cUnit _ | .cPathP _ _ _ | .cId _ _ _ => true
+  | .cPi _ b | .lam _ b => isProofCode b
+  | .cSigma a b => isProofCode a && isProofCode b
+  | .natRec _ u v _ | .boolRec _ _ u v | .sumRec _ u v _ | .listRec _ u v _ => isProofCode u && isProofCode v
+  | .app f _ | .lift f => isProofCode f
+  | t => isVarHeaded t
+
+/-- Whether the term is a recursion or a case split, possibly applied to arguments. -/
+def isRecHeaded {d n : Nat} : Tm d n → Bool
+  | .natRec _ _ _ _ | .boolRec _ _ _ _ | .sumRec _ _ _ _ | .listRec _ _ _ _ => true
+  | .app f _ | .lift f => isRecHeaded f
+  | _ => false
+
+/-- Whether erasure can read what a program keeps of a value of type `A` from `A` as it stands. Types, elements of a
+    type argument and proofs whose type is a recursion are left out, so `A` need not be evaluated there. -/
+def isShaped {d n : Nat} : Ty d n → Bool
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .id _ _ _ | .u _ => true
+  | .sum A B | .binder _ A B => isShaped A && isShaped B
+  | .list A => isShaped A
+  | .el c => isVarHeaded c || (isRecHeaded c && isProofCode c)
+  | .glue _ _ _ _ | .s1 | .trunc _ | .quot _ _ | .pushout _ _ _ _ _ => false
+
+/-- Whether a value of the type takes a type as an argument, or has one as a part. -/
+def holdsType {d n : Nat} : Ty d n → Bool
+  | .u _ => true
+  | .sum A B | .binder _ A B => holdsType A || holdsType B
+  | .list A => holdsType A
+  | _ => false
+
 def extNormTyAux : Nat → Sig → {d n : Nat} → Ctx d n → Ty d n → Option (Ty d n)
   | 0, _, _, _, _, _ => none
   | fuel + 1, S, _, _, Γ, A =>
-      if A.isF2Skeleton then some A
+      if isShaped A then some A
       else
         (extWhnfTy (fuel + 1) S Γ A).bind fun A' =>
           match A' with
@@ -122,8 +162,8 @@ def extNormTyAux : Nat → Sig → {d n : Nat} → Ctx d n → Ty d n → Option
 
 /-- Evaluate the type `A` and the types inside it, as far as erasure looks at them: what is inside a
     path, identity or `Glue` type stays as it is. A type that already has the shape that erasure
-    needs (`isF2Skeleton`) is not evaluated. -/
+    needs (`isShaped`) is not evaluated. -/
 def extNormTy (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (A : Ty d n) : Option (Ty d n) :=
-  if A.isF2Skeleton then some A else extNormTyAux fuel S Γ A
+  if isShaped A then some A else extNormTyAux fuel S Γ A
 
 end Feijoa.Extract

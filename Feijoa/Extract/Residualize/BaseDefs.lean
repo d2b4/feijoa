@@ -385,6 +385,20 @@ inductive EShape where
   | piKeep (s1 s2 : EShape)
   deriving DecidableEq, Repr
 
+/-- Whether two shapes differ at most in that one says `unit` where the other says `erased`, in a part of a sum or a
+    list. Programs hold the unit value for such a part in both cases, so the values are the same. The type of a proof
+    that is a recursion, like `leq n m`, is `erased`, and evaluates to `Unit` when `n` is zero.
+
+    `inPart` says whether the two shapes stand for such a part. -/
+def EShape.agrees (inPart : Bool) : EShape → EShape → Bool
+  | .erased, .unit | .unit, .erased => inPart
+  | .erased, .erased | .unit, .unit | .bool, .bool | .nat, .nat => true
+  | .sum s1 s2, .sum s1' s2' => agrees true s1 s1' && agrees true s2 s2'
+  | .list s, .list s' => agrees true s s'
+  | .sigL s, .sigL s' | .sigR s, .sigR s' | .piDrop s, .piDrop s' => agrees false s s'
+  | .sigB s1 s2, .sigB s1' s2' | .piKeep s1 s2, .piKeep s1' s2' => agrees false s1 s1' && agrees false s2 s2'
+  | _, _ => false
+
 /-- Erase an `EShape` to its optional `CoreIR` target type. -/
 def EShape.toIR : EShape → Option IRTy
   | .erased => none
@@ -542,13 +556,19 @@ theorem eraseShape_pi_ss {d n : Nat} {A : Ty d n} {B : Ty d (n + 1)} {T1 T2 : IR
     `Empty` erases like `PathP` (`eraseShape .empty = .erased`), so a refutation `A -> Empty`
     and the right summand of a decision `Sum P (P -> Empty)` carry no runtime data (#410). -/
 def eraseCoreShape {d n : Nat} (A : Ty d n) : Except ExtractErr EShape :=
-  if !A.isF2Skeleton then .error (.liveCubicalOp [])
+  if !isShaped A then .error (.liveCubicalOp [])
   else .ok (eraseShape A)
 
 /-- Checked type erasure rejecting unreduced `F3` type heads outside erased `PathP`. -/
 def eraseCoreTy {d n : Nat} (A : Ty d n) : Except ExtractErr (Option IRTy) := do
   let sh ← eraseCoreShape A
   .ok sh.toIR
+
+/-- The erased type of a term that is lowered. A function on types is refused, unless its types stay `unknown`: the caller
+    then unfolds it, so that the types are known. What a program keeps of an element of an unknown type may not fit the
+    known one, and to lower the function for both would double the work at each level of a chain of such functions. -/
+def eraseTermTy (unknown : Bool) {d n : Nat} (A : Ty d n) : Except ExtractErr (Option IRTy) :=
+  if !unknown && holdsType A then .error (.liveCubicalOp []) else eraseCoreTy A
 
 theorem isF2Skeleton_dsubst {k d n : Nat} (σ : DSub k d) :
     ∀ (A : Ty d n), (A.dsubst σ).isF2Skeleton = A.isF2Skeleton
@@ -595,9 +615,9 @@ def DataTy.toEShape : DataTy → EShape
   | .list A => .list A.toEShape
 
 theorem eraseCoreShape_ok_eq {d n : Nat} {A : Ty d n} {sh : EShape}
-    (h : eraseCoreShape A = .ok sh) : sh = eraseShape A ∧ A.isF2Skeleton = true := by
+    (h : eraseCoreShape A = .ok sh) : sh = eraseShape A ∧ isShaped A = true := by
   unfold eraseCoreShape at h
-  cases hf : A.isF2Skeleton with
+  cases hf : isShaped A with
   | false => rw [hf] at h; simp at h
   | true => rw [hf] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at h; exact ⟨h.symm, rfl⟩
 
@@ -610,6 +630,13 @@ theorem eraseCoreTy_ok_eq {d n : Nat} {A : Ty d n} {e : Option IRTy}
       rw [hsh] at h
       simp only [bind, Except.bind, Except.ok.injEq] at h
       rw [← h, (eraseCoreShape_ok_eq hsh).1]; rfl
+
+theorem eraseTermTy_ok_eq {b : Bool} {d n : Nat} {A : Ty d n} {e : Option IRTy}
+    (h : eraseTermTy b A = .ok e) : e = eraseTyOpt A := by
+  unfold eraseTermTy at h
+  split at h
+  · cases h
+  · exact eraseCoreTy_ok_eq h
 
 /-! ## 2. Optional `CoreIR` Denotation & Erased Context (`ECtx`) -/
 

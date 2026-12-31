@@ -38,6 +38,7 @@ flowchart TD
     Rules --> Kernel
     Rules --> Model
     Kernel --> Extract
+    Model -.->|one proof| Extract
     Kernel --> Frontend
     Frontend --> CLI
     Extract --> CLI
@@ -53,7 +54,7 @@ flowchart TD
     Bridge --> Tests
 ```
 
-Note that `Feijoa.Extract` imports `Feijoa.Kernel` for its evaluator ([ADR-30](decisions/adr-30-one-evaluator.md)) and never `Feijoa.Model`, `Feijoa.Model` is completely isolated from `Kernel`, `Frontend`, `Extract`, `CLI`, and `LSP`, and `Feijoa.Bridge` sits as a top-level leaf strictly above `Model` and `CLI` so the `CLI` and `LSP` *libraries* never import `Feijoa.Model`. Furthermore, executable modules along `Main.lean`'s import spine separate total runtime definitions (`*Defs`) from `Prop` soundness proofs (`*Sound`), while existing module paths re-export both as barrels for `Feijoa.lean` and `Feijoa/Audit.lean`—so `bash scripts/bazel.sh build //:feijoa-unproved`, the program for trying out a change, compiles neither `Model`, `Bridge`, `Syntax/SubstLaws`, `Rules/{Judgments,Stability,Inversion}`, nor `Kernel`/`Extract`/`Frontend`/`CLI`/`LSP` soundness proofs (Issue #149). `//:feijoa` is linked from the same modules, but only after Lean has accepted `Feijoa.Audit` and all the proofs that it states ([why](design/specification.md#what-a-bazel-build-guarantees)).
+Note that `Feijoa.Extract` imports `Feijoa.Kernel` for its evaluator ([ADR-30](decisions/adr-30-one-evaluator.md)). One of its proof files, `Residualize/Sound.lean`, imports `Feijoa.Model.Soundness`, because the extractor relies on `Empty` having no closed element ([ADR-35](decisions/adr-35-finite-types-as-numbers.md)). `Feijoa.Model` itself imports nothing from `Kernel`, `Frontend`, `Extract`, `CLI` or `LSP`, no other module of those five imports it directly, and the programs do not contain it. `Feijoa.Bridge` sits as a top-level leaf above `Model` and `CLI`. Furthermore, executable modules along `Main.lean`'s import spine separate total runtime definitions (`*Defs`) from `Prop` soundness proofs (`*Sound`), while existing module paths re-export both as barrels for `Feijoa.lean` and `Feijoa/Audit.lean`—so `bash scripts/bazel.sh build //:feijoa-unproved`, the program for trying out a change, compiles neither `Model`, `Bridge`, `Syntax/SubstLaws`, `Rules/{Judgments,Stability,Inversion}`, nor `Kernel`/`Extract`/`Frontend`/`CLI`/`LSP` soundness proofs (Issue #149). `//:feijoa` is linked from the same modules, but only after Lean has accepted `Feijoa.Audit` and all the proofs that it states ([why](design/specification.md#what-a-bazel-build-guarantees)).
 
 ### Current directory structure
 
@@ -77,7 +78,7 @@ feijoa/
 │   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, ObjectFiles, CheckModule, Join, Extract/{Defs,Sound,Run,RunSound}
 │   ├── LSP/                   # Protocol/{Defs,Sound}, Goals, Server, ElabMemo, Objects, ObjectsSound, IO (+ IO/Sound), BeqSound, ElabMemoSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
-│   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet), and bounds on the steps of our own functions (Steps, FailedTerms, ADR-40; `FeijoaCost` library, issues #100, #141); only Audit.lean imports them
+│   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet), and bounds on the steps of our own functions (Steps, FailedTerms, LeftOut, ADR-40; `FeijoaCost` library, issues #100, #141); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, SharedEval, Frontend, Extract, Kan, F3, F4, F5, F6, Link, Surface/{Base,Core,Hints,Hygiene,Features,Recent}, LSP, Sha256) & Negative.lean suites, the test-only core reader (CoreText), and the audit fixtures (AuditFixtures)

@@ -1,6 +1,7 @@
 import Feijoa
 import Feijoa.Cost.Size
 import Feijoa.Cost.FailedTerms
+import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Steps
 import Feijoa.Cost.ElabLet
 import Feijoa.Syntax.FastSubst.Shape
@@ -1053,6 +1054,31 @@ example : ∀ {n : Nat} (Γ : Ctx 0 n) (k x used : Nat),
 example : ∀ (e : Feijoa.Extract.ExtractErr), Feijoa.Extract.ExtractErr.reason.steps e ≤ e.depth + 1 :=
   @Feijoa.Extract.ExtractErr.reason_steps_le
 
+example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isVarHeaded.steps t ≤ t.size :=
+  @Feijoa.Extract.isVarHeaded_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isRecHeaded.steps t ≤ t.size :=
+  @Feijoa.Extract.isRecHeaded_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isProofCode.steps t ≤ 2 * t.size :=
+  @Feijoa.Extract.isProofCode_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.isShaped.steps A ≤ 4 * A.size :=
+  @Feijoa.Extract.isShaped_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.holdsType.steps A ≤ A.size :=
+  @Feijoa.Extract.holdsType_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.hasEmptyInput.steps A ≤ A.size :=
+  @Feijoa.Extract.hasEmptyInput_steps_le
+
+example : ∀ (s : Feijoa.Extract.EShape) (inPart : Bool) (s' : Feijoa.Extract.EShape),
+    Feijoa.Extract.EShape.agrees.steps inPart s s' ≤ s.size :=
+  @Feijoa.Extract.EShape.agrees_steps_le
+
+example : ∀ (T : Feijoa.Extract.IRTy) {Γ : List Feijoa.Extract.IRTy}, Feijoa.Extract.dflt.steps (Γ := Γ) T ≤ T.size :=
+  @Feijoa.Extract.dflt_steps_le
+
 end
 
 -- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
@@ -1347,6 +1373,14 @@ example :
 #print axioms Feijoa.Syntax.Ctx.lookupFastAux_steps_le
 #print axioms Feijoa.Extract.usedFrom_steps_le
 #print axioms Feijoa.Extract.ExtractErr.reason_steps_le
+#print axioms Feijoa.Extract.isVarHeaded_steps_le
+#print axioms Feijoa.Extract.isRecHeaded_steps_le
+#print axioms Feijoa.Extract.isProofCode_steps_le
+#print axioms Feijoa.Extract.isShaped_steps_le
+#print axioms Feijoa.Extract.holdsType_steps_le
+#print axioms Feijoa.Extract.hasEmptyInput_steps_le
+#print axioms Feijoa.Extract.EShape.agrees_steps_le
+#print axioms Feijoa.Extract.dflt_steps_le
 #print axioms Feijoa.Frontend.Surface.zonk_ok_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked

@@ -280,8 +280,14 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
   | none => rw [hNormA] at hExt; cases hExt
   | some A' =>
       rw [hNormA] at hExt; dsimp only at hExt
+      split at hExt
+      · cases hExt
+      next hF2 =>
+      split at hExt
+      · cases hExt
+      replace hF2 : A'.isF2Skeleton = true := by simpa using hF2
       obtain ⟨sh, hSh, h1⟩ := except_ok_bind hExt
-      obtain ⟨hShEq, hF2⟩ := eraseCoreShape_ok_eq hSh
+      have hShEq := (eraseCoreShape_ok_eq hSh).1
       cases hToIR : sh.toIR with
       | none => rw [hToIR] at h1; cases h1
       | some T =>
@@ -302,7 +308,7 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
               have hLow := mapError_ok hLow
               have hSound := lowerTm_sound hSig liftBool fuel hBodyTy' (fun _ h => by cases h; rfl) hLow
               have hRelBody := lowerRes_ir_extRelSh hSound hEx (γ := TSub.id) (ρ := ()) trivial
-              rw [hSound.2.2.1 A' rfl hF2, Ty.tsubst_id, Tm.tsubst_id] at hRelBody
+              rw [hSound.2.2.1 A' rfl, Ty.tsubst_id, Tm.tsubst_id] at hRelBody
               have hcTy : HasType S [] .nil (.const entry []) A := by
                 have h0 : HasType S [] .nil (.const entry []) (A.lsubst []).closedShift :=
                   HasType.const (S := S) (d := 0) (n := 0) (Φ := []) .nil hEntry rfl
@@ -723,6 +729,10 @@ theorem extractWith_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclI
     unfold extractToIRWith at hExt
     rw [hEntry] at hExt; dsimp only at hExt
     rw [hNormId] at hExt; dsimp only at hExt
+    split at hExt
+    · cases hExt
+    split at hExt
+    · cases hExt
     obtain ⟨sh, hSh, h1⟩ := except_ok_bind hExt
     have hShCore : sh = eraseShape es.toCoreTy := (eraseCoreShape_ok_eq hSh).1
     have hCoreEr : sh.toIR = some es.toIRTy := by

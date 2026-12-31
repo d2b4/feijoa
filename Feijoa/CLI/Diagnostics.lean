@@ -839,7 +839,7 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
   | .unsupportedEmptyType =>
       { severity := .error, stage := .extract, code := "UNSUPPORTED_EMPTY_TYPE",
         declaration := some entryLabel,
-        message := s!"cannot extract '{entryLabel}': emptyRec into a type the program computes with has no executable lowering" }
+        message := s!"cannot extract '{entryLabel}': it has an input of type Empty, or takes a value from an element of Empty in a file with an axiom" }
   | .erasedExportType =>
       { severity := .error, stage := .extract, code := "ERASED_EXPORT_TYPE",
         declaration := some entryLabel,
