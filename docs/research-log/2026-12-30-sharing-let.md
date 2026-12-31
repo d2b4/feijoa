@@ -37,12 +37,14 @@
 
 | Chain around a path argument | `main` before this change | The other repair joined with it | Now |
 | --- | --- | --- | --- |
-| `fst` of `fibstep (P (succ n))`, extracted | 0.06 s at 8 levels, over 20 s at 40 | 14 s at 40 levels | 0.3 s at 40 |
-| the whole pair, extracted | 14.7 s at 7 levels | not timed at 40 | 0.2 s at 40 |
-| `fst`, refused | 0.08 s at 8 levels, over 20 s at 40 | over 10 s at 40 levels | 0.3 s at 40 |
-| `fst` of a `let` that uses both parts twice, refused | over 20 s at 20 levels | 6 s at 20 levels | 0.7 s at 40 |
+| `fst` of `fibstep (P (succ n))`, extracted | 0.06 s at 8 levels, over 20 s at 40 | 14 s at 40 levels | 0.1 s at 40 |
+| the whole pair, extracted | 14.7 s at 7 levels | not timed at 40 | 0.1 s at 40, 0.7 s at 160 |
+| `fst`, refused | 0.08 s at 8 levels, over 20 s at 40 | over 10 s at 40 levels | 0.1 s at 40, 1.8 s at 160 |
+| `fst` of a `let` that uses both parts twice, refused | over 20 s at 20 levels | 6 s at 20 levels | 0.3 s at 40, 3.7 s at 120 |
 
 - **What this taught:** the tests for sharing had one or two levels. A pass that lowers a term twice in any case needs a test with a chain of that case, also where the first attempt fails.
+- **A second review found the lookup itself slow.** The first version of it searched by the shape of the first levels of a term, and all calls of a chain have the same shape. The first chain took 0.2 s at 40 levels and 25 s at 160, and the test, which had only 40 levels, was called "linear". The lookup now uses a hash of what is compared. Deeper chains then showed two more faults of the same kind: an error that evaluating cannot repair, such as a chain that is too deep or ends in an unsupported part, was not remembered, and each level doubled the time again. The test now has two depths, both kinds of ending, and a limit on the growth.
+- **What that taught:** one depth cannot show how time grows. Measure two before writing a word such as "linear".
 - **`bnd` needs the `let`.** As #596 wrote it, it computes its second part twice, and 10 turns still take over 20 s.
 - **Hidden in native programs:** Lean's compiler merges equal calls, so the compiled copy of the first program took 0.03 s at 200,001 before the change. The text still doubled with every `let`. The compiler did not help the second kind: a value used once in a function that runs for 5,000 items took 6.8 s.
 - **Effect on `lib/`:** 27 lines of the printed core changed, in 17 of the modules, and the core is 1% smaller. Checking the library takes as long as before (85 s and 87 s, once each).

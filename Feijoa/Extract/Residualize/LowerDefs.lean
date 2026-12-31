@@ -144,7 +144,7 @@ def evaluateFn (normFuel : Nat)
       ECtx n Γ irΓ → Tm 0 n → Option (Ty 0 n) → Except ExtractErr (LowerRes n irΓ))
     (S : Sig) (tr : Trail) {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} (ec : ECtx n Γ irΓ) (f u : Tm 0 n)
     (exp : Option (Ty 0 n)) (inFn : Bool) (err : ExtractErr) : Except ExtractErr (LowerRes n irΓ) :=
-  if err.stuck?.isSome then
+  if err.isStuck then
     match extWhnfTm normFuel S Γ f with
     | none => .error (.fuelExhausted tr.chain)
     | some f' =>
@@ -197,7 +197,8 @@ def lowerApp (normFuel : Nat)
 def isStuckLet (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (tr : Trail) (t : Tm 0 n) (err : ExtractErr) : Bool :=
   match t with
   | .app f v =>
-      err.isLive && isUnknown fuel S Γ v &&
+      -- An error about types may need the value.
+      (err.isLive || !err.isStuck) && isUnknown fuel S Γ v &&
         ((err.failed tr).why? Γ f none).isSome
   | _ => false
 
@@ -651,7 +652,7 @@ where
                 let irT ← expectIR (.list tA) rT
                 .ok { ty := .list A, irTy := some (.list tA), expr := .kept (.cons irH irT) }
         | .error err =>
-          if err.stuck? = some .cannotInfer then err.retry tr fun tr => do
+          if err.reason = .cannotInfer then err.retry tr fun tr => do
             let rT ← lowerNext tr ec t none
             match rT.ty with
             | .list A => do

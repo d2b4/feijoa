@@ -8,83 +8,94 @@ open Feijoa.Rules
 
 /-! ## 1. Structured Extraction Errors & Type Erasure -/
 
-/-- Why a term cannot be translated as it stands, where evaluating a part of it can help. -/
-inductive Stuck where
-  | live (chain : List DeclId)
+/-- Why a term cannot be translated. -/
+inductive Reason where
+  | unknownEntry (c : DeclId)
+  | dependsOnAxiom (chain : List DeclId) (offending : DeclId)
+  | dependsOnOpaque (chain : List DeclId) (offending : DeclId)
+  | liveCubicalOp (chain : List DeclId)
+  | unsupportedEmptyType
+  | erasedExportType
+  | nonDataExportType
+  | fuelExhausted (chain : List DeclId)
   | cannotInfer
-  | irTypeMismatch
   | expectedPi
+  | expectedSigma
+  | expectedSum
+  | expectedList
+  | irTypeMismatch
   deriving DecidableEq, Repr
 
-/-- A number for the first `k` levels of the term, without its variables. -/
-def _root_.Feijoa.Syntax.Tm.outlineTo {d n : Nat} : Nat → Tm d n → Nat
-  | 0, _ => 0
-  | k + 1, t =>
-      match t with
-      | .const c _ => mix 1 c 0
-      | .natLit m => mix 2 m 0
-      | .unOp _ a => mix 3 (a.outlineTo k) 0
-      | .binOp _ a b => mix 4 (a.outlineTo k) (b.outlineTo k)
-      | .lam _ b => mix 5 (b.outlineTo k) 0
-      | .ann a _ => mix 6 (a.outlineTo k) 0
-      | .natRec _ _ s a => mix 7 (s.outlineTo k) (a.outlineTo k)
-      | _ => 8
-where
-  mix (tag a b : Nat) : Nat := (tag + 31 * a + 1009 * b) % 1000000007
-
-def _root_.Feijoa.Syntax.Tm.outline {d n : Nat} (t : Tm d n) : Nat := t.outlineTo 64
+/-- What to compute from a term, from the leaves up. -/
+structure Fold where
+  /-- The variable `x` under `k` binders. -/
+  var : (k x : Nat) → Nat
+  /-- The kind of a node. -/
+  tag : Nat → Nat
+  /-- One more part of a node. -/
+  add : Nat → Nat → Nat
 
 mutual
-  /-- The free variables of the type, as the binary digits of a number. -/
-  def _root_.Feijoa.Syntax.Ty.used {d n : Nat} : Ty d n → Nat
-    | .unOp _ A => A.used
-    | .sum A B => A.used ||| B.used
-    | .binder _ A B => A.used ||| B.used >>> 1
-    | .pathP A a0 a1 => A.used ||| a0.used ||| a1.used
-    | .el a => a.used
-    | .glue _ T e B => T.used ||| e.used ||| B.used
-    | .id A a0 a1 => A.used ||| a0.used ||| a1.used
-    | .quot A R => A.used ||| R.used >>> 2
-    | .pushout A B C f g => A.used ||| B.used ||| C.used ||| f.used ||| g.used
-    | _ => 0
+  def _root_.Feijoa.Syntax.Ty.fold (F : Fold) (k : Nat) {d n : Nat} : Ty d n → Nat
+    | .leaf a => F.tag (64 * a.ctorIdx + 1)
+    | .unOp op A => F.add (F.tag (64 * op.ctorIdx + 2)) (A.fold F k)
+    | .sum A B => F.add (F.add (F.tag 3) (A.fold F k)) (B.fold F k)
+    | .binder op A B => F.add (F.add (F.tag (64 * op.ctorIdx + 4)) (A.fold F k)) (B.fold F (k + 1))
+    | .pathP A a0 a1 => F.add (F.add (F.add (F.tag 5) (A.fold F k)) (a0.fold F k)) (a1.fold F k)
+    | .el a => F.add (F.tag 6) (a.fold F k)
+    | .glue _ T e B => F.add (F.add (F.add (F.tag 7) (T.fold F k)) (e.fold F k)) (B.fold F k)
+    | .id A a0 a1 => F.add (F.add (F.add (F.tag 8) (A.fold F k)) (a0.fold F k)) (a1.fold F k)
+    | .quot A R => F.add (F.add (F.tag 9) (A.fold F k)) (R.fold F (k + 2))
+    | .pushout A B C f g => F.add (F.add (F.add (F.add (F.add (F.tag 10) (A.fold F k)) (B.fold F k)) (C.fold F k)) (f.fold F k)) (g.fold F k)
 
-  /-- The free variables of the term, as the binary digits of a number. -/
-  def _root_.Feijoa.Syntax.Tm.used {d n : Nat} : Tm d n → Nat
-    | .var x => 1 <<< x.val
-    | .unOp _ t => t.used
-    | .binOp _ a b => a.used ||| b.used
-    | .cBinder _ a b => a.used ||| b.used >>> 1
-    | .dim1 _ t _ => t.used
-    | .triDim1 _ a b c _ => a.used ||| b.used ||| c.used
-    | .coeHit A _ _ b => A.used ||| b.used
-    | .emptyRec C t => C.used >>> 1 ||| t.used
-    | .boolRec C t u0 u1 => C.used >>> 1 ||| t.used ||| u0.used ||| u1.used
-    | .natRec C z s t => C.used >>> 1 ||| z.used ||| s.used >>> 2 ||| t.used
-    | .sumRec C u v t => C.used >>> 1 ||| u.used >>> 1 ||| v.used >>> 1 ||| t.used
-    | .lam A t => A.used ||| t.used >>> 1
-    | .plam t => t.used
-    | .split _ t _ u => t.used ||| u.used
-    | .com A _ _ _ t b => A.used ||| t.used ||| b.used
-    | .fhcom A _ _ _ t b => A.used ||| t.used ||| b.used
-    | .ann t A => t.used ||| A.used
-    | .cPathP a a0 a1 => a.used ||| a0.used ||| a1.used
-    | .cGlue _ t e b => t.used ||| e.used ||| b.used
-    | .glueTm _ T e B t a => T.used ||| e.used ||| B.used ||| t.used ||| a.used
-    | .unglue _ e B g => e.used ||| B.used ||| g.used
-    | .listRec C z c xs => C.used >>> 1 ||| z.used ||| c.used >>> 3 ||| xs.used
-    | .s1Rec C b l x => C.used >>> 1 ||| b.used ||| l.used ||| x.used
-    | .squash x y _ => x.used ||| y.used
-    | .truncRec C f sq x => C.used >>> 1 ||| f.used >>> 1 ||| sq.used ||| x.used
-    | .idIn _ p => p.used
-    | .idRec A a0 C dTerm e => A.used ||| a0.used ||| C.used >>> 2 ||| dTerm.used ||| e.used
-    | .cId a a0 a1 => a.used ||| a0.used ||| a1.used
-    | .quotTrunc x y p q _ _ => x.used ||| y.used ||| p.used ||| q.used
-    | .quotRec C f eq tr x => C.used >>> 1 ||| f.used >>> 1 ||| eq.used ||| tr.used ||| x.used
-    | .cQuot a r => a.used ||| r.used >>> 2
-    | .pushoutRec M fl fr fg x => M.used >>> 1 ||| fl.used >>> 1 ||| fr.used >>> 1 ||| fg.used >>> 1 ||| x.used
-    | .cPushout a b c f g => a.used ||| b.used ||| c.used ||| f.used ||| g.used
-    | _ => 0
+  def _root_.Feijoa.Syntax.Tm.fold (F : Fold) (k : Nat) {d n : Nat} : Tm d n → Nat
+    | .var x => F.var k x
+    | .const c _ => F.tag (64 * c + 2)
+    | .natLit m => F.tag (64 * m + 3)
+    | .leaf a => F.tag (64 * a.ctorIdx + 4)
+    | .unOp op t => F.add (F.tag (64 * op.ctorIdx + 5)) (t.fold F k)
+    | .binOp op a b => F.add (F.add (F.tag (64 * op.ctorIdx + 6)) (a.fold F k)) (b.fold F k)
+    | .cBinder op a b => F.add (F.add (F.tag (64 * op.ctorIdx + 7)) (a.fold F k)) (b.fold F (k + 1))
+    | .dim1 op t _ => F.add (F.tag (64 * op.ctorIdx + 8)) (t.fold F k)
+    | .triDim1 op a b c _ => F.add (F.add (F.add (F.tag (64 * op.ctorIdx + 9)) (a.fold F k)) (b.fold F k)) (c.fold F k)
+    | .coeHit A _ _ b => F.add (F.add (F.tag 10) (A.fold F k)) (b.fold F k)
+    | .emptyRec C t => F.add (F.add (F.tag 11) (C.fold F (k + 1))) (t.fold F k)
+    | .boolRec C t u0 u1 => F.add (F.add (F.add (F.add (F.tag 12) (C.fold F (k + 1))) (t.fold F k)) (u0.fold F k)) (u1.fold F k)
+    | .natRec C z s t => F.add (F.add (F.add (F.add (F.tag 13) (C.fold F (k + 1))) (z.fold F k)) (s.fold F (k + 2))) (t.fold F k)
+    | .sumRec C u v t => F.add (F.add (F.add (F.add (F.tag 14) (C.fold F (k + 1))) (u.fold F (k + 1))) (v.fold F (k + 1))) (t.fold F k)
+    | .lam A t => F.add (F.add (F.tag 15) (A.fold F k)) (t.fold F (k + 1))
+    | .plam t => F.add (F.tag 16) (t.fold F k)
+    | .split _ t _ u => F.add (F.add (F.tag 17) (t.fold F k)) (u.fold F k)
+    | .com A _ _ _ t b => F.add (F.add (F.add (F.tag 18) (A.fold F k)) (t.fold F k)) (b.fold F k)
+    | .fhcom A _ _ _ t b => F.add (F.add (F.add (F.tag 19) (A.fold F k)) (t.fold F k)) (b.fold F k)
+    | .ann t A => F.add (F.add (F.tag 20) (t.fold F k)) (A.fold F k)
+    | .cPathP a a0 a1 => F.add (F.add (F.add (F.tag 21) (a.fold F k)) (a0.fold F k)) (a1.fold F k)
+    | .cGlue _ t e b => F.add (F.add (F.add (F.tag 22) (t.fold F k)) (e.fold F k)) (b.fold F k)
+    | .glueTm _ T e B t a => F.add (F.add (F.add (F.add (F.add (F.tag 23) (T.fold F k)) (e.fold F k)) (B.fold F k)) (t.fold F k)) (a.fold F k)
+    | .unglue _ e B g => F.add (F.add (F.add (F.tag 24) (e.fold F k)) (B.fold F k)) (g.fold F k)
+    | .listRec C z c xs => F.add (F.add (F.add (F.add (F.tag 25) (C.fold F (k + 1))) (z.fold F k)) (c.fold F (k + 3))) (xs.fold F k)
+    | .loop _ => F.tag 26
+    | .s1Rec C b l x => F.add (F.add (F.add (F.add (F.tag 27) (C.fold F (k + 1))) (b.fold F k)) (l.fold F k)) (x.fold F k)
+    | .squash x y _ => F.add (F.add (F.tag 28) (x.fold F k)) (y.fold F k)
+    | .truncRec C f sq x => F.add (F.add (F.add (F.add (F.tag 29) (C.fold F (k + 1))) (f.fold F (k + 1))) (sq.fold F k)) (x.fold F k)
+    | .idIn _ p => F.add (F.tag 30) (p.fold F k)
+    | .idRec A a0 C dTerm e => F.add (F.add (F.add (F.add (F.add (F.tag 31) (A.fold F k)) (a0.fold F k)) (C.fold F (k + 2))) (dTerm.fold F k)) (e.fold F k)
+    | .cId a a0 a1 => F.add (F.add (F.add (F.tag 32) (a.fold F k)) (a0.fold F k)) (a1.fold F k)
+    | .quotTrunc x y p q _ _ => F.add (F.add (F.add (F.add (F.tag 33) (x.fold F k)) (y.fold F k)) (p.fold F k)) (q.fold F k)
+    | .quotRec C f eq tr x => F.add (F.add (F.add (F.add (F.add (F.tag 34) (C.fold F (k + 1))) (f.fold F (k + 1))) (eq.fold F k)) (tr.fold F k)) (x.fold F k)
+    | .cQuot a r => F.add (F.add (F.tag 35) (a.fold F k)) (r.fold F (k + 2))
+    | .pushoutRec M fl fr fg x => F.add (F.add (F.add (F.add (F.add (F.tag 36) (M.fold F (k + 1))) (fl.fold F (k + 1))) (fr.fold F (k + 1))) (fg.fold F (k + 1))) (x.fold F k)
+    | .cPushout a b c f g => F.add (F.add (F.add (F.add (F.add (F.tag 37) (a.fold F k)) (b.fold F k)) (c.fold F k)) (f.fold F k)) (g.fold F k)
 end
+
+/-- The free variables, as the binary digits of a number. -/
+def freeVars : Fold := { var := fun k x => if x < k then 0 else 1 <<< (x - k), tag := fun _ => 0, add := (· ||| ·) }
+
+/-- A hash, where `ρ x` is the number of the free variable `x`. It leaves out levels and dimensions. -/
+def hash (ρ : Nat → Nat) : Fold :=
+  { var := fun k x => if x < k then 2 * x else 2 * ρ (x - k) + 1
+    tag := fun c => c % 2147483647
+    add := fun a b => (a * 1000003 + b + 1) % 2147483647 }
 
 mutual
   /-- Give the free variable `x` of the type the number `ρ x`. The type is under `k` binders. -/
@@ -160,14 +171,20 @@ structure Problem where
   expected : Option (Ty 0 (n + 1))
   deriving DecidableEq
 
-/-- The variables among `x, x + 1, …` that `used` or the type of another one of them mentions, in order. `k` bounds the search. -/
+/-- The variables from `x` on that the binary digits of `used` name, and those in their types, in order. -/
 def usedFrom {n : Nat} (Γ : Ctx 0 n) : (k x : Nat) → (used : Nat) → List (Fin n)
   | 0, _, _ => []
   | k + 1, x, used =>
-      if h : x < n then
-        if used.testBit x then ⟨x, h⟩ :: usedFrom Γ k (x + 1) (used ||| (Γ.lookupFast ⟨x, h⟩).used)
-        else usedFrom Γ k (x + 1) used
+      if used = 0 then []
+      else if h : x < n then
+        if used % 2 = 1 then
+          ⟨x, h⟩ :: usedFrom Γ k (x + 1) ((used ||| ((Γ.lookupFast ⟨x, h⟩).fold freeVars 0 >>> x)) / 2)
+        else usedFrom Γ k (x + 1) (used / 2)
       else []
+
+/-- The variables that the translation of the term depends on. -/
+def usedVars {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) : List (Fin n) :=
+  usedFrom Γ n 0 (t.fold freeVars 0 ||| (expected.map (·.fold freeVars 0)).getD 0)
 
 /-- The place of `x` in the list, or its length. -/
 def placeIn {n : Nat} (x : Nat) : List (Fin n) → Nat
@@ -176,24 +193,30 @@ def placeIn {n : Nat} (x : Nat) : List (Fin n) → Nat
 
 /-- The `Problem` that the term gives in the context `Γ`. -/
 def problem {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) : Problem :=
-  let vars := usedFrom Γ n 0 (t.used ||| (expected.map (·.used)).getD 0)
+  let vars := usedVars Γ t expected
   let ρ := fun x => placeIn x vars
   { n := vars.length, Γ := vars.map fun x => (Γ.lookupFast x).renumber ρ 0, t := t.renumber ρ 0,
     expected := expected.map (·.renumber ρ 0) }
 
-/-- A term that could not be translated, and where. It is compared by its `Problem`, which is computed only then, because
-    renumbering copies the parts that a term shares. -/
+/-- A hash of the `Problem`, computed without building it. -/
+def problemHash {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) : Nat :=
+  let vars := usedVars Γ t expected
+  let h := hash fun x => placeIn x vars
+  vars.foldl (fun a x => h.add a ((Γ.lookupFast x).fold h 0))
+    (h.add (t.fold h 0) ((expected.map fun A => A.fold h 0 + 1).getD 0))
+
+/-- A term that could not be translated, and where. It is found by the hash of its `Problem`. The `Problem` itself is
+    computed only when the hashes agree, because it has a copy of each part that the term shares. -/
 structure FailedTerm where
   n : Nat
   Γ : Ctx 0 n
   t : Tm 0 n
   expected : Option (Ty 0 n)
-  why : Stuck
-  /-- `outline` of the term, to pass over other terms quickly. -/
-  outline : Nat
+  why : Reason
+  hash : Nat
   deriving DecidableEq
 
-/-- Failed terms, in a tree that is searched by the binary digits of `outline`, the last one first. -/
+/-- Failed terms, in a tree that is searched by the binary digits of `hash`, the last one first. -/
 inductive FailedTerms where
   | none
   | node (f : FailedTerm) (even odd : FailedTerms)
@@ -213,7 +236,7 @@ def FailedTerms.find? (p : FailedTerm → Bool) : FailedTerms → (k : Nat) → 
     nested, repeating the work would double it at each level (#617, #632, #661). -/
 structure Failed where
   /-- Functions whose bodies cannot be translated. This does not depend on where the function is used. -/
-  consts : List (DeclId × List Lvl × Stuck) := []
+  consts : List (DeclId × List Lvl × Reason) := []
   terms : FailedTerms := .none
   deriving DecidableEq
 
@@ -246,73 +269,88 @@ structure Trail where
 /-- The trail inside the body of the function `c`. -/
 def Trail.into (tr : Trail) (c : DeclId) : Trail := { tr with chain := tr.chain ++ [c] }
 
+def ExtractErr.reason : ExtractErr → Reason
+  | .after _ e => e.reason
+  | .unknownEntry c => .unknownEntry c
+  | .dependsOnAxiom chain c => .dependsOnAxiom chain c
+  | .dependsOnOpaque chain c => .dependsOnOpaque chain c
+  | .liveCubicalOp chain => .liveCubicalOp chain
+  | .unsupportedEmptyType => .unsupportedEmptyType
+  | .erasedExportType => .erasedExportType
+  | .nonDataExportType => .nonDataExportType
+  | .fuelExhausted chain => .fuelExhausted chain
+  | .cannotInfer => .cannotInfer
+  | .expectedPi => .expectedPi
+  | .expectedSigma => .expectedSigma
+  | .expectedSum => .expectedSum
+  | .expectedList => .expectedList
+  | .irTypeMismatch => .irTypeMismatch
+
+def Reason.toErr : Reason → ExtractErr
+  | .unknownEntry c => .unknownEntry c
+  | .dependsOnAxiom chain c => .dependsOnAxiom chain c
+  | .dependsOnOpaque chain c => .dependsOnOpaque chain c
+  | .liveCubicalOp chain => .liveCubicalOp chain
+  | .unsupportedEmptyType => .unsupportedEmptyType
+  | .erasedExportType => .erasedExportType
+  | .nonDataExportType => .nonDataExportType
+  | .fuelExhausted chain => .fuelExhausted chain
+  | .cannotInfer => .cannotInfer
+  | .expectedPi => .expectedPi
+  | .expectedSigma => .expectedSigma
+  | .expectedSum => .expectedSum
+  | .expectedList => .expectedList
+  | .irTypeMismatch => .irTypeMismatch
+
 /-- The error alone. -/
-def ExtractErr.core : ExtractErr → ExtractErr
-  | .after _ e => e.core
-  | e => e
+def ExtractErr.core (e : ExtractErr) : ExtractErr := e.reason.toErr
 
 /-- All that could not be translated before this error, which came up at the trail `tr`. -/
 def ExtractErr.failed (tr : Trail) : ExtractErr → Failed
   | .after l _ => l
   | _ => tr.failed
 
-/-- Why the term is stuck, if evaluating a part of it can help. -/
-def ExtractErr.stuck? (e : ExtractErr) : Option Stuck :=
-  match e.core with
-  | .liveCubicalOp chain => some (.live chain)
-  | .cannotInfer => some .cannotInfer
-  | .irTypeMismatch => some .irTypeMismatch
-  | .expectedPi => some .expectedPi
-  | _ => none
-
-def Stuck.toErr : Stuck → ExtractErr
-  | .live chain => .liveCubicalOp chain
-  | .cannotInfer => .cannotInfer
-  | .irTypeMismatch => .irTypeMismatch
-  | .expectedPi => .expectedPi
+/-- Whether evaluating a part of the term can help. -/
+def ExtractErr.isStuck (e : ExtractErr) : Bool :=
+  match e.reason with
+  | .liveCubicalOp _ | .cannotInfer | .irTypeMismatch | .expectedPi => true
+  | _ => false
 
 /-- Whether the extractor met something that has no run-time form. -/
 def ExtractErr.isLive (e : ExtractErr) : Bool :=
-  match e.stuck? with
-  | some (.live _) => true
+  match e.reason with
+  | .liveCubicalOp _ => true
   | _ => false
 
 /-- Whether the term may be translated for a known type, or with its value put in place of a variable. -/
 def ExtractErr.isLiveOrUntyped (e : ExtractErr) : Bool :=
-  match e.stuck? with
-  | some (.live _) | some .cannotInfer => true
+  match e.reason with
+  | .liveCubicalOp _ | .cannotInfer => true
   | _ => false
 
 /-- Remember that the body of the function `c` cannot be translated. -/
 def ExtractErr.inBody (tr : Trail) (c : DeclId) (ls : List Lvl) (e : ExtractErr) : ExtractErr :=
-  match e.stuck? with
-  | some why =>
-      let failed := e.failed tr
-      .after { failed with consts := (c, ls, why) :: failed.consts } e.core
-  | none => e
+  if e.isStuck then
+    let failed := e.failed tr
+    .after { failed with consts := (c, ls, e.reason) :: failed.consts } e.core
+  else e
 
 /-- Remember that the term cannot be translated. -/
 def ExtractErr.inTerm (tr : Trail) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n))
     (e : ExtractErr) : ExtractErr :=
-  match e.stuck? with
-  | some why =>
-      let failed := e.failed tr
-      let outline := t.outline
-      .after { failed with terms := failed.terms.add ⟨n, Γ, t, expected, why, outline⟩ outline } e.core
-  | none => e
+  let failed := e.failed tr
+  let hash := problemHash Γ t expected
+  .after { failed with terms := failed.terms.add ⟨n, Γ, t, expected, e.reason, hash⟩ hash } e.core
 
 /-- Why this term failed before. -/
 def Failed.why? (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) :
-    Option Stuck :=
+    Option Reason :=
   match failed.terms with
   | .none => none
   | terms =>
-      let outline := t.outline
-      match terms.find? (fun f => f.outline == outline) outline with
-      | none => none
-      | some _ =>
-          let p := problem Γ t expected
-          (terms.find? (fun f => f.outline == outline && decide (problem f.Γ f.t f.expected = p)) outline).map (·.why)
+      let hash := problemHash Γ t expected
+      (terms.find? (fun f => f.hash == hash && decide (problem f.Γ f.t f.expected = problem Γ t expected)) hash).map
+        (·.why)
 
 /-- A second attempt `again`, after a first one failed with `e`. It is told what failed. -/
 def ExtractErr.retry {α : Type} (tr : Trail) (e : ExtractErr) (again : Trail → Except ExtractErr α) :

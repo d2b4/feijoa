@@ -3194,10 +3194,11 @@ for step, model in (
             fail(entry, "of", step, "gave", r.stdout[:200], r.stderr[:200], "and not", result)
 PY
 
-echo "  -> A chain of functions with a part that cannot be lowered is extracted or refused in linear time (#661)"
+echo "  -> A chain of functions with a part that cannot be lowered takes time at most cubic in its depth (#661)"
 # Reads lib/.
 # `bad p n` has a run-time form only when the path `p` is known. So the first attempt to lower a function of the chain
 # fails, and the extractor goes on with its definition. Trying again at each level doubled the work: 40 levels did not end.
+# So the extractor looks up what failed. A slow lookup shows only in a deep chain, so two depths are compared.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, resource, subprocess, sys
 
@@ -3207,12 +3208,13 @@ PATH = "PathP (_. U 0) (cNat 0) (cNat 0)"
 def cpu():
     r = resource.getrusage(resource.RUSAGE_CHILDREN)
     return r.ru_utime + r.ru_stime
-def extract(step, levels, *more):
+def extract(step, levels, *more, base="bad p n"):
     lines = ["module Fallback", "import Foundations.Prelude", "import Foundations.Naturals",
              "def fibstep (q : Nat * Nat) : Nat * Nat := (snd q, add (fst q) (snd q))",
              f"def bad : Pi (p : {PATH}) -> Pi (n : Nat) -> Nat :=",
              f"  fun (p : {PATH}) => fun (n : Nat) => coe (i. El (p @ i)) 0 1 n",
-             f"def p0 (p : {PATH}) (n : Nat) : Nat * Nat := (bad p n, n)"]
+             "axiom none : Nat -> Empty",
+             f"def p0 (p : {PATH}) (n : Nat) : Nat * Nat := ({base}, n)"]
     lines += [f"def p{i + 1} (p : {PATH}) (n : Nat) : Nat * Nat := {step.replace('P', f'p{i} p')}" for i in range(levels)]
     lines += [f"def part (n : Nat) : Nat := fst (p{levels} (<_> cNat 0) n)",
               f"def whole (n : Nat) : Nat * Nat := p{levels} (<_> cNat 0) n",
@@ -3221,16 +3223,26 @@ def extract(step, levels, *more):
     (scratch / "Fallback.fj").write_text("\n".join(lines) + "\n")
     start = cpu()
     r = subprocess.run([feijoa, "extract", "--root", "lib", str(scratch / "Fallback.fj"), *more],
-                       capture_output=True, text=True, timeout=20)
-    if cpu() - start > 5:
-        fail(step, *more, "took", f"{cpu() - start:.2f} s")
+                       capture_output=True, text=True, timeout=30)
+    r.seconds = cpu() - start
+    if levels <= LEVELS and r.seconds > 5:
+        fail(levels, "levels of", step, *more, "took", f"{r.seconds:.2f} s")
     return r
+def refuse(code, step, levels, *more, **base):
+    r = extract(step, levels, *more, "--output", str(scratch / "fallback.lean"), **base)
+    if r.returncode == 0 or code not in r.stdout + r.stderr:
+        fail(levels, "levels of", step, *more, "gave exit", r.returncode, r.stdout[:200], r.stderr[:200])
+    return r.seconds
+def compare(step, entry, deep, short_time, deep_time):
+    if deep_time > (deep / LEVELS) ** 3 * max(short_time, 0.1):
+        fail(entry, "of", step, "took", f"{short_time:.2f} s at {LEVELS} levels and {deep_time:.2f} s at {deep}")
 def fail(*what):
     sys.exit("ERROR: " + " ".join(map(str, what)))
-for step, model in (
-    ("fibstep (P (succ n))", lambda p, n: [p(n + 1)[1], sum(p(n + 1))]),
-    ("let q : Nat * Nat := P (succ n) in (add (fst q) (snd q), add (snd q) (fst q))", lambda p, n: [sum(p(n + 1))] * 2),
-    ("let a : Nat := mul n n in (add a (snd (P a)), fst (P a))", lambda p, n: [n * n + p(n * n)[1], p(n * n)[0]]),
+# The last number is a depth that `--fuel` still allows.
+for step, model, deep in (
+    ("fibstep (P (succ n))", lambda p, n: [p(n + 1)[1], sum(p(n + 1))], 160),
+    ("let q : Nat * Nat := P (succ n) in (add (fst q) (snd q), add (snd q) (fst q))", lambda p, n: [sum(p(n + 1))] * 2, 120),
+    ("let a : Nat := mul n n in (add a (snd (P a)), fst (P a))", lambda p, n: [n * n + p(n * n)[1], p(n * n)[0]], 160),
 ):
     def value(level, n, seen={}):
         key = (step, level, n)
@@ -3239,22 +3251,28 @@ for step, model in (
         return seen[key]
     expected = value(LEVELS, 1)
     for entry, result in (("part", expected[0]), ("whole", expected)):
-        sizes = []
-        for levels in (LEVELS // 4, LEVELS // 2, LEVELS):
+        sizes, times = [], []
+        for levels in (LEVELS // 4, LEVELS // 2, LEVELS, deep):
             out = scratch / "fallback.lean"
             r = extract(step, levels, "--entry", f"Fallback.{entry}", "--output", str(out))
             if r.returncode != 0:
                 fail(entry, "of", levels, "levels of", step, r.stdout[:200], r.stderr[:200])
             sizes.append(len(out.read_text()))
+            times.append(r.seconds)
+        compare(step, entry, deep, *times[2:])
         if sizes[2] - sizes[1] > 3 * (sizes[1] - sizes[0]) + 200:
             fail(entry, "of", step, "has text of", sizes, "characters")
         r = extract(step, LEVELS, "--entry", f"Fallback.{entry}", "--run", "[1]")
         if r.returncode != 0 or json.loads(r.stdout) != result:
             fail(entry, "of", step, "gave", r.stdout[:200], r.stderr[:200], "and not", result)
     for entry in ("refused_part", "refused_whole"):
-        r = extract(step, LEVELS, "--entry", f"Fallback.{entry}", "--output", str(scratch / "fallback.lean"))
-        if r.returncode == 0 or "LIVE_CUBICAL_OP" not in r.stdout + r.stderr:
-            fail(entry, "of", step, "gave exit", r.returncode, r.stdout[:200], r.stderr[:200])
+        compare(step, entry, deep, *(refuse("LIVE_CUBICAL_OP", step, levels, "--entry", f"Fallback.{entry}")
+                                     for levels in (LEVELS, deep)))
+    # The same with a chain that ends in an error that evaluating cannot repair, and with one that is too deep.
+    for entry in ("part", "whole"):
+        refuse("UNSUPPORTED_EMPTY_TYPE", step, LEVELS, "--entry", f"Fallback.{entry}", "--allow-erased-assumptions",
+               base="emptyRec (_. Nat) (none n)")
+        refuse("OUT_OF_FUEL", step, LEVELS, "--entry", f"Fallback.{entry}", "--fuel", "150")
 PY
 
 echo "  -> Deeply nested programs are extracted or refused soon (#617, #632)"
