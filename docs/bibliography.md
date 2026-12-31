@@ -580,7 +580,19 @@ The Rocq development team. *Primitive objects,* in the reference manual of Rocq 
 
 The Lean developers. The kernel of Lean 4.36.0, `src/kernel/type_checker.cpp` and `instantiate.cpp`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/kernel/type_checker.cpp)
 
-Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables, and for [the cost of the checker](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) the fields of `type_checker.h`, among them the table of comparisons that succeeded and the one of pairs whose arguments did not match, which the kernel goes on to unfold. The files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
+Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables, and for [the cost of the checker](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) the fields of `type_checker.h`, among them the table of comparisons that succeeded and the one of pairs whose arguments did not match, which the kernel goes on to unfold. Each node of a term holds its hash, computed from those of its parts when the node is built, so finding a term in a table does not begin by reading it: `Expr.Data`, `Expr.mkData` and `Expr.hash` in [`src/Lean/Expr.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean), read for the same section and not stored. The other files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
+
+### Rocq shared terms
+
+The Rocq development team. Hashes and sharing of terms in the kernel of Rocq 9.1.0, [`kernel/constr.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/kernel/constr.ml) and [`kernel/hConstr.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/kernel/hConstr.ml)
+
+A comment in the first file says why Rocq computes the hash of a term together with its shared form, and neither stops at a depth nor stores a hash in each term. The second makes a table of a term for the type checker, where equal parts are shared and compared by address, and each variable stands with its type. [Work beside an evaluation](design/checker-cost.md#work-beside-an-evaluation) weighs these ways. Read: the comment "hash-consing" and the function `hash` in the first file; the comments and the types in the second, without the functions that fill the table. No copy is stored.
+
+### Agda terms
+
+The Agda team. The internal syntax of Agda 2.8.0, `Agda.Syntax.Internal`. [Source](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/Syntax/Internal.hs)
+
+The type `Term` has no field for a hash or another stored result ([comparison](design/checker-cost.md#work-beside-an-evaluation)). Read: the declaration of `Term`. No copy is stored.
 
 ### Rocq lazy reduction
 
