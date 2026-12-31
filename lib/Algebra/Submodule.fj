@@ -1,0 +1,180 @@
+-- Ported from Quince: theories/Algebra/Submodule.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Algebra.Rings.Module, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- A submodule of a left module is an additive subgroup closed under scalars; a family of
+-- propositions that holds at zero and is closed under sums and scalars is one. Its elements form a
+-- module. The zero submodule, the whole module, intersections and sums of submodules, the kernel and
+-- the image of a module homomorphism, and preimages of submodules are submodules.
+
+module Algebra.Submodule
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Algebra.GroupHom
+import Algebra.Subgroup
+import Algebra.KernelImage
+import Algebra.Module
+import Algebra.ModuleHom
+
+-- 1. Submodules and their modules
+
+structure IsSubmodule.{u, v, p} {R : U u} {M : U v} (plusM : Plus.{v} M) (zM : Zero.{v} M) (negM : Neg.{v} M)
+    (scalar : Scalar.{u, v} R M) (P : M -> U p) : U (max u (max v p)) where
+  submodule_subgroup : IsSubgroup.{v, p} plusM zM negM P;
+  submodule_scalar : Pi (r : R) (m : M) -> P m -> P (scalar r m)
+end
+
+def submodule_carrier.{v, p} {M : U v} (P : M -> U p) : U (max v p) := subgroup_carrier.{v, p} P
+
+section Submodule
+  universe u v p
+  variable {R : U u} {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M}
+    {scalar : Scalar.{u, v} R M} {P : M -> U p} (S : IsSubmodule.{u, v, p} plusM zM negM scalar P)
+  include S
+
+  def plus_submodule : Plus.{max v p} (submodule_carrier.{v, p} P) := subgroup_mul S.submodule_subgroup
+  def zero_submodule : Zero.{max v p} (submodule_carrier.{v, p} P) := subgroup_one S.submodule_subgroup
+  def neg_submodule : Neg.{max v p} (submodule_carrier.{v, p} P) := subgroup_neg S.submodule_subgroup
+  def scalar_submodule : Scalar.{u, max v p} R (submodule_carrier.{v, p} P) :=
+    fun r u => (scalar r (fst u), S.submodule_scalar r (fst u) (snd u))
+
+  theorem scalar_submodule_pr1 (r : R) (u : submodule_carrier.{v, p} P) :
+      fst (scalar_submodule S r u) = scalar r (fst u) :=
+    <i> scalar r (fst u)
+
+  theorem isleftmodule_submodule {plus : Plus.{u} R} {mult : Mult.{u} R} {o : One.{u} R}
+      (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) :
+      IsLeftModule.{u, max v p} plus mult o (plus_submodule S) (zero_submodule S) (neg_submodule S)
+        (scalar_submodule S) :=
+    IsLeftModule_mk (isabgroup_subgroup S.submodule_subgroup L.lmodule_group)
+      (fun r s u => path_subgroup S.submodule_subgroup (L.scalar_plus_l r s (fst u)))
+      (fun r u v => path_subgroup S.submodule_subgroup (L.scalar_plus_r r (fst u) (fst v)))
+      (fun r s u => path_subgroup S.submodule_subgroup (L.scalar_mult r s (fst u)))
+      (fun u => path_subgroup S.submodule_subgroup (L.scalar_one (fst u)))
+
+  def ismodulehom_submodule_incl :
+      IsModuleHom.{u, max v p, v} (plus_submodule S) (scalar_submodule S) plusM scalar
+        (fun (u : submodule_carrier.{v, p} P) => fst u) :=
+    IsModuleHom_mk (fun u v => <i> plusM (fst u) (fst v)) (fun r u => <i> scalar r (fst u))
+end Submodule
+
+-- 2. Zero, whole, intersections and sums
+
+section Examples
+  universe u v p q
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
+
+  -- A family of propositions that holds at zero and is closed under sums and scalars is a submodule,
+  -- since negation is scaling by minus one.
+  theorem issubmodule_criterion (R1 : IsRing.{u} plus mult z o neg)
+      (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) (P : M -> U p)
+      (hP : Pi (m : M) -> isProp.{p} (P m)) (p0 : P zM)
+      (pplus : Pi (m m_prime : M) -> P m -> P m_prime -> P (plusM m m_prime))
+      (pscalar : Pi (r : R) (m : M) -> P m -> P (scalar r m)) :
+      IsSubmodule.{u, v, p} plusM zM negM scalar P :=
+    IsSubmodule_mk
+      (IsSubgroup_mk hP p0 pplus
+        (fun m pm => transport P (trans (scalar_neg_l R1 L o m) (ap negM (L.scalar_one m))) (pscalar (neg o) m pm)))
+      pscalar
+
+  theorem issubmodule_whole_criterion (R1 : IsRing.{u} plus mult z o neg)
+      (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) :
+      IsSubmodule.{u, v, 0} plusM zM negM scalar (fun _ => Unit) :=
+    issubmodule_criterion R1 L (fun _ => Unit) (fun _ => isPropUnit) tt (fun _ _ _ _ => tt) (fun _ _ _ => tt)
+
+  def issubmodule_zero (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) :
+      IsSubmodule.{u, v, v} plusM zM negM scalar (fun m => m = zM) :=
+    IsSubmodule_mk (issubgroup_trivial L.lmodule_group.toIsGroup)
+      (fun r m p => trans (ap (scalar r) p) (scalar_zero_r L r))
+
+  def issubmodule_whole : IsSubmodule.{u, v, 0} plusM zM negM scalar (fun _ => Unit) :=
+    IsSubmodule_mk issubgroup_whole (fun _ _ _ => tt)
+
+  def issubmodule_intersection {P : M -> U p} {Q : M -> U q} (SP : IsSubmodule.{u, v, p} plusM zM negM scalar P)
+      (SQ : IsSubmodule.{u, v, q} plusM zM negM scalar Q) :
+      IsSubmodule.{u, v, max p q} plusM zM negM scalar (fun m => P m * Q m) :=
+    IsSubmodule_mk (issubgroup_intersection SP.submodule_subgroup SQ.submodule_subgroup)
+      (fun r m pq => (SP.submodule_scalar r m (fst pq), SQ.submodule_scalar r m (snd pq)))
+
+  def submodule_sum (plusM : Plus.{v} M) (P : M -> U p) (Q : M -> U q) (m : M) : U (max v (max p q)) :=
+    Trunc (Sigma (p1 : M) * (Sigma (q1 : M) * ((P p1 * Q q1) * (plusM p1 q1 = m))))
+
+  theorem submodule_sum_zero (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) {P : M -> U p} {Q : M -> U q}
+      (SP : IsSubmodule.{u, v, p} plusM zM negM scalar P) (SQ : IsSubmodule.{u, v, q} plusM zM negM scalar Q) :
+      submodule_sum.{v, p, q} plusM P Q zM :=
+    inTrunc (zM, (zM, ((SP.submodule_subgroup.subgroup_unit, SQ.submodule_subgroup.subgroup_unit),
+      L.lmodule_group.monoid_unit_l zM)))
+
+  def issubmodule_sum (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) {P : M -> U p} {Q : M -> U q}
+      (SP : IsSubmodule.{u, v, p} plusM zM negM scalar P) (SQ : IsSubmodule.{u, v, q} plusM zM negM scalar Q) :
+      IsSubmodule.{u, v, max v (max p q)} plusM zM negM scalar (submodule_sum.{v, p, q} plusM P Q) :=
+    let G : IsAbGroup.{v} plusM zM negM := L.lmodule_group in
+    let T : M -> U (max v (max p q)) :=
+      fun m => Sigma (p1 : M) * (Sigma (q1 : M) * ((P p1 * Q q1) * (plusM p1 q1 = m)))
+    in
+    IsSubmodule_mk
+      (issubgroup_criterion G.toIsGroup (submodule_sum.{v, p, q} plusM P Q) (fun m => isPropTrunc.{max v (max p q)})
+        (submodule_sum_zero L SP SQ)
+        (fun x y px py =>
+          truncRecProp (isPropTrunc.{max v (max p q)})
+            (fun (a : T x) =>
+              truncRecProp (isPropTrunc.{max v (max p q)})
+                (fun (b : T y) =>
+                  let p1 : M := fst a in let q1 : M := fst (snd a) in
+                  let p2 : M := fst b in let q2 : M := fst (snd b) in
+                  inTrunc (plusM p1 (negM p2), (plusM q1 (negM q2),
+                    ((subgroup_op_inv SP.submodule_subgroup p1 p2 (fst (fst (snd (snd a)))) (fst (fst (snd (snd b)))),
+                      subgroup_op_inv SQ.submodule_subgroup q1 q2 (snd (fst (snd (snd a)))) (snd (fst (snd (snd b))))),
+                      trans (sym (abgroup_minus_interchange G p1 q1 p2 q2))
+                        (ap011 (fun s t => plusM s (negM t)) (snd (snd (snd a))) (snd (snd (snd b))))))))
+                py)
+            px))
+      (fun r m pm =>
+        truncRecProp (isPropTrunc.{max v (max p q)})
+          (fun (a : T m) =>
+            let p1 : M := fst a in let q1 : M := fst (snd a) in
+            inTrunc (scalar r p1, (scalar r q1,
+              ((SP.submodule_scalar r p1 (fst (fst (snd (snd a)))), SQ.submodule_scalar r q1 (snd (fst (snd (snd a))))),
+                trans (sym (L.scalar_plus_r r p1 q1)) (ap (scalar r) (snd (snd (snd a))))))))
+          pm)
+end Examples
+
+-- 3. Kernels, images and preimages
+
+section Homomorphism
+  universe u v w q
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {o : One.{u} R}
+    {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
+    (LM : IsLeftModule.{u, v} plus mult o plusM zM negM scalar)
+    {N : U w} {plusN : Plus.{w} N} {zN : Zero.{w} N} {negN : Neg.{w} N} {scalarN : Scalar.{u, w} R N}
+    (LN : IsLeftModule.{u, w} plus mult o plusN zN negN scalarN)
+    (f : M -> N) (hf : IsModuleHom.{u, v, w} plusM scalar plusN scalarN f)
+  include LM LN hf
+
+  theorem issubmodule_kernel : IsSubmodule.{u, v, w} plusM zM negM scalar (kernel.{v, w} zN f) :=
+    IsSubmodule_mk
+      (issubgroup_kernel LM.lmodule_group.toIsGroup LN.lmodule_group.toIsGroup f (isgrouphom_modulehom f hf))
+      (fun r m p => trans (trans (hf.modulehom_scalar r m) (ap (scalarN r) p)) (scalar_zero_r LN r))
+
+  theorem issubmodule_image : IsSubmodule.{u, w, max v w} plusN zN negN scalarN (image.{v, w} f) :=
+    IsSubmodule_mk
+      (issubgroup_image LM.lmodule_group.toIsGroup LN.lmodule_group.toIsGroup f (isgrouphom_modulehom f hf))
+      (fun r n p =>
+        truncRecProp (isPropTrunc.{max v w})
+          (fun (a : Sigma (m : M) * (f m = n)) =>
+            inTrunc (scalar r (fst a), trans (hf.modulehom_scalar r (fst a)) (ap (scalarN r) (snd a))))
+          p)
+
+  def issubmodule_preimage {Q : N -> U q} (SQ : IsSubmodule.{u, w, q} plusN zN negN scalarN Q) :
+      IsSubmodule.{u, v, q} plusM zM negM scalar (fun m => Q (f m)) :=
+    IsSubmodule_mk
+      (issubgroup_preimage LM.lmodule_group.toIsGroup LN.lmodule_group.toIsGroup f (isgrouphom_modulehom f hf)
+        SQ.submodule_subgroup)
+      (fun r m p => transport Q (sym (hf.modulehom_scalar r m)) (SQ.submodule_scalar r (f m) p))
+end Homomorphism

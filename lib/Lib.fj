@@ -230,3 +230,4 @@ import Algebra.Subgroup
 import Algebra.KernelImage
 import Algebra.Module
 import Algebra.ModuleHom
+import Algebra.Submodule
