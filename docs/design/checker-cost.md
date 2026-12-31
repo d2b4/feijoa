@@ -143,7 +143,7 @@ We compare them on what this proposal changes: what the work is bounded by, for 
 | [Isabelle's time functions](../bibliography.md#isabelle-time-functions) | The size of the input, for the functions of a library | Proved, with a generated count that is trusted, as in ADR-40 |
 | This proposal | One of three, by the kind of function | The theorems about records and tables are proved. The bounds are to be proved pass by pass |
 
-We found no proof assistant with a machine-checked bound on the time of its own checker. We searched for verified conversion checkers, for tools that generate running-time functions in Lean, and for time bounds of type checkers. We take from Metamath Zero that a checker which is told the choices does not have to search, from Ganzinger and McAllester that the thing to count in a search is distinct questions, and from Courant and Leroy that the size of the input is the wrong measure for a comparison.
+We found no proof assistant with a machine-checked bound on the time of its own checker. We searched for verified conversion checkers, for tools that generate running-time functions in Lean, and for time bounds of type checkers. We take from Metamath Zero, and from the conclusion of Courant and Leroy, that a checker which is told the choices does not have to search, from Ganzinger and McAllester that the thing to count in a search is distinct questions, and from Courant and Leroy that the size of the input is the wrong measure for a comparison.
 
 [Guéneau, Charguéraud and Pottier](../bibliography.md#guéneau-et-al-2018) warn about bounds with exact constants, because a caller's proof breaks when a constant changes, and about `O` in an induction, which can prove false things. Our bounds have numbers in them, and hold for all inputs. If repairing constants becomes a burden, the way out is to state "for some constant" at the outside and keep numbers inside the proof.
 
@@ -153,7 +153,7 @@ We found no proof assistant with a machine-checked bound on the time of its own 
 | --- | --- |
 | **Do nothing beyond ADR-40** | It covers 9 to 14 of the 29, and its list would look finished while terms can still double in size |
 | **A table in the matcher instead of a record** | It leaves #673 exponential. It needs a fast test whether two questions are equal, and a proof that questions get smaller |
-| **Record the steps of each comparison of terms too,** as Metamath Zero does | It would give the kernel a bound in the size of the proof. The record can be as long as the computation, and core files would hold it. Worth weighing in the proposal for #677 |
+| **Record the choices in each comparison of terms too,** as Metamath Zero does for every step, and as [Courant and Leroy](../bibliography.md#courant-and-leroy-2026) suggest in their conclusion for the unfoldings that are not obvious | It would give the kernel a bound in the size of the record. The record can be as long as the computation, and core files would hold it. Worth weighing in the proposal for #677 |
 | **A limit on the total number of steps** ([step budget](step-budget.md)) | It turns a hang into a refusal. The correct file of #673 would be refused. It can stand beside this proposal |
 | **Count in Lean's compiled code** ([#521](https://github.com/d2b4/feijoa/issues/521)) | It measures and proves nothing about other input. It is the best test for the parts without a bound, because it can also count repeated questions |
 | **Relational cost analysis or credits in types** | They need another type system. Our functions are ordinary Lean |

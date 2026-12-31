@@ -780,7 +780,7 @@ An abstract machine that evaluates also below binders, in time bounded by the nu
 
 Nathanaëlle Courant and Xavier Leroy. *A Lazy, Concurrent Convertibility Checker.* POPL 2026. [arXiv:2510.18418](https://arxiv.org/abs/2510.18418)
 
-A comparison of λ-terms, proved correct in Rocq, that works on several ways to answer at the same time. Its §9 says why a bound in the size of the terms is useless, and gives one in the size of the smallest proof. [What a proof of speed has to say](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) rests on that section. Read: version 2, the introduction, §§6.3 and 9 and the related work. Stored copy: `sha256:6384b268fe53f3be3b069edab81dd91c90828ab9889484ce95676bae396eb18d`.
+A comparison of λ-terms, proved correct in Rocq, that works on several ways to answer at the same time. Its §9 says why a bound in the size of the terms is useless, and gives one in the size of the smallest proof. [What a proof of speed has to say](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) rests on that section. Read: version 2, the introduction, §§6.3 and 9, the related work and the conclusion. Stored copy: `sha256:6384b268fe53f3be3b069edab81dd91c90828ab9889484ce95676bae396eb18d`.
 
 ## Proofs and the defects they leave
 
