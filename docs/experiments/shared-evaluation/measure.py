@@ -18,6 +18,20 @@ XOR = """def nxor (a b : Bool) : Bool :=
 """
 APPEND = """def app (xs ys : List Nat) : List Nat := match xs with | nil => ys | cons h t => cons h (app t ys) end
 """
+LISTS = """def rev (xs : List Nat) : List Nat := match xs with | nil => nil | cons h t => app (rev t) (cons h nil) end
+def upto (n : Nat) : List Nat := match n with | zero => nil | succ k => cons k (upto k) end
+def nth (xs : List Nat) (i : Nat) : Nat :=
+  match xs with | nil => 0 | cons h t => (match i with | zero => h | succ j => nth t j end) end
+def pred (n : Nat) : Nat := match n with | zero => 0 | succ k => k end
+def sub (n m : Nat) : Nat := match m with | zero => n | succ k => pred (sub n k) end
+def below (n m : Nat) : Bool := match sub n m with | zero => true | succ k => false end
+def ins (x : Nat) (xs : List Nat) : List Nat :=
+  match xs with
+  | nil => cons x nil
+  | cons h t => (match below x h with | true => cons x (cons h t) | false => cons h (ins x t) end)
+  end
+def sort (xs : List Nat) : List Nat := match xs with | nil => nil | cons h t => ins h (sort t) end
+"""
 
 
 def lets(n):
@@ -79,6 +93,15 @@ PROGRAMS = {
                  "def all (n : Nat) : Bool := match n with | zero => true"
                  " | succ k => (match same (even k) (even k) with | inl x => all k | inr y => false end) end\n",
                  lambda n: f"Path Bool (all {n}) true := <i> true"),
+    # Lists that are taken apart while they are made. Each rest of a list is an argument that gets a value
+    # with parts. Watch the memory here too.
+    "reverse": (APPEND + LISTS, lambda n: f"Path Nat (nth (rev (rev (upto {n}))) {n - 1}) 0 := <i> 0"),
+    "sort": (APPEND + LISTS, lambda n: f"Path Nat (nth (sort (rev (upto {n}))) {n - 1}) {n - 1} := <i> {n - 1}"),
+    # The reversed list is read to its end first, and then its sixth element. The checker asks for the value
+    # of `nth xs`, which mentions the rest of the list as it was before it was evaluated.
+    "read twice": (APPEND + LISTS + "def full (xs : List Nat) : List Nat :="
+                   " match nth xs 1000000 with | zero => xs | succ k => nil end\n",
+                   lambda n: f"Path Nat (nth (full (rev (rev (upto {n})))) 5) {n - 6} := <i> {n - 6}"),
     # These two show what bounds the depth. With the default --fuel they should end with OUT_OF_FUEL, and
     # not with an overflow of the stack. h n applies neg 2^n times, each to a result not computed yet.
     "nested": ("def neg (b : Bool) : Bool := match b with | true => false | false => true end\n"

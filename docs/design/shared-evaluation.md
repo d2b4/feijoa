@@ -25,12 +25,12 @@ theorem t : Path Bool (f 20) false := <i> false
 | | 4,000 | over 30 s | 0.01 s |
 | A chain of definitions, each using the one before twice | 22 | 3.4 s | 0.00 s |
 | | 200 | over 30 s | 0.00 s |
-| `finite_enumeration_repeats`, the library's search for a repeated value | 15 | 2.1 s, 1.3 GB | 0.0 s, 46 MB |
-| | 17 | 5.9 s, 5.4 GB | 0.0 s, 46 MB |
-| | 40 | not run | 0.5 s, 214 MB |
-| | 60 | not run | 2.9 s, 844 MB |
+| `finite_enumeration_repeats`, the library's search for a repeated value | 15 | 2.3 s, 1.3 GB | 0.0 s, 60 MB |
+| | 17 | 6.5 s, 5.4 GB | 0.0 s, 60 MB |
+| | 40 | not run | 0.5 s, 84 MB |
+| | 60 | not run | 3.5 s, 170 MB |
 
-Processor time of one run each on a 4-core cloud worker. For the search, the 1.7 s to 1.8 s that its imports take are subtracted, and that figure varies by about 0.3 s. It ran at the default step limit. The first two programs ran with `--fuel 200000`. Lean's kernel checks `f 1000` in about 0.2 s beyond starting up, and `f 4000` in 2.4 s ([file](../experiments/shared-evaluation/LeanKernel.lean)).
+Processor time of one run each on a 4-core cloud worker. For the search, the time that its imports take is subtracted, 1.9 s now and 1.8 s with the trial. That figure varies by about 0.3 s. The memory includes the imports, which take 41 MB now and 58 MB with the trial. It ran at the default step limit. The first two programs ran with `--fuel 200000`. Lean's kernel checks `f 1000` in about 0.2 s beyond starting up, and `f 4000` in 2.4 s ([file](../experiments/shared-evaluation/LeanKernel.lean)).
 
 This serves anyone who states what a program returns and lets the checker compute it, which is how the library tests its programs. It also serves the extractor, which calls the same evaluator ([ADR-30](../decisions/adr-30-one-evaluator.md)). The defect has been known as [`D10`](kernel.md#implemented-f1f2-strategy) since 2026-11-26. [ADR-21](../decisions.md#adr-21-verified-zero-closure-substitution-and-direct-conversion-dispatch-d17) declined an evaluator of this kind then because of the proofs it needs, and named this kind of growth as the reason to reconsider.
 
@@ -42,7 +42,15 @@ This serves anyone who states what a program returns and lets the checker comput
 
 **One value for each definition.** The table also keeps the value of each definition that was unfolded, one for each choice of universe levels, as in Rocq. Without this, a chain of definitions that each use the one before twice still doubles in time ([issue 636](https://github.com/d2b4/feijoa/issues/636)).
 
-**Dropping cells.** Without more, the table would keep a cell for each step until the evaluation ends, and a loop of a few seconds would need gigabytes. So the evaluator drops cells when it has evaluated a part: the condition of a `match`, a cell or a definition. The rest of the evaluation refers only to cells from before and to the result. If the result has no arguments, such as `true` or a number, all cells made on the way can go. If it has arguments, a *collection* follows them, moves the cells that are still needed to the front, and drops the others. It runs only when at least half of those cells are new since the last one, so that it costs a fixed share of the steps that made them. When a cell from before gets a value that refers to a new cell, the cells made so far stay until a larger part ends. The systems [below](#what-others-do) need none of this, because the memory manager of their own language sees which values are in use. Lean's does not see it through the numbers of cells.
+**Dropping cells.** Without more, the table would keep a cell for each step until the evaluation ends, and a computation of a few seconds would need gigabytes. So when the table is full, the evaluator looks for the cells that are still in use and gives the places of the others to new cells. This is a *collection*. It starts from the values of the definitions and from what the steps under way still need, which the evaluator passes along as a list, and follows references from there. No cell moves. The next collection comes when the table has about twice as many cells as were in use, so collections cost a fixed share of the time. The systems [below](#what-others-do) need no collection of their own, because the memory manager of their language sees which values are in use. Lean's does not see it through the numbers of cells.
+
+**What counts as in use.** Following every reference would keep too much. Three rules prevent that. Before the trial had them, [programs](../research-log/2026-12-30-shared-evaluation.md) that need about 20 MB today took one to four gigabytes:
+
+1. A cell or a waiting step needs only the variables that its term reads, and not its whole environment. In `match xs with | nil => ys | cons h t => cons h (app t ys) end`, the branches do not read `xs`, so the step does not keep the list that it takes apart.
+2. A cell that has its value does not need the term that it came from. Neither does a cell whose value is being computed.
+3. The result is a term, and may have to mention a cell in the form that it had before. If that was dropped, the evaluator starts again and keeps what was missing, and what that refers to. After three tries it keeps every term. Only evaluations with more than 16,384 cells in use drop terms. No evaluation in the library is that large, so none starts again there.
+
+Agda's evaluator follows the second rule: it empties a cell while computing its value, and then overwrites it. It has code for the first, but [does not use it](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Reduce/Fast.hs#L775-L790) except for closed terms, because doing this at each step "costs 50% on some benchmarks". Here it happens only in a collection.
 
 **What runs in the environment:** functions, pairs, paths applied to a point, and the recursors of `Bool`, `Nat`, sums and lists. The eliminators of truncations, quotients and pushouts run there on a point constructor. A recursor gives its step a cell for the recursive result. A constructor keeps its arguments as cells, so that two uses of a pair share the parts.
 
@@ -65,8 +73,9 @@ Now and with the table, it runs out of fuel in 0.00 s. The review of this propos
 
 **What it does not promise:**
 
-- **The evaluator for numbers** ([numerals](numerals.md)) stays as it is. A comparison of numbers with a literal on one side runs it first, and it copies the value of a `let` or a definition to each use. 20 `let`s over numbers, each used twice, take 3.5 s and 182 MB now, and no less with the trial. The same `let`s looked at through a truth value take 1.5 s now and 0.00 s with the trial. Issue 636 holds this case too.
-- **As little memory as now.** Values that a later step may use stay, and today's evaluator keeps none ([costs](#costs)).
+- **The evaluator for numbers** ([numerals](numerals.md)) stays as it is. A comparison of numbers with a literal on one side runs it first, and it copies the value of a `let` or a definition to each use. 20 `let`s over numbers, each used twice, take 3.6 s and 182 MB now, and no less with the trial. The same `let`s looked at through a truth value take 1.5 s now and 0.00 s with the trial. Issue 636 holds this case too.
+- **As little memory as now.** Values that a later step may read stay, whether or not it does. Today's evaluator keeps none ([costs](#costs)). We have no proof of a bound, only the measurements.
+- **One run for each evaluation.** One with more than 16,384 cells in use may start again, up to three times, and an evaluation inside another one once. Runs of nested evaluations add up and do not multiply.
 - **Diagnostics at a raised step limit.** With `--fuel` in the millions, a deep recursion overflows the stack today ([issue 640](https://github.com/d2b4/feijoa/issues/640)), and it still will, somewhat earlier ([costs](#costs)).
 - **Sharing between two results of the evaluator.** The comparison of terms reads a value back at each constructor and evaluates its parts afresh, so comparing two long lists shares nothing between their elements.
 - **A bound on the work.** A recursion that calls itself on two different arguments still takes exponential time, as it does in any evaluator.
@@ -77,13 +86,13 @@ The claim that everything rests on is that both evaluators give the same term:
 
 > What the old evaluator answers with some amount of fuel, the new one answers with the same amount. What the new one answers, the old one answers with some amount. With more fuel, the new evaluator gives the same answer.
 
-[`Model.lean`](../experiments/shared-evaluation/Model.lean) proves this for a small language with functions, pairs, numbers with recursion, and definitions that can stay folded. The evaluator there has the table of this design, with the values of definitions in it, and may drop cells. The file has about 1,150 lines and uses only the axioms that the kernel allows, `propext` and `Quot.sound`. The proof has three parts:
+[`Model.lean`](../experiments/shared-evaluation/Model.lean) proves this for a small language with functions, pairs, numbers with recursion, and definitions that can stay folded. The evaluator there has the table of this design, with the values of definitions in it, and may drop cells. The file has about 1,330 lines and uses only the axioms that the kernel allows, `propext` and `Quot.sound`. The proof has three parts:
 
 1. **What the new evaluator answers, the old one answers.** The invariant is about the table: each cell stands for a term, and if it has a value, the old evaluator finds that value for the term. A step may add cells and values, and never changes which term a cell stands for.
 2. **What the old one answers, the new one answers with the same fuel.** This goes by induction on the fuel, and uses the first part.
 3. **More fuel changes no answer.**
 
-**Dropping cells does not change this.** The model leaves open how cells are dropped. After each evaluation of a part, a function may change the table and the result. The three facts hold for every such function that is *fair*: if the result was right before, it is right after. `fair_of_moved` proves that a function is fair if it keeps what the result, the kept cells and the definitions refer to, leaves the cells from before in place, and moves the others in any way. What remains for the code is to prove this for its own collection.
+**Dropping cells does not change this.** The model leaves open how a collection works. Before each step, a function may change the table, knowing what the waiting steps still need. The three facts hold for every such function that is *fair*: it keeps the table right, and what the waiting steps need stands for the same terms as before. `fair_of_kept` proves that a function is fair if it keeps the cells that the waiting steps, the kept cells and the definitions refer to. It may drop the value of any cell, and the term that a cell came from. If a term is then missing, the machine in the model gives up and tries again. The facts hold for any number of such tries, if the last one drops no term. What remains for the code is to prove that its own collection is fair.
 
 **Why through the old evaluator.** [McTT](../bibliography.md#mctt) proves an evaluator with environments and readback directly against the typing rules, with a model of semantic values, in about 12,000 lines of Rocq for all of its theory. For Feijoa such a proof would need a semantic model of every rule, the cubical ones included. Feijoa already has its evaluator proved against its rules. Agreement with that one compares two programs, needs no typing, and leaves the proofs that exist as they are. The price is that the old evaluator stays in the code.
 
@@ -91,7 +100,7 @@ From these three facts, the kernel's theorems follow for the new evaluator. Soun
 
 **Statements will change.** `BidirDecl` and `BidirSig`, which the completeness theorems are about, are defined with the evaluator. Their meaning stays the same, and the pull request with the code has to prove that, in both directions, as [PR 552](https://github.com/d2b4/feijoa/pull/552) did for its change.
 
-**Not proved yet:** the same for Feijoa's full language, or for the trial. The model has none of the cubical rules. They work on terms, so each should need one step in each part: evaluate, read back, apply the old rule. The model also stores with each cell the term that it stands for, and the trial computes that term when it is needed. That the trial's collection is fair is not proved. These are expectations and not results.
+**Not proved yet:** the same for Feijoa's full language, or for the trial. The model has none of the cubical rules. They work on terms, so each should need one step in each part: evaluate, read back, apply the old rule. The model also stores with each cell the term that it stands for, and the trial computes that term when it is needed. That the trial's collection is fair is not proved. In the model, what the later tries keep is fixed in advance, and in the trial it depends on what was missing before. These are expectations and not results.
 
 ## What others do
 
@@ -119,7 +128,9 @@ So the fast checkers either evaluate in an environment or remember results. Of t
 | **A table of results, as in Lean** | It would keep the evaluator's rules and make the proofs easier: each entry is a fact about the old evaluator. But it needs a fast way to recognize a term. Lean's terms carry their hash and are compared by address first. Feijoa's carry no hash, and without one, reading a term with shared parts takes time in proportion to its size written out, which is exponential when an accumulator is used twice. Adding the hash changes the syntax that all rules and the model use, and comparing addresses is `unsafe` in Lean. The table would also have to pass through every function of the kernel. We did not try it. |
 | **Lean's `Thunk` in place of the table** | The code and its proofs need no table, and a value goes when nothing refers to it. But fuel would no longer bound the [depth](#the-design). A limit on how many definitions may be under way inside one another would not repair this, because the program with `h` has only one. A bound that a `Thunk` knows when it is made has to allow for arguments inside arguments. The ones that we found, on paper, refuse programs that check today. `Thunk` is also slower: it marks its result, and all that the result holds, for use by several threads. Appending to a list then took 8 times as long as now, and 5 times with the table. |
 | **Keep every cell until the evaluation ends** | It is simpler, and the fourth version of the trial did it. Memory then grows with the number of steps, by about 270 MB for each second. |
-| **Drop cells only after results without arguments** | It needs no moving, so the numbers of cells stay and the proof is shorter. It is enough for the loop over truth values, and does nothing for the one over sums: 3.7 GB. Decisions in the library are sums. |
+| **Drop cells only when a part has been evaluated,** such as the condition of a `match` | The fifth version of the trial did it. It needs no list of what the waiting steps need, because the rest of the evaluation refers only to cells from before and to the result. But the cells from before stay, used or not. Reversing a list of 4,000 elements twice took 4.2 GB, and 21 MB today. |
+| **Read a cell back from its value** when its term was dropped | No evaluation would start again. But the term would not be the one that substitution gives, only an equal one, and the proofs rest on the same term. |
+| **Share nothing in an evaluation that grows large** | Its time could then double with each step again. |
 | **Evaluate a definition at each use** | It is simpler, and the second version of the trial did it. A chain of 22 definitions, each used twice, takes 5.5 s then, more than now. |
 | **Keep the values of definitions for the whole check,** and not for one evaluation | It would share more, and pay for each definition once. But the table would have to pass through every function of the kernel, and a value made under one set of face conditions would be used under another. Where the conditions contradict each other, the old evaluator can give a different term, so the claim that both agree would need an exception. We did not try it. |
 | **Compute the recursive result before the step uses it** | It evaluates results that nobody uses, so a search could no longer stop early. It computes only the outermost constructor, so the program with pairs would still double. It does nothing for functions that use an argument twice. |
@@ -133,35 +144,50 @@ So the fast checkers either evaluate in an environment or remember results. Of t
 - **Proofs.** The evaluator and its proofs of soundness and monotonicity are about 4,500 lines. The old ones stay, and the new evaluator and its three proofs come on top. The model suggests one to three thousand lines more. That is a guess.
 - **Two evaluators in the code.** A new type former needs a rule in the old evaluator, and a line in the new one if it should share.
 - **Programs that share nothing get slower,** by up to 5 times in our tests ([below](#where-sharing-costs-time)).
-- **The library takes about the same time.** Its 169 modules, from source and side by side, took 90 s with the trial and 85 s without, and in a second run 82 s and 86 s. The output is the same.
-- **Memory follows what is in use, not the number of steps.** A loop that checks a property of every number below 4,000 takes 22 MB, and 19 MB today. The same loop with sums in place of truth values takes 36 MB. Without dropping cells, both took over 3.6 GB. A recursion 100,000 deep takes 197 MB in place of 124 MB. The search among 60 values takes 844 MB: its largest evaluation ends with 2.6 million cells, and a collection had found 2.2 million of them in use.
-- **More proofs for the collection.** `fair_of_moved` took 100 lines in the model. The collection of the trial has about 150 lines of code, and its proof comes on top.
-- **The stack at a raised step limit.** Each step takes more of it. With `--fuel` at 100 million, a recursion 600,000 deep checks and one 700,000 deep overflows the stack. Today 1,000,000 checks and 1,400,000 overflows. A fix of issue 640 has to use the new number.
+- **The library takes the same time.** Its 176 modules, from source and side by side, took 87 s with the trial and 89 s without, and in a second run 96 s and 95 s. The output is the same.
+- **Memory follows what is in use, not the number of steps,** and is a few times what it is today:
+
+  | Program | Now | Trial, dropping cells only after each part | Trial |
+  | --- | ---: | ---: | ---: |
+  | Reverse a list of 4,000 twice | 21 MB | 4,203 MB | 50 MB |
+  | Sort a list of 4,000 | 25 MB | not run | 81 MB |
+  | Read a list of 4,000 to its end, and then an element | 21 MB | not run | 50 MB |
+  | A property of every number below 4,000 | 19 MB | 22 MB | 32 MB |
+  | The same with sums in place of truth values | 19 MB | 36 MB | 31 MB |
+  | A recursion 100,000 deep | 124 MB | 197 MB | 230 MB |
+  | Search among 60 values | not run | 844 MB | 170 MB |
+  | Search among 100 values | not run | 5,715 MB | 630 MB |
+
+- **More proofs for the collection.** `fair_of_kept` took 60 lines in the model. The collection of the trial has about 120 lines of code, with 55 more to find the variables that a term reads. Their proofs come on top.
+- **The stack at a raised step limit.** Each step takes more of it. With `--fuel` at 100 million, a recursion 550,000 deep checks and one 600,000 deep overflows the stack. Today 1,000,000 checks and 1,400,000 overflows. A fix of issue 640 has to use the new number.
 
 ## Where sharing costs time
 
 | Program, nothing used twice | Now | Trial with `Thunk` | Trial |
 | --- | ---: | ---: | ---: |
-| Append 1,000 elements at the end of a list, one by one, and count them | 0.04 s | 0.34 s | 0.16 s |
-| The same with 4,000 | 0.80 s | 6.5 s | 3.8 s |
-| 100,000 steps, a truth value carried along | 0.10 s | 0.38 s | 0.12 s |
-| 100,000 steps, the recursive result used once | 0.06 s | 0.16 s | 0.12 s |
-| Two calls on different arguments, 17 deep | 0.28 s | 0.09 s | 0.09 s |
-| A property of every number below 4,000 | 7.6 s | not run | 15.4 s |
+| Append 1,000 elements at the end of a list, one by one, and count them | 0.04 s | 0.34 s | 0.17 s |
+| The same with 4,000 | 0.80 s | 6.5 s | 3.4 s |
+| 100,000 steps, a truth value carried along | 0.11 s | 0.38 s | 0.19 s |
+| 100,000 steps, the recursive result used once | 0.07 s | 0.16 s | 0.14 s |
+| Two calls on different arguments, 17 deep | 0.28 s | 0.09 s | 0.08 s |
+| A property of every number below 4,000 | 8.4 s | not run | 17.1 s |
+| Reverse a list of 4,000 twice | 6.2 s | not run | 15.7 s |
+| Sort a list of 4,000 | 6.2 s | not run | 20.9 s |
+| Read a list of 4,000 to its end, and then an element | 6.7 s | not run | 24.6 s |
 
-Processor time, the best of three runs. The last row is one run. The version with `Thunk` was measured on an earlier occasion. The number of steps is the same in all columns. Appending and the last row are quadratic in all of them.
+Processor time, the best of three runs, and one run for the last four rows. The version with `Thunk` was measured on an earlier occasion. In the first six rows, the number of steps is the same in all columns. In the last row, the trial evaluates again. Appending and the last four rows are quadratic in all of them.
 
-**Where the time goes.** To keep a result, a step has to make objects that a plain substitution does not make. By the checker's own count (`--stats`), a step of appending makes 26 objects, and 4 with the present evaluator. Dropping cells accounts for 10 of the 26. Before we added that, about half of the trial's instructions in this program made and freed objects.
+**Where the time goes.** To keep a result, a step has to make objects that a plain substitution does not make. By the checker's own count (`--stats`), a step of appending makes 20 objects, and 4 with the present evaluator. Before we added collections, about half of the trial's instructions in this program made and freed objects.
 
 **Sharing only what is used more than once** would help little here. In `cons h (app t ys)`, the recursive result is written once. But it goes into a list cell, and whoever takes that apart twice uses it twice. Leaving it unshared is the doubling again, in the program with pairs for example. One occurrence is enough only where the step needs the result at once, as in `not (f k)`, which costs 2 times and not 5. Reading each step for that adds a rule to the proofs, so we leave it as a later improvement. We did not try it.
 
-**Which real terms are slower.** Few, and by little. Checking all modules of the library again, one at a time and without elaborating them, takes 21.1 s in place of 22.0 s. The largest loss that we found is 0.2 s on 1.3 s (`Numbers.CutsMinMax`), and the largest gain is 0.6 s of 0.9 s (`Foundations.Circle`). The slow case is a proof by computation that takes a list or number apart one constructor at a time over many steps. The comparison then starts again from a term at each constructor. [Comparing values in the environment](#alternatives) would remove those restarts.
+**Which real terms are slower.** Few, and by little. Checking all modules of the library again, one at a time and without elaborating them, takes 23.9 s in place of 22.6 s. The largest loss that we found is 0.4 s on 1.3 s (`Numbers.CutsMinMax`), and the largest gain is 0.7 s of 1.1 s (`Foundations.Circle`). The slow case is a proof by computation that takes a list or number apart one constructor at a time over many steps. The comparison then starts again from a term at each constructor. [Comparing values in the environment](#alternatives) would remove those restarts.
 
 ## How to build it
 
 1. **Wait for [issue 594](https://github.com/d2b4/feijoa/issues/594).** Its change to the evaluator for numbers touches the files next to this one.
 2. **The evaluator and the three proofs,** beside the present one and not yet used.
-3. **The switch:** the comparison, the checker and the extractor call it. This pull request has the changed statements, and tests that keep the gain: allocation counts at `N`, `2N` and `4N` for the first two programs and for the search.
+3. **The switch:** the comparison, the checker and the extractor call it. This pull request has the changed statements, and tests that keep the gain: allocation counts at `N`, `2N` and `4N` for the first two programs and for the search, and a limit on the memory for reversing and sorting a list.
 
 The trial is a starting point and no more. It replaces the evaluator with `implemented_by`, which Feijoa forbids because the replacement is not proved.
 
