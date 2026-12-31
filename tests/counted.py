@@ -74,9 +74,9 @@ LIB_STEPS = pathlib.Path("lib/Programs/Steps.fj").read_text()
 last = STEPS.index("def answers_nat_steps (")
 REFUSED = [
     ("one step too few in the first loop", replaced(" 6 (x3 (", " 5 (x3 ("), None, COUNTER, "loop 1 of"),
-    ("one step too few in the last definition", STEPS[:last] + replaced(" 7 (@bnd", " 6 (@bnd", STEPS[last:]), None, COUNTER,
+    ("one step too few in the last definition", STEPS[:last] + replaced(" 16 (@bnd", " 15 (@bnd", STEPS[last:]), None, COUNTER,
      f"'{COUNTER}' is not the function that counts"),
-    ("a wrong result", STEPS[:last] + replaced("(0, snd x1)", "(0, (nil : List (Sum Nat Unit)))", STEPS[last:]), None,
+    ("a wrong result", STEPS[:last] + replaced("(snd x1) (nil", "(nil : List (Sum Nat Unit)) (nil", STEPS[last:]), None,
      COUNTER, f"'{COUNTER}' is not the function that counts"),
     ("a definition between two loops", replaced("def answers_nat_steps_loop2", "def between : Nat := 0\n\ndef answers_nat_steps_loop2"),
      None, COUNTER, "loop 1 of"),

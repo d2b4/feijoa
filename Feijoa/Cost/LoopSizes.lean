@@ -92,8 +92,7 @@ theorem IRExpr.runs_subst_le (w : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr �
 
 theorem IRExpr.runs_letS_le {Γ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr (X :: Γ) A) :
     (letS e b).runs ≤ b.runs + e.runs := by
-  unfold letS; dsimp only
-  split
+  unfold letS; split
   · exact (b.runs_subst_le e.runs (IRSub.one e) fun m => by
       cases m with
       | here => exact Nat.le_refl _
@@ -152,6 +151,26 @@ theorem IRExpr.runs_appS_le {Γ : List IRTy} {A B : IRTy} (f : IRExpr Γ (.arr A
     rw [lamBody?_some hb]; simp only [runs]; omega
   · simp only [runs]; omega
 
+theorem IRExpr.runs_app2S_le {Γ : List IRTy} {A B C : IRTy} (f : IRExpr Γ (.arr A (.arr B C))) (e : IRExpr Γ A)
+    (a : IRExpr Γ B) : (app2S f e a).runs ≤ f.runs + e.runs + a.runs := by
+  have one : ∀ g : IRExpr (A :: Γ) (.arr B C), (appS (letS e g) a).runs ≤ g.lam.runs + e.runs + a.runs := fun g => by
+    have h1 := runs_appS_le (letS e g) a; have h2 := runs_letS_le e g
+    simp only [runs]; omega
+  unfold app2S; split
+  · rename_i g hg; rw [lamBody?_some hg]; split
+    · rename_i b hb; split
+      · rw [lamBody?_some hb]
+        have h := (b.runs_subst_le (max a.runs e.runs) (IRSub.two a e) fun m => by
+          cases m with
+          | here => exact Nat.le_max_left _ _
+          | there m => cases m with
+            | here => exact Nat.le_max_right _ _
+            | there m => exact Nat.zero_le _).1
+        simp only [runs]; omega
+      · exact one g
+    · exact one g
+  · simp only [runs]; omega
+
 theorem IRExpr.runs_fstS_le {Γ : List IRTy} {A B : IRTy} (p : IRExpr Γ (.pair A B)) : p.fstS.runs ≤ p.runs := by
   unfold fstS; split
   · split <;> simp only [runs] <;> omega
@@ -164,15 +183,27 @@ theorem IRExpr.runs_sndS_le {Γ : List IRTy} {A B : IRTy} (p : IRExpr Γ (.pair 
 
 /-- Simplifying makes no run of `succ` longer than all the `succ` of the program together. -/
 theorem IRExpr.runs_simp_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.simp.runs + e.weight ≤ e.nodes := by
-  induction e <;> simp only [simp, weight, nodes, runs] <;> try omega
-  case succ e _ => have := e.simp.top_le_runs; omega
-  case natCase z s n _ _ _ => have := runs_natS_le z.simp s.simp n.simp; omega
-  case sumCase u v s _ _ _ => have := runs_sumS_le u.simp v.simp s.simp; omega
-  case fst p _ => have := runs_fstS_le p.simp; omega
-  case snd p _ => have := runs_sndS_le p.simp; omega
-  case lam b _ => have := runs_eta_le b.simp; omega
-  case app f u _ _ => have := runs_appS_le f.simp u.simp; omega
-  case letIn e b _ _ => have := runs_letS_le e.simp b.simp; omega
+  have key : e.simp.runs + e.weight ≤ e.nodes ∧ e.ForParts fun e => e.simp.runs + e.weight ≤ e.nodes := by
+    induction e
+    case app f u hf hu =>
+      refine ⟨?_, hf.1, hu.1⟩
+      cases f with
+      | app g e =>
+          have h := runs_app2S_le g.simp e.simp u.simp; have h1 := hf.2.1; have h2 := hf.2.2; have h3 := hu.1
+          simp only [simp, weight, nodes]; omega
+      | _ =>
+          refine Nat.le_trans (Nat.add_le_add_right (runs_appS_le _ _) _) ?_
+          have h1 := hf.1; have h2 := hu.1; rw [weight, nodes]; omega
+    all_goals (refine ⟨?_, trivial⟩; simp only [simp, weight, nodes, runs])
+    case succ e _ => have := e.simp.top_le_runs; omega
+    case natCase z s n _ _ _ => have := runs_natS_le z.simp s.simp n.simp; omega
+    case sumCase u v s _ _ _ => have := runs_sumS_le u.simp v.simp s.simp; omega
+    case fst p _ => have := runs_fstS_le p.simp; omega
+    case snd p _ => have := runs_sndS_le p.simp; omega
+    case lam b _ => have := runs_eta_le b.simp; omega
+    case letIn e b _ _ => have := runs_letS_le e.simp b.simp; omega
+    all_goals omega
+  exact key.1
 
 /-- The result of simplifying has at most as many nodes as the square of the size of the program, with `succ` counted. -/
 theorem IRExpr.simp_nodes_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.simp.nodes ≤ e.nodes * e.nodes := by

@@ -46,6 +46,11 @@ def IRSub.one {Γ : List IRTy} {X : IRTy} (e : IRExpr Γ X) : IRSub Γ (X :: Γ)
   | _, .here => e
   | _, .there m => .var m
 
+def IRSub.two {Γ : List IRTy} {X Y : IRTy} (a : IRExpr Γ Y) (e : IRExpr Γ X) : IRSub Γ (Y :: X :: Γ)
+  | _, .here => a
+  | _, .there .here => e
+  | _, .there (.there m) => .var m
+
 /-- Whether the variable has the index `i`. It stops at the smaller of the two numbers. -/
 def IRMem.isAt : {Γ : List IRTy} → {A : IRTy} → IRMem Γ A → Nat → Bool
   | _ :: _, _, .here, 0 => true
@@ -96,16 +101,31 @@ def IRExpr.fits {Γ : List IRTy} {A : IRTy} : Nat → IRExpr Γ A → Bool
     | .var _ | .unitLit | .bLit _ | .nLit _ | .nil => true
     | _ => false
 
-/-- Whether the body looks at the variable `0` once, at its start. -/
-def IRExpr.looks {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
-  | .natCase z s n => n.isVar 0 && z.uses 0 = 0 && s.uses 1 = 0
-  | _ => false
+/-- Whether the variable `i` occurs at a place that is always computed, and once: not in a function, a branch or the
+    step of a recursion. -/
+def IRExpr.direct {Γ : List IRTy} {A : IRTy} (i : Nat) : IRExpr Γ A → Bool
+  | .var m => m.isAt i
+  | .succ e | .fst e | .snd e | .inl e | .inr e => e.direct i
+  | .natOp _ a b | .pair a b | .cons a b | .app a b => a.direct i || b.direct i
+  | .ite c _ _ => c.direct i
+  | .natCase _ _ n | .natFoldStop _ _ n => n.direct i
+  | .sumCase _ _ s => s.direct i
+  | .listCase _ _ xs | .listFoldStop _ _ xs => xs.direct i
+  | .natFold z _ n => z.direct i || n.direct i
+  | .listFold z _ xs => z.direct i || xs.direct i
+  | .letIn e b => e.direct i || b.direct (i + 1)
+  | .unitLit | .bLit _ | .nLit _ | .nil | .lam _ | .natFoldFun _ _ _ | .listFoldFun _ _ _ => false
 
-/-- `let x := e in b`, with `e` put in place of `x` where that makes no more work. A function or a pair is not copied: in
-    a chain of functions that each call the one before twice, the program would double at each step. -/
+/-- Whether `e` can stand in `b` in place of the variable `i`, with no more work and no copy that is larger than the
+    variable after `succ`. A function or a pair is not copied: in a chain of functions that each call the one before
+    twice, the program would double at each step. -/
+def IRExpr.goesIn {Γ Δ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr Δ A) (i : Nat) : Bool :=
+  let u := b.uses i
+  u = 0 || e.isCheap || (u = 1 && (e.isValue || b.direct i))
+
+/-- `let x := e in b`, with `e` put in place of `x` where it can go. -/
 def IRExpr.letS {Γ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr (X :: Γ) A) : IRExpr Γ A :=
-  let u := b.uses 0
-  if u = 0 || e.isCheap || (u = 1 && e.isValue) || b.looks then b.subst (IRSub.one e) else .letIn e b
+  if e.goesIn b 0 then b.subst (IRSub.one e) else .letIn e b
 
 /-- `f` when the body is `f x`, for a variable `f` and the argument `x`. -/
 def IRExpr.eta1 {Γ : List IRTy} {A B : IRTy} : IRExpr (A :: Γ) B → Option (IRExpr Γ (.arr A B))
@@ -144,6 +164,16 @@ def IRExpr.appS {Γ : List IRTy} {A B : IRTy} (f : IRExpr Γ (.arr A B)) (a : IR
   match f.lamBody? with
   | some b => letS a b
   | none => .app f a
+
+/-- `f e a`. For a function of two arguments, `e` and `a` go in together. One after the other they would leave a `let` for
+    each call in a chain of calls. -/
+def IRExpr.app2S {Γ : List IRTy} {A B C : IRTy} (f : IRExpr Γ (.arr A (.arr B C))) (e : IRExpr Γ A) (a : IRExpr Γ B) :
+    IRExpr Γ C :=
+  match f.lamBody? with
+  | some g => match g.lamBody? with
+    | some b => if a.goesIn b 0 && e.goesIn b 1 then b.subst (IRSub.two a e) else appS (letS e g) a
+    | none => appS (letS e g) a
+  | none => .app (.app f e) a
 
 /-- `s`, for a case split that puts the sum `s` together again. -/
 def IRExpr.sumS {Γ : List IRTy} {A B : IRTy} : {C : IRTy} →
@@ -197,6 +227,7 @@ def IRExpr.simp {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
   | .natFoldStop z s n => .natFoldStop z.simp s.simp n.simp
   | .listFoldStop z c xs => .listFoldStop z.simp c.simp xs.simp
   | .lam b => eta b.simp
+  | .app (.app f e) a => app2S f.simp e.simp a.simp
   | .app f u => appS f.simp u.simp
   | .letIn e b => letS e.simp b.simp
 

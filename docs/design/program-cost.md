@@ -58,7 +58,7 @@ What this promises, and what it does not:
 
    ```text
    theorem answers_cost (cs : List (Option Nat)) :
-     leq (fst (answers_nat_steps cs)) (add (mul (length cs) 56) 30)
+     leq (fst (answers_nat_steps cs)) (add (mul (length cs) 40) 18)
 
    theorem answers_linear :
      GrowsLike (fun n => n) length (fun cs => fst (answers_nat_steps cs))
@@ -98,7 +98,7 @@ Three programs, with [all files and a script](../experiments/program-cost/run.py
 
 The first two rest on the library's 36 lines about the queue. The first also uses the loop theorem, which with `tick` and `bnd` takes 42. The scheduler could not, because its loop runs on a number and the theorem is about lists, so a library needs one for each kind of loop. The merge shares only `tick` and `bnd`, and about two fifths of its lines are arithmetic on natural numbers. `ring` and `linarith` do not cover that, because they need a commutative ring and an ordered field. No proof has an assumption. Checking takes 1 to 5 seconds each.
 
-In the trial, the generated functions agreed with the count in Lean on six inputs of up to seven items. That they always agree has [since been proved](#what-ties-a-bound-to-the-program) for the functions that `feijoa` writes. The queue of `examples/program_cost/` has the bound `56n + 30`, where the trial had `87n + 16` for a similar program and an older extractor. Its proof of the cost has 97 lines, and 1,000 requests that all find the queue empty take 54,030 steps.
+In the trial, the generated functions agreed with the count in Lean on six inputs of up to seven items. That they always agree has [since been proved](#what-ties-a-bound-to-the-program) for the functions that `feijoa` writes. The queue of `examples/program_cost/` has the bound `40n + 18`, where the trial had `87n + 16` for a similar program and an older extractor. Its proof of the cost has 97 lines, and 1,000 requests that all find the queue empty take exactly that many steps.
 
 ### What ties a bound to the program
 
@@ -162,7 +162,7 @@ For the [queue](../../examples/program_cost/README.md) the row would read:
 
 | Program | Result | Steps | Number sizes | Memory | Speed |
 | --- | --- | --- | --- | --- | --- |
-| `Queue.answers_nat` | Proved: `answers_right` | Proved: `56n + 30` for `n` requests, `answers_cost` | Not stated | Not stated | Not stated |
+| `Queue.answers_nat` | Proved: `answers_right` | Proved: `40n + 18` for `n` requests, `answers_cost` | Not stated | Not stated | Not stated |
 
 **What a script checks:** every program has a row, no cell is empty, each theorem named exists, mentions the program or its generated function, and rests on no assumption, and each test named runs in a gate. **What only a reviewer can check:** that the theorem says what the cell says, and that the columns are the right questions. A claim that is missing from the table's columns is missing for every program, so a reviewer who notices one proposes a column.
 

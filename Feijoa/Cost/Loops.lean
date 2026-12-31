@@ -34,75 +34,65 @@ theorem IRExpr.weight_rename {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
     ∀ {Δ : List IRTy} (r : IRRen Δ Γ), (e.rename r).weight = e.weight := by
   induction e <;> intro Δ r <;> simp only [rename, weight, *]
 
-private theorem add3 {a b c a' b' c' x y z : Nat} (h1 : a ≤ a' + x) (h2 : b ≤ b' + y) (h3 : c ≤ c' + z) :
-    a + b + c + 1 ≤ a' + b' + c' + 1 + (x + y + z) := by omega
+private theorem add3 {a b c a' b' c' x y z x' y' z' : Nat} (h1 : a ≤ a' + x + x') (h2 : b ≤ b' + y + y')
+    (h3 : c ≤ c' + z + z') : a + b + c + 1 ≤ a' + b' + c' + 1 + (x + y + z) + (x' + y' + z') := by omega
 
-/-- If the variable `i` stands for at most `w + 1` nodes and every other one for at most one, then the substitution adds
-    at most `w` nodes for each use of `i`. -/
-theorem IRExpr.weight_subst_le (w : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
-    ∀ {Δ : List IRTy} (σ : IRSub Δ Γ) (i : Nat),
-      (∀ {B : IRTy} (m : IRMem Γ B), (σ m).weight ≤ 1 + (if m.isAt i then 1 else 0) * w) →
-      (e.subst σ).weight ≤ e.weight + e.uses i * w := by
-  have up : ∀ {Δ Γ : List IRTy} {X : IRTy} (σ : IRSub Δ Γ) (i : Nat),
-      (∀ {B : IRTy} (m : IRMem Γ B), (σ m).weight ≤ 1 + (if m.isAt i then 1 else 0) * w) →
-      ∀ {B : IRTy} (m : IRMem (X :: Γ) B), (σ.lift m).weight ≤ 1 + (if m.isAt (i + 1) then 1 else 0) * w := by
-    intro Δ Γ X σ i h B m
+/-- If the variable `i` stands for at most `w + 1` nodes, `j` for at most `v + 1` and every other one for at most one, then
+    the substitution adds at most `w` nodes for each use of `i` and `v` for each use of `j`. -/
+theorem IRExpr.weight_subst_le (w v : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
+    ∀ {Δ : List IRTy} (σ : IRSub Δ Γ) (i j : Nat),
+      (∀ {B : IRTy} (m : IRMem Γ B), (σ m).weight ≤ 1 + (if m.isAt i then 1 else 0) * w + (if m.isAt j then 1 else 0) * v) →
+      (e.subst σ).weight ≤ e.weight + e.uses i * w + e.uses j * v := by
+  have up : ∀ {Δ Γ : List IRTy} {X : IRTy} (σ : IRSub Δ Γ) (i j : Nat),
+      (∀ {B : IRTy} (m : IRMem Γ B), (σ m).weight ≤ 1 + (if m.isAt i then 1 else 0) * w + (if m.isAt j then 1 else 0) * v) →
+      ∀ {B : IRTy} (m : IRMem (X :: Γ) B), (σ.lift m).weight ≤ 1 + (if m.isAt (i + 1) then 1 else 0) * w +
+        (if m.isAt (j + 1) then 1 else 0) * v := by
+    intro Δ Γ X σ i j h B m
     cases m with
-    | here => exact Nat.le_add_right _ _
+    | here => exact Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)
     | there m => exact Nat.le_trans (Nat.le_of_eq (weight_rename _ _)) (h m)
-  induction e <;> intro Δ σ i h <;> simp only [subst, weight, uses, Nat.add_mul]
+  induction e <;> intro Δ σ i j h <;> simp only [subst, weight, uses, Nat.add_mul]
   case var m => exact h m
-  case succ ih => exact ih σ i h
-  case lam ih => have := ih _ _ (up σ i h); omega
-  case letIn he hb => have := he σ i h; have := hb _ _ (up σ i h); omega
-  case ite hc ht he => have := hc σ i h; have := ht σ i h; have := he σ i h; omega
-  case sumCase hu hv hs => have := hu _ _ (up σ i h); have := hv _ _ (up σ i h); have := hs σ i h; omega
+  case succ ih => exact ih σ i j h
+  case lam ih => have := ih _ _ _ (up σ i j h); omega
+  case letIn he hb => have := he σ i j h; have := hb _ _ _ (up σ i j h); omega
+  case ite hc ht he => have := hc σ i j h; have := ht σ i j h; have := he σ i j h; omega
+  case sumCase hu hv hs => have := hu _ _ _ (up σ i j h); have := hv _ _ _ (up σ i j h); have := hs σ i j h; omega
   case natCase hz hs hn | natFoldStop hz hs hn =>
-    have := hz σ i h; have := hs _ _ (up σ i h); have := hn σ i h; omega
+    have := hz σ i j h; have := hs _ _ _ (up σ i j h); have := hn σ i j h; omega
   case natFold hz hs hn | listCase hz hs hn | listFoldStop hz hs hn =>
-    exact add3 (hz σ i h) (hs _ _ (up _ _ (up σ i h))) (hn σ i h)
+    exact add3 (hz σ i j h) (hs _ _ _ (up _ _ _ (up σ i j h))) (hn σ i j h)
   case natFoldFun hz hs hn | listFold hz hs hn =>
-    exact add3 (hz σ i h) (hs _ _ (up _ _ (up _ _ (up σ i h)))) (hn σ i h)
+    exact add3 (hz σ i j h) (hs _ _ _ (up _ _ _ (up _ _ _ (up σ i j h)))) (hn σ i j h)
   case listFoldFun hz hs hn =>
-    exact add3 (hz σ i h) (hs _ _ (up _ _ (up _ _ (up _ _ (up σ i h))))) (hn σ i h)
-  case natOp ha hb | pair ha hb | cons ha hb | app ha hb => have := ha σ i h; have := hb σ i h; omega
-  case fst ih | snd ih | inl ih | inr ih => have := ih σ i h; omega
+    exact add3 (hz σ i j h) (hs _ _ _ (up _ _ _ (up _ _ _ (up _ _ _ (up σ i j h))))) (hn σ i j h)
+  case natOp ha hb | pair ha hb | cons ha hb | app ha hb => have := ha σ i j h; have := hb σ i j h; omega
+  case fst ih | snd ih | inl ih | inr ih => have := ih σ i j h; omega
   all_goals omega
+
+theorem IRExpr.weight_goesIn {Γ Δ : List IRTy} {X A : IRTy} {e : IRExpr Γ X} {b : IRExpr Δ A} {i : Nat}
+    (h : e.goesIn b i = true) : b.uses i * (e.weight - 1) ≤ e.weight - 1 := by
+  unfold goesIn at h; simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+  rcases h with (h | h) | h
+  · rw [h, Nat.zero_mul]; exact Nat.zero_le _
+  · have h1 : e.weight = 1 := by
+      unfold isCheap at h; split at h
+      · rename_i a; cases a <;> first | rfl | cases h
+      · cases e <;> first | rfl | cases h
+    rw [h1]; exact Nat.le_refl _
+  · rw [h.1, Nat.one_mul]; exact Nat.le_refl _
 
 theorem IRExpr.weight_letS_le {Γ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr (X :: Γ) A) :
     (letS e b).weight ≤ e.weight + b.weight + 1 := by
   have he := e.one_le_weight
-  have hs : ∀ u, b.uses 0 = u → (b.subst (IRSub.one e)).weight ≤ b.weight + u * (e.weight - 1) := fun u hu =>
-    hu ▸ b.weight_subst_le (e.weight - 1) (IRSub.one e) 0 fun m => by
-      cases m with
-      | here => show e.weight ≤ 1 + 1 * (e.weight - 1); omega
-      | there m => exact Nat.le_add_right _ _
-  unfold letS; dsimp only
-  split
+  unfold letS; split
   · rename_i h
-    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
-    rcases h with ((h | h) | h) | h
-    · have := hs 0 h; omega
-    · have h1 : e.weight = 1 := by
-        unfold isCheap at h; split at h
-        · rename_i a; cases a <;> first | rfl | cases h
-        · cases e <;> first | rfl | cases h
-      have := hs _ rfl; rw [h1] at this; simp only [Nat.sub_self, Nat.mul_zero] at this; omega
-    · have := hs 1 h.1; omega
-    · have h1 : b.uses 0 = 1 := by
-        unfold looks at h; split at h
-        · rename_i z s n
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-          obtain ⟨⟨hn, hz⟩, hs⟩ := h
-          show z.uses 0 + s.uses 1 + n.uses 0 = 1
-          rw [hz, hs]
-          cases n <;> first | cases hn | skip
-          rename_i m
-          cases m with
-          | here => rfl
-          | there m => exact nomatch (hn : (m.idx + 1 == 0) = true)
-        · cases h
-      have := hs 1 h1; omega
+    have h1 := weight_goesIn h
+    have h2 := b.weight_subst_le (e.weight - 1) 0 (IRSub.one e) 0 0 fun m => by
+      cases m with
+      | here => show e.weight ≤ 1 + 1 * (e.weight - 1) + 1 * 0; omega
+      | there m => show 1 ≤ 1 + 0 * (e.weight - 1) + 0 * 0; omega
+    omega
   · exact Nat.le_refl _
 
 private theorem weight_eta1_le {Γ : List IRTy} {A B : IRTy} (b : IRExpr (A :: Γ) B) {f : IRExpr Γ (.arr A B)}
@@ -157,6 +147,35 @@ theorem IRExpr.weight_appS_le {Γ : List IRTy} {A B : IRTy} (f : IRExpr Γ (.arr
     rw [lamBody?_some hb]; simp only [weight]; omega
   · exact Nat.le_refl _
 
+theorem IRExpr.weight_app2S_le {Γ : List IRTy} {A B C : IRTy} (f : IRExpr Γ (.arr A (.arr B C))) (e : IRExpr Γ A)
+    (a : IRExpr Γ B) : (app2S f e a).weight ≤ f.weight + e.weight + a.weight + 2 := by
+  have one : ∀ g : IRExpr (A :: Γ) (.arr B C), (appS (letS e g) a).weight ≤ g.lam.weight + e.weight + a.weight + 2 :=
+    fun g => by
+      have h1 := weight_appS_le (letS e g) a; have h2 := weight_letS_le e g
+      simp only [weight]; omega
+  unfold app2S; split
+  · rename_i g hg; rw [lamBody?_some hg]; split
+    · rename_i b hb; split
+      · rename_i h
+        rw [Bool.and_eq_true] at h; rw [lamBody?_some hb]
+        have ha := a.one_le_weight; have he := e.one_le_weight
+        have h1 := weight_goesIn h.1; have h2 := weight_goesIn h.2
+        have h3 := b.weight_subst_le (a.weight - 1) (e.weight - 1) (IRSub.two a e) 0 1 fun m => by
+          cases m with
+          | here => show a.weight ≤ 1 + 1 * (a.weight - 1) + 0 * (e.weight - 1); omega
+          | there m => cases m with
+            | here => show e.weight ≤ 1 + 0 * (a.weight - 1) + 1 * (e.weight - 1); omega
+            | there m => show 1 ≤ 1 + 0 * (a.weight - 1) + 0 * (e.weight - 1); omega
+        simp only [weight]; omega
+      · exact one g
+    · exact one g
+  · simp only [weight]; omega
+
+/-- `simp` treats a function with two arguments together, so an induction needs the bound for both parts of a call. -/
+def IRExpr.ForParts (P : ∀ {Γ : List IRTy} {A : IRTy}, IRExpr Γ A → Prop) {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Prop
+  | .app f u => P f ∧ P u
+  | _ => True
+
 theorem IRExpr.weight_fstS_le {Γ : List IRTy} {A B : IRTy} (p : IRExpr Γ (.pair A B)) : p.fstS.weight ≤ p.weight + 1 := by
   unfold fstS; split
   · split <;> simp only [weight] <;> omega
@@ -169,14 +188,24 @@ theorem IRExpr.weight_sndS_le {Γ : List IRTy} {A B : IRTy} (p : IRExpr Γ (.pai
 
 /-- Simplifying a program does not add nodes to it. -/
 theorem IRExpr.simp_weight_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.simp.weight ≤ e.weight := by
-  induction e <;> simp only [simp, weight] <;> try omega
-  case natCase z s n _ _ _ => have := weight_natS_le z.simp s.simp n.simp; omega
-  case sumCase u v s _ _ _ => have := weight_sumS_le u.simp v.simp s.simp; omega
-  case fst p _ => have := weight_fstS_le p.simp; omega
-  case snd p _ => have := weight_sndS_le p.simp; omega
-  case lam b _ => have := weight_eta_le b.simp; omega
-  case app f u _ _ => have := weight_appS_le f.simp u.simp; omega
-  case letIn e b _ _ => have := weight_letS_le e.simp b.simp; omega
+  have key : e.simp.weight ≤ e.weight ∧ e.ForParts fun e => e.simp.weight ≤ e.weight := by
+    induction e
+    case app f u hf hu =>
+      refine ⟨?_, hf.1, hu.1⟩
+      cases f with
+      | app g e =>
+          have h := weight_app2S_le g.simp e.simp u.simp; have h1 := hf.2.1; have h2 := hf.2.2; have h3 := hu.1
+          simp only [simp, weight]; omega
+      | _ => exact Nat.le_trans (weight_appS_le _ _) (Nat.succ_le_succ (Nat.add_le_add hf.1 hu.1))
+    all_goals (refine ⟨?_, trivial⟩; simp only [simp, weight])
+    case natCase z s n _ _ _ => have := weight_natS_le z.simp s.simp n.simp; omega
+    case sumCase u v s _ _ _ => have := weight_sumS_le u.simp v.simp s.simp; omega
+    case fst p _ => have := weight_fstS_le p.simp; omega
+    case snd p _ => have := weight_sndS_le p.simp; omega
+    case lam b _ => have := weight_eta_le b.simp; omega
+    case letIn e b _ _ => have := weight_letS_le e.simp b.simp; omega
+    all_goals omega
+  exact key.1
 
 /-! ## The pass that makes loops -/
 

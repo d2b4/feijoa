@@ -70,8 +70,7 @@ theorem IRExpr.eval_subst {Δ Γ : List IRTy} {A : IRTy} (σ : IRSub Δ Γ) (e :
 
 theorem IRExpr.eval_letS {Γ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr (X :: Γ) A) (ρ : EnvIR Γ) :
     (letS e b).eval ρ = b.eval (e.eval ρ, ρ) := by
-  unfold letS; dsimp only
-  split
+  unfold letS; split
   · exact b.eval_subst _ ⟨fun
       | .here => rfl
       | .there _ => rfl⟩
@@ -158,6 +157,19 @@ theorem IRExpr.eval_appS {Γ : List IRTy} {A B : IRTy} (f : IRExpr Γ (.arr A B)
     (appS f a).eval ρ = f.eval ρ (a.eval ρ) := by
   unfold appS; split
   · rename_i b hb; rw [lamBody?_some hb]; exact eval_letS a b ρ
+  · rfl
+
+theorem IRExpr.eval_app2S {Γ : List IRTy} {A B C : IRTy} (f : IRExpr Γ (.arr A (.arr B C))) (e : IRExpr Γ A)
+    (a : IRExpr Γ B) (ρ : EnvIR Γ) : (app2S f e a).eval ρ = f.eval ρ (e.eval ρ) (a.eval ρ) := by
+  unfold app2S; split
+  · rename_i g hg; rw [lamBody?_some hg]; split
+    · rename_i b hb; rw [lamBody?_some hb]; split
+      · exact b.eval_subst _ ⟨fun
+          | .here => rfl
+          | .there .here => rfl
+          | .there (.there _) => rfl⟩
+      · rw [eval_appS, eval_letS]; rfl
+    · rw [eval_appS, eval_letS]; rfl
   · rfl
 
 theorem IRExpr.eval_back {Δ : List IRTy} {X Y : IRTy} {x : IRExpr (X :: Δ) Y} (h : sumS.back x = true)
@@ -262,7 +274,13 @@ theorem IRExpr.eval_simp {Γ : List IRTy} {A : IRTy} :
       congr 1; funext hd tl; exact eval_simp c (tl, hd, ρ)
   | .lam body, ρ => by
       rw [simp, eval_eta]; funext x; exact eval_simp body (x, ρ)
-  | .app f u, ρ => by simp only [simp, eval_appS, eval, eval_simp f ρ, eval_simp u ρ]
+  | .app f u, ρ => by
+      have hu := eval_simp u ρ
+      cases f with
+      | app g e =>
+          have hg := eval_simp g ρ; have he := eval_simp e ρ
+          simp only [simp, eval_app2S, eval, hg, he, hu]
+      | _ => exact (eval_appS _ _ ρ).trans (by rw [hu, eval_simp _ ρ]; rfl)
   | .letIn e body, ρ => by
       simp only [simp, eval_letS, eval, eval_simp e ρ]
       exact eval_simp body (e.eval ρ, ρ)

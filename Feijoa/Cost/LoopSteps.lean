@@ -29,7 +29,7 @@ def IRExpr.depth {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Nat
   | .listFold z c xs => max z.depth (max (c.depth + 3) xs.depth)
   | .listFoldFun z c xs => max z.depth (max (c.depth + 4) xs.depth)
 
-count_steps IRMem.isAt IRExpr.uses IRExpr.isValue IRExpr.fits IRExpr.counter? optMap optBind
+count_steps IRMem.isAt IRExpr.uses IRExpr.direct IRExpr.isValue IRExpr.fits IRExpr.counter? optMap optBind
   IRPRen.lift IRExpr.prename IRRen.lift IRExpr.rename IRExpr.weaken1 IRSub.lift IRExpr.subst
   IRPRen.cons IRPRen.past IRExpr.isAtom IRExpr.subS IRExpr.maxS IRExpr.settled IRExpr.settles IRExpr.waits
 
@@ -58,6 +58,12 @@ theorem IRExpr.uses_steps_le (K : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr �
   induction e <;> intro i h <;> simp only [depth] at h <;> simp only [nodes, Nat.add_mul, Nat.one_mul]
   all_goals (unfold_steps; use_bounds [IRMem.isAt_steps_le] using omega)
   all_goals omega
+
+theorem IRExpr.direct_steps_le (K : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
+    ∀ i, i + e.depth ≤ K → direct.steps i e ≤ e.nodes * (K + 2) := by
+  induction e <;> intro i h <;> simp only [depth] at h <;> simp only [nodes, Nat.add_mul, Nat.one_mul]
+  all_goals (unfold_steps; use_bounds [IRMem.isAt_steps_le] using omega)
+  all_goals ((try simp only [Bool.cond_eq_ite]); (repeat' split) <;> omega)
 
 theorem IRExpr.isValue_steps_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : isValue.steps e ≤ e.nodes := by
   induction e <;> simp only [nodes] <;> unfold_steps <;> (try simp only [cond_eq_ite]) <;> (repeat' split) <;> omega

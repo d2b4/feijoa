@@ -2,7 +2,7 @@
 --
 -- One request can take many steps, because `take` turns the second list round when the first one is empty.
 -- The proof is by the potential method: each item in the second list has 6 steps saved for its turn, and each
--- answer has 6 for the reversal at the end. So every request costs at most 56 with what it saves.
+-- answer has 6 for the reversal at the end. So every request costs at most 40 with what it saves.
 --
 -- `answers_nat_steps` is generated from the program, and `feijoa extract --counted-by` checks that it returns
 -- the number of steps which the extracted program takes, for every input.
@@ -49,65 +49,65 @@ def serve_steps (cs : List (Option Nat)) (s : State) : Nat :=
 -- A `take` that turns the second list round. The reversal takes `r` steps. What follows it takes the number of
 -- steps in `after`, whose second part is the answer and the queue.
 def after (l : List Nat) : Nat * (Option Nat * Queue Nat) :=
-  match l with | nil => (6, (none, (nil, nil))) | cons h t => (8, (some h, (t, nil))) end
+  match l with | nil => (6, (none, (nil, nil))) | cons h t => (6, (some h, (t, nil))) end
 
-def take_steps (r e : Nat) : Nat := add 20 (add (add (add 11 r) (add 2 e)) 8)
+def take_steps (r e : Nat) : Nat := add 19 (add (add r e) 8)
 
 -- `w` is what was saved for the second list, and `a` for the answers.
-theorem take_pays (r w e a : Nat) (h : r = succ w) (small : leq (add (add 2 e) 14) 24) :
-    leq (add (take_steps r e) (add 6 a)) (add 56 (add w a)) :=
-  let e1 : add (add (add w (add 2 e)) 8) (add 6 a) = add (add (add 2 e) 14) (add w a) :=
-    trans (nat_add_assoc (add w (add 2 e)) 8 (add 6 a))
-      (trans (nat_add_assoc w (add 2 e) (add 14 a))
-        (trans (ap (fun (z : Nat) => add w z) (sym (nat_add_assoc (add 2 e) 14 a)))
-          (nat_add_swap w (add (add 2 e) 14) a))) in
-  transport (fun (z : Nat) => leq (add (take_steps z e) (add 6 a)) (add 56 (add w a))) (sym h)
-    (transport (fun (z : Nat) => leq (add 32 z) (add 56 (add w a))) (sym e1)
-      (leq_add_mono_r (add (add 2 e) 14) 24 (add w a) small))
+theorem take_pays (r w e a : Nat) (h : r = succ w) (small : leq (add e 14) 20) :
+    leq (add (take_steps r e) (add 6 a)) (add 40 (add w a)) :=
+  let e1 : add (add (add w e) 8) (add 6 a) = add (add e 14) (add w a) :=
+    trans (nat_add_assoc (add w e) 8 (add 6 a))
+      (trans (nat_add_assoc w e (add 14 a))
+        (trans (ap (fun (z : Nat) => add w z) (sym (nat_add_assoc e 14 a)))
+          (nat_add_swap w (add e 14) a))) in
+  transport (fun (z : Nat) => leq (add (take_steps z e) (add 6 a)) (add 40 (add w a))) (sym h)
+    (transport (fun (z : Nat) => leq (add 20 z) (add 40 (add w a))) (sym e1)
+      (leq_add_mono_r (add e 14) 20 (add w a) small))
 
 theorem turned_cost (cs : List (Option Nat)) (l : List Nat) (out : List (Option Nat)) (r w : Nat) (h : r = succ w)
-    (rest : Pi (s : State) -> leq (serve_steps cs s) (add (mul (length cs) 56) (succ (saved s)))) :
+    (rest : Pi (s : State) -> leq (serve_steps cs s) (add (mul (length cs) 40) (succ (saved s)))) :
     leq (add (take_steps r (fst (after l))) (serve_steps cs (snd (snd (after l)), cons (fst (snd (after l))) out)))
-      (add (add 56 (mul (length cs) 56)) (succ (add w (mul (length out) 6)))) :=
+      (add (add 40 (mul (length cs) 40)) (succ (add w (mul (length out) 6)))) :=
   let a : Nat := mul (length out) 6 in
-  let m : Nat := mul (length cs) 56 in
+  let m : Nat := mul (length cs) 40 in
   match l with
   | nil =>
       let s : State := ((nil, nil), cons none out) in
-      pay (take_steps r 6) (add 6 a) 56 (add w a) (serve_steps cs s) m (take_pays r w 6 a h tt) (rest s)
+      pay (take_steps r 6) (add 6 a) 40 (add w a) (serve_steps cs s) m (take_pays r w 6 a h tt) (rest s)
   | cons x t =>
       let s : State := ((t, nil), cons (some x) out) in
-      pay (take_steps r 8) (add 6 a) 56 (add w a) (serve_steps cs s) m (take_pays r w 8 a h tt) (rest s)
+      pay (take_steps r 6) (add 6 a) 40 (add w a) (serve_steps cs s) m (take_pays r w 6 a h tt) (rest s)
   end
 
--- They are at most 56 for each request, one more, and what was saved at the start.
+-- They are at most 40 for each request, one more, and what was saved at the start.
 theorem serve_cost (cs : List (Option Nat)) : Pi (s : State) ->
-    leq (serve_steps cs s) (add (mul (length cs) 56) (succ (saved s))) :=
+    leq (serve_steps cs s) (add (mul (length cs) 40) (succ (saved s))) :=
   match cs with
   | nil => fun s => leq_add_l (mul (length (snd (fst s))) 6) (for_answers s)
   | cons c t =>
       match c with
       | inl a => fun s =>
           let s2 : State := (put a (fst s), snd s) in
-          pay 24 (saved s2) 56 (saved s) (serve_steps t s2) (mul (length t) 56) (leq_add_l 26 (saved s))
+          pay 18 (saved s2) 40 (saved s) (serve_steps t s2) (mul (length t) 40) (leq_add_l 16 (saved s))
             (serve_cost t s2)
       | inr u => fun s =>
           match fst (fst s) return (f. leq (serve_steps (cons (inr u) t) ((f, snd (fst s)), snd s))
-              (add (mul (succ (length t)) 56) (succ (saved s)))) with
+              (add (mul (succ (length t)) 40) (succ (saved s)))) with
           | nil =>
               let back : List Nat := snd (fst s) in
               let q : Nat * (Option Nat * Queue Nat) := after (snd (answers_nat_steps_loop1 back nil)) in
               let s2 : State := (snd (snd q), cons (fst (snd q)) (snd s)) in
-              transport (fun (z : Nat) => leq z (add (mul (succ (length t)) 56) (succ (saved s))))
+              transport (fun (z : Nat) => leq z (add (mul (succ (length t)) 40) (succ (saved s))))
                 (sym (nat_add_assoc (take_steps (fst (answers_nat_steps_loop1 back nil)) (fst q))
                   (fst (answers_nat_steps_loop2 t s2)) (for_answers (snd (answers_nat_steps_loop2 t s2)))))
                 (turned_cost t (snd (answers_nat_steps_loop1 back nil)) (snd s)
                   (fst (answers_nat_steps_loop1 back nil)) (mul (length back) 6) (turn_round back nil) (serve_cost t))
           | cons h f =>
               let s2 : State := ((f, snd (fst s)), cons (some h) (snd s)) in
-              pay 33 (saved s2) 56 (saved s) (serve_steps t s2) (mul (length t) 56)
-                (transport (fun (z : Nat) => leq (add 33 z) (add 56 (saved s)))
-                  (nat_add_swap 6 (mul (length (snd (fst s))) 6) (for_answers s)) (leq_add_l 17 (saved s)))
+              pay 27 (saved s2) 40 (saved s) (serve_steps t s2) (mul (length t) 40)
+                (transport (fun (z : Nat) => leq (add 27 z) (add 40 (saved s)))
+                  (nat_add_swap 6 (mul (length (snd (fst s))) 6) (for_answers s)) (leq_add_l 7 (saved s)))
                 (serve_cost t s2)
           end
       end
@@ -115,19 +115,17 @@ theorem serve_cost (cs : List (Option Nat)) : Pi (s : State) ->
 
 -- 3. The program
 
--- At most 56 steps for each request, and 30 more.
-theorem answers_cost (cs : List (Option Nat)) : leq (fst (answers_nat_steps cs)) (add (mul (length cs) 56) 30) :=
+-- At most 40 steps for each request, and 18 more.
+theorem answers_cost (cs : List (Option Nat)) : leq (fst (answers_nat_steps cs)) (add (mul (length cs) 40) 18) :=
   let r : Nat * State := answers_nat_steps_loop2 cs ((nil, nil), nil) in
-  let m : Nat := mul (length cs) 56 in
-  let e1 : add (add (fst r) 0) (add 11 (fst (answers_nat_steps_loop3 (snd (snd r)) nil))) =
-      add 12 (serve_steps cs ((nil, nil), nil)) :=
-    trans (ap (fun (z : Nat) => add (add (fst r) 0) (add 11 z)) (turn_answers (snd (snd r)) nil))
-      (trans (ap (fun (z : Nat) => add z (add 12 (for_answers (snd r)))) (nat_add_zero_r (fst r)))
-        (nat_add_swap (fst r) 12 (for_answers (snd r)))) in
-  transport (fun (z : Nat) => leq (add 17 z) (add m 30)) (sym e1)
-    (transport (fun (z : Nat) => leq (add 29 (serve_steps cs ((nil, nil), nil))) z) (nat_add_swap 29 m 1)
+  let m : Nat := mul (length cs) 40 in
+  let e1 : add (fst r) (fst (answers_nat_steps_loop3 (snd (snd r)) nil)) = succ (serve_steps cs ((nil, nil), nil)) :=
+    trans (ap (fun (z : Nat) => add (fst r) z) (turn_answers (snd (snd r)) nil))
+      (nat_add_swap (fst r) 1 (for_answers (snd r))) in
+  transport (fun (z : Nat) => leq (add 16 z) (add m 18)) (sym e1)
+    (transport (fun (z : Nat) => leq (add 17 (serve_steps cs ((nil, nil), nil))) z) (nat_add_swap 17 m 1)
       (serve_cost cs ((nil, nil), nil)))
 
 -- The program is linear in the number of requests.
 theorem answers_linear : GrowsLike (fun n => n) length (fun cs => fst (answers_nat_steps cs)) :=
-  (56, (30, answers_cost))
+  (40, (18, answers_cost))

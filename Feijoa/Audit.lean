@@ -1226,6 +1226,10 @@ example : ∀ (K : Nat) {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy
     Feijoa.Extract.IRExpr.uses.steps i e ≤ e.nodes * (K + 2) :=
   @Feijoa.Extract.IRExpr.uses_steps_le
 
+example : ∀ (K : Nat) {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A) (i : Nat), i + e.depth ≤ K →
+    Feijoa.Extract.IRExpr.direct.steps i e ≤ e.nodes * (K + 2) :=
+  @Feijoa.Extract.IRExpr.direct_steps_le
+
 example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A), Feijoa.Extract.IRExpr.isValue.steps e ≤ e.nodes :=
   @Feijoa.Extract.IRExpr.isValue_steps_le
 
@@ -1652,6 +1656,7 @@ example :
 #print axioms Feijoa.Extract.IRExpr.optIndex_nodes_le
 #print axioms Feijoa.Extract.IRMem.isAt_steps_le
 #print axioms Feijoa.Extract.IRExpr.uses_steps_le
+#print axioms Feijoa.Extract.IRExpr.direct_steps_le
 #print axioms Feijoa.Extract.IRExpr.isValue_steps_le
 #print axioms Feijoa.Extract.IRExpr.fits_steps_le
 #print axioms Feijoa.Extract.IRExpr.counter?_steps_le
