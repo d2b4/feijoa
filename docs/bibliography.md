@@ -1140,6 +1140,12 @@ The Haskell containers developers. `Data.Map.Internal`, in containers 0.7, commi
 
 Maps in order as size balanced binary trees. `takeWhileAntitone` takes any test that goes down with the keys, and leaves that condition to the user. `Programs.OrderedMap` has the same general form and asks for a proof ([comparison](experiments/m12-12-ordered-maps.md#how-others-offer-it)). Read: the comments on `lookupGE` and `takeWhileAntitone` and the note on the implementation. Stored copy: `sha256:541dd92c62307a6543edbc0269af44d95973b4de647149a75c5660697e5c2e56`.
 
+### Kellison et al. 2023
+
+Ariel E. Kellison, Andrew W. Appel, Mohit Tekriwal and David Bindel. *LAProof: A Library of Formal Proofs of Accuracy and Correctness for Linear Algebra Programs.* ARITH 2023. [doi:10.1109/ARITH58626.2023.00021](https://doi.org/10.1109/ARITH58626.2023.00021) · [author copy](https://www.cs.princeton.edu/~appel/papers/LAProof.pdf)
+
+A Rocq library that holds matrices as lists of rows, over any type of entries, and proves that its operations agree with MathComp's. It says why it takes lists and not MathComp's matrices ([comparison](design/program-library.md#matrices-are-lists-of-rows)). Read: section III, on its functional models and their connection to MathComp, and the part of the conclusion on why it uses lists. Stored: `sha256:58ad59aea33338e838e955a41e67be4a8bec8c73fa72184b6087da862267d6cd`.
+
 ### Lammich 2013
 
 Peter Lammich. *Automatic Data Refinement.* ITP 2013, LNCS 7998, pp. 84–99, 2013. [doi:10.1007/978-3-642-39634-2_9](https://doi.org/10.1007/978-3-642-39634-2_9)
