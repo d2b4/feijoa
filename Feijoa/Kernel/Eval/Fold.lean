@@ -79,7 +79,7 @@ theorem lastWith_true (T k : TmEval) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
 theorem lastWith_false (T k : TmEval) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
     lastWith T k false Φ Γ t = k Φ Γ t := rfl
 
-macro "tail" : tactic => `(tactic| repeat' first
+local macro "tail" : tactic => `(tactic| repeat' first
   | exact .tail _ | exact .ok _ rfl
   | exact .ok _ (isConst_of_isNatLit (Bool.and_eq_true_iff.1 ‹_›).1)
   | refine .ite (fun _ => ?_) ?_ | refine .bind _ fun _ => ?_ | split)
