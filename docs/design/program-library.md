@@ -102,7 +102,7 @@ The rule follows from the vision's description of the library: take next the par
 | 3 | **Maps that keep keys in order** | Sorted containers, overlaps of intervals and longest prefixes need it. So trees come up here, as a means | **Done:** `Programs.OrderedMap` and its two implementations ([what they added](#what-maps-in-order-added), [report](../experiments/m12-12-ordered-maps.md)) |
 | 4 | **Checkers of answers** from other programs, with one worked case | The shortest theorems, and slowness matters least | Tried and proved for resolution proofs. The [backlog entry on protocols](https://github.com/d2b4/feijoa/issues/464) keeps its label and does not start because of this |
 | 5 | **A queue, with clients written as machines** | It carries state, which every service needs. No module in the sample waits for it | **Done:** `Programs.Queue` and `Programs.Service` ([what they added](#what-the-small-service-added), [report](../experiments/m12-14-small-service.md)) |
-| 6 | **Message formats** | Proof adds much, because someone else chooses the input. They want maps and numbers first | **Done** for formats with one encoding of each value: `Programs.Format`, `Programs.NumberFormat` and `Programs.Wire` |
+| 6 | **Message formats** | Proof adds much, because someone else chooses the input. They want maps and numbers first | **Done** for formats with one encoding of each value: `Programs.Format`, `Programs.NumberFormat`, `Programs.LimitFormat` and `Programs.Wire` |
 | 7 | **Sorting** | Tests already check a sort well | Drafted |
 
 Trees that authors define stop 4 modules in both sortings, three of them syntax such as JSON. They can be built from lists now. Packaging that as an entry is worth doing when the first user needs it.
@@ -215,7 +215,7 @@ Two services in [`examples/services/`](../../examples/services/README.md) take a
 - **Statements with several interfaces stay readable.** Each theorem takes the map and the queue as ordinary arguments, and names no implementation. Nothing here calls for instance arguments.
 - **A format is a value with laws, like a map.** `pair_of`, `either`, `list_of` and `as_type` build formats from formats, so the author of a service proves nothing about bytes. The laws give each value one encoding. That excludes many formats in use, such as Protocol Buffers ([comparison](../experiments/m12-14-small-service.md#how-others-do-it)). A format that others have fixed needs a weaker interface, without the law `enc_dec`. We add it when a program needs it.
 - **An interface needs a way to look without taking.** A client that called `pop`, looked, and kept the old queue took quadratic time, because the fast queue is fast only when each queue is used once. `first` repairs it. Ask of each operation of a new interface what a client loses if it throws the result away.
-- **The laws say nothing about long numbers.** A message with one number of 65,000 digits takes half a second to read (#716), so a format for input that strangers send needs a limit.
+- **Input that strangers send needs a limit on its numbers.** A message with one number of 65,000 digits took half a second to read (#716), and no law shows it. `number_upto` and `list_upto` in `Programs.LimitFormat` stop after some digits, and the limit is in the type of the values.
 
 ## Matrices are lists of rows
 

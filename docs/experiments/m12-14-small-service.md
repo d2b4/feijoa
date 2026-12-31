@@ -10,11 +10,11 @@ The library has the parts from which a user can build a program that answers req
 
 - **What was added:** queues, message formats, and services with a way to prove that one service answers like another, in [`lib/Programs/`](../../lib/Programs/Service.fj). Two example services are in [`examples/services/`](../../examples/services/README.md): a job queue with the commands of [beanstalkd](../bibliography.md#beanstalk-protocol), and a rate limiter.
 - **What it makes possible:** an author writes a short service that is easy to read, as the specification, and a fast one over a map and a queue. One theorem relates a single step of the two. The library then gives the same replies for all requests, on bytes too, also for messages that nobody can read.
-- **How fast it is:** 100,000 jobs, which are 400,000 requests on bytes, take 1.2 s and 177 MB. A program written by hand in Lean takes 0.15 s, so the factor is 8. Most of the difference goes [into the bytes](#where-the-factor-comes-from).
-- **Size:** 1,053 lines and 180 declarations in five modules, without blank and comment lines. The two examples are 778 lines with their proofs.
+- **How fast it is:** 100,000 jobs, which are 400,000 requests on bytes, take 1.3 s and 177 MB. A program written by hand in Lean takes 0.17 s, so the factor is 8. Most of the difference goes [into the bytes](#where-the-factor-comes-from).
+- **Size:** 1,318 lines and 215 declarations in six modules, without blank and comment lines. The two examples are 800 lines with their proofs.
 - **What it assumes:** nothing. No declaration has an axiom.
 - **What is not proved:** time and memory. Nobody has built the loop that connects such a service to a file or a socket.
-- **Defects:** nothing false was accepted. Three causes of slowness were found: #711, #714 and #716.
+- **Defects:** nothing false was accepted. Three causes of slowness were found. #716 is repaired here, and #711 and #714 are open in the extractor.
 
 ## What the proofs cover
 
@@ -28,12 +28,13 @@ The library has the parts from which a user can build a program that answers req
 | On bytes, both answer every input as their specifications do | Proved: `job_server_right`, `limiter_server_right` |
 | A client that writes requests in the format gets the replies of the specification | Proved: `job_server_answers`, `limiter_server_answers` |
 | Every value reads back from its bytes, and only the bytes that the format writes are read | Proved for every format: `decode_enc`, `decode_only` |
+| A reader that refuses long numbers early gives the same answers as one that reads them to the end and then refuses | Proved: `read_most_same`, `read_few_same` |
 | Every byte of the input belongs to a message or to the unfinished rest | Proved: `input_is_frames` |
 | The laws rule out a stack, a queue that loses items, one that says that nothing waits, a format that reads one value from two inputs, and one that does not say where a value ends | Proved: the theorems of `Wrong.fj` |
 | The native programs do what the proofs say | Proved up to `CoreIR`, and [trusted from there](../design/extraction.md). Tested on 32 streams of up to 3,000 messages, some of them spoiled, against models in Python that were written from the description of the format ([tests/services.py](../../tests/services.py)) |
 | **Time** | |
-| The time grows with the number of requests, if the numbers in them are short | **Not proved.** `tests/steps.py` counts the steps for 25, 50 and 100 jobs and for 50, 100 and 200 requests to the rate limiter |
-| The time grows with the length of a message | **It does not** for a message with a long number, which takes [quadratic time](#a-message-that-takes-half-a-second) |
+| The time grows with the number of requests | **Not proved.** `tests/steps.py` counts the steps for 25, 50 and 100 jobs and for 50, 100 and 200 requests to the rate limiter |
+| A message with a very long number takes no longer than others of its length | **Not proved.** `tests/services.py` has a time limit, which the [first version](#a-message-that-took-half-a-second) misses |
 | **Memory** | Measured only, see [below](#times). The rate limiter never forgets a client, so it grows with their number |
 | **The world outside** | Unknown. A connection that stalls, a disk that fails and a restart are outside of the programs |
 
@@ -50,9 +51,9 @@ So a service should take a constant number of steps for each request of bounded 
 
 | Program | Steps for n = 10 | 100 | 1,000 |
 | --- | ---: | ---: | ---: |
-| `day_hash`: n jobs come in, and each is taken, looked at and finished, on bytes | 140,204 | 1,563,699 | 16,441,630 |
+| `day_hash`: n jobs come in, and each is taken, looked at and finished, on bytes | 144,890 | 1,610,595 | 16,910,626 |
 | `day_hash_only`: the same without the bytes | 63,954 | 695,776 | 7,096,575 |
-| `ticks_hash`: n requests of one client to the rate limiter, on bytes, with a limit of n | 25,008 | 250,728 | 2,761,764 |
+| `ticks_hash`: n requests of one client to the rate limiter, on bytes, with a limit of n | 26,568 | 266,328 | 2,917,764 |
 
 ## Times
 
@@ -60,16 +61,16 @@ Native programs compiled with `leanc -O3` on a cloud machine with 4 cores. Each 
 
 | Program | 1,000 | 10,000 | 100,000 |
 | --- | ---: | ---: | ---: |
-| `day_hash`, four requests for each job | 0.012 s | 0.096 s | 1.214 s, 177 MB |
-| Written by hand in Lean | 0.005 s | 0.018 s | 0.150 s, 33 MB |
-| `day_hash_only`: without the bytes | 0.005 s | 0.024 s | 0.229 s, 53 MB |
-| `ticks_hash`, one request for each | 0.004 s | 0.012 s | 0.119 s, 37 MB |
+| `day_hash`, four requests for each job | 0.015 s | 0.108 s | 1.338 s, 177 MB |
+| Written by hand in Lean | 0.007 s | 0.019 s | 0.171 s, 33 MB |
+| `day_hash_only`: without the bytes | 0.006 s | 0.027 s | 0.256 s, 53 MB |
+| `ticks_hash`, one request for each | 0.005 s | 0.014 s | 0.124 s, 37 MB |
 
-The code of `day_hash` is 169 KB of Lean and takes 5 s to compile.
+The code of `day_hash` is 183 KB of Lean and takes 7 s to compile.
 
 ### Where the factor comes from
 
-About a second of the 1.2 s goes into the bytes. A digit of seven bits needs a comparison, a remainder and a quotient by a fixed number, and the extracted program takes 13, 62 and 51 steps for them, where an addition takes 5 (#714). Lists of bytes, with an object for each, are most of the memory.
+About a second of the 1.3 s goes into the bytes. A digit of seven bits needs a comparison, a remainder and a quotient by a fixed number, and the extracted program takes 13, 62 and 51 steps for them, where an addition takes 5 (#714). Lists of bytes, with an object for each, are most of the memory.
 
 ## What testing found that the proofs did not
 
@@ -85,9 +86,11 @@ The interface of queues at first had `pop` and no way to look. The rate limiter 
 
 `Queue` now has `first`, and `drop_front` takes out items while they pass a test. The program became 86 lines shorter and the steps grow in proportion. `tests/steps.py` has the case that was slow.
 
-### A message that takes half a second
+### A message that took half a second
 
-The format of numbers has no limit on their length, and reading adds one digit at a time to a number that grows. One request with a number of 65,000 digits takes 0.54 s, and half the digits take 0.16 s. The count of steps does not show it, because an addition is one step at any length. A frame has at most 65,535 bytes, so this is the worst that one message can do, but a client who sends such messages costs the service roughly 25 times as much for each byte as others do (#716). Protocol Buffers and WebAssembly limit the length of their numbers. We will add a format with a limit in step 2, before the bound, which is false without it.
+The format of numbers has no limit on their length, and reading adds one digit at a time to a number that grows. One request with a number of 65,000 digits took 0.54 s, and half the digits took 0.16 s. The count of steps does not show it, because an addition is one step at any length. So a client who sent such messages cost the service roughly 25 times as much for each byte as others do (#716).
+
+`number_upto` and `list_upto` stop after a given number of digits, as Protocol Buffers and WebAssembly do. The limit is in the type of the values, and the services read their numbers this way, with at most nine digits. A message with a long number is now refused, in about the time that any message of its length takes. `tests/services.py` sends 20 of them to each service within a limit of 8 s, which the first version misses and this one meets with 2 to 3 s.
 
 ## The client written by someone else
 
@@ -122,4 +125,4 @@ None. `Programs.BoolTest`, `Programs.AssocList` and `Programs.FiniteMap` have ne
 
 ## What comes next
 
-Step 2 of this stage: a format with a limit (#716), and a theorem that bounds the steps of a whole run by the number of requests. It waits for the function that counts the steps of an extracted program. After it, stages alternate, so a port from Quince is next.
+Step 2 of this stage: a theorem that bounds the steps of a whole run by the number of requests. It waits for the function that counts the steps of an extracted program. After it, stages alternate, so a port from Quince is next.
