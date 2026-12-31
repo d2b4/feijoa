@@ -4289,6 +4289,7 @@ example :
 #print axioms Feijoa.LSP.analyzeDocument_checkedOk_sound
 #print axioms Feijoa.LSP.handleMessage_checkedOk_sound
 #print axioms Feijoa.LSP.handleRawMessage_checkedOk_sound
+#print axioms Feijoa.LSP.startServerState_inv
 #print axioms Feijoa.LSP.checkDeclsIncremental_complete
 #print axioms Feijoa.LSP.checkSurfaceCharModules_coldPath
 #print axioms Feijoa.LSP.analyzeDocument_checkedOk_complete_cold

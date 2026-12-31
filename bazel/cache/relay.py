@@ -18,7 +18,7 @@ A request is signed when AWS credentials are in the environment. A Claude sessio
 there, and the network proxy signs again.
 
 A variable whose name ends in STORAGE_API_URL is for a worker whose proxy cannot sign, such as an Antigravity
-session. This then asks that API, which the owner runs, for a link to each file. The links can add files to the
+session. This then asks that API, which the sponsor runs, for a link to each file. The links can add files to the
 workers' area but not replace them. The variable with the same name but TOKEN for URL is sent to the API as the
 token. In a session it holds only a placeholder, which the proxy replaces with the real token. How the two names
 begin is up to the environment, because other tools of its owner read them too. If two variables hold an
