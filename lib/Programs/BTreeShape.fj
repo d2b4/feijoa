@@ -1,0 +1,743 @@
+-- Origin: written for Feijoa. A B-tree stays balanced: no row below the root is longer than `hi`, and each
+-- subtree but the last of its row has at least `lo` subtrees.
+--
+-- So the number of entries grows with every level: section 6 proves that a tree with `d` levels has at least
+-- `(lo - 1) ^ d` entries for each subtree of the root but the last.
+
+module Programs.BTreeShape
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Foundations.Naturals
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListRemove
+import Combinatorics.NatDivMod
+import Programs.BoolTest
+import Programs.KeyOrder
+import Programs.BTreeLevel
+import Programs.BTreeRight
+
+-- 1. Halves
+
+theorem half_leq (a : Nat) : Pi (b : Nat) -> leq (add a a) (succ (add b b)) -> leq a b :=
+  match a with
+  | zero => fun _ _ => tt
+  | succ m => fun b =>
+      match b return (b0. leq (add (succ m) (succ m)) (succ (add b0 b0)) -> leq (succ m) b0) with
+      | zero => fun h => transport (fun (n : Nat) => leq n zero) (nat_add_succ_r m m) h
+      | succ n => fun h => half_leq m n
+          (transport (fun (x : Nat) => leq x (succ (succ (add n n)))) (nat_add_succ_r m m)
+            (transport (fun (x : Nat) => leq (add m (succ m)) (succ x)) (nat_add_succ_r n n) h))
+      end
+  end
+
+section Half
+variable (x : Nat)
+include x
+
+def half : Nat := nat_div x 2
+
+theorem half_spec : x = add (add (half x) (half x)) (nat_mod x 2) :=
+  trans (nat_div_mod_spec x 2) (<i> add (add (half x) ((nat_add_zero_r (half x)) @ i)) (nat_mod x 2))
+
+theorem half_below : leq (add (half x) (half x)) x :=
+  transport (fun (n : Nat) => leq (add (half x) (half x)) n) (sym (half_spec x))
+    (leq_add_r (add (half x) (half x)) (nat_mod x 2))
+
+theorem half_above : leq x (succ (add (half x) (half x))) :=
+  let q : Nat := add (half x) (half x) in
+  transport (fun (n : Nat) => leq n (succ q)) (sym (half_spec x))
+    (transport (fun (n : Nat) => leq (add q (nat_mod x 2)) n) (trans (nat_add_succ_r q 0) (<i> succ ((nat_add_zero_r q) @ i)))
+      (leq_add_mono_l q (nat_mod x 2) 1 (nat_mod_lt_r x 2 tt)))
+end Half
+
+theorem leq_add_cancel (k a b : Nat) : leq (add k a) (add k b) -> leq a b :=
+  match k with | zero => fun h => h | succ m => fun h => leq_add_cancel m a b h end
+
+theorem add_two (q : Nat) : add q (succ (succ q)) = succ (succ (add q q)) :=
+  trans (nat_add_succ_r q (succ q)) (<i> succ ((nat_add_succ_r q q) @ i))
+
+-- A row of `x + 2` subtrees, with `hi < x + 2 <= hi + hi`, is cut into `half x + 1` and the rest.
+section Halves
+variable (lo hi x : Nat) (gap : leq (add lo lo) (succ hi)) (a : leq hi (succ x)) (b : leq (succ (succ x)) (add hi hi))
+include lo hi x gap a b
+
+theorem left_low : leq lo (succ (half x)) :=
+  let q : Nat := half x in
+  half_leq lo (succ q)
+    (transport (fun (n : Nat) => leq (add lo lo) (succ (succ n))) (sym (nat_add_succ_r q q))
+      (leq_trans (add lo lo) (succ hi) (succ (succ (succ (add q q)))) gap
+        (leq_trans hi (succ x) (succ (succ (add q q))) a (half_above x))))
+
+theorem left_high : leq (succ (half x)) hi :=
+  let q : Nat := half x in
+  half_leq (succ q) hi (leq_succ_r (add (succ q) (succ q)) (add hi hi)
+    (transport (fun (n : Nat) => leq (succ n) (add hi hi)) (sym (nat_add_succ_r q q))
+      (leq_trans (succ (succ (add q q))) (succ (succ x)) (add hi hi) (half_below x) b)))
+
+theorem rest_sum : add (half x) (sub (succ x) (half x)) = succ x :=
+  let q : Nat := half x in
+  nat_add_sub_r_cancel q (succ x)
+    (leq_succ_r q x (leq_trans q (add q q) x (leq_add_r q q) (half_below x)))
+
+theorem right_low : leq lo (sub (succ x) (half x)) :=
+  let q : Nat := half x in
+  let r : Nat := sub (succ x) q in
+  leq_trans lo (succ q) r (left_low lo hi x gap a b)
+    (leq_add_cancel q (succ q) r
+      (transport (fun (n : Nat) => leq (add q (succ q)) n) (sym (rest_sum lo hi x gap a b))
+        (transport (fun (n : Nat) => leq n (succ x)) (sym (nat_add_succ_r q q)) (half_below x))))
+
+theorem right_high : leq (sub (succ x) (half x)) hi :=
+  let q : Nat := half x in
+  let r : Nat := sub (succ x) q in
+  let e : add q r = succ x := rest_sum lo hi x gap a b in
+  let c : leq r (succ (succ q)) := leq_add_cancel q r (succ (succ q))
+    (transport (fun (n : Nat) => leq n (add q (succ (succ q)))) (sym e)
+      (transport (fun (n : Nat) => leq (succ x) n) (sym (add_two q)) (half_above x))) in
+  half_leq r hi (leq_trans (add r r) (add (succ (succ q)) r) (succ (add hi hi)) (leq_add_mono_r r (succ (succ q)) r c)
+    (transport (fun (n : Nat) => leq (succ (succ n)) (succ (add hi hi))) (sym e) b))
+end Halves
+
+-- 2. Long lists
+
+section Long
+variable {A : U 0}
+
+theorem longer_lt (l : List A) : Pi (n : Nat) -> longer l n = true -> lt n (length l) :=
+  match l with
+  | nil => fun n e => emptyRec _ (false_ne_true e)
+  | cons h t => fun n =>
+      match n return (n0. longer (cons h t) n0 = true -> lt n0 (length (cons h t))) with
+      | zero => fun _ => tt
+      | succ m => fun e => longer_lt t m e
+      end
+  end
+
+theorem lt_longer (l : List A) : Pi (n : Nat) -> lt n (length l) -> longer l n = true :=
+  match l with
+  | nil => fun n h => emptyRec _ h
+  | cons h t => fun n =>
+      match n return (n0. lt n0 (length (cons h t)) -> longer (cons h t) n0 = true) with
+      | zero => fun _ => <i> true
+      | succ m => fun e => lt_longer t m e
+      end
+  end
+
+theorem not_longer_leq (l : List A) : Pi (n : Nat) -> longer l n = false -> leq (length l) n :=
+  match l with
+  | nil => fun n _ => tt
+  | cons h t => fun n =>
+      match n return (n0. longer (cons h t) n0 = false -> leq (length (cons h t)) n0) with
+      | zero => fun e => emptyRec _ (true_ne_false e)
+      | succ m => fun e => not_longer_leq t m e
+      end
+  end
+end Long
+
+theorem full_length {A : U 0} (l : List A) : full l = true -> leq 1 (length l) :=
+  match l with | nil => fun q => false_ne_true q | cons _ _ => fun _ => tt end
+
+-- `n` is at least one, so `n - 1 < m` says `n <= m`.
+theorem pred_lt (n m : Nat) : leq 1 n -> leq n m -> lt (sub n 1) m :=
+  match n return (n0. leq 1 n0 -> leq n0 m -> lt (sub n0 1) m) with
+  | zero => fun h _ => emptyRec _ h
+  | succ k => fun _ h => transport (fun (x : Nat) => leq (succ x) m) (sym (nat_sub_zero_r k)) h
+  end
+
+theorem lt_pred (n m : Nat) : lt (sub n 1) m -> leq n m :=
+  match n return (n0. lt (sub n0 1) m -> leq n0 m) with
+  | zero => fun _ => tt
+  | succ k => fun h => transport (fun (x : Nat) => leq (succ x) m) (nat_sub_zero_r k) h
+  end
+
+theorem leq_pred (n m : Nat) : leq 1 n -> leq m (sub n 1) -> leq (succ m) n :=
+  match n return (n0. leq 1 n0 -> leq m (sub n0 1) -> leq (succ m) n0) with
+  | zero => fun h _ => emptyRec _ h
+  | succ k => fun _ h => transport (fun (x : Nat) => leq m x) (nat_sub_zero_r k) h
+  end
+
+-- 3. Rows in shape
+
+section Shape
+variable {K V : U 0} (T : Level K V) (fit : T.Sub -> Bool)
+include T
+
+def large (x : T.Sub) : Bool := notBool (T.small x)
+
+def firm (l : List (K * T.Sub)) : Bool :=
+  match l with | nil => true | cons h t => andb (large T (snd h)) (firm T t) end
+
+-- At most two subtrees, and none small if there are two.
+def short (l : List (K * T.Sub)) : Bool :=
+  match l with
+  | nil => true
+  | cons c u =>
+      match u with
+      | nil => true
+      | cons e w => match w with | nil => andb (large T (snd c)) (large T (snd e)) | cons _ _ => false end
+      end
+  end
+
+-- What takes the place of a large subtree: something, and nothing small.
+def stout (l : List (K * T.Sub)) : Bool := andb (full l) (firm T l)
+
+def unless_last (t : List (K * T.Sub)) (b : Bool) : Bool := match t with | nil => true | cons _ _ => b end
+
+include fit
+
+-- All subtrees fit, and only the last one may be small.
+def row_fit (l : List (K * T.Sub)) : Bool :=
+  match l with
+  | nil => true
+  | cons h t => andb (fit (snd h)) (andb (unless_last T t (large T (snd h))) (row_fit T fit t))
+  end
+
+def neat (l : List (K * T.Sub)) : Bool := andb (row_fit T fit l) (short T l)
+
+theorem row_fit_intro (h : K * T.Sub) (t : List (K * T.Sub)) (a : fit (snd h) = true) (b : large T (snd h) = true)
+    (c : row_fit T fit t = true) : row_fit T fit (cons h t) = true :=
+  andb_intro (fit (snd h)) (andb (unless_last T t (large T (snd h))) (row_fit T fit t)) a
+    (andb_intro (unless_last T t (large T (snd h))) (row_fit T fit t)
+      (match t return (t0. unless_last T t0 (large T (snd h)) = true) with | nil => <i> true | cons _ _ => b end) c)
+
+theorem row_fit_one (h : K * T.Sub) (a : fit (snd h) = true) : row_fit T fit (cons h nil) = true :=
+  andb_intro (fit (snd h)) true a (<i> true)
+
+theorem row_fit_head (h : K * T.Sub) (t : List (K * T.Sub)) (e : row_fit T fit (cons h t) = true) :
+    fit (snd h) = true :=
+  andb_left (fit (snd h)) (andb (unless_last T t (large T (snd h))) (row_fit T fit t)) e
+
+theorem row_fit_large (h g : K * T.Sub) (t : List (K * T.Sub)) (e : row_fit T fit (cons h (cons g t)) = true) :
+    large T (snd h) = true :=
+  andb_left (large T (snd h)) (row_fit T fit (cons g t))
+    (andb_right (fit (snd h)) (andb (large T (snd h)) (row_fit T fit (cons g t))) e)
+
+theorem row_fit_tail (h : K * T.Sub) (t : List (K * T.Sub)) (e : row_fit T fit (cons h t) = true) :
+    row_fit T fit t = true :=
+  andb_right (unless_last T t (large T (snd h))) (row_fit T fit t)
+    (andb_right (fit (snd h)) (andb (unless_last T t (large T (snd h))) (row_fit T fit t)) e)
+
+theorem row_fit_app (t : List (K * T.Sub)) (b : row_fit T fit t = true) (l : List (K * T.Sub)) :
+    row_fit T fit l = true -> firm T l = true -> row_fit T fit (app l t) = true :=
+  match l with
+  | nil => fun _ _ => b
+  | cons h u => fun a c =>
+      row_fit_intro T fit h (app u t) (row_fit_head T fit h u a) (andb_left (large T (snd h)) (firm T u) c)
+        (row_fit_app T fit t b u (row_fit_tail T fit h u a) (andb_right (large T (snd h)) (firm T u) c))
+  end
+
+theorem row_fit_app_right (t l : List (K * T.Sub)) : row_fit T fit (app l t) = true -> row_fit T fit t = true :=
+  match l with
+  | nil => fun e => e
+  | cons h u => fun e => row_fit_app_right T fit t u (row_fit_tail T fit h (app u t) e)
+  end
+
+theorem row_fit_app_left (t : List (K * T.Sub)) (l : List (K * T.Sub)) : row_fit T fit (app l t) = true ->
+    row_fit T fit l = true :=
+  match l with
+  | nil => fun _ => <i> true
+  | cons h u =>
+      (match u return (u0. (row_fit T fit (app u0 t) = true -> row_fit T fit u0 = true) ->
+          row_fit T fit (app (cons h u0) t) = true -> row_fit T fit (cons h u0) = true) with
+       | nil => fun _ e => row_fit_one T fit h (row_fit_head T fit h t e)
+       | cons g v => fun ih e =>
+           row_fit_intro T fit h (cons g v) (row_fit_head T fit h (app (cons g v) t) e)
+             (row_fit_large T fit h g (app v t) e) (ih (row_fit_tail T fit h (app (cons g v) t) e))
+       end) (row_fit_app_left T fit t u)
+  end
+
+theorem neat_two (c e : K * T.Sub) (a : fit (snd c) = true) (b : fit (snd e) = true) (d : large T (snd c) = true)
+    (f : large T (snd e) = true) : neat T fit (cons c (cons e nil)) = true :=
+  andb_intro (row_fit T fit (cons c (cons e nil))) (andb (large T (snd c)) (large T (snd e)))
+    (row_fit_intro T fit c (cons e nil) a d (row_fit_one T fit e b)) (andb_intro (large T (snd c)) (large T (snd e)) d f)
+
+theorem neat_one (c : K * T.Sub) (a : fit (snd c) = true) : neat T fit (cons c nil) = true :=
+  andb_intro (row_fit T fit (cons c nil)) true (row_fit_one T fit c a) (<i> true)
+
+theorem neat_row (l : List (K * T.Sub)) (e : neat T fit l = true) : row_fit T fit l = true :=
+  andb_left (row_fit T fit l) (short T l) e
+
+theorem neat_short (l : List (K * T.Sub)) (e : neat T fit l = true) : short T l = true :=
+  andb_right (row_fit T fit l) (short T l) e
+end Shape
+
+theorem short_length {K V : U 0} (T : Level K V) (l : List (K * T.Sub)) : short T l = true -> leq (length l) 2 :=
+  match l with
+  | nil => fun _ => tt
+  | cons c u =>
+      match u return (u0. short T (cons c u0) = true -> leq (length (cons c u0)) 2) with
+      | nil => fun _ => tt
+      | cons e w =>
+          match w return (w0. short T (cons c (cons e w0)) = true -> leq (length (cons c (cons e w0))) 2) with
+          | nil => fun _ => tt
+          | cons _ _ => fun q => emptyRec _ (false_ne_true q)
+          end
+      end
+  end
+
+-- 4. What a level has to satisfy
+
+-- `Fit T R m` says that the operations of `T` keep the shape, and that a large subtree has `m` entries or more.
+structure Fit {K V : U 0} {O : KeyOrder K} (T : Level K V) (R : Right O T) (m : Nat) : U 0 where
+  fit : T.Sub -> Bool;
+  heavy : Pi (s : K) -> Pi (x : T.Sub) -> fit x = true -> T.small x = false -> leq m (length (R.list_in s x));
+  new_fit : Pi (k : K) -> Pi (r : Option V) -> neat T fit (T.new_in k r) = true;
+  alter_fit : Pi (k : K) -> Pi (f : Option V -> Option V) -> Pi (b : Bool) -> Pi (s : K) -> Pi (x : T.Sub) ->
+    fit x = true -> neat T fit (T.alter_in k f b s x) = true;
+  join_fit : Pi (s : K) -> Pi (x : T.Sub) -> Pi (r : K) -> Pi (y : T.Sub) -> fit x = true -> fit y = true ->
+    neat T fit (T.join s x r y) = true;
+  join_stout : Pi (s : K) -> Pi (x : T.Sub) -> Pi (r : K) -> Pi (y : T.Sub) -> fit x = true -> fit y = true ->
+    T.small y = false -> stout T (T.join s x r y) = true
+end
+
+def lowest_fit {K V : U 0} (O : KeyOrder K) : Fit (@lowest K V O) (lowest_right O) 1 := Fit_mk
+  (fun _ => true)
+  (fun _ _ _ _ => tt)
+  (fun k r => match r return (r0. neat (@lowest K V O) (fun _ => true) (one k r0) = true) with
+    | inl v => <i> true
+    | inr _ => <i> true
+    end)
+  (fun k f b s x _ =>
+    match b return (b0. neat (@lowest K V O) (fun _ => true) (low_alter O k f b0 s x) = true) with
+    | true =>
+        match O.leqb s k return (c. neat (@lowest K V O) (fun _ => true)
+            (match c with | true => one s (f (some x)) | false => before k (f none) (s, x) end) = true) with
+        | true => match f (some x) return (r. neat (@lowest K V O) (fun _ => true) (one s r) = true) with
+          | inl v => <i> true
+          | inr _ => <i> true
+          end
+        | false => match f none return (r. neat (@lowest K V O) (fun _ => true) (before k r (s, x)) = true) with
+          | inl v => <i> true
+          | inr _ => <i> true
+          end
+        end
+    | false => match f none return (r. neat (@lowest K V O) (fun _ => true) (cons (s, x) (one k r)) = true) with
+      | inl v => <i> true
+      | inr _ => <i> true
+      end
+    end)
+  (fun _ _ _ _ _ _ => <i> true)
+  (fun _ _ _ _ _ _ _ => <i> true)
+
+-- 5. The operations of a row keep the shape
+
+section RowFit
+variable {K V : U 0} {O : KeyOrder K} (T : Level K V) {R : Right O T} {m : Nat} (F : Fit T R m)
+include F
+
+def fits (l : List (K * T.Sub)) : Bool := row_fit T F.fit l
+
+theorem small_false (x : T.Sub) (e : large T x = true) : T.small x = false :=
+  (match T.small x return (b. notBool b = true -> b = false) with
+   | true => fun q => emptyRec _ (false_ne_true q)
+   | false => fun _ => <i> false
+   end) e
+
+theorem large_small (x : T.Sub) (e : T.small x = false) : large T x = true := <i> notBool (e @ i)
+
+-- 5.1 `settle`
+
+theorem join_length (c g : K * T.Sub) (a : F.fit (snd c) = true) (b : F.fit (snd g) = true) :
+    leq (length (T.join (fst c) (snd c) (fst g) (snd g))) 2 :=
+  let j : List (K * T.Sub) := T.join (fst c) (snd c) (fst g) (snd g) in
+  short_length T j (neat_short T F.fit j (F.join_fit (fst c) (snd c) (fst g) (snd g) a b))
+
+theorem settle_join_fit (c g : K * T.Sub) (a : F.fit (snd c) = true) (t : List (K * T.Sub)) :
+    fits T F (cons g t) = true -> fits T F (app (T.join (fst c) (snd c) (fst g) (snd g)) t) = true :=
+  let j : List (K * T.Sub) := T.join (fst c) (snd c) (fst g) (snd g) in
+  match t return (t0. fits T F (cons g t0) = true -> fits T F (app j t0) = true) with
+  | nil => fun b => trans (<i> fits T F ((app_nil j) @ i))
+      (neat_row T F.fit j (F.join_fit (fst c) (snd c) (fst g) (snd g) a (row_fit_head T F.fit g nil b)))
+  | cons e u => fun b =>
+      let gf : F.fit (snd g) = true := row_fit_head T F.fit g (cons e u) b in
+      row_fit_app T F.fit (cons e u) (row_fit_tail T F.fit g (cons e u) b) j
+        (neat_row T F.fit j (F.join_fit (fst c) (snd c) (fst g) (snd g) a gf))
+        (andb_right (full j) (firm T j) (F.join_stout (fst c) (snd c) (fst g) (snd g) a gf
+          (small_false T F (snd g) (row_fit_large T F.fit g e u b))))
+  end
+
+theorem settle_one_fit (c : K * T.Sub) (a : F.fit (snd c) = true) (t : List (K * T.Sub)) (b : fits T F t = true) :
+    fits T F (settle O T (cons c nil) t) = true :=
+  (match T.small (snd c) return (q. T.small (snd c) = q -> fits T F (match q with
+      | true => match t with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end
+      | false => cons c t
+      end) = true) with
+   | true => fun _ =>
+       (match t return (t1. fits T F t1 = true ->
+           fits T F (match t1 with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end) = true) with
+        | nil => fun _ => row_fit_one T F.fit c a
+        | cons g t0 => fun b0 => settle_join_fit T F c g a t0 b0
+        end) b
+   | false => fun e => row_fit_intro T F.fit c t a (large_small T F (snd c) e) b
+   end) (<i> T.small (snd c))
+
+theorem settle_one_length (c : K * T.Sub) (a : F.fit (snd c) = true) (t : List (K * T.Sub)) (b : fits T F t = true) :
+    leq (length (settle O T (cons c nil) t)) (succ (length t)) :=
+  match T.small (snd c) return (q. leq (@length.{0} (K * T.Sub) (match q with
+      | true => match t with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end
+      | false => cons c t
+      end)) (succ (length t))) with
+  | true =>
+      (match t return (t1. fits T F t1 = true ->
+          leq (@length.{0} (K * T.Sub) (match t1 with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end))
+            (succ (length t1))) with
+       | nil => fun _ => tt
+       | cons g t0 => fun b0 =>
+           let j : List (K * T.Sub) := T.join (fst c) (snd c) (fst g) (snd g) in
+           transport (fun (n : Nat) => leq n (add 2 (length t0))) (sym (length_app j t0))
+             (leq_add_mono_r (length j) 2 (length t0) (join_length T F c g a (row_fit_head T F.fit g t0 b0)))
+       end) b
+  | false => leq_refl (length t)
+  end
+
+theorem settle_join_long (c g e : K * T.Sub) (u : List (K * T.Sub)) (a : F.fit (snd c) = true)
+    (b : fits T F (cons g (cons e u)) = true) :
+    leq (length (cons g (cons e u))) (length (app (T.join (fst c) (snd c) (fst g) (snd g)) (cons e u))) :=
+  let j : List (K * T.Sub) := T.join (fst c) (snd c) (fst g) (snd g) in
+  let s : stout T j = true := F.join_stout (fst c) (snd c) (fst g) (snd g) a
+    (row_fit_head T F.fit g (cons e u) b) (small_false T F (snd g) (row_fit_large T F.fit g e u b)) in
+  transport (fun (n : Nat) => leq (length (cons g (cons e u))) n) (sym (length_app j (cons e u)))
+    (leq_add_mono_r 1 (length j) (length (cons e u)) (full_length j (andb_left (full j) (firm T j) s)))
+
+theorem settle_small_long (c : K * T.Sub) (a : F.fit (snd c) = true) (t : List (K * T.Sub)) :
+    fits T F t = true -> leq 2 (length t) ->
+      leq (length t)
+        (@length.{0} (K * T.Sub) (match t with
+          | nil => cons c nil
+          | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0
+          end)) :=
+  match t with
+  | nil => fun _ _ => tt
+  | cons g t0 =>
+      match t0 return (t1. fits T F (cons g t1) = true -> leq 2 (length (cons g t1)) ->
+          leq (length (cons g t1)) (length (app (T.join (fst c) (snd c) (fst g) (snd g)) t1))) with
+      | nil => fun _ d => emptyRec _ d
+      | cons e u => fun b _ => settle_join_long T F c g e u a b
+      end
+  end
+
+-- The row does not get shorter if it has two subtrees or more.
+theorem settle_one_long (c : K * T.Sub) (a : F.fit (snd c) = true) (t : List (K * T.Sub)) (b : fits T F t = true)
+    (d : leq 2 (length t)) : leq (length t) (length (settle O T (cons c nil) t)) :=
+  match T.small (snd c) return (q. leq (length t) (@length.{0} (K * T.Sub) (match q with
+      | true => match t with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end
+      | false => cons c t
+      end))) with
+  | true => settle_small_long T F c a t b d
+  | false => leq_succ_r (length t) (length t) (leq_refl (length t))
+  end
+
+theorem settle_fit (r t : List (K * T.Sub)) (a : neat T F.fit r = true) (b : fits T F t = true) :
+    fits T F (settle O T r t) = true :=
+  (match r return (r0. neat T F.fit r0 = true -> fits T F (settle O T r0 t) = true) with
+   | nil => fun _ => b
+   | cons c u =>
+       match u return (u0. neat T F.fit (cons c u0) = true -> fits T F (settle O T (cons c u0) t) = true) with
+       | nil => fun a0 => settle_one_fit T F c (row_fit_head T F.fit c nil (neat_row T F.fit (cons c nil) a0)) t b
+       | cons e w =>
+           match w return (w0. neat T F.fit (cons c (cons e w0)) = true ->
+               fits T F (settle O T (cons c (cons e w0)) t) = true) with
+           | nil => fun a0 =>
+               let l : List (K * T.Sub) := cons c (cons e nil) in
+               let s : andb (large T (snd c)) (large T (snd e)) = true := neat_short T F.fit l a0 in
+               row_fit_app T F.fit t b l (neat_row T F.fit l a0)
+                 (andb_intro (large T (snd c)) (andb (large T (snd e)) true) (andb_left (large T (snd c)) (large T (snd e)) s)
+                   (andb_intro (large T (snd e)) true (andb_right (large T (snd c)) (large T (snd e)) s) (<i> true)))
+           | cons x y => fun a0 => emptyRec _ (false_ne_true (neat_short T F.fit (cons c (cons e (cons x y))) a0))
+           end
+       end
+   end) a
+
+theorem settle_length (r t : List (K * T.Sub)) (a : neat T F.fit r = true) (b : fits T F t = true) :
+    leq (length (settle O T r t)) (add 2 (length t)) :=
+  let n : Nat := length t in
+  let up : leq (succ n) (succ (succ n)) := leq_succ_r n n (leq_refl n) in
+  (match r return (r0. neat T F.fit r0 = true -> leq (length (settle O T r0 t)) (succ (succ n))) with
+   | nil => fun _ => leq_succ_r n (succ n) (leq_succ_r n n (leq_refl n))
+   | cons c u =>
+       match u return (u0. neat T F.fit (cons c u0) = true -> leq (length (settle O T (cons c u0) t)) (succ (succ n))) with
+       | nil => fun a0 => leq_trans (length (settle O T (cons c nil) t)) (succ n) (succ (succ n))
+           (settle_one_length T F c (row_fit_head T F.fit c nil (neat_row T F.fit (cons c nil) a0)) t b) up
+       | cons e w =>
+           match w return (w0. neat T F.fit (cons c (cons e w0)) = true ->
+               leq (length (settle O T (cons c (cons e w0)) t)) (succ (succ n))) with
+           | nil => fun _ => leq_refl n
+           | cons x y => fun a0 => emptyRec _ (false_ne_true (neat_short T F.fit (cons c (cons e (cons x y))) a0))
+           end
+       end
+   end) a
+
+-- 5.2 `link`
+
+theorem link_fit (w : List (K * T.Sub)) (b : fits T F w = true) (l : List (K * T.Sub)) : fits T F l = true ->
+    (fits T F (link O T l w) = true) * leq (length (link O T l w)) (add (length l) (length w)) :=
+  match l with
+  | nil => fun _ => (b, leq_refl (length w))
+  | cons h t =>
+      (match t return (t0. (fits T F t0 = true ->
+            (fits T F (link O T t0 w) = true) * leq (length (link O T t0 w)) (add (length t0) (length w))) ->
+          fits T F (cons h t0) = true ->
+            (fits T F (link O T (cons h t0) w) = true) * leq (length (link O T (cons h t0) w)) (add (length (cons h t0)) (length w))) with
+       | nil => fun _ a => (settle_one_fit T F h (row_fit_head T F.fit h nil a) w b,
+                            settle_one_length T F h (row_fit_head T F.fit h nil a) w b)
+       | cons g u => fun ih a =>
+           let r : (fits T F (link O T (cons g u) w) = true)
+               * leq (length (link O T (cons g u) w)) (add (length (cons g u)) (length w)) :=
+             ih (row_fit_tail T F.fit h (cons g u) a) in
+           (row_fit_intro T F.fit h (link O T (cons g u) w) (row_fit_head T F.fit h (cons g u) a)
+              (row_fit_large T F.fit h g u a) (fst r), snd r)
+       end) (link_fit T F w b t)
+  end
+
+theorem link_long (w : List (K * T.Sub)) (b : fits T F w = true) (d : leq 2 (length w)) (l : List (K * T.Sub)) :
+    fits T F l = true -> leq (length w) (length (link O T l w)) :=
+  match l with
+  | nil => fun _ => leq_refl (length w)
+  | cons h t =>
+      (match t return (t0. (fits T F t0 = true -> leq (length w) (length (link O T t0 w))) ->
+          fits T F (cons h t0) = true -> leq (length w) (length (link O T (cons h t0) w))) with
+       | nil => fun _ a => settle_one_long T F h (row_fit_head T F.fit h nil a) w b d
+       | cons g u => fun ih a =>
+           leq_succ_r (length w) (length (link O T (cons g u) w)) (ih (row_fit_tail T F.fit h (cons g u) a))
+       end) (link_long T F w b d t)
+  end
+
+-- 5.3 `row_alter`
+
+theorem row_alter_fit (k : K) (f : Option V -> Option V) (l : List (K * T.Sub)) : fits T F l = true ->
+    (fits T F (row_alter O T k f l) = true) * leq (length (row_alter O T k f l)) (add 2 (length l)) :=
+  match l with
+  | nil => fun _ => (neat_row T F.fit (T.new_in k (f none)) (F.new_fit k (f none)),
+                     short_length T (T.new_in k (f none)) (neat_short T F.fit (T.new_in k (f none)) (F.new_fit k (f none))))
+  | cons h t => fun a =>
+      let g : F.fit (snd h) = true := row_fit_head T F.fit h t a in
+      let c : fits T F t = true := row_fit_tail T F.fit h t a in
+      let at : Pi (b : Bool) -> neat T F.fit (T.alter_in k f b (fst h) (snd h)) = true := fun b => F.alter_fit k f b (fst h) (snd h) g in
+      let up : leq (add 2 (length t)) (add 3 (length t)) := leq_succ_r (length t) (length t) (leq_refl (length t)) in
+      let here_fit : Pi (b : Bool) -> (fits T F (settle O T (T.alter_in k f b (fst h) (snd h)) t) = true)
+          * leq (length (settle O T (T.alter_in k f b (fst h) (snd h)) t)) (add 3 (length t)) := fun b =>
+        (settle_fit T F (T.alter_in k f b (fst h) (snd h)) t (at b) c,
+         leq_trans (length (settle O T (T.alter_in k f b (fst h) (snd h)) t)) (add 2 (length t)) (add 3 (length t))
+           (settle_length T F (T.alter_in k f b (fst h) (snd h)) t (at b) c) up) in
+      match O.leqb k (fst h) return (b. (fits T F (alter_step O T R k f b h t) = true)
+          * leq (length (alter_step O T R k f b h t)) (add 3 (length t))) with
+      | true => here_fit true
+      | false =>
+          (match t return (t0. ((fits T F (settle O T (T.alter_in k f false (fst h) (snd h)) t0) = true)
+                * leq (length (settle O T (T.alter_in k f false (fst h) (snd h)) t0)) (add 3 (length t0))) ->
+              (fits T F (cons h t0) = true) ->
+              ((fits T F (row_alter O T k f t0) = true) * leq (length (row_alter O T k f t0)) (add 2 (length t0))) ->
+              (fits T F (alter_step O T R k f false h t0) = true)
+                * leq (length (alter_step O T R k f false h t0)) (add 3 (length t0))) with
+           | nil => fun q _ _ => q
+           | cons e u => fun _ a0 ih =>
+               (row_fit_intro T F.fit h (row_alter O T k f (cons e u)) (row_fit_head T F.fit h (cons e u) a0)
+                  (row_fit_large T F.fit h e u a0) (fst ih), snd ih)
+           end) (here_fit false) a (row_alter_fit T F k f t c)
+      end
+  end
+
+-- 5.4 The number of entries
+
+theorem row_heavy (t : List (K * T.Sub)) : Pi (h : K * T.Sub) -> fits T F (cons h t) = true ->
+    leq (mul (length t) m) (length (row_list O T R (cons h t))) :=
+  match t with
+  | nil => fun h _ => tt
+  | cons g u => fun h a =>
+      let x : List (K * V) := R.list_in (fst h) (snd h) in
+      let y : List (K * V) := row_list O T R (cons g u) in
+      transport (fun (n : Nat) => leq (add m (mul (length u) m)) n) (sym (length_app x y))
+        (leq_add_mono m (length x) (mul (length u) m) (length y)
+          (F.heavy (fst h) (snd h) (row_fit_head T F.fit h (cons g u) a)
+            (small_false T F (snd h) (row_fit_large T F.fit h g u a)))
+          (row_heavy T F u g (row_fit_tail T F.fit h (cons g u) a)))
+  end
+end RowFit
+
+-- 6. The next level
+
+theorem succ_pred (n : Nat) : leq 1 n -> n = succ (pred n) :=
+  match n with | zero => fun h => emptyRec _ h | succ m => fun _ => <i> succ m end
+
+theorem leq_eq_r (k m n : Nat) (e : m = n) (h : leq k n) : leq k m := transport (fun (x : Nat) => leq k x) (sym e) h
+theorem leq_eq_l (k m n : Nat) (e : m = n) (h : leq n k) : leq m k := transport (fun (x : Nat) => leq x k) (sym e) h
+theorem zero_not_one (n : Nat) (e : 0 = n) (h : leq 1 n) : Empty := leq_eq_r 1 0 n e h
+
+section NodeFit
+variable {K V : U 0} {O : KeyOrder K} (lo hi : Nat) (two : leq 2 lo) (gap : leq (add lo lo) (succ hi))
+variable (T : Level K V) {R : Right O T} {m : Nat} (F : Fit T R m)
+include lo hi two gap
+
+theorem hi_three : leq 3 hi := leq_trans 4 (add lo lo) (succ hi) (leq_add_mono 2 lo 2 lo two two) gap
+theorem hi_two : leq 2 hi := leq_trans 2 3 hi (leq_succ_r 2 2 (leq_refl 2)) (hi_three lo hi two gap)
+theorem hi_one : leq 1 hi := leq_trans 1 2 hi tt (hi_two lo hi two gap)
+theorem lo_one : leq 1 lo := leq_trans 1 2 lo tt two
+
+theorem half_down (x : Nat) : leq (half x) x :=
+  leq_trans (half x) (add (half x) (half x)) x (leq_add_r (half x) (half x)) (half_below x)
+
+include F
+
+-- A row can be a subtree of the next level if it is in shape and has `hi` subtrees or fewer.
+def node_fit (l : List (K * T.Sub)) : Bool := andb (fits T F l) (nat_leqb (length l) hi)
+
+theorem node_fit_intro (l : List (K * T.Sub)) (a : fits T F l = true) (b : leq (length l) hi) :
+    node_fit lo hi two gap T F l = true :=
+  andb_intro (fits T F l) (nat_leqb (length l) hi) a (leq_nat_leqb (length l) hi b)
+
+theorem node_fit_row (l : List (K * T.Sub)) (e : node_fit lo hi two gap T F l = true) : fits T F l = true :=
+  andb_left (fits T F l) (nat_leqb (length l) hi) e
+
+theorem node_fit_length (l : List (K * T.Sub)) (e : node_fit lo hi two gap T F l = true) : leq (length l) hi :=
+  nat_leqb_leq (length l) hi (andb_right (fits T F l) (nat_leqb (length l) hi) e)
+
+theorem node_large (l : List (K * T.Sub)) (h : leq lo (length l)) : large (node O lo hi T) l = true :=
+  let e : longer l (sub lo 1) = true := lt_longer l (sub lo 1) (pred_lt lo (length l) (lo_one lo hi two gap) h) in
+  <i> notBool (notBool (e @ i))
+
+theorem node_long (l : List (K * T.Sub)) (e : (node O lo hi T).small l = false) : leq lo (length l) :=
+  (match longer l (sub lo 1) return (b. longer l (sub lo 1) = b -> notBool b = false -> leq lo (length l)) with
+   | true => fun q _ => lt_pred lo (length l) (longer_lt l (sub lo 1) q)
+   | false => fun _ n => emptyRec _ (true_ne_false n)
+   end) (<i> longer l (sub lo 1)) e
+
+-- What `pack` promises: a neat row, with nothing small in it if the old row had `lo` subtrees or more.
+def well_packed (r : List (K * List (K * T.Sub))) : Bool := neat (node O lo hi T) (node_fit lo hi two gap T F) r
+
+theorem two_packed (c e : K * List (K * T.Sub)) (a : fits T F (snd c) = true) (b : fits T F (snd e) = true)
+    (cl : leq lo (length (snd c))) (ch : leq (length (snd c)) hi) (el : leq lo (length (snd e)))
+    (eh : leq (length (snd e)) hi) :
+    (well_packed lo hi two gap T F (cons c (cons e nil)) = true) * (stout (node O lo hi T) (cons c (cons e nil)) = true) :=
+  let N : Level K V := node O lo hi T in
+  let x : large N (snd c) = true := node_large lo hi two gap T F (snd c) cl in
+  let y : large N (snd e) = true := node_large lo hi two gap T F (snd e) el in
+  (neat_two N (node_fit lo hi two gap T F) c e (node_fit_intro lo hi two gap T F (snd c) a ch)
+     (node_fit_intro lo hi two gap T F (snd e) b eh) x y,
+   andb_intro (large N (snd c)) (andb (large N (snd e)) true) x (andb_intro (large N (snd e)) true y (<i> true)))
+
+-- `u` is what `cut` leaves for the second subtree.
+def cut_at (s : K) (h : K * T.Sub) (t : List (K * T.Sub)) (n : Nat) (u : List (K * T.Sub)) : List (K * List (K * T.Sub)) :=
+  match u with
+  | nil => cons (s, cons h t) nil
+  | cons g v => cons (last_key (take n t) (fst h), cons h (take n t)) (cons (s, cons g v) nil)
+  end
+
+theorem cut_at_fit (s : K) (h : K * T.Sub) (t : List (K * T.Sub)) (x : Nat)
+    (a : leq hi (succ x)) (b : leq (succ (succ x)) (add hi hi)) (ll : length (take (half x) t) = half x)
+    (u : List (K * T.Sub)) : fits T F (app (cons h (take (half x) t)) u) = true -> length u = sub (succ x) (half x) ->
+      (well_packed lo hi two gap T F (cut_at lo hi two gap T F s h t (half x) u) = true)
+        * (stout (node O lo hi T) (cut_at lo hi two gap T F s h t (half x) u) = true) :=
+  match u with
+  | nil => fun _ z => emptyRec _ (zero_not_one (sub (succ x) (half x)) z
+      (leq_trans 1 lo (sub (succ x) (half x)) (lo_one lo hi two gap) (right_low lo hi x gap a b)))
+  | cons g v => fun k z =>
+      two_packed lo hi two gap T F (last_key (take (half x) t) (fst h), cons h (take (half x) t)) (s, cons g v)
+        (row_fit_app_left T F.fit (cons g v) (cons h (take (half x) t)) k)
+        (row_fit_app_right T F.fit (cons g v) (cons h (take (half x) t)) k)
+        (leq_eq_r lo (length (cons h (take (half x) t))) (succ (half x)) (<i> succ (ll @ i)) (left_low lo hi x gap a b))
+        (leq_eq_l hi (length (cons h (take (half x) t))) (succ (half x)) (<i> succ (ll @ i)) (left_high lo hi x gap a b))
+        (leq_eq_r lo (length (cons g v)) (sub (succ x) (half x)) z (right_low lo hi x gap a b))
+        (leq_eq_l hi (length (cons g v)) (sub (succ x) (half x)) z (right_high lo hi x gap a b))
+  end
+
+theorem cut_fit (s : K) (h : K * T.Sub) (t : List (K * T.Sub)) (x : Nat) (e : length t = succ x)
+    (a : leq hi (succ x)) (b : leq (succ (succ x)) (add hi hi)) (f : fits T F (cons h t) = true) :
+    (well_packed lo hi two gap T F (cut O lo hi T s (half x) h t) = true)
+      * (stout (node O lo hi T) (cut O lo hi T s (half x) h t) = true) :=
+  let n : Nat := half x in
+  let p : app (cons h (take n t)) (drop n t) = cons h t := <i> cons h ((app_take_drop n t) @ i) in
+  let nt : leq n (length t) := leq_eq_r n (length t) (succ x) e (leq_succ_r n x (half_down lo hi two gap x)) in
+  cut_at_fit lo hi two gap T F s h t x a b (trans (length_take n t) (nat_min_l n (length t) nt)) (drop n t)
+    (trans (<i> fits T F (p @ i)) f) (trans (length_drop n t) (<i> sub (e @ i) n))
+
+theorem one_packed (s : K) (l : List (K * T.Sub)) (f : fits T F l = true) (a : leq (length l) hi) :
+    (well_packed lo hi two gap T F (cons (s, l) nil) = true)
+      * (leq lo (length l) -> stout (node O lo hi T) (cons (s, l) nil) = true) :=
+  (neat_one (node O lo hi T) (node_fit lo hi two gap T F) (s, l) (node_fit_intro lo hi two gap T F l f a),
+   fun b => andb_intro (large (node O lo hi T) l) true (node_large lo hi two gap T F l b) (<i> true))
+
+theorem pack_fit (s : K) (l : List (K * T.Sub)) : fits T F l = true -> leq (length l) (add hi hi) ->
+    (well_packed lo hi two gap T F (pack O lo hi T s l) = true)
+      * (leq lo (length l) -> stout (node O lo hi T) (pack O lo hi T s l) = true) :=
+  match l with
+  | nil => fun _ _ => (<i> true, fun h => emptyRec _ (leq_trans 1 lo 0 (lo_one lo hi two gap) h))
+  | cons h t => fun f b =>
+      (match longer t (sub hi 1) return (c. longer t (sub hi 1) = c ->
+          (well_packed lo hi two gap T F (match c with
+            | true => cut O lo hi T s (nat_div (pred (length t)) 2) h t
+            | false => cons (s, cons h t) nil
+            end) = true)
+          * (leq lo (succ (length t)) -> stout (node O lo hi T) (match c with
+            | true => cut O lo hi T s (nat_div (pred (length t)) 2) h t
+            | false => cons (s, cons h t) nil
+            end) = true)) with
+       | true => fun e =>
+           let x : Nat := pred (length t) in
+           let a : leq hi (length t) := lt_pred hi (length t) (longer_lt t (sub hi 1) e) in
+           let p : length t = succ x := succ_pred (length t) (leq_trans 1 hi (length t) (hi_one lo hi two gap) a) in
+           let r : (well_packed lo hi two gap T F (cut O lo hi T s (half x) h t) = true)
+               * (stout (node O lo hi T) (cut O lo hi T s (half x) h t) = true) :=
+             cut_fit lo hi two gap T F s h t x p (transport (fun (z : Nat) => leq hi z) p a)
+               (transport (fun (z : Nat) => leq (succ z) (add hi hi)) p b) f in
+           (fst r, fun _ => snd r)
+       | false => fun e =>
+           one_packed lo hi two gap T F s (cons h t) f
+             (leq_pred hi (length t) (hi_one lo hi two gap) (not_longer_leq t (sub hi 1) e))
+       end) (<i> longer t (sub hi 1))
+  end
+
+def node_shape : Fit (node O lo hi T) (node_right O lo hi T R) (mul (sub lo 1) m) := Fit_mk
+  (node_fit lo hi two gap T F)
+  (fun s l a e =>
+    (match l return (l0. fits T F l0 = true -> leq lo (length l0) ->
+        leq (mul (sub lo 1) m) (length (row_list O T R l0))) with
+     | nil => fun _ h => emptyRec _ (leq_trans 1 lo 0 (lo_one lo hi two gap) h)
+     | cons h t => fun f d =>
+         leq_trans (mul (sub lo 1) m) (mul (length t) m) (length (row_list O T R (cons h t)))
+           (leq_mul_mono_l (sub lo 1) (length t) m (pred_lt lo (succ (length t)) (lo_one lo hi two gap) d))
+           (row_heavy T F t h f)
+     end) (node_fit_row lo hi two gap T F l a) (node_long lo hi two gap T F l e))
+  (fun k r =>
+    let n : neat T F.fit (T.new_in k r) = true := F.new_fit k r in
+    fst (pack_fit lo hi two gap T F k (T.new_in k r) (neat_row T F.fit (T.new_in k r) n)
+      (leq_trans (length (T.new_in k r)) 2 (add hi hi) (short_length T (T.new_in k r) (neat_short T F.fit (T.new_in k r) n))
+        (leq_trans 2 hi (add hi hi) (hi_two lo hi two gap) (leq_add_r hi hi)))))
+  (fun k f b s l a =>
+    let r : (fits T F (row_alter O T k f l) = true) * leq (length (row_alter O T k f l)) (add 2 (length l)) :=
+      row_alter_fit T F k f l (node_fit_row lo hi two gap T F l a) in
+    let n : K := raise b k s in
+    transport (fun (w : List (K * T.Sub)) => well_packed lo hi two gap T F (pack O lo hi T n w) = true)
+      (sym (row_change_alter O T k f l))
+      (fst (pack_fit lo hi two gap T F n (row_alter O T k f l) (fst r)
+        (leq_trans (length (row_alter O T k f l)) (add 2 (length l)) (add hi hi) (snd r)
+          (leq_add_mono 2 hi (length l) hi (hi_two lo hi two gap) (node_fit_length lo hi two gap T F l a))))))
+  (fun s l r w a b =>
+    let k : (fits T F (link O T l w) = true) * leq (length (link O T l w)) (add (length l) (length w)) :=
+      link_fit T F w (node_fit_row lo hi two gap T F w b) l (node_fit_row lo hi two gap T F l a) in
+    fst (pack_fit lo hi two gap T F r (link O T l w) (fst k)
+      (leq_trans (length (link O T l w)) (add (length l) (length w)) (add hi hi) (snd k)
+        (leq_add_mono (length l) hi (length w) hi (node_fit_length lo hi two gap T F l a)
+          (node_fit_length lo hi two gap T F w b)))))
+  (fun s l r w a b e =>
+    let bf : fits T F w = true := node_fit_row lo hi two gap T F w b in
+    let af : fits T F l = true := node_fit_row lo hi two gap T F l a in
+    let k : (fits T F (link O T l w) = true) * leq (length (link O T l w)) (add (length l) (length w)) :=
+      link_fit T F w bf l af in
+    let d : leq lo (length w) := node_long lo hi two gap T F w e in
+    snd (pack_fit lo hi two gap T F r (link O T l w) (fst k)
+      (leq_trans (length (link O T l w)) (add (length l) (length w)) (add hi hi) (snd k)
+        (leq_add_mono (length l) hi (length w) hi (node_fit_length lo hi two gap T F l a)
+          (node_fit_length lo hi two gap T F w b))))
+      (leq_trans lo (length w) (length (link O T l w)) d
+        (link_long T F w bf (leq_trans 2 lo (length w) two d) l af)))
+end NodeFit
+
+def levels_fit {K V : U 0} (O : KeyOrder K) (lo hi : Nat) (two : leq 2 lo) (gap : leq (add lo lo) (succ hi)) (d : Nat) :
+    Fit (@levels K V O lo hi d) (levels_right O lo hi d) (nat_pow (sub lo 1) d) :=
+  match d with
+  | zero => lowest_fit O
+  | succ e => node_shape lo hi two gap (levels O lo hi e) (levels_fit O lo hi two gap e)
+  end

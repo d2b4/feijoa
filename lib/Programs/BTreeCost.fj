@@ -1,0 +1,253 @@
+-- Origin: written for Feijoa. How many times a look-up or a change in `Programs.BTree` compares two keys.
+--
+-- For a map with `n` entries, `b_tree` compares at most `92 + n / 117649` times in a look-up and at most
+-- `98 + n / 117649` times in a change (section 4). Up to 100,000 entries that is less than 100 times.
+--
+-- The counts are functions written beside the program, with one more for every comparison that the program
+-- makes. No theorem ties them to the program: that they count what it does is for the reader to check. They
+-- also leave out the other work. Between two comparisons of a look-up there is a fixed amount of it. A
+-- change also cuts and joins rows, at most twice at each level, and those rows have at most 32 subtrees.
+-- What the extracted programs take is measured in docs/experiments/m12-12-ordered-maps.md.
+
+module Programs.BTreeCost
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Foundations.Naturals
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyOrder
+import Programs.FiniteMap
+import Programs.OrderedMap
+import Programs.BTreeLevel
+import Programs.BTreeRight
+import Programs.BTreeShape
+import Programs.BTree
+
+-- 1. The counts
+
+structure Count {K V : U 0} (T : Level K V) : U 0 where
+  find_n : K -> K -> T.Sub -> Nat;                                 -- for `T.find_in k s x`
+  alter_n : K -> Bool -> K -> T.Sub -> Nat                         -- for `T.alter_in k f b s x`
+end
+
+section RowCount
+variable {K V : U 0} (O : KeyOrder K) (T : Level K V) (C : Count T)
+include O C
+
+-- `row_find` compares `k` with every separator but the last one until one is not below it.
+def row_find_n (k : K) (l : List (K * T.Sub)) : Nat :=
+  match l with
+  | nil => 0
+  | cons h t =>
+      match t with
+      | nil => C.find_n k (fst h) (snd h)
+      | cons _ _ => succ (match O.leqb k (fst h) with | true => C.find_n k (fst h) (snd h) | false => row_find_n O T C k t end)
+      end
+  end
+
+-- `row_alter` compares `k` with the last separator too.
+def row_alter_n (k : K) (l : List (K * T.Sub)) : Nat :=
+  match l with
+  | nil => 0
+  | cons h t => succ (match O.leqb k (fst h) with
+      | true => C.alter_n k true (fst h) (snd h)
+      | false => match t with | nil => C.alter_n k false (fst h) (snd h) | cons _ _ => row_alter_n O T C k t end
+      end)
+  end
+end RowCount
+
+def lowest_count {K V : U 0} (O : KeyOrder K) : Count (@lowest K V O) := Count_mk
+  (fun k s _ => match O.leqb k s with | true => 2 | false => 1 end)
+  (fun _ b _ _ => match b with | true => 1 | false => 0 end)
+
+def levels_count {K V : U 0} (O : KeyOrder K) (lo hi : Nat) (d : Nat) : Count (@levels K V O lo hi d) :=
+  match d with
+  | zero => lowest_count O
+  | succ e => Count_mk
+      (fun k _ l => row_find_n O (levels O lo hi e) (levels_count O lo hi e) k l)
+      (fun k _ _ l => row_alter_n O (levels O lo hi e) (levels_count O lo hi e) k l)
+  end
+
+-- 2. Bounds for a row
+
+section RowBound
+variable {K V : U 0} (O : KeyOrder K) (T : Level K V) {R : Right O T} {m : Nat} (F : Fit T R m) (C : Count T) (c : Nat)
+
+theorem row_find_n_leq (b : Pi (k s : K) -> Pi (x : T.Sub) -> F.fit x = true -> leq (C.find_n k s x) c)
+    (k : K) (l : List (K * T.Sub)) : fits T F l = true -> leq (row_find_n O T C k l) (add (pred (length l)) c) :=
+  match l with
+  | nil => fun _ => tt
+  | cons h t =>
+      (match t return (t0. (fits T F t0 = true -> leq (row_find_n O T C k t0) (add (pred (length t0)) c)) ->
+          fits T F (cons h t0) = true -> leq (row_find_n O T C k (cons h t0)) (add (length t0) c)) with
+       | nil => fun _ a => b k (fst h) (snd h) (row_fit_head T F.fit h nil a)
+       | cons g u => fun ih a =>
+           match O.leqb k (fst h) return (q. leq (match q with
+               | true => C.find_n k (fst h) (snd h)
+               | false => row_find_n O T C k (cons g u)
+               end) (add (length u) c)) with
+           | true => leq_trans (C.find_n k (fst h) (snd h)) c (add (length u) c)
+               (b k (fst h) (snd h) (row_fit_head T F.fit h (cons g u) a)) (leq_add_l (length u) c)
+           | false => ih (row_fit_tail T F.fit h (cons g u) a)
+           end
+       end) (row_find_n_leq O T F C c b k t)
+  end
+
+theorem row_alter_n_leq (b : Pi (k : K) -> Pi (q : Bool) -> Pi (s : K) -> Pi (x : T.Sub) -> F.fit x = true ->
+      leq (C.alter_n k q s x) c)
+    (k : K) (l : List (K * T.Sub)) : fits T F l = true -> leq (row_alter_n O T C k l) (add (length l) c) :=
+  match l with
+  | nil => fun _ => tt
+  | cons h t => fun a =>
+      let g : F.fit (snd h) = true := row_fit_head T F.fit h t a in
+      let one : Pi (q : Bool) -> leq (C.alter_n k q (fst h) (snd h)) (add (length t) c) := fun q =>
+        leq_trans (C.alter_n k q (fst h) (snd h)) c (add (length t) c) (b k q (fst h) (snd h) g) (leq_add_l (length t) c) in
+      match O.leqb k (fst h) return (q. leq (match q with
+          | true => C.alter_n k true (fst h) (snd h)
+          | false => match t with | nil => C.alter_n k false (fst h) (snd h) | cons _ _ => row_alter_n O T C k t end
+          end) (add (length t) c)) with
+      | true => one true
+      | false =>
+          (match t return (t0. leq (C.alter_n k false (fst h) (snd h)) (add (length t0) c) ->
+              leq (row_alter_n O T C k t0) (add (length t0) c) ->
+              leq (match t0 with | nil => C.alter_n k false (fst h) (snd h) | cons _ _ => row_alter_n O T C k t0 end)
+                (add (length t0) c)) with
+           | nil => fun p _ => p
+           | cons _ _ => fun _ p => p
+           end) (one false) (row_alter_n_leq O T F C c b k t (row_fit_tail T F.fit h t a))
+      end
+  end
+end RowBound
+
+-- 3. Bounds for the map, for any number of levels
+
+def find_most (hi d : Nat) : Nat := match d with | zero => 2 | succ e => add (pred hi) (find_most hi e) end
+def alter_most_n (hi d : Nat) : Nat := match d with | zero => 1 | succ e => add hi (alter_most_n hi e) end
+
+theorem pred_mono (m : Nat) : Pi (n : Nat) -> leq m n -> leq (pred m) (pred n) :=
+  match m with
+  | zero => fun _ _ => tt
+  | succ a => fun n => match n with | zero => fun h => emptyRec _ h | succ b => fun h => h end
+  end
+
+theorem levels_find_leq {K V : U 0} (O : KeyOrder K) (lo hi : Nat) (two : leq 2 lo) (gap : leq (add lo lo) (succ hi))
+    (d : Nat) : Pi (k s : K) -> Pi (x : (@levels K V O lo hi d).Sub) -> (levels_fit O lo hi two gap d).fit x = true ->
+    leq ((levels_count O lo hi d).find_n k s x) (find_most hi d) :=
+  match d with
+  | zero => fun k s _ _ => match O.leqb k s return (q. leq (match q with | true => 2 | false => 1 end) 2) with
+    | true => tt
+    | false => tt
+    end
+  | succ e => fun k _ l a =>
+      let T : Level K V := levels O lo hi e in
+      let F : Fit T (levels_right O lo hi e) (nat_pow (sub lo 1) e) := levels_fit O lo hi two gap e in
+      leq_trans (row_find_n O T (levels_count O lo hi e) k l) (add (pred (length l)) (find_most hi e)) (find_most hi (succ e))
+        (row_find_n_leq O T F (levels_count O lo hi e) (find_most hi e) (levels_find_leq O lo hi two gap e) k l
+          (node_fit_row lo hi two gap T F l a))
+        (leq_add_mono_r (pred (length l)) (pred hi) (find_most hi e)
+          (pred_mono (length l) hi (node_fit_length lo hi two gap T F l a)))
+  end
+
+theorem levels_alter_leq {K V : U 0} (O : KeyOrder K) (lo hi : Nat) (two : leq 2 lo) (gap : leq (add lo lo) (succ hi))
+    (d : Nat) : Pi (k : K) -> Pi (q : Bool) -> Pi (s : K) -> Pi (x : (@levels K V O lo hi d).Sub) ->
+    (levels_fit O lo hi two gap d).fit x = true ->
+    leq ((levels_count O lo hi d).alter_n k q s x) (alter_most_n hi d) :=
+  match d with
+  | zero => fun _ q _ _ _ => match q return (q0. leq (match q0 with | true => 1 | false => 0 end) 1) with
+    | true => tt
+    | false => tt
+    end
+  | succ e => fun k _ _ l a =>
+      let T : Level K V := levels O lo hi e in
+      let F : Fit T (levels_right O lo hi e) (nat_pow (sub lo 1) e) := levels_fit O lo hi two gap e in
+      leq_trans (row_alter_n O T (levels_count O lo hi e) k l) (add (length l) (alter_most_n hi e)) (alter_most_n hi (succ e))
+        (row_alter_n_leq O T F (levels_count O lo hi e) (alter_most_n hi e) (levels_alter_leq O lo hi two gap e) k l
+          (node_fit_row lo hi two gap T F l a))
+        (leq_add_mono_r (length l) hi (alter_most_n hi e) (node_fit_length lo hi two gap T F l a))
+  end
+
+theorem sub_leq (b : Nat) : Pi (n a : Nat) -> leq n (add a b) -> leq (sub n b) a :=
+  match b with
+  | zero => fun n a h => transport (fun (x : Nat) => leq x a) (sym (nat_sub_zero_r n))
+      (transport (fun (x : Nat) => leq n x) (nat_add_zero_r a) h)
+  | succ c => fun n a =>
+      match n return (n0. leq n0 (add a (succ c)) -> leq (sub n0 (succ c)) a) with
+      | zero => fun _ => tt
+      | succ m => fun h => sub_leq c m a (transport (fun (x : Nat) => leq (succ m) x) (nat_add_succ_r a c) h)
+      end
+  end
+
+theorem length_pred (n b c : Nat) (h : leq c (add n b)) : leq c (add (pred n) (succ b)) :=
+  (match n return (n0. leq c (add n0 b) -> leq c (add (pred n0) (succ b))) with
+   | zero => fun h0 => leq_succ_r c b h0
+   | succ a => fun h0 => transport (fun (x : Nat) => leq c x) (sym (nat_add_succ_r a b)) h0
+   end) h
+
+section Bounds
+variable {K V : U 0} (O : KeyOrder K) (lo hi : Nat) (two : leq 2 lo) (gap : leq (add lo lo) (succ hi)) (d : Nat)
+variable (m : BTree O lo hi two gap d V)
+include O lo hi two gap d
+
+theorem root_heavy (l : @Row K V O lo hi two gap d) : root_fit O lo hi two gap d l = true ->
+    leq (mul (pred (length l)) (nat_pow (sub lo 1) d)) (length (root_list O lo hi two gap d l)) :=
+  match l with
+  | nil => fun _ => tt
+  | cons h t => fun a => row_heavy (Tree O lo hi two gap d) (tree_fit O lo hi two gap d) t h a
+  end
+
+include m
+
+def tree_size : Nat := length (root_entries O lo hi two gap d (fst m))
+
+-- Every subtree of the root but the last has `(lo - 1) ^ d` entries or more.
+theorem root_length : leq (mul (pred (length (fst m))) (nat_pow (sub lo 1) d)) (tree_size O lo hi two gap d m) :=
+  transport (fun (l : List (K * V)) => leq (mul (pred (length (fst m))) (nat_pow (sub lo 1) d)) (length l))
+    (sym (root_entries_list O lo hi two gap d (fst m) (snd m)))
+    (root_heavy O lo hi two gap d (fst m) (made_fit O lo hi two gap d (fst m) (snd m)))
+
+def tree_find_n (k : K) : Nat := row_find_n O (Tree O lo hi two gap d) (levels_count O lo hi d) k (fst m)
+
+def tree_alter_n (k : K) : Nat := row_alter_n O (Tree O lo hi two gap d) (levels_count O lo hi d) k (fst m)
+
+theorem tree_find_leq (k : K) :
+    leq (tree_find_n O lo hi two gap d m k) (add (pred (length (fst m))) (find_most hi d)) :=
+  row_find_n_leq O (Tree O lo hi two gap d) (tree_fit O lo hi two gap d) (levels_count O lo hi d) (find_most hi d)
+    (levels_find_leq O lo hi two gap d) k (fst m) (made_fit O lo hi two gap d (fst m) (snd m))
+
+theorem tree_alter_leq (k : K) :
+    leq (tree_alter_n O lo hi two gap d m k) (add (pred (length (fst m))) (succ (alter_most_n hi d))) :=
+  length_pred (length (fst m)) (alter_most_n hi d) (tree_alter_n O lo hi two gap d m k)
+    (row_alter_n_leq O (Tree O lo hi two gap d) (tree_fit O lo hi two gap d) (levels_count O lo hi d) (alter_most_n hi d)
+      (levels_alter_leq O lo hi two gap d) k (fst m) (made_fit O lo hi two gap d (fst m) (snd m)))
+
+-- What a count has beyond `c` is at most the number of entries divided by `(lo - 1) ^ d`.
+theorem beyond (n c : Nat) (h : leq n (add (pred (length (fst m))) c)) :
+    leq (mul (sub n c) (nat_pow (sub lo 1) d)) (tree_size O lo hi two gap d m) :=
+  leq_trans (mul (sub n c) (nat_pow (sub lo 1) d)) (mul (pred (length (fst m))) (nat_pow (sub lo 1) d))
+    (tree_size O lo hi two gap d m)
+    (leq_mul_mono_l (sub n c) (pred (length (fst m))) (nat_pow (sub lo 1) d) (sub_leq c n (pred (length (fst m))) h))
+    (root_length O lo hi two gap d m)
+end Bounds
+
+-- 4. Bounds for `b_tree`
+
+-- `BTree O 8 16 tt tt 6 V` is `(b_tree O).Map V`.
+section Final
+variable {K V : U 0} (O : KeyOrder K) (m : BTree O 8 16 tt tt 6 V) (k : K)
+include O m
+
+def size : Nat := length ((b_tree O).entries V m)
+
+include k
+
+def find_count : Nat := tree_find_n O 8 16 tt tt 6 m k
+def alter_count : Nat := tree_alter_n O 8 16 tt tt 6 m k
+
+theorem find_count_leq : leq (mul (sub (find_count O m k) 92) (nat_pow 7 6)) (size O m) :=
+  beyond O 8 16 tt tt 6 m (find_count O m k) 92 (tree_find_leq O 8 16 tt tt 6 m k)
+
+theorem alter_count_leq : leq (mul (sub (alter_count O m k) 98) (nat_pow 7 6)) (size O m) :=
+  beyond O 8 16 tt tt 6 m (alter_count O m k) 98 (tree_alter_leq O 8 16 tt tt 6 m k)
+end Final

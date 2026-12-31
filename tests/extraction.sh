@@ -3163,6 +3163,47 @@ words = [[r.randrange(97, 123) for _ in range(4)] for _ in range(n)]
 run("distinct_words", [words], distinct(words))
 PY
 
+echo "  -> The ordered maps of lib/Programs agree with Python, and their time grows no faster than it should (#678)"
+# Reads lib/.
+run_cmds_parallel "'$feijoa_bin' extract --root lib --root examples/ordered_maps examples/ordered_maps/Runs.fj --entry OrderedExamples.Runs.run_tree --output '$scratch/run_tree.lean'"
+compile_native_parallel "$scratch" run_tree:run_tree.lean
+# 100,000 writes and then 100,000 other commands take about a second. An early draft went through the whole map
+# to find the last entry up to a key, though all its proofs passed. With it they take more than 20 seconds.
+python3 - "$scratch" <<'PY'
+import bisect, json, random, subprocess, sys
+
+scratch, r = sys.argv[1], random.Random(1)
+
+def check(writes, n, space, wide):
+    held, keys, todo, answers = {}, [], [], []
+    for c in range(writes + n):
+        kind, a, b = 0 if c < writes else r.choice([0, 0, 0, 1, 1, 2, 3, 4, 5]), r.randrange(space), r.randrange(space)
+        if kind == 5:
+            b = a + r.randrange(wide)
+        todo.append([kind, [a, b]])
+        i = bisect.bisect_left(keys, a)
+        if kind == 0:
+            if a not in held:
+                keys.insert(i, a)
+            held[a] = b
+        elif kind == 1:
+            if held.pop(a, None) is not None:
+                keys.pop(i)
+        else:
+            j = bisect.bisect_right(keys, a)
+            found = {2: keys[i:j], 3: keys[i:i + 1], 4: keys[max(j - 1, 0):j],
+                     5: keys[i:bisect.bisect_left(keys, b)]}[kind]
+            answers.append([[k, held[k]] for k in found])
+    answers.append([[k, held[k]] for k in keys])
+    p = subprocess.run([f"{scratch}/run_tree"], input=json.dumps([todo]), capture_output=True, text=True, timeout=20)
+    if p.returncode != 0 or json.loads(p.stdout) != answers[::-1]:
+        sys.exit(f"ERROR: native run_tree on {str(todo)[:200]} gave exit {p.returncode}, {p.stdout[:200]} {p.stderr[:200]}")
+
+for _ in range(40):
+    check(0, r.randrange(400), r.choice([5, 30, 200]), 20)
+check(100000, 100000, 10 ** 9, 10 ** 5)
+PY
+
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'
 import json, pathlib, subprocess, sys

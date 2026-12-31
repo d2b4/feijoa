@@ -1,0 +1,251 @@
+-- Origin: written for Feijoa. The program of a B-tree with a fixed number of levels.
+--
+-- `Programs.BTree` makes an ordered map of it. `Programs.BTreeRight` proves that every operation does to the
+-- entries what the simple list of `Programs.OrderedList` does, and `Programs.BTreeShape` that the tree stays
+-- balanced.
+
+module Programs.BTreeLevel
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Foundations.Naturals
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListRemove
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.KeyOrder
+import Programs.AssocList
+import Programs.SortedList
+import Programs.FiniteMap hiding (drop)
+import Programs.OrderedMap
+
+-- 1. Cutting a list
+
+-- More than `n` elements.
+def longer {A : U 0} (l : List A) : Nat -> Bool :=
+  match l with
+  | nil => fun _ => false
+  | cons _ t => fun n => match n with | zero => true | succ m => longer t m end
+  end
+
+-- The elements of `done` in front of `l`, the first one last.
+def undo {A : U 0} (done : List A) : List A -> List A :=
+  match done with | nil => fun l => l | cons h t => fun l => undo t (cons h l) end
+
+-- 2. Rows and levels
+
+-- A row is a list of subtrees, each with a separator: a key that none of the keys in the subtree is above,
+-- and that all keys in the later subtrees are above. `Level` has what a row needs from its subtrees.
+structure Level (K V : U 0) : U 1 where
+  Sub : U 0;                                                      -- the subtrees
+  find_in : K -> K -> Sub -> Option V;
+  new_in : K -> Option V -> List (K * Sub);                       -- the row for at most one entry
+  alter_in : K -> (Option V -> Option V) -> Bool -> K -> Sub -> List (K * Sub);
+  small : Sub -> Bool;                                            -- to be joined with its neighbour
+  join : K -> Sub -> K -> Sub -> List (K * Sub);
+  first_in : (K -> Bool) -> K -> Sub -> Option (K * V);
+  last_in : (K -> Bool) -> K -> Sub -> Option (K * V);
+  between_in : (K -> Bool) -> (K -> Bool) -> K -> Sub -> List (K * V) -> List (K * V)
+end
+
+def one {K V : U 0} (k : K) (r : Option V) : List (K * V) :=
+  match r with | inl v => cons (k, v) nil | inr _ => nil end
+
+-- An entry in front of another, if there is one.
+def before {K V : U 0} (k : K) (r : Option V) (h : K * V) : List (K * V) :=
+  match r with | inl v => cons (k, v) (cons h nil) | inr _ => cons h nil end
+
+section Row
+variable {K V : U 0} (O : KeyOrder K) (T : Level K V)
+include O T
+
+-- The last subtree needs no comparison.
+def here (k s : K) (t : List (K * T.Sub)) : Bool :=
+  match t with | nil => true | cons _ _ => O.leqb k s end
+
+def row_find (k : K) (l : List (K * T.Sub)) : Option V :=
+  match l with
+  | nil => none
+  | cons h t => match here O T k (fst h) t with | true => T.find_in k (fst h) (snd h) | false => row_find O T k t end
+  end
+
+-- `r` takes the place of a subtree in front of `t`.
+def settle (r t : List (K * T.Sub)) : List (K * T.Sub) :=
+  match r with
+  | nil => t
+  | cons c u =>
+      match u with
+      | nil =>
+          match T.small (snd c) with
+          | true => match t with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end
+          | false => cons c t
+          end
+      | cons _ _ => cons c (app u t)
+      end
+  end
+
+-- The row `l` in front of `m`. The last subtree of `l` may be small, and then it is joined with the first of `m`.
+def link (l m : List (K * T.Sub)) : List (K * T.Sub) :=
+  match l with
+  | nil => m
+  | cons h t => match t with | nil => settle O T (cons h nil) m | cons _ _ => cons h (link O T t m) end
+  end
+
+-- Where the change happens: in the first subtree if `k` is not above its separator, and in the last one if
+-- there is no other place. The answer says which of the two it is.
+def spot (b : Bool) (t : List (K * T.Sub)) : Option Bool :=
+  match b with | true => some true | false => match t with | nil => some false | cons _ _ => none end end
+
+def row_alter (k : K) (f : Option V -> Option V) (l : List (K * T.Sub)) : List (K * T.Sub) :=
+  match l with
+  | nil => T.new_in k (f none)
+  | cons h t =>
+      match spot O T (O.leqb k (fst h)) t with
+      | inl b => settle O T (T.alter_in k f b (fst h) (snd h)) t
+      | inr _ => cons h (row_alter O T k f t)
+      end
+  end
+
+-- `row_alter` as a loop, which takes about four fifths of the time. The proofs are about `row_alter`.
+def row_loop (k : K) (f : Option V -> Option V) (l : List (K * T.Sub)) : List (K * T.Sub) -> List (K * T.Sub) :=
+  match l with
+  | nil => fun done => undo done (T.new_in k (f none))
+  | cons h t => fun done =>
+      match spot O T (O.leqb k (fst h)) t with
+      | inl b => undo done (settle O T (T.alter_in k f b (fst h) (snd h)) t)
+      | inr _ => row_loop O T k f t (cons h done)
+      end
+  end
+
+def row_change (k : K) (f : Option V -> Option V) (l : List (K * T.Sub)) : List (K * T.Sub) := row_loop O T k f l nil
+
+theorem row_loop_alter (k : K) (f : Option V -> Option V) (l : List (K * T.Sub)) : Pi (done : List (K * T.Sub)) ->
+    row_loop O T k f l done = undo done (row_alter O T k f l) :=
+  match l with
+  | nil => fun done => <i> undo done (T.new_in k (f none))
+  | cons h t => fun done =>
+      match spot O T (O.leqb k (fst h)) t return (r.
+          (match r with
+           | inl b => undo done (settle O T (T.alter_in k f b (fst h) (snd h)) t)
+           | inr _ => row_loop O T k f t (cons h done)
+           end) = undo done (match r with
+             | inl b => settle O T (T.alter_in k f b (fst h) (snd h)) t
+             | inr _ => cons h (row_alter O T k f t)
+             end)) with
+      | inl b => <i> undo done (settle O T (T.alter_in k f b (fst h) (snd h)) t)
+      | inr _ => row_loop_alter O T k f t (cons h done)
+      end
+  end
+
+theorem row_change_alter (k : K) (f : Option V -> Option V) (l : List (K * T.Sub)) :
+    row_change O T k f l = row_alter O T k f l := row_loop_alter O T k f l nil
+
+def row_first (p : K -> Bool) (l : List (K * T.Sub)) : Option (K * V) :=
+  match l with
+  | nil => none
+  | cons h t =>
+      match p (fst h) with
+      | true => match T.first_in p (fst h) (snd h) with | inl e => some e | inr _ => row_first O T p t end
+      | false => row_first O T p t
+      end
+  end
+
+-- The subtrees that can have a key that passes both tests, the last one first, in front of `done`: those whose
+-- separator passes `p`, up to the first whose separator fails `q`.
+def row_back (p q : K -> Bool) (l : List (K * T.Sub)) : List (K * T.Sub) -> List (K * T.Sub) :=
+  match l with
+  | nil => fun done => done
+  | cons h t => fun done =>
+      match p (fst h) with
+      | true => match q (fst h) with | true => row_back O T p q t (cons h done) | false => cons h done end
+      | false => row_back O T p q t done
+      end
+  end
+
+def row_try (q : K -> Bool) (l : List (K * T.Sub)) : Option (K * V) :=
+  match l with
+  | nil => none
+  | cons h t => match T.last_in q (fst h) (snd h) with | inl e => some e | inr _ => row_try O T q t end
+  end
+
+-- The entry is in one of the first two subtrees that `row_try` looks at.
+def row_last (q : K -> Bool) (l : List (K * T.Sub)) : Option (K * V) :=
+  row_try O T q (row_back O T (fun _ => true) q l nil)
+
+def row_put (p q : K -> Bool) (l : List (K * T.Sub)) : List (K * V) -> List (K * V) :=
+  match l with
+  | nil => fun rest => rest
+  | cons h t => fun rest => row_put O T p q t (T.between_in p q (fst h) (snd h) rest)
+  end
+
+def row_between (p q : K -> Bool) (rest : List (K * V)) (l : List (K * T.Sub)) : List (K * V) :=
+  row_put O T p q (row_back O T p q l nil) rest
+end Row
+
+-- 3. The lowest level: the subtrees are values, and the separators are their keys
+
+def lowest {K V : U 0} (O : KeyOrder K) : Level K V := Level_mk
+  V
+  (fun k s x => match O.leqb k s with | true => match O.leqb s k with | true => some x | false => none end | false => none end)
+  one
+  (fun k f b s x =>
+    match b with
+    | true =>
+        match O.leqb s k with
+        | true => one s (f (some x))
+        | false => before k (f none) (s, x)
+        end
+    | false => cons (s, x) (one k (f none))
+    end)
+  (fun _ => false)
+  (fun s x r y => cons (s, x) (cons (r, y) nil))
+  (fun p s x => match p s with | true => some (s, x) | false => none end)
+  (fun p s x => match p s with | true => some (s, x) | false => none end)
+  (fun p q s x rest => match andb (p s) (q s) with | true => cons (s, x) rest | false => rest end)
+
+-- 4. The next level: the subtrees are rows
+
+section Node
+variable {K V : U 0} (O : KeyOrder K) (lo hi : Nat) (T : Level K V)
+
+-- The last separator of the row `l`, or `s` if it is empty.
+def last_key {X : U 0} (l : List (K * X)) : K -> K :=
+  match l with | nil => fun s => s | cons h t => fun _ => last_key t (fst h) end
+
+include O lo hi T
+
+-- Two rows in place of `cons h t`, the first with `n` more subtrees than `h`.
+def cut (s : K) (n : Nat) (h : K * T.Sub) (t : List (K * T.Sub)) : List (K * List (K * T.Sub)) :=
+  match drop n t with
+  | nil => cons (s, cons h t) nil
+  | cons g u => cons (last_key (take n t) (fst h), cons h (take n t)) (cons (s, cons g u) nil)
+  end
+
+-- Make one or two subtrees of the next level from a row, all of whose separators are at most `s`.
+def pack (s : K) (l : List (K * T.Sub)) : List (K * List (K * T.Sub)) :=
+  match l with
+  | nil => nil
+  | cons h t =>
+      match longer t (sub hi 1) with
+      | true => cut O lo hi T s (nat_div (pred (length t)) 2) h t
+      | false => cons (s, cons h t) nil
+      end
+  end
+
+def node : Level K V := Level_mk
+  (List (K * T.Sub))
+  (fun k _ l => row_find O T k l)
+  (fun k r => pack O lo hi T k (T.new_in k r))
+  (fun k f b s l => pack O lo hi T (match b with | true => s | false => k end) (row_change O T k f l))
+  (fun l => notBool (longer l (sub lo 1)))
+  (fun s l r m => pack O lo hi T r (link O T l m))
+  (fun p _ l => row_first O T p l)
+  (fun q _ l => row_last O T q l)
+  (fun p q _ l rest => row_between O T p q rest l)
+end Node
+
+def levels {K V : U 0} (O : KeyOrder K) (lo hi : Nat) (d : Nat) : Level K V :=
+  match d with | zero => lowest O | succ d0 => node O lo hi (levels O lo hi d0) end
+
