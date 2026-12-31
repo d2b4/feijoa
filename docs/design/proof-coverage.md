@@ -1,0 +1,268 @@
+# What is Proved for Each Part, and Preferring Proofs to Tests
+
+Feijoa's proofs keep it from accepting a wrong theorem. Few of its recorded defects did that. Most refused correct input or took far too long, and few theorems speak about either. This document says which kinds of defect a proof can rule out, lists what is proved for each part of the program, and sets the rule that new work prefers a proof to a test. Scripts check that the list leaves out no part and that a new function without a cost bound does not go unnoticed.
+
+[Quality goals](quality-goals.md) has the goals for Feijoa as a whole, and this document has the parts. [Correctness](correctness.md) explains the theorems about acceptance. The decision is [ADR-38](../decisions/adr-38-prefer-proofs.md).
+
+## What went wrong so far
+
+An agent read the titles of all issues of the repository up to #667 and put each defect in what `feijoa` does into one class. Plans, documents, gates and the editor features that are gone are left out:
+
+| Kind | Defects | Could a proof rule it out? |
+| --- | ---: | --- |
+| Refuses correct input | 41 | Yes where the correct inputs can be described. For the elaborator only in pieces, since it searches |
+| Takes far too long | 32 | Yes, by a bound on the steps, wherever the work depends on the size of the input |
+| Runs out of fuel or stack on input of ordinary size | 8 | Partly: a theorem can say how much fuel is enough. The stack is not visible to a proof |
+| Accepts or computes the wrong thing | 5 | Yes, and the theorems of the time covered none of the five |
+| Accepts more than one reading of the source | 4 | Yes, with a stronger statement ([validator determinacy](validator-determinacy.md)) |
+| Writes Lean that does not compile | 2 | Yes in principle. The Lean printer has no theorem about types |
+| Message without a place or a cause | 11 | Rarely. What helps a reader is not a formal property |
+
+The [log entry](../research-log/2026-12-31-proof-coverage.md) names the issues in each class. The counts rest on one reading of the titles, so a few issues may sit in the wrong class.
+
+So the missing proofs are mostly of two kinds: that a part **accepts** what it should, and that it is **fast**.
+
+## How others do it
+
+- **Verified software fails where its theorems stop.** [Fonseca et al.](../bibliography.md#fonseca-et-al-2017) studied three verified distributed systems and found 16 bugs, in the specifications, the unverified code around the verified part, and the tools. [Yang et al.](../bibliography.md#yang-et-al-2011) tested C compilers with random programs and found the bugs of the verified CompCert in its unproved parts. So a map of what no theorem covers is worth having.
+- **A verified type checker can be proved to accept enough.** [Sozeau et al.](../bibliography.md#sozeau-et-al-2025) prove a checker for Coq sound and complete against its specification, and found on the way a source of incompleteness in Coq's own checker. Our kernel has a completeness theorem for annotated terms. The comparison of types inside it has only partial ones ([#671](https://github.com/d2b4/feijoa/issues/671)).
+- **A cost can be counted by a generated function.** Isabelle's [`time_fun`](../bibliography.md#isabelle-time-functions) writes a function that counts the calls of another, and the author proves a bound on it. Isabelle trusts the command that writes it. We do the same ([below](#how-a-cost-is-proved)).
+- **A table of what is proved, with no silent gap,** comes from [SPARK](../bibliography.md#spark-users-guide), as in [program cost](program-cost.md).
+
+We could not open the three papers named in the first two points from the machine that wrote this, so those sentences rest on their abstracts ([what was read](../bibliography.md#proofs-and-the-defects-they-leave)).
+
+## The rule
+
+1. **A repair names the kind of its defect,** and says which theorem would rule out that kind in that part. Prove it in the same pull request if it is within reach, or open an issue for it. If no theorem fits, say why, and test the kind and not the one case: a family of generated input, at growing sizes for a slowdown.
+2. **A new recursive function comes with a bound on its steps,** or with a line in [`cost_gaps.txt`](../../scripts/gates/cost_gaps.txt) and the reason in the pull request.
+3. **A bound speaks about the size of the input,** not about the steps of other functions, and covers input that is refused. A bound that repeated the code allowed an exponential slowdown (#258), and three slowdowns by doubling (#258, #617, #668) showed only where the answer was no.
+4. **A theorem about acceptance names its class of input.** "Some inputs are accepted" is not one.
+5. **A changed row** in the map below is part of the pull request that changes it.
+
+A test is the right choice for what a proof can't see: constant factors, the stack and memory of the compiled program, reading and writing files, the Lean compiler, and whether a statement says what people meant. It is also the way to find out what to prove.
+
+## How a cost is proved
+
+`count_steps f` ([`tools/CountSteps.lean`](../../tools/CountSteps.lean)) reads the definition of `f` and defines `f.steps`: one step for each call, with arguments and `let` values worked out first, and only the branch that is taken. A bound is then an ordinary theorem about `f.steps`:
+
+```lean
+theorem Tm.shiftDT_steps_le … (t : Tm d n) :
+    shiftDT.steps dc dd hd tc td hn t ≤ 4 * t.size + 3 * t.cofSize
+```
+
+One tactic proves every case: `unfold_steps`, then `use_bounds` for the hypotheses, then `omega`. The product code stays as it is.
+
+**What the bound rests on.** The command is trusted to count what the definition does. It has about 300 lines, and [its tests](../../FeijoaTests/CountSteps.lean) compare counts on small functions with the ones worked out by hand. A call that it can't count is an error, never a zero. One count is written by hand, `FastDSub.applyDim.steps`, because the substitution carries a function. The gate lists such counts.
+
+**What a bound leaves out.**
+
+- Constant factors. A step is a call, and calls differ in cost.
+- Long numbers. An operation on `Nat` is one step, though it takes longer above 63 bits.
+- Memory and stack.
+- What the Lean compiler does to the definition. It mostly saves work. Where it once added some, by working out arguments that a branch ignores ([ADR-24](../decisions/adr-24-cbv-trap-gate.md)), the count includes that work too.
+
+**Which functions have no bound.** A gate walks from `main` through the compiled definitions, takes every recursive function of ours, and looks for a theorem in `Feijoa/Cost/` whose left side has its steps and whose right side has no steps. The rest must be exactly the lines of `cost_gaps.txt`. A function that loops only through one of Lean's own, such as `List.map`, is not on the list; its loops count in the bounds of its callers. [#669](https://github.com/d2b4/feijoa/issues/669) is for shortening the list. Three kinds of function will stay on it:
+
+- **The evaluator and what calls it** run the user's program, so no bound in the size of the input exists. What can be stated is that one step of evaluation costs little, that equal work is not repeated ([ADR-36](../decisions/adr-36-shared-evaluation.md)), and that the answer does not depend on the fuel, which is proved.
+- **Unification, instance search and the tactics** search. What can be stated is a bound on the number of tries, or on each try.
+- **Functions that run once on a few words,** such as those that read the command line, where a bound would be true and useless.
+
+### Alternatives
+
+| Way | Why not |
+| --- | --- |
+| Write the product code in a monad that counts | Done until [ADR-25](../decisions/adr-25-retire-monadtick.md). It needed second copies, bridge proofs and thousands of lines |
+| Write each counting function by hand | It counts what its author remembered to count, and drifts from the code |
+| Prove the equations of a function instead of a count, as ADR-25 does for substitution | One theorem for each case, it covers no function whose cost is not visible in one equation, and gives no number |
+| Count in the compiled code, or in Lean's intermediate code ([#521](https://github.com/d2b4/feijoa/issues/521)) | It measures runs and proves nothing about other input. It complements bounds, where none exists |
+| Measure only | Each allocation ladder was added [after a slowdown had been found](quality-goals.md#checker-efficiency) |
+
+ADR-25 named what would reopen it, and one case was a generic check that covers every case and every future constructor. The bounds are that. They give back what it gave up for shifting and for both substitutions, in about 180 lines and with no change to the code that runs.
+
+## The map
+
+Each part names its modules. A module belongs to the longest name that fits it, and [a script](../../scripts/gates/coverage.py) checks that every module of `feijoa` is in a part, that each part answers the three questions, that the theorems are pinned in [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean) (names leave out `Feijoa.`), that the tests exist, and that whatever is not fully proved links an issue, or starts with "Accepted:" and a reason.
+
+- **Right:** what it returns is what it should be.
+- **Accepts:** it does not refuse input that it should take.
+- **Fast:** its steps are bounded in the size of its input.
+
+The answers are *Proved*, *Partly* (a theorem covers some of it), *Tested*, *Open*, or *Does not apply*. The last column says what is left, or why.
+
+<!-- coverage map: scripts/gates/coverage.py reads the rest of this section -->
+
+### Reading a source file
+
+Modules: `Feijoa.Frontend.Lexer`, `Feijoa.Frontend.Span`, `Feijoa.Frontend.Surface.Lexer`, `Feijoa.Frontend.Surface.AST`, `Feijoa.Frontend.Surface.Parser`, `Feijoa.Frontend.Surface.Section`, `Feijoa.Frontend.Surface.Struct`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Partly | `Frontend.Surface.expandSectionDecl_spec`, `Frontend.Surface.expandStructDecl_names` | `FeijoaTests/Surface/Core.lean` | Accepted: the parser defines the syntax, so there is nothing else to compare it with. What it expands has theorems |
+| Accepts | Tested | – | `FeijoaTests/Surface/Core.lean`, `tests/boundaries.sh` | The [grammar](surface-grammar.md) is a document, not a definition to compare with ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Fast | Open | – | `tests/boundaries.sh` | A numeral takes quadratic time ([#629](https://github.com/d2b4/feijoa/issues/629)). No bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+
+### Finding and ordering imports
+
+Modules: `Feijoa.CLI.Import`, `Feijoa.Frontend.Resolve.Graph`, `Feijoa.Frontend.ObjectFile.ImportOrder`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `Frontend.Surface.loadSurfaceModuleGraph_sound`, `CLI.resolveImport_ambiguous_iff` | `tests/boundaries.sh` | – |
+| Accepts | Partly | `CLI.resolveImport_fallback_only_when_no_root_offers`, `CLI.loadTransitiveImportsFrom_batch_lsp_agrees` | `tests/boundaries.sh` | The server and `check` agree, but nothing says that a complete set of files loads ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Fast | Open | – | – | No bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+
+### Elaborator
+
+Modules: `Feijoa.Frontend.Surface.Elab`, `Feijoa.Frontend.Surface.ElabIR`, `Feijoa.Frontend.Surface.Infer`, `Feijoa.Frontend.Surface.Unify`, `Feijoa.Frontend.Surface.Explain`, `Feijoa.Frontend.Surface.Lower`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `Frontend.Surface.checkSurfaceCharModules_sound` | `tests/alpha_invariance.py` | Not about the elaborator: the matcher and the kernel check what it returns |
+| Accepts | Tested | – | `FeijoaTests/Surface/Features.lean`, `tests/alpha_invariance.py` | The largest gap ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Fast | Partly | `Frontend.Surface.finishLetIn_size_le` | `tests/boundaries.sh` | One bound on the size of a `let`. Long chains of `let` take cubic time ([#603](https://github.com/d2b4/feijoa/issues/603), [#669](https://github.com/d2b4/feijoa/issues/669)) |
+
+### Tactics
+
+Modules: `Feijoa.Frontend.Surface.Tactic`, `Feijoa.Frontend.Surface.RingNorm`, `Feijoa.Frontend.Surface.Linarith`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `Kernel.checkDecl_sound` | – | Not about the tactics: the kernel checks the proofs that they write |
+| Accepts | Tested | – | `FeijoaTests/Surface/Recent.lean` | `ring` refuses some fields ([#658](https://github.com/d2b4/feijoa/issues/658)), and no class of goals is stated that a tactic always solves ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Fast | Open | – | `tests/boundaries.sh` | `linarith` below many `let`s ([#660](https://github.com/d2b4/feijoa/issues/660)), and `ring` on wide sums ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+
+### Matcher
+
+Modules: `Feijoa.Frontend.Surface.Validate`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Partly | `Frontend.Surface.checkSurfaceModsMatches_sound`, `Frontend.Surface.Numbered.check_sound`, `Frontend.Surface.Numbered.var_only_binder` | `FeijoaTests/Surface/Hygiene.lean` | The relation leaves some inferred terms free ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#235](https://github.com/d2b4/feijoa/issues/235)) |
+| Accepts | Partly | `Frontend.Surface.Numbered.check_complete`, `Frontend.Surface.Numbered.checkBody_complete` | `FeijoaTests/Surface/Numbered.lean` | It finds every match that the relation has, with enough fuel ([#613](https://github.com/d2b4/feijoa/issues/613)). The relation leaves out some correct bodies ([#236](https://github.com/d2b4/feijoa/issues/236)) |
+| Fast | Open | – | – | Doubles with each nested annotation in a refused body ([#668](https://github.com/d2b4/feijoa/issues/668)) |
+
+### Resolver and declaration loop
+
+Modules: `Feijoa.Frontend.AST`, `Feijoa.Frontend.Core`, `Feijoa.Frontend.Resolve`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `Frontend.checkCoreModules_sound` | `FeijoaTests/Frontend/Multi.lean` | – |
+| Accepts | Tested | – | `FeijoaTests/Frontend/Basic.lean` | Nothing says that a name that is in scope resolves ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Fast | Open | – | – | Quadratic in the number of declarations of a module ([#620](https://github.com/d2b4/feijoa/issues/620)) |
+
+### Core terms
+
+Modules: `Feijoa.Syntax`, `Feijoa.Rules`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `Syntax.Tm.tsubst_comp`, `Syntax.Tm.tsubst_dsubst_comm`, `Syntax.Tm.beqFast_eq`, `Syntax.Lvl.leDec_iff` | `FeijoaTests/Core.lean` | – |
+| Accepts | Does not apply | – | – | These functions refuse nothing |
+| Fast | Partly | `Syntax.Tm.shiftDT_steps_le`, `Syntax.Tm.tsubstFastAt_steps_le`, `Syntax.Tm.dsubstFastAt_steps_le`, `Syntax.FastTSub.applyVar_steps_le` | `tests/boundaries.sh` | Shifting and substitution are bounded. Comparison, levels and contexts are left ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+
+### Faces of the cube
+
+Modules: `Feijoa.Rules.Cof`, `Feijoa.Rules.CofDec`, `Feijoa.Kernel.Cof`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `Kernel.entailsDec_sound`, `Kernel.cofEqDec_sound` | `FeijoaTests/Kan.lean` | – |
+| Accepts | Proved | `Kernel.entailsDec_complete`, `Kernel.cofEqDec_complete` | `FeijoaTests/Kan.lean` | – |
+| Fast | Open | – | `tests/boundaries.sh` | The question is hard in general, since a face can be any formula. A bound for the search has yet to be stated ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+
+### Evaluator
+
+Modules: `Feijoa.Kernel.Eval`, `Feijoa.Kernel.Outcome`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `Kernel.whnfTm_sound`, `Kernel.whnfTy_sound`, `Kernel.whnfTm_mono`, `Kernel.evalNatLit_sound` | `FeijoaTests/F4.lean` | – |
+| Accepts | Partly | `Kernel.evalNatLit_complete`, `Kernel.litAll_complete` | `tests/boundaries.sh` | Complete for arithmetic on literals. Some closed terms run out of fuel ([#635](https://github.com/d2b4/feijoa/issues/635)) or stop short ([#517](https://github.com/d2b4/feijoa/issues/517)) |
+| Fast | Open | – | `tests/boundaries.sh` | It runs the user's program, so no bound in the size of the input exists. The aim is to repeat no work ([#623](https://github.com/d2b4/feijoa/issues/623), [#636](https://github.com/d2b4/feijoa/issues/636)) |
+
+### Type checker
+
+Modules: `Feijoa.Kernel.Check`, `Feijoa.Kernel.Conv`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `Kernel.checkDecl_sound`, `Kernel.checkSig_sound`, `Kernel.convTy_sound`, `Kernel.convTm_sound` | `FeijoaTests/Negative.lean` | – |
+| Accepts | Partly | `Kernel.checkDecl_complete`, `Kernel.canonSig_complete`, `Kernel.convTm_closed` | `FeijoaTests/F3.lean` | Complete for annotated terms, given the comparison of types, which misses some equal types ([#588](https://github.com/d2b4/feijoa/issues/588), [#671](https://github.com/d2b4/feijoa/issues/671)) |
+| Fast | Open | – | `tests/boundaries.sh` | It evaluates types, so the same limit holds as for the evaluator. The walk around the evaluator can be bounded ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+
+### Checking modules apart
+
+Modules: `Feijoa.Frontend.Resolve.Link`, `Feijoa.Frontend.ObjectFile`, `Feijoa.CLI.CheckModule`, `Feijoa.CLI.Join`, `Feijoa.CLI.ObjectFiles`, `Feijoa.CLI.Sha256`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `CLI.checkModule_sound`, `CLI.joinFiles_sound`, `CLI.checkFilesFromCore_sound`, `Frontend.ObjectFile.decodeChecked_encodeChecked` | `FeijoaTests/Surface/Join.lean`, `FeijoaTests/Sha256.lean` | – |
+| Accepts | Partly | `CLI.checkFilesFromCore_agrees` | `FeijoaTests/Surface/ObjectFile.lean`, `FeijoaTests/Surface/CheckedFile.lean` | That the separate checks accept whatever `check` accepts is only tested, by building the library both ways ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Fast | Open | – | – | No bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+
+### Extraction to `CoreIR`
+
+Modules: `Feijoa.Extract.CoreIR`, `Feijoa.Extract.Reduce`, `Feijoa.Extract.Residualize`, `Feijoa.CLI.Extract`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `Extract.extract_sound`, `CLI.extractSurfaceFromFiles_sound`, `Bridge.extractSurfaceFromFiles_semantic_adequacy` | `FeijoaTests/Extract.lean`, `tests/extraction.sh` | – |
+| Accepts | Tested | – | `tests/extraction.sh` | No class of programs is stated that always extracts ([#648](https://github.com/d2b4/feijoa/issues/648), [#555](https://github.com/d2b4/feijoa/issues/555), [#508](https://github.com/d2b4/feijoa/issues/508)) |
+| Fast | Open | – | `tests/extraction.sh` | Several known slowdowns ([#616](https://github.com/d2b4/feijoa/issues/616), [#632](https://github.com/d2b4/feijoa/issues/632), [#661](https://github.com/d2b4/feijoa/issues/661), [#664](https://github.com/d2b4/feijoa/issues/664)) |
+
+### Running and printing programs
+
+Modules: `Feijoa.Extract.Runtime`, `Feijoa.Extract.RunExported`, `Feijoa.Extract.EmitLean`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Partly | `CLI.runExtracted_extractSurfaceFromFiles_sound`, `Extract.decodeArgsChars_encodeArgsChars`, `Extract.emitIRExpr_eq_spec` | `tests/extraction.sh` | Accepted: `--run` is proved, and the printed Lean and its compiler are only tested, and [another document](native-tcb.md) weighs the ways to trust less. Printed Lean has failed to compile twice (#562, #591) |
+| Accepts | Partly | `Extract.runExportedChars_ok`, `Extract.runExportedChars_error` | `tests/extraction.sh` | A long loop runs out of stack ([#627](https://github.com/d2b4/feijoa/issues/627)) |
+| Fast | Open | – | `tests/extraction.sh` | No bound yet for the printer and the JSON reader ([#669](https://github.com/d2b4/feijoa/issues/669)). The cost of the programs themselves is [another matter](program-cost.md) |
+
+### Reports and messages
+
+Modules: `Feijoa.Frontend.Surface.PrettyCore`, `Feijoa.CLI.Json`, `Feijoa.CLI.Diagnostics`, `Feijoa.CLI.Check`, `Feijoa.CLI.Defs`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Partly | `Frontend.Surface.prettyCoreModuleChecked_named`, `CLI.parseJson_render`, `CLI.CheckOutcome.exitCode_eq_zero_iff` | `FeijoaTests/Surface/ErrorPositions.lean`, `tests/boundaries.sh` | Whether a message helps is judged by people, and some name no place ([#646](https://github.com/d2b4/feijoa/issues/646)) |
+| Accepts | Partly | `CLI.parseJson_render` | `tests/boundaries.sh` | Our own JSON reads back. Other valid JSON is tested ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Fast | Open | – | `tests/boundaries.sh` | No bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+
+### Server
+
+Modules: `Feijoa.LSP`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Partly | `LSP.analyzeDocument_checkedOk_sound`, `LSP.handleRawMessage_checkedOk_sound` | `FeijoaTests/LSP.lean`, `tests/lsp_root_precedence.py` | The theorem about its start is not pinned ([#612](https://github.com/d2b4/feijoa/issues/612)), and sockets and frames are only tested |
+| Accepts | Proved | `LSP.checkDeclsIncremental_warm_complete`, `LSP.analyzeDocument_checkedOk_complete_cold` | `FeijoaTests/LSP.lean` | – |
+| Fast | Open | – | – | No bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+
+### Commands
+
+Modules: `Main`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Tested | – | `tests/boundaries.sh`, `tests/extraction.sh` | Accepted: files, flags and time limits are outside the theorems. Gate `[4/7]` checks that each function that it calls to accept a file has a pinned theorem |
+| Accepts | Tested | – | `tests/boundaries.sh` | Accepted: as above |
+| Fast | Does not apply | – | – | It calls the parts above, once for each file |
+
+<!-- end of the coverage map -->
+
+## What to prove next
+
+By how many defects each would have ruled out, for its cost:
+
+1. **The matcher:** a search that compares each pair of terms once, with a bound that holds for refused bodies ([#668](https://github.com/d2b4/feijoa/issues/668)).
+2. **The passes over `CoreIR`,** once the open work on them has landed, and the other functions that walk a tree once ([#669](https://github.com/d2b4/feijoa/issues/669)).
+3. **The comparison of types:** which equal types it finds equal ([#671](https://github.com/d2b4/feijoa/issues/671)).
+4. **The elaborator:** first the tests with rewrites that keep the meaning, then theorems for the pieces that fail ([#670](https://github.com/d2b4/feijoa/issues/670)).
+
+## Open questions
+
+- Whether `count_steps` can be tied to the compiled code by a proof, as [ADR-33](../decisions/adr-33-program-cost.md) does for extracted programs. Lean's compiler has no formal semantics to prove it against, so we trust the command and test it.
+- Whether the bounds should replace the equations of ADR-25. The bounds say more and are fewer. Removing pinned theorems is a separate decision.

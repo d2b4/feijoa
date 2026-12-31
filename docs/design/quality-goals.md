@@ -114,7 +114,9 @@ The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and s
 
 The step-count proofs that once covered part of the checker were retired on 2026-12-19. ADR-25 records what that gave up.
 
-**Gap.** Each ladder was added after a slowdown had been found, so the set follows past incidents, not the paths that cost most. The audit found no guard on these:
+**Proved.** Shifting and both substitutions have bounds on their steps in the size of the term, and [a list](../../scripts/gates/cost_gaps.txt) that a gate keeps complete names every recursive function without one ([proof coverage](proof-coverage.md#how-a-cost-is-proved)).
+
+**Gap.** Most functions have no bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)). Each ladder was added after a slowdown had been found, so the set follows past incidents, not the paths that cost most. The audit found no guard on these:
 
 - **Elaboration and validation as a share of the whole.** Checking the library from its sources cost about 4.3 times as much time as checking its emitted core on 2026-12-25. The command that made this comparison was removed with the core text format ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)).
 - **`ring`.** Reversing a sum of `n` distinct variables grows roughly as `n^3.5`. At 24 variables it takes 38 s.

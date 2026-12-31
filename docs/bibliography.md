@@ -746,6 +746,28 @@ AdaCore. *SPARK User's Guide*, the sections "Choosing an Assurance Target" and "
 
 Five levels of what is proved about a program, and a table that counts proved, justified and unproved checks. The table of claims in [ADR-33](decisions/adr-33-program-cost.md) takes up the second. Read: the first section, and the second up to the summary table. Stored copies: targets `sha256:a81f9329e574e6696adce7e935a646b51331195411d073f5263a3b330ced5173`, output `sha256:01ff9e5953cbf4873cca5d2c0cd57cf2a1c6aa86a645ba52879a6bdddb009ce1`.
 
+## Proofs and the defects they leave
+
+None of these three could be opened from the machine that added them on 2026-12-31. The descriptions rest on their abstracts and on excerpts that a web search returned. No copy is stored yet.
+
+### Yang et al. 2011
+
+Xuejun Yang, Yang Chen, Eric Eide and John Regehr. *Finding and Understanding Bugs in C Compilers.* PLDI 2011, pp. 283–294. [doi:10.1145/1993316.1993532](https://doi.org/10.1145/1993316.1993532)
+
+Generates random C programs without undefined behaviour and found more than 325 unknown bugs in C compilers, among them some in the unproved parts of the verified compiler CompCert. Cited in [proof coverage](design/proof-coverage.md#how-others-do-it) for where the bugs of verified software are. Read: excerpts only.
+
+### Fonseca et al. 2017
+
+Pedro Fonseca, Kaiyuan Zhang, Xi Wang and Arvind Krishnamurthy. *An Empirical Study on the Correctness of Formally Verified Distributed Systems.* EuroSys 2017, pp. 328–343. [Author's copy](https://www.cs.purdue.edu/homes/pfonseca/papers/eurosys2017-dsbugs.pdf)
+
+Finds 16 bugs in three verified systems, at the boundary between the verified components and the others: the specification, the code around the verified part, and the tools. Cited with Yang et al. Read: excerpts only.
+
+### Sozeau et al. 2025
+
+Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM. [doi:10.1145/3706056](https://doi.org/10.1145/3706056)
+
+Proves a type checker for most of Coq's kernel sound and complete with respect to a specification, and reports a source of incompleteness in Coq's own checker, since repaired. The precedent for a theorem that a checker accepts enough ([proof coverage](design/proof-coverage.md#how-others-do-it)). Read: the abstract only.
+
 ## Temporal logic and fairness
 
 ### Ruíz Barradas and Bert 2005

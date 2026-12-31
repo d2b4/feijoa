@@ -360,6 +360,8 @@ with tempfile.TemporaryDirectory() as tmp:
         orig_root = (troot / root_name).read_text()
         (troot / root_name).write_text("import Feijoa.Cost.Size\n" + orig_root)
         expect_fail(run_gate5(troot), "the cost proofs are for Feijoa/Audit.lean only", f"{root_name} importing Feijoa.Cost")
+        (troot / root_name).write_text("import CountSteps\n" + orig_root)
+        expect_fail(run_gate5(troot), f"{root_name}: imports CountSteps", f"{root_name} importing CountSteps")
         (troot / root_name).write_text(orig_root)
     orig_root = (troot / "Feijoa.lean").read_text()
     (troot / "Feijoa/Metrics.lean").write_text("import Feijoa.Cost.Size\n")
@@ -644,6 +646,73 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.rmtree(cov_tree / "Feijoa/Cost")
     expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), "found no module under Feijoa/Cost",
                 "Gate 5 rejects a tree without cost modules")
+
+    # 8c. The map of what is proved (ADR-38). One planted fault at a time in a small tree.
+    map_tree = probe_dir / "map_tree"
+    for d in ["Feijoa/A", "docs/design", "scripts/gates", "tests"]:
+        (map_tree / d).mkdir(parents=True)
+    issue = "[#1](https://github.com/d2b4/feijoa/issues/1)"
+    good_map = {
+        "Main.lean": "import Feijoa.A.B\nimport Feijoa.C\ndef main := 0\n",
+        "Feijoa/C.lean": "/- Only imports. -/\nimport Feijoa.D\n",
+        "Feijoa/D.lean": "def d := 0\n",
+        "Feijoa/A/B.lean": "def b := 0\n",
+        "Feijoa/Audit.lean": "#print axioms Feijoa.t\n",
+        "tests/x.sh": "",
+        "scripts/gates/cost_gaps.txt": "# list\nFeijoa.A.B: Feijoa.f\n",
+        "docs/design/proof-coverage.md":
+            "<!-- coverage map -->\n"
+            "### One\n\nModules: `Feijoa.A`, `Feijoa.D`\n\n"
+            "| Question | Answer | Theorems | Tests | What is left |\n| --- | --- | --- | --- | --- |\n"
+            f"| Right | Proved | `t` | – | – |\n| Accepts | Tested | – | `tests/x.sh` | {issue} |\n"
+            f"| Fast | Open | – | – | {issue} |\n\n"
+            "### Two\n\nModules: `Main`\n\n"
+            "| Question | Answer | Theorems | Tests | What is left |\n| --- | --- | --- | --- | --- |\n"
+            "| Right | Partly | `t` | – | Accepted: a reason |\n| Accepts | Does not apply | – | – | A reason |\n"
+            "| Fast | Proved | `t` | – | – |\n"
+            "<!-- end of the coverage map -->\n",
+    }
+    def run_map(changes):
+        for f, text in {**good_map, **changes}.items():
+            (map_tree / f).write_text(text)
+        return subprocess.run([sys.executable, "-B", gates / "coverage.py"], cwd=map_tree, capture_output=True, text=True)
+    expect_ok(run_map({}), "coverage map baseline")
+    doc = "docs/design/proof-coverage.md"
+    for old, new, needle in [
+        ("`Feijoa.A`, `Feijoa.D`", "`Feijoa.A`", "Feijoa.D is part of `feijoa`, but no part of the map has it"),
+        ("`Feijoa.A`, `Feijoa.D`", "`Feijoa.A`, `Feijoa.D`, `Feijoa.E`", "`feijoa` has no module Feijoa.E"),
+        ("Modules: `Main`", "Modules: `Main`, `Feijoa.A`", "two parts name the same module"),
+        ("| Right | Proved | `t` |", "| Right | Proved | `u` |", "does not pin u"),
+        ("| Right | Proved | `t` |", "| Right | Proved | – |", "One, Right: Proved, but no theorem is named"),
+        ("| Right | Proved | `t` | – | – |\n", "", "One: must answer Right, Accepts, Fast"),
+        ("| Right | Proved | `t` | – | – |", "| Right | Proved | `t` | | – |", "does not have five filled cells"),
+        ("| Right | Proved |", "| Right | Surely |", "unknown answer: Surely"),
+        ("`tests/x.sh`", "`tests/y.sh`", "no such test: tests/y.sh"),
+        ("| Tested | – | `tests/x.sh` |", "| Tested | – | – |", "Tested, but no test is named"),
+        (f"`tests/x.sh` | {issue} |", "`tests/x.sh` | Later |", "neither links an issue nor is accepted"),
+        ("| Does not apply | – | – | A reason |", "| Does not apply | – | – | – |", "no reason is given"),
+        (f"| Fast | Open | – | – | {issue} |", "| Fast | Proved | `t` | – | – |", "One: Fast is Proved, but cost_gaps.txt has functions"),
+        ("<!-- end of the coverage map -->", "", "has no coverage map"),
+    ]:
+        assert old in good_map[doc], old
+        expect_fail(run_map({doc: good_map[doc].replace(old, new, 1)}), needle, f"coverage map: {needle}")
+
+    # 8d. The list of functions without a cost bound (ADR-38) must be exactly what the compiled code has.
+    cost_gaps = (gates / "cost_gaps.txt").read_text()
+    entry = next(l for l in cost_gaps.splitlines(True) if l.startswith("Feijoa."))
+    by_hand = next(l for l in cost_gaps.splitlines(True) if l.startswith("by hand: "))
+    env = {**os.environ, "LEAN_SYSROOT": subprocess.run(["lean", "--print-prefix"], capture_output=True, text=True).stdout.strip(),
+           "LEAN_PATH": os.environ["FEIJOA_BUILD"]}
+    def run_cost_coverage(text):
+        (probe_dir / "gaps.txt").write_text(text)
+        return subprocess.run([f"{os.environ['FEIJOA_BUILD']}/bin/cost-coverage", str(probe_dir / "gaps.txt")],
+                              env=env, capture_output=True, text=True)
+    expect_ok(run_cost_coverage(cost_gaps), "cost list baseline")
+    expect_fail(run_cost_coverage(cost_gaps.replace(entry, "")), f"gaps.txt: {entry.strip()}", "cost list without a function")
+    expect_fail(run_cost_coverage(cost_gaps.replace(by_hand, "")), by_hand.strip(), "cost list without a count by hand")
+    bounded = "Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Tm.shiftDT"
+    expect_fail(run_cost_coverage(cost_gaps + bounded + "\n"), f"but no longer true: {bounded}", "cost list with a bounded function")
+    expect_fail(run_cost_coverage(cost_gaps + entry), "has a line twice", "cost list with a line twice")
 
     # 9. Gate [7/7] positive baseline: valid relative links, anchors, duplicate headings, fences, inline code, URLs
     (troot / "docs").mkdir()

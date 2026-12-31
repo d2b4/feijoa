@@ -84,6 +84,13 @@ lean_binary(
     support_interpreter = True,
 )
 
+# Lists the recursive functions that have no proved cost bound.
+lean_binary(
+    name = "cost-coverage",
+    main = ":CostCoverage",
+    support_interpreter = True,
+)
+
 # Runs `feijoa join` for the fj_module targets of //lib and //examples.
 lean_binary(
     name = "fj-join",
@@ -177,12 +184,42 @@ env_audit_gate(
     ],
     modules = AUDITED,
     not_audited = [
+        "cost-coverage",
         "feijoa-audit",
         "fj-join",
         "fj-goals",
         "wind_pos3",
     ],
     script = "scripts/gates/env_audit.sh",
+    tags = RUN_EACH_TIME,
+)
+
+gate_test(
+    name = "cost_coverage_test",
+    size = "small",
+    data = [
+        "scripts/gates/cost_gaps.txt",
+        ":cost-coverage",
+    ],
+    modules = AUDITED + [":CountSteps"],
+    script = "scripts/gates/cost_coverage.sh",
+    tags = RUN_EACH_TIME,
+)
+
+gate_test(
+    name = "proof_coverage_test",
+    size = "small",
+    data = glob(["Feijoa/**/*.lean"]) + [
+        "Main.lean",
+        "docs/design/proof-coverage.md",
+        "scripts/gates/cost_gaps.txt",
+    ],
+    # Only their names are read.
+    names = glob([
+        "FeijoaTests/**/*.lean",
+        "tests/*",
+    ]),
+    script = "scripts/gates/coverage.py",
     tags = RUN_EACH_TIME,
 )
 
@@ -256,6 +293,7 @@ lean_env(
         "Main",
     ] + COST,
     programs = [
+        "cost-coverage",
         "feijoa",
         "feijoa-audit",
     ],
@@ -338,9 +376,13 @@ gate_test(
         "Feijoa/LSP/IO.lean",
         "Feijoa/LSP/Server.lean",
         "Main.lean",
+        ":cost-coverage",
         ":feijoa-audit",
     ] + glob(["scripts/gates/*"]),
-    modules = AUDITED + ["FeijoaTests"],
+    modules = AUDITED + [
+        "FeijoaTests",
+        ":CountSteps",
+    ],
     script = "scripts/test-verify-gates.sh",
     # It runs an audit on every core.
     tags = ["cpu:4"],
