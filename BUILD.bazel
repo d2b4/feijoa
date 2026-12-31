@@ -103,6 +103,12 @@ lean_binary(
     main = ":FjGoals",
 )
 
+# Whether each statement of //lib still means the same after a change to the elaborator (docs/testing.md).
+lean_binary(
+    name = "old-types",
+    main = ":OldTypes",
+)
+
 # The assertions run while the modules compile.
 lean_build_test(
     name = "unit_tests",

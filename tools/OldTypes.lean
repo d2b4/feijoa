@@ -1,0 +1,77 @@
+import Feijoa.Frontend.ObjectFile.CheckModule
+import Feijoa.CLI.Diagnostics
+
+/-!
+# Do the statements of the library still mean the same? (`old-types`)
+
+For a change to the elaborator that gives statements another core text. For every declaration whose core
+type differs between two builds of the library, the kernel checks, over the new library, a theorem that
+has the old type and whose proof is the new declaration. It accepts one only if the two types convert.
+For every `def` whose body differs, it checks the constant path from the new declaration to the old body.
+`docs/testing.md` has the commands.
+
+    old-types OLD_FOLDER NEW_FOLDER [MODULE ...]
+-/
+
+open Feijoa.Frontend Feijoa.Frontend.Surface Feijoa.Frontend.ObjectFile
+
+def read {α : Type} (f : ByteArray → Except ReadErr α) (p : String) : IO α := do
+  match f (← IO.FS.readBinFile p) with
+  | .ok a => return a
+  | .error _ => throw (.userError s!"cannot read {p}")
+
+def oldMod : ModName := [['O', 'l', 'd']]
+
+/-- The theorem `NAME_old : OLD_TYPE := NAME`. -/
+def oldTheorem (m : ModName) (old : CoreDecl) : CoreDecl :=
+  { old with
+    kind := .theoremDecl, name := old.name ++ ['_', 'o', 'l', 'd']
+    body := some (.leaf (.gvar (some m) old.name (old.levelParams.map .lparam))) }
+
+/-- The theorem `NAME_old : PathP (_. OLD_TYPE) OLD_BODY NAME := <_> NAME`. -/
+def oldBody (m : ModName) (old : CoreDecl) (body : ETm) : CoreDecl :=
+  let t := oldTheorem m old
+  let new := t.body.getD body
+  { t with ty := .pathP ['_'] (old.ty.dshift 0 1) body new, body := some (.plam ['_'] (new.dshift 0 1)) }
+
+/-- How many types and bodies of one module have another text, and how many the kernel refuses. -/
+def compareModule (oldDir newDir : String) (checked : List CheckedFile) (m : String) :
+    IO (Nat × Nat × Nat) := do
+  let old := (← read decodeCore s!"{oldDir}/{m}.fjo").module
+  let new := (← read decodeCore s!"{newDir}/{m}.fjo").module
+  let mut (types, bodies, gone) := ([], [], 0)
+  for d in old.decls do
+    match new.decls.find? (·.name == d.name) with
+    | none =>
+        gone := gone + 1
+        IO.println s!"{m}.{String.ofList d.name}: removed"
+    | some d' =>
+        if d.ty != d'.ty || d.levelParams != d'.levelParams then types := oldTheorem new.name d :: types
+        if let (.defDecl, some b) := (d.kind, d.body) then
+          if d.body != d'.body then bodies := oldBody new.name d b :: bodies
+  if types.isEmpty && bodies.isEmpty then return (0, 0, gone)
+  let .ok used := importsAmong (·.checked.name) (·.imports) checked oldMod
+      (new.name :: new.imports.map Prod.snd)
+    | throw (.userError s!"the imports of {m}")
+  let some view := fastViewOf (used.reverse.map (·.checked)) | throw (.userError s!"the view of {m}")
+  let mut bad := gone
+  for d in types ++ bodies do
+    match checkModDecls 4096 oldMod (used.map (·.checked.name)) view [d] with
+    | .ok _ => pure ()
+    | .error e =>
+        bad := bad + 1
+        IO.println s!"{m}.{String.ofList d.name}: {(Feijoa.CLI.diagnosticOfFrontErr e).code}"
+  return (types.length, bodies.length, bad)
+
+def main (args : List String) : IO UInt32 := do
+  let oldDir :: newDir :: only := args | throw (.userError "usage: old-types OLD NEW [MODULE ...]")
+  let mods := (← (⟨newDir⟩ : System.FilePath).readDir).toList.filterMap fun e =>
+    if e.fileName.endsWith ".checked" then none
+    else if e.fileName.endsWith ".fjo" then some (e.fileName.dropEnd 4).toString else none
+  let checked ← mods.mapM fun m => read decodeChecked s!"{newDir}/{m}.fjk"
+  let mut (types, bodies, bad) := (0, 0, 0)
+  for m in if only.isEmpty then mods else only do
+    let (t, b, r) ← compareModule oldDir newDir checked m
+    types := types + t; bodies := bodies + b; bad := bad + r
+  IO.println s!"with another text: {types} types and {bodies} bodies of definitions; removed or refused by the kernel: {bad}"
+  return if bad = 0 then 0 else 1
