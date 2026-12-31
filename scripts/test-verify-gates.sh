@@ -144,6 +144,22 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate4(troot, make_audit_out()), "handleMessageFast", "unpinned IO.lean LSP entry point")
     (troot / "Feijoa/LSP/IO.lean").write_text(orig_io)
 
+    # Issues #612, #667: the server's loop goes round `Session`, or the theorem about it is dropped.
+    # That Lean refuses a session in another state is tested in FeijoaTests/LSP.lean.
+    session = "let mut session : Session objects := .start cfg.fuel objects"
+    direct = "session.message emptyDiskMap j"
+    assert session in orig_io and direct in orig_io
+    for old, new, needle in [
+        (session, "let mut session : ServerState := { useDiskResolution := true }", "must keep `let mut session : Session objects`"),
+        (direct, "handleMessage emptyDiskMap session.st j", "uses 'handleMessage' directly"),
+    ]:
+        (troot / "Feijoa/LSP/IO.lean").write_text(orig_io.replace(old, new, 1))
+        expect_fail(run_gate4(troot, make_audit_out()), needle, f"the server's loop has {new}")
+    (troot / "Feijoa/LSP/IO.lean").write_text(orig_io)
+    r = run_gate4(troot, make_audit_out(drop=["Feijoa.LSP.Session.inv"]))
+    expect_fail(r, "required headline theorem missing from #print axioms: Feijoa.LSP.Session.inv",
+                "dropped theorem about the server's states")
+
     # 2c. Gate [4/7] negative: the pin for a production or LSP entry point is removed from the audit file
     orig_audit0 = (troot / "Feijoa/Audit.lean").read_text()
     assert "Feijoa.CLI.checkSurfaceFiles files" in orig_audit0
@@ -330,6 +346,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/Kernel/BadCostDag.lean", "import Feijoa.Cost.Size\n"),
         (troot / "Feijoa/Cost/BadDag.lean", "import Feijoa.Model.Interp\n"),
         (troot / "Feijoa/Cost/BadCliDag.lean", "import Feijoa.CLI.Main\n"),
+        (troot / "Feijoa/Cost/BadExtractDag.lean", "import Feijoa.Extract.Runtime\n"),
     ]
     # Issue #332: imports a line regex missed, read by Lean's header parser instead. A second import
     # on the same line, and the `public`, `meta` and `all` forms of a Lean 4.36.0 `module` file.
@@ -436,6 +453,16 @@ with tempfile.TemporaryDirectory() as tmp:
             extra_args=["--replay"],
         ),
         "feijoa-audit positive compiled probe + replay",
+    )
+    # Issue #607: the replay starts from what the audited modules import, not only from `Init`
+    expect_ok(
+        compile_and_audit(
+            "ProbeStd",
+            "import Std.Data.HashMap\n"
+            "def tally (m : Std.HashMap Nat Nat) (n : Nat) : Std.HashMap Nat Nat := m.insert n (m.getD n 0 + 1)\n",
+            extra_args=["--replay"],
+        ),
+        "feijoa-audit replay of a module that uses Std",
     )
 
     # Negative compiled probe: every escape hatch (incl. private partial, _-prefixed partial,
@@ -713,6 +740,26 @@ with tempfile.TemporaryDirectory() as tmp:
     bounded = "Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Tm.shiftDT"
     expect_fail(run_cost_coverage(cost_gaps + bounded + "\n"), f"but no longer true: {bounded}", "cost list with a bounded function")
     expect_fail(run_cost_coverage(cost_gaps + entry), "has a line twice", "cost list with a line twice")
+
+    # A count written by hand is listed wherever it is. Lean looks for all modules of `Feijoa` under the first
+    # path that has any, so the planted one needs the others beside it.
+    hand = probe_dir / "hand"
+    shutil.copytree(f"{os.environ['FEIJOA_BUILD']}/Feijoa", hand / "Feijoa",
+                    copy_function=lambda src, dst: os.symlink(os.path.realpath(src), dst),
+                    ignore=lambda _, names: [n for n in names if n.endswith((".c", ".o", ".log"))])
+    for f in pathlib.Path(os.environ["FEIJOA_BUILD"]).glob("Feijoa.olean*"):
+        (hand / f.name).symlink_to(f.resolve())
+    (hand / "Hand.lean").write_text(
+        "import Feijoa.Syntax.FastSubst.Defs\ndef Feijoa.len (xs : List Nat) : Nat := xs.length\n"
+        "def Feijoa.len.steps (_ : List Nat) : Nat := 1\n")
+    env["LEAN_PATH"] = f"{hand}:{os.environ['FEIJOA_BUILD']}"
+    r = subprocess.run(["lean", "-o", str(hand / "Feijoa/Syntax/Hand.olean"), "--root", str(hand), str(hand / "Hand.lean")],
+                       env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    (probe_dir / "gaps.txt").write_text(cost_gaps)
+    r = subprocess.run([f"{os.environ['FEIJOA_BUILD']}/bin/cost-coverage", str(probe_dir / "gaps.txt"), "Feijoa.Syntax.Hand"],
+                       env=env, capture_output=True, text=True)
+    expect_fail(r, "gaps.txt: by hand: Feijoa.len.steps", "count by hand outside Feijoa/Cost/")
 
     # 9. Gate [7/7] positive baseline: valid relative links, anchors, duplicate headings, fences, inline code, URLs
     (troot / "docs").mkdir()

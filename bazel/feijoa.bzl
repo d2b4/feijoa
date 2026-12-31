@@ -221,6 +221,83 @@ def fj_modules(name, modules, allowed_assumptions = {}):
             deps = m["deps"],
         )
 
+def _fj_accepted_test_impl(ctx):
+    reports = [m[FjInfo].report for m in ctx.attr.modules]
+    exe = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.write(exe, """\
+#!/bin/sh
+for report in {reports}; do
+  for assumption in {assumptions}; do
+    grep -qF "[$assumption]" "$report" || {{ echo "nothing in $report rests on $assumption" >&2; exit 1; }}
+  done
+done
+""".format(
+        assumptions = " ".join(ctx.attr.assumptions),
+        reports = " ".join([r.short_path for r in reports]),
+    ), is_executable = True)
+    return [DefaultInfo(executable = exe, runfiles = ctx.runfiles(reports))]
+
+fj_accepted_test = rule(
+    implementation = _fj_accepted_test_impl,
+    doc = "Passes when every one of `modules` builds, and has a declaration that rests on each of `assumptions` alone.",
+    attrs = {
+        "assumptions": attr.string_list(mandatory = True),
+        "modules": attr.label_list(mandatory = True, providers = [FjInfo]),
+    },
+    test = True,
+)
+
+_FjJoinInfo = provider(
+    doc = "The step of an `fj_module` that compares the assumptions with the allowed ones.",
+    fields = ["argv", "inputs"],
+)
+
+def _fj_join_aspect_impl(target, _ctx):
+    joins = [a for a in target.actions if a.mnemonic == "FeijoaJoin"]
+    if len(joins) != 1:
+        fail("{} has {} steps that join its checks, not one".format(target.label, len(joins)))
+    return [_FjJoinInfo(argv = joins[0].argv, inputs = joins[0].inputs)]
+
+_fj_join_aspect = aspect(implementation = _fj_join_aspect_impl)
+
+def _fj_refused_test_impl(ctx):
+    join = ctx.attr.module[_FjJoinInfo]
+    log = ctx.actions.declare_file(ctx.label.name + ".log")
+
+    # The command as the module's own target runs it. That target cannot be built, because it must fail.
+    # A report that the command writes all the same is lost with the sandbox.
+    ctx.actions.run_shell(
+        command = """\
+log=$1 message=$2
+shift 2
+if "$@" > "$log" 2>&1; then
+  echo "accepted, but it must be refused: $message" >&2
+  exit 1
+fi
+grep -qF -- "$message" "$log" || { cat "$log" >&2; echo "refused without the message: $message" >&2; exit 1; }
+""",
+        arguments = [log.path, ctx.attr.message] + join.argv,
+        inputs = join.inputs,
+        outputs = [log],
+        mnemonic = "FeijoaRefused",
+        progress_message = "Checking that {} is refused".format(ctx.attr.module.label),
+    )
+    exe = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.write(exe, "#!/bin/sh\n", is_executable = True)
+    return [DefaultInfo(executable = exe, runfiles = ctx.runfiles([log]))]
+
+fj_refused_test = rule(
+    implementation = _fj_refused_test_impl,
+    doc = """Passes when the target `module`, an `fj_module`, fails to build because of its assumptions, with `message`.
+
+Give that target the tag `manual`, so that `//...` does not build it.""",
+    attrs = {
+        "message": attr.string(mandatory = True),
+        "module": attr.label(aspects = [_fj_join_aspect], mandatory = True, providers = [FjInfo]),
+    },
+    test = True,
+)
+
 def _feijoa_extract_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".lean")
     module = ctx.attr.module[FjInfo]

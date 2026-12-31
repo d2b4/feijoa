@@ -4,10 +4,11 @@ import CountSteps
 # Which functions have a proved cost bound (`cost-coverage`)
 
 `cost-coverage LIST` compares `LIST` (`scripts/gates/cost_gaps.txt`) with the compiled code, and fails
-if they differ. `cost-coverage` alone prints what the list should be. The list has:
+if they differ. `cost-coverage` alone prints what the list should be. Modules named after `LIST` are read
+too, for the tests of this gate. The list has:
 
 - each recursive function that `feijoa` can reach and that no theorem bounds, with its module;
-- each `f.steps` that somebody wrote by hand instead of with `count_steps`.
+- each `f.steps`, in any module, that somebody wrote by hand instead of with `count_steps`.
 
 A theorem in `Feijoa/Cost/` bounds `f` if it ends in `a ≤ b` or `a = b`, where `a` mentions `f.steps` and
 `b` mentions no count. So a bound can't be stated in terms of the steps themselves.
@@ -51,6 +52,11 @@ end
 def moduleOf (env : Environment) (n : Name) : Name :=
   (env.getModuleIdxFor? n).elim .anonymous fun i => env.header.moduleNames[i.toNat]!
 
+def isOurs (module : Name) : Bool := module.getRoot matches `Feijoa | `Main
+
+def isFunction (env : Environment) (n : Name) : Bool :=
+  env.find? n matches some (.defnInfo _) | some (.opaqueInfo _) | some (.axiomInfo _)
+
 /-- The definition as written, before Lean compiled its recursion, if it is recursive. -/
 def recursive? (env : Environment) (n : Name) : Option Expr :=
   (Structural.eqnInfoExt.find? env n).map (·.value) <|> (WF.eqnInfoExt.find? env n).map (·.value)
@@ -59,8 +65,7 @@ def recursive? (env : Environment) (n : Name) : Option Expr :=
 partial def reach (env : Environment) : List Name → NameSet → NameSet
   | [], seen => seen
   | n :: todo, seen =>
-    let ours := (moduleOf env n).getRoot matches `Feijoa | `Main
-    if seen.contains n || !ours then reach env todo seen else
+    if seen.contains n || !isOurs (moduleOf env n) then reach env todo seen else
     match env.find? n with
     | some (.defnInfo d) =>
       reach env (((recursive? env n).getD d.value).getUsedConstants.toList ++ todo) (seen.insert n)
@@ -71,11 +76,13 @@ def gaps (env : Environment) : Array String := Id.run do
   let mut byHand : Array String := #[]
   for (n, info) in env.constants.map₁ do
     let m := moduleOf env n
-    unless (`Feijoa.Cost).isPrefixOf m do continue
+    unless isOurs m do continue
     match info with
-    | .thmInfo t => for f in boundedBy t.type do bounded := bounded.insert f
-    | .defnInfo _ =>
-      if isSteps n && !Feijoa.Cost.countedExt.isTagged env n then
+    | .thmInfo t =>
+      if (`Feijoa.Cost).isPrefixOf m then for f in boundedBy t.type do bounded := bounded.insert f
+    | .defnInfo _ | .opaqueInfo _ | .axiomInfo _ =>
+      -- `count_steps` takes a constant of this name as the count of `n.getPrefix`, wherever it is.
+      if isSteps n && isFunction env n.getPrefix && !Feijoa.Cost.countedExt.isTagged env n then
         byHand := byHand.push s!"by hand: {n}"
     | _ => pure ()
   let mut open_ : Array String := #[]
@@ -88,10 +95,10 @@ def gaps (env : Environment) : Array String := Id.run do
 unsafe def main (args : List String) : IO UInt32 := do
   enableInitializersExecution
   initSearchPath (← findSysroot)
-  let modules := #[`Feijoa.Audit, `Main, `CountSteps]
+  let modules := #[`Feijoa.Audit, `Main, `CountSteps] ++ (args.drop 1).map String.toName
   let env ← importModules (modules.map ({ module := · })) {} (loadExts := true)
   let now := gaps env
-  let [list] := args | do
+  let list :: _ := args | do
     for g in now do IO.println g
     return 0
   let listed := (← IO.FS.lines list).filter fun l => !(l.startsWith "#" || l.isEmpty)

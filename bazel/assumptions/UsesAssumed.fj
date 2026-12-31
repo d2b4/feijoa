@@ -1,0 +1,5 @@
+-- Rests on an axiom that it imports. Its target allows it too.
+module UsesAssumed
+import Assumed
+
+def again : Nat := succ at_zero

@@ -22,7 +22,7 @@ While looking, the agent found one more of the second class: a refused body unde
 ## The counts
 
 - **Shape of the work:** `count_steps` reads the definition that Lean keeps from before it compiles recursion. It handled the 10 functions of shifting and substitution, 60 to 70 cases each, without a change to them. Before a `let` was kept as a `let` in the count, one that is used twice was counted twice. The test `shared` is about that.
-- **Equation lemmas are no use here.** For a function with 60 cases, Lean's `simp` ran out of heartbeats while it made them. `unfold_steps` evaluates the call instead. All of `Feijoa/Cost/Steps.lean` checks in about 9 s.
+- **Equation lemmas are no use here.** For a function with 60 cases, Lean's `simp` ran out of heartbeats while it made them. `unfold_steps` evaluates the call instead. All of `Feijoa/Cost/Steps.lean` checks in about 10 s.
 - **Do the bounds fail when a function does more work?** Three changes, each on a copy, none of which changes what the function returns. In `Tm.shiftDT` and in `Tm.tsubstFastAt`, the case of an application walks one of its arguments a second time and ignores the result. In `shiftTerm`, the term is shifted by nothing before it is shifted. The file of bounds stops compiling each time. ADR-25 named a second walk in such a case of `tsubstFastAt` as one that passed every gate.
 - **Proofs:** the nine new theorems print `[propext, Quot.sound]`.
 - **Audit:** 553 of our recursive functions can be reached from `main` without a bound.

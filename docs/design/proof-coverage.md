@@ -27,7 +27,7 @@ So the missing proofs are mostly of two kinds: that a part **accepts** what it s
 - **Verified software fails where its theorems stop.** [Fonseca et al.](../bibliography.md#fonseca-et-al-2017) studied three verified distributed systems and found 16 bugs, in the specifications, the unverified code around the verified part, and the tools. [Yang et al.](../bibliography.md#yang-et-al-2011) tested C compilers with random programs and found the bugs of the verified CompCert in its unproved parts. So a map of what no theorem covers is worth having.
 - **A verified type checker can be proved to accept enough.** [Sozeau et al.](../bibliography.md#sozeau-et-al-2025) prove a checker for Coq sound and complete against its specification, and found on the way a source of incompleteness in Coq's own checker. Our kernel has a completeness theorem for annotated terms. The comparison of types inside it has only partial ones ([#671](https://github.com/d2b4/feijoa/issues/671)).
 - **A cost can be counted by a generated function.** Isabelle's [`time_fun`](../bibliography.md#isabelle-time-functions) writes a function that counts the calls of another, and the author proves a bound on it. Isabelle trusts the command that writes it. We do the same ([below](#how-a-cost-is-proved)).
-- **A table of what is proved, with no silent gap,** comes from [SPARK](../bibliography.md#spark-users-guide), as in [program cost](program-cost.md).
+- **A table of what is proved, with no silent gap,** comes from [SPARK](../bibliography.md#spark-users-guide), as in [program cost](program-cost.md), which [compares eight systems](program-cost.md#what-other-systems-do) in which a cost can be proved.
 
 We could not open the three papers named in the first two points from the machine that wrote this, so those sentences rest on their abstracts ([what was read](../bibliography.md#proofs-and-the-defects-they-leave)).
 
@@ -52,7 +52,7 @@ theorem Tm.shiftDT_steps_le … (t : Tm d n) :
 
 One tactic proves every case: `unfold_steps`, then `use_bounds` for the hypotheses, then `omega`. The product code stays as it is.
 
-**What the bound rests on.** The command is trusted to count what the definition does. It has about 300 lines, and [its tests](../../FeijoaTests/CountSteps.lean) compare counts on small functions with the ones worked out by hand. A call that it can't count is an error, never a zero. One count is written by hand, `FastDSub.applyDim.steps`, because the substitution carries a function. The gate lists such counts.
+**What the bound rests on.** The command is trusted to count what the definition does. It has about 300 lines, and [its tests](../../FeijoaTests/CountSteps.lean) compare counts on small functions with the ones worked out by hand. A call that it can't count is an error, never a zero. One count is written by hand, `FastDSub.applyDim.steps`, because the substitution carries a function. The gate lists every such count, in any module. It looks only at the form of a bound: that the bound says something, as `f.steps x * 0 ≤ 0` would not, is for the reviewer to see.
 
 **What a bound leaves out.**
 
