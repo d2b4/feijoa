@@ -26,6 +26,7 @@ The time grows with the square of `n`, as [#615](https://github.com/d2b4/feijoa/
 
 - **What the theorems say:** the relation `ExtRelSh`, which the proofs use, has a new case: a term of type `Fin n` is related to a number `v` below `n` when it equals the element with `v` elements before it. `ExtRel`, the relation in the theorems about a finished program, leaves the new case out. An entry whose own type mentions `Fin n` is extracted in the old way, so callers read and write the same JSON as before.
 - **Why `ExtRel` leaves it out:** otherwise the theorems would allow a program of type `Fin 3` that returns a number, which is not what a caller reads.
+- **What it costs other programs:** `ServiceExamples.Runs.ticks_tree`, a service on bytes, takes 7.3 s to extract, where the version before takes 7.0 s, and the program is the same. The first version took 1.5 s more than the one before. To find `Fin`, it evaluated the argument type of every function into types. Now it does so only if that type is written as `Nat` or as a name (`canBeNat`).
 - **Replay:** build this version and the one before it, copy each program, and run about four minutes of measurements from the root of the repository. The script compares three programs, so this version is given twice:
 
 ```sh
