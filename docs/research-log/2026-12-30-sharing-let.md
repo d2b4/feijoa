@@ -29,7 +29,20 @@
 | `(snd (P (mul n n)), fst (P (mul n n)))` | 1.1 s, 941 KB of text | 6.2 s, 24 KB | 0.10 s, 24 KB |
 | `let a := mul n n in (add a (snd (P a)), fst (P a))` | 1.4 s, 1.6 MB | 4.4 s, 25 KB | 0.11 s, 24 KB |
 
-- **What this taught:** the tests for sharing had one or two levels. A pass that lowers a term twice in any case needs a test with a chain of that case.
+- **Where the first attempt fails, the time was exponential too.** A review of the change found it: a chain of functions that pass on a path argument, with a transport along it at the bottom ([#661](https://github.com/d2b4/feijoa/issues/661)). The fault is older than the change. Another thread had written a repair of the same fault for [#617 and #632](../design/finite-types-in-programs.md#remembering-what-failed), which remembers failed terms. Joined with this change it was still slow at 40 levels, for three reasons, found by printing each attempt:
+  - It compared a term with its whole context, so a term with other unused variables around it was tried again.
+  - A failure found inside a second attempt was forgotten when the error was one that had been remembered.
+  - After 1,000 failures it changed to a search that does not keep values shared.
+- **Now** ([design](../design/extraction.md#deeply-nested-programs-617-632-661)) the extractor numbers the used variables again before it compares, keeps every failure, and has no second search.
+
+| Chain around a path argument | `main` before this change | The other repair joined with it | Now |
+| --- | --- | --- | --- |
+| `fst` of `fibstep (P (succ n))`, extracted | 0.06 s at 8 levels, over 20 s at 40 | 14 s at 40 levels | 0.3 s at 40 |
+| the whole pair, extracted | 14.7 s at 7 levels | not timed at 40 | 0.2 s at 40 |
+| `fst`, refused | 0.08 s at 8 levels, over 20 s at 40 | over 10 s at 40 levels | 0.3 s at 40 |
+| `fst` of a `let` that uses both parts twice, refused | over 20 s at 20 levels | 6 s at 20 levels | 0.7 s at 40 |
+
+- **What this taught:** the tests for sharing had one or two levels. A pass that lowers a term twice in any case needs a test with a chain of that case, also where the first attempt fails.
 - **`bnd` needs the `let`.** As #596 wrote it, it computes its second part twice, and 10 turns still take over 20 s.
 - **Hidden in native programs:** Lean's compiler merges equal calls, so the compiled copy of the first program took 0.03 s at 200,001 before the change. The text still doubled with every `let`. The compiler did not help the second kind: a value used once in a function that runs for 5,000 items took 6.8 s.
 - **Effect on `lib/`:** 27 lines of the printed core changed, in 17 of the modules, and the core is 1% smaller. Checking the library takes as long as before (85 s and 87 s, once each).

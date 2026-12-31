@@ -3194,6 +3194,132 @@ for step, model in (
             fail(entry, "of", step, "gave", r.stdout[:200], r.stderr[:200], "and not", result)
 PY
 
+echo "  -> A chain of functions with a part that cannot be lowered is extracted or refused in linear time (#661)"
+# Reads lib/.
+# `bad p n` has a run-time form only when the path `p` is known. So the first attempt to lower a function of the chain
+# fails, and the extractor goes on with its definition. Trying again at each level doubled the work: 40 levels did not end.
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import json, pathlib, resource, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2])
+LEVELS = 40
+PATH = "PathP (_. U 0) (cNat 0) (cNat 0)"
+def cpu():
+    r = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return r.ru_utime + r.ru_stime
+def extract(step, levels, *more):
+    lines = ["module Fallback", "import Foundations.Prelude", "import Foundations.Naturals",
+             "def fibstep (q : Nat * Nat) : Nat * Nat := (snd q, add (fst q) (snd q))",
+             f"def bad : Pi (p : {PATH}) -> Pi (n : Nat) -> Nat :=",
+             f"  fun (p : {PATH}) => fun (n : Nat) => coe (i. El (p @ i)) 0 1 n",
+             f"def p0 (p : {PATH}) (n : Nat) : Nat * Nat := (bad p n, n)"]
+    lines += [f"def p{i + 1} (p : {PATH}) (n : Nat) : Nat * Nat := {step.replace('P', f'p{i} p')}" for i in range(levels)]
+    lines += [f"def part (n : Nat) : Nat := fst (p{levels} (<_> cNat 0) n)",
+              f"def whole (n : Nat) : Nat * Nat := p{levels} (<_> cNat 0) n",
+              f"def refused_part (p : {PATH}) (n : Nat) : Nat := fst (p{levels} p n)",
+              f"def refused_whole (p : {PATH}) (n : Nat) : Nat * Nat := p{levels} p n"]
+    (scratch / "Fallback.fj").write_text("\n".join(lines) + "\n")
+    start = cpu()
+    r = subprocess.run([feijoa, "extract", "--root", "lib", str(scratch / "Fallback.fj"), *more],
+                       capture_output=True, text=True, timeout=20)
+    if cpu() - start > 5:
+        fail(step, *more, "took", f"{cpu() - start:.2f} s")
+    return r
+def fail(*what):
+    sys.exit("ERROR: " + " ".join(map(str, what)))
+for step, model in (
+    ("fibstep (P (succ n))", lambda p, n: [p(n + 1)[1], sum(p(n + 1))]),
+    ("let q : Nat * Nat := P (succ n) in (add (fst q) (snd q), add (snd q) (fst q))", lambda p, n: [sum(p(n + 1))] * 2),
+    ("let a : Nat := mul n n in (add a (snd (P a)), fst (P a))", lambda p, n: [n * n + p(n * n)[1], p(n * n)[0]]),
+):
+    def value(level, n, seen={}):
+        key = (step, level, n)
+        if key not in seen:
+            seen[key] = [n, n] if level == 0 else model(lambda m: value(level - 1, m), n)
+        return seen[key]
+    expected = value(LEVELS, 1)
+    for entry, result in (("part", expected[0]), ("whole", expected)):
+        sizes = []
+        for levels in (LEVELS // 4, LEVELS // 2, LEVELS):
+            out = scratch / "fallback.lean"
+            r = extract(step, levels, "--entry", f"Fallback.{entry}", "--output", str(out))
+            if r.returncode != 0:
+                fail(entry, "of", levels, "levels of", step, r.stdout[:200], r.stderr[:200])
+            sizes.append(len(out.read_text()))
+        if sizes[2] - sizes[1] > 3 * (sizes[1] - sizes[0]) + 200:
+            fail(entry, "of", step, "has text of", sizes, "characters")
+        r = extract(step, LEVELS, "--entry", f"Fallback.{entry}", "--run", "[1]")
+        if r.returncode != 0 or json.loads(r.stdout) != result:
+            fail(entry, "of", step, "gave", r.stdout[:200], r.stderr[:200], "and not", result)
+    for entry in ("refused_part", "refused_whole"):
+        r = extract(step, LEVELS, "--entry", f"Fallback.{entry}", "--output", str(scratch / "fallback.lean"))
+        if r.returncode == 0 or "LIVE_CUBICAL_OP" not in r.stdout + r.stderr:
+            fail(entry, "of", step, "gave exit", r.returncode, r.stdout[:200], r.stderr[:200])
+PY
+
+echo "  -> Deeply nested programs are extracted or refused soon (#617, #632)"
+# The extractor tries a function for an unknown argument first, then with its argument. Before it looked up what had
+# failed, each level of a chain, of nested arguments, of nested lets or of pairs was tried two to four times.
+# `total` and `slots` have an argument whose type is a recursion, so they need a known number.
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import resource, subprocess, sys
+
+feijoa, scratch = sys.argv[1:]
+N = 40
+def cpu():
+    r = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return r.ru_utime + r.ru_stime
+def module(base):
+    lines = ["module Nested",
+        "def Dec (A : U 0) : U 0 := Sum A (A -> Empty)",
+        "def sel (P : U 0) (d : Dec P) (m : Nat) : Nat := match d with | inl p => succ m | inr np => m end",
+        "def yes (n : Nat) : Dec (Trunc Nat) := inl (inTrunc n)",
+        "def bad (n : Nat) : Nat := sel (Trunc Nat) (yes n) n",
+        "def good (n : Nat) : Nat := succ n",
+        "def add (n m : Nat) : Nat := match n with | zero => m | succ k => succ (add k m) end",
+        "def dbl (n : Nat) : Nat := add n n",
+        "def Fin (n : Nat) : U 0 := match n with | zero => Empty | succ k => Sum (Fin k) Unit end",
+        "def total (n : Nat) : (Fin n -> Nat) -> Nat := match n return (k. (Fin k -> Nat) -> Nat) with",
+        "  | zero => fun c => 0 | succ k => fun c => add (total k (fun x => c (inl x))) (c (inr tt)) end",
+        "def fins (n : Nat) : Nat := total n (fun x => 1)",
+        "def Slot (n : Nat) : U 0 := match n with | zero => Nat | succ k => Nat end",
+        "def count (n : Nat) : (Slot n -> Nat) -> Nat := match n return (k. (Slot k -> Nat) -> Nat) with",
+        "  | zero => fun c => 0 | succ k => fun c => add (count k (fun x => 1)) (c 0) end",
+        "def slots (n : Nat) : Nat := count n (fun x => 1)",
+        f"def same0 (n : Nat) : Nat := {base} n",
+        f"def chain0 (n : Nat) : Nat := {base} n",
+        f"def both0 (n m : Nat) : Nat := add m ({base} n)",
+        f"def pair0 (n : Nat) : Nat * Nat := ({base} n, n)"]
+    for i in range(N):
+        lines += [f"def same{i + 1} (n : Nat) : Nat := succ (same{i} n)",
+                  f"def chain{i + 1} (n : Nat) : Nat := chain{i} (succ n)",
+                  f"def both{i + 1} (n m : Nat) : Nat := both{i} (succ n) (succ m)",
+                  f"def pair{i + 1} (n : Nat) : Nat * Nat := (snd (pair{i} n), fst (pair{i} n))"]
+    lines += [f"def same (n : Nat) : Nat := same{N} n",
+              f"def chain (n : Nat) : Nat := chain{N} n",
+              f"def both (n : Nat) : Nat := both{N} n n",
+              f"def pairs (n : Nat) : Nat := fst (pair{N} n)",
+              f"def args (n : Nat) : Nat := {'dbl (' * N}{base} n{')' * N}",
+              "def lets (n : Nat) : Nat := " + "".join(f"let x{i} := succ {f'x{i - 1}' if i else 'n'} in " for i in range(N)) + f"{base} x{N - 1}"]
+    lines += [f"def {e}At3 : Nat := {e} 3" for e in ("same", "chain", "both", "pairs", "args", "lets")]
+    return "\n".join(lines) + "\n"
+# What each entry gives at 3, for a base that gives `n + k`.
+results = lambda k: {"same": 3 + k + N, "chain": 3 + N + k, "both": 2 * (3 + N) + k, "pairs": 3 + k, "args": (3 + k) * 2 ** N, "lets": 3 + N + k}
+src = f"{scratch}/Nested.fj"
+for base in ("good", "bad", "fins", "slots"):
+    open(src, "w").write(module(base))
+    for entry, value in results(1 if base == "good" else 0).items():
+        for closed in (False, True):
+            start = cpu()
+            args = ["--entry", f"Nested.{entry}At3", "--run", "[]"] if closed else ["--entry", f"Nested.{entry}", "--output", f"{scratch}/nested.lean"]
+            r = subprocess.run([feijoa, "extract", src, *args], capture_output=True, text=True, timeout=20)
+            took, out = cpu() - start, r.stdout + r.stderr
+            if base == "good" or closed and base != "bad": ok = r.returncode == 0 and (not closed or r.stdout.strip() == str(value))
+            else: ok = r.returncode != 0 and ("EXTRACT_CANNOT_INFER" in out or base != "bad" and "LIVE_CUBICAL_OP" in out)
+            if not ok: sys.exit(f"ERROR: {entry} on {base} gave exit {r.returncode}: {out[:300]}")
+            if took > (8 if entry == "both" else 3): sys.exit(f"ERROR: {entry} on {base} took {took:.2f} s")
+PY
+
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'
 import json, pathlib, subprocess, sys

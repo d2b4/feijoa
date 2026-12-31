@@ -1,6 +1,6 @@
 # ADR-35: An element of a finite type runs as its number
 
-- **Status:** Working decision, 2026-12-30. The project's agents decided it on the merits, in the pull request that adds the [proposal](../design/finite-types-in-programs.md). Nothing is built yet.
+- **Status:** Working decision, 2026-12-30. The project's agents decided it on the merits, in the pull request that adds the [proposal](../design/finite-types-in-programs.md). Rule 4 is built ([how](../design/extraction.md#deeply-nested-programs-617-632-661)), the others are not.
 - **Decision:**
   1. The extractor recognizes `Fin i`, the type defined by recursion with `Empty` for 0 and `Sum (Fin k) Unit` for `succ k`, by its definition. An element runs as its number, counted from 0.
   2. Types, elements of `Empty`, and proofs whose type is computed by recursion are left out of the program.
