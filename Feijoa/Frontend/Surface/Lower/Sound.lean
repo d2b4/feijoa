@@ -31,7 +31,7 @@ theorem checkSurfaceValidatedModules_sound {fuel : Nat} {surfaceMods : List Surf
   obtain ⟨rep1, hChk, h2⟩ := except_bind_ok h1
   simp only [Except.ok.injEq, Prod.mk.injEq] at h2
   obtain ⟨rfl, rfl⟩ := h2
-  cases hV : checkSurfaceModsMatches (fuel + 512) [] surfaceMods coreMods with
+  cases hV : checkSurfaceModsMatches [] surfaceMods coreMods with
   | error _ => rw [hV] at hVal; cases hVal
   | ok ev =>
       rw [hV] at hVal; simp only [Except.mapError, Except.ok.injEq] at hVal; subst hVal

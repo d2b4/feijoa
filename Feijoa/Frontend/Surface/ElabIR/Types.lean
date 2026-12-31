@@ -48,6 +48,10 @@ def freshWildName (depth : Nat) : Name :=
 def freshCofName (depth : Nat) : Name :=
   '_' :: 'q' :: natToChars depth
 
+/-- The name of the unused binder in the type of a `let` that core keeps, such as `_l9`. The number is the size of
+    the `let` in the text (`SurfaceExpr.size`), so that the matcher knows which one it is (issue #673). -/
+def letName (n : Nat) : Name := '_' :: 'l' :: natToChars n
+
 /-- Pick the first name `mk k` (`start ≤ k < start + forbidden.length + 1`) not in `forbidden`.
     By pigeonhole (`pickFreshAvoiding_not_mem`), whenever `mk` is injective, the returned name
     is strictly outside `forbidden` (Issues #20, #21, #29). -/

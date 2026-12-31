@@ -13,7 +13,7 @@ entry's source constant by `ExtRel`, the input decodes as `vals`, and the printe
 Its statement names the `String` boundary function `extractSurfaceFromFiles`, so it depends on
 `Classical.choice`, which Lean's `String` handling brings in; the proof adds none. The owner put it
 on the boundary allowlist on 2026-12-19 (issue #386, ADR-05). The generic `runExtracted_ok` it uses
-stays within `[propext]`.
+stays within `[propext, Quot.sound]`.
 -/
 
 namespace Feijoa.CLI
