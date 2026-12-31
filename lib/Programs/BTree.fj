@@ -1,0 +1,164 @@
+-- Origin: written for Feijoa. A fast ordered map: a B-tree with a fixed number of levels.
+--
+-- `b_tree O` is the map to use. Its tree has six levels below the root. A row below the root has at most
+-- 16 subtrees, and at least 8 unless it is the last of its own row. Only the root has no limit, and it stays
+-- short: a map with `n` entries has at most `n / 7 ^ 6` subtrees in the root besides the last one, and `7 ^ 6`
+-- is 117,649. The type of the map has a proof of this shape in it, so the bound holds for every map that a
+-- program can build.
+--
+-- `Programs.BTreeCost` proves that bound (`root_length`), and bounds the number of times that a look-up or a
+-- change compares two keys.
+
+module Programs.BTree
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Foundations.Naturals
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.KeyOrder
+import Programs.AssocList
+import Programs.SortedList
+import Programs.FiniteMap
+import Programs.OrderedMap
+import Programs.BTreeLevel
+import Programs.BTreeRight
+import Programs.BTreeShape
+
+theorem keep_all {K V : U 0} (l : List (K * V)) : keep (fun _ => andb true true) l = l :=
+  match l with | nil => <i> nil | cons h t => <i> cons h ((keep_all t) @ i) end
+
+-- 1. The map, for any number of levels and any lengths of rows that let a long row be cut in two
+
+section Root
+variable {K V : U 0} (O : KeyOrder K) (lo hi : Nat) (two : leq 2 lo) (gap : leq (add lo lo) (succ hi)) (d : Nat)
+include V O lo hi two gap d
+
+def Tree : Level K V := levels O lo hi d
+
+def Row : U 0 := List (K * (@Tree K V O lo hi two gap d).Sub)
+
+def tree_right : Right O (@Tree K V O lo hi two gap d) := levels_right O lo hi d
+
+def tree_fit : Fit (@Tree K V O lo hi two gap d) (tree_right O lo hi two gap d) (nat_pow (sub lo 1) d) :=
+  levels_fit O lo hi two gap d
+
+def root_right (l : @Row K V O lo hi two gap d) : Bool :=
+  row_right O (Tree O lo hi two gap d) (tree_right O lo hi two gap d) l
+
+def root_fit (l : @Row K V O lo hi two gap d) : Bool := fits (Tree O lo hi two gap d) (tree_fit O lo hi two gap d) l
+
+-- The entries of the root in order, and the shape.
+def well_made (l : @Row K V O lo hi two gap d) : Bool :=
+  andb (root_right O lo hi two gap d l) (root_fit O lo hi two gap d l)
+
+theorem made_right (l : @Row K V O lo hi two gap d) (e : well_made O lo hi two gap d l = true) :
+    root_right O lo hi two gap d l = true :=
+  andb_left (root_right O lo hi two gap d l) (root_fit O lo hi two gap d l) e
+
+theorem made_fit (l : @Row K V O lo hi two gap d) (e : well_made O lo hi two gap d l = true) :
+    root_fit O lo hi two gap d l = true :=
+  andb_right (root_right O lo hi two gap d l) (root_fit O lo hi two gap d l) e
+
+theorem made_alter (k : K) (f : Option V -> Option V) (l : @Row K V O lo hi two gap d)
+    (e : well_made O lo hi two gap d l = true) :
+    well_made O lo hi two gap d (row_alter O (Tree O lo hi two gap d) k f l) = true :=
+  andb_intro (root_right O lo hi two gap d (row_alter O (Tree O lo hi two gap d) k f l))
+    (root_fit O lo hi two gap d (row_alter O (Tree O lo hi two gap d) k f l))
+    (row_alter_right O (Tree O lo hi two gap d) (tree_right O lo hi two gap d) k f l (made_right O lo hi two gap d l e))
+    (fst (row_alter_fit (Tree O lo hi two gap d) (tree_fit O lo hi two gap d) k f l (made_fit O lo hi two gap d l e)))
+
+theorem made_change (k : K) (f : Option V -> Option V) (l : @Row K V O lo hi two gap d)
+    (e : well_made O lo hi two gap d l = true) :
+    well_made O lo hi two gap d (row_change O (Tree O lo hi two gap d) k f l) = true :=
+  trans (<i> well_made O lo hi two gap d ((row_change_alter O (Tree O lo hi two gap d) k f l) @ i))
+    (made_alter O lo hi two gap d k f l e)
+
+def root_list (l : @Row K V O lo hi two gap d) : List (K * V) :=
+  row_list O (Tree O lo hi two gap d) (tree_right O lo hi two gap d) l
+
+def root_entries (l : @Row K V O lo hi two gap d) : List (K * V) :=
+  row_between O (Tree O lo hi two gap d) (fun _ => true) (fun _ => true) nil l
+
+theorem root_between (p q : K -> Bool) (u : goes_up O p) (v : goes_down O q) (l : @Row K V O lo hi two gap d)
+    (e : well_made O lo hi two gap d l = true) :
+    row_between O (Tree O lo hi two gap d) p q nil l = keep (fun k => andb (p k) (q k)) (root_list O lo hi two gap d l) :=
+  trans (row_between_ok O (Tree O lo hi two gap d) (tree_right O lo hi two gap d) p q u v nil l (made_right O lo hi two gap d l e))
+    (app_nil (keep (fun k => andb (p k) (q k)) (root_list O lo hi two gap d l)))
+
+theorem root_entries_list (l : @Row K V O lo hi two gap d) (e : well_made O lo hi two gap d l = true) :
+    root_entries O lo hi two gap d l = root_list O lo hi two gap d l :=
+  trans (root_between O lo hi two gap d (fun _ => true) (fun _ => true) (up_all O) (down_all O) l e)
+    (keep_all (root_list O lo hi two gap d l))
+
+theorem root_sorted (l : @Row K V O lo hi two gap d) (e : well_made O lo hi two gap d l = true) :
+    sorted O (root_list O lo hi two gap d l) = true :=
+  sorted_flat O (Tree O lo hi two gap d) (tree_right O lo hi two gap d) l (made_right O lo hi two gap d l e)
+
+theorem root_find (k : K) (l : @Row K V O lo hi two gap d) (e : well_made O lo hi two gap d l = true) :
+    row_find O (Tree O lo hi two gap d) k l = look (order_keys O) k (root_list O lo hi two gap d l) :=
+  trans (row_find_ok O (Tree O lo hi two gap d) (tree_right O lo hi two gap d) k l (made_right O lo hi two gap d l e))
+    (seek_look O k (root_list O lo hi two gap d l) (root_sorted O lo hi two gap d l e))
+
+theorem root_alter (j k : K) (f : Option V -> Option V) (l : @Row K V O lo hi two gap d)
+    (e : well_made O lo hi two gap d l = true) :
+    row_find O (Tree O lo hi two gap d) j (row_alter O (Tree O lo hi two gap d) k f l)
+      = cond (same_key O j k) (f (row_find O (Tree O lo hi two gap d) j l)) (row_find O (Tree O lo hi two gap d) j l) :=
+  let x : List (K * V) := root_list O lo hi two gap d l in
+  let r : row_find O (Tree O lo hi two gap d) j l = look (order_keys O) j x := root_find O lo hi two gap d j l e in
+  trans (root_find O lo hi two gap d j (row_alter O (Tree O lo hi two gap d) k f l) (made_alter O lo hi two gap d k f l e))
+    (trans (<i> look (order_keys O) j
+        ((row_alter_flat O (Tree O lo hi two gap d) (tree_right O lo hi two gap d) k f l (made_right O lo hi two gap d l e)) @ i))
+      (trans (look_alter_sorted O j k f x (root_sorted O lo hi two gap d l e))
+        (<i> cond (same_key O j k) (f ((sym r) @ i)) ((sym r) @ i))))
+theorem root_change (j k : K) (f : Option V -> Option V) (l : @Row K V O lo hi two gap d)
+    (e : well_made O lo hi two gap d l = true) :
+    row_find O (Tree O lo hi two gap d) j (row_change O (Tree O lo hi two gap d) k f l)
+      = cond (same_key O j k) (f (row_find O (Tree O lo hi two gap d) j l)) (row_find O (Tree O lo hi two gap d) j l) :=
+  trans (<i> row_find O (Tree O lo hi two gap d) j ((row_change_alter O (Tree O lo hi two gap d) k f l) @ i))
+    (root_alter O lo hi two gap d j k f l e)
+end Root
+
+section Trees
+variable {K : U 0} (O : KeyOrder K) (lo hi : Nat) (two : leq 2 lo) (gap : leq (add lo lo) (succ hi)) (d : Nat)
+include O lo hi two gap d
+
+def BTree (V : U 0) : U 0 :=
+  Sigma (l : @Row K V O lo hi two gap d) * (well_made O lo hi two gap d l = true)
+
+def trees : OrderedMap O := OrderedMap_mk
+  (FiniteMap_mk
+    (BTree O lo hi two gap d)
+    (fun V => (nil, <i> true))
+    (fun V k m => row_find O (Tree O lo hi two gap d) k (fst m))
+    (fun V k f m => (row_change O (Tree O lo hi two gap d) k f (fst m), made_change O lo hi two gap d k f (fst m) (snd m)))
+    (fun V m => root_entries O lo hi two gap d (fst m))
+    (fun V j => <i> none)
+    (fun V j k f m => root_change O lo hi two gap d j k f (fst m) (snd m))
+    (fun V j m => trans (<i> look (order_keys O) j ((root_entries_list O lo hi two gap d (fst m) (snd m)) @ i))
+      (sym (root_find O lo hi two gap d j (fst m) (snd m))))
+    (fun V m => trans (<i> once (order_keys O) ((root_entries_list O lo hi two gap d (fst m) (snd m)) @ i))
+      (once_sorted O (root_list O lo hi two gap d (fst m)) (root_sorted O lo hi two gap d (fst m) (snd m)))))
+  (fun V p m => row_first O (Tree O lo hi two gap d) p (fst m))
+  (fun V p m => row_last O (Tree O lo hi two gap d) p (fst m))
+  (fun V p q m => row_between O (Tree O lo hi two gap d) p q nil (fst m))
+  (fun V m => trans (<i> sorted O ((root_entries_list O lo hi two gap d (fst m) (snd m)) @ i))
+    (root_sorted O lo hi two gap d (fst m) (snd m)))
+  (fun V p u m => trans
+    (row_first_ok O (Tree O lo hi two gap d) (tree_right O lo hi two gap d) p u (fst m)
+      (made_right O lo hi two gap d (fst m) (snd m)))
+    (<i> first_where p ((sym (root_entries_list O lo hi two gap d (fst m) (snd m))) @ i)))
+  (fun V p v m => trans
+    (row_last_ok O (Tree O lo hi two gap d) (tree_right O lo hi two gap d) p v (fst m)
+      (made_right O lo hi two gap d (fst m) (snd m)))
+    (<i> last_where p ((sym (root_entries_list O lo hi two gap d (fst m) (snd m))) @ i)))
+  (fun V p q u v m => trans (root_between O lo hi two gap d p q u v (fst m) (snd m))
+    (<i> keep (fun k => andb (p k) (q k)) ((sym (root_entries_list O lo hi two gap d (fst m) (snd m))) @ i)))
+end Trees
+
+-- 2. The map to use
+
+def b_tree {K : U 0} (O : KeyOrder K) : OrderedMap O := trees O 8 16 tt tt 6

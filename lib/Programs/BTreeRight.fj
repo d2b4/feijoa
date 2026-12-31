@@ -1,0 +1,986 @@
+-- Origin: written for Feijoa. The operations of a B-tree are right: see `Right` in section 1.
+--
+-- As in the proofs of B+-trees by Mündler and Nipkow (docs/bibliography.md), every operation on a tree is
+-- compared with the same operation on the list of its entries.
+
+module Programs.BTreeRight
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Foundations.Naturals
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListRemove
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.KeyOrder
+import Programs.AssocList
+import Programs.SortedList
+import Programs.FiniteMap hiding (drop)
+import Programs.OrderedMap
+import Programs.BTreeLevel
+
+-- 1. What a level has to satisfy
+
+-- No key of `l` is above `s`.
+def most {K X : U 0} (O : KeyOrder K) (s : K) (l : List (K * X)) : Bool := all_keys (fun k => O.leqb k s) l
+
+section Rows
+variable {K V S : U 0} (O : KeyOrder K) (list_in : K -> S -> List (K * V))
+include list_in
+
+-- The entries of a row.
+def flat (l : List (K * S)) : List (K * V) :=
+  match l with | nil => nil | cons h t => app (list_in (fst h) (snd h)) (flat list_in t) end
+
+theorem flat_app (l m : List (K * S)) : flat list_in (app l m) = app (flat list_in l) (flat list_in m) :=
+  match l with
+  | nil => <i> flat list_in m
+  | cons h t =>
+      trans (<i> app (list_in (fst h) (snd h)) ((flat_app list_in t m) @ i))
+        (app_assoc (list_in (fst h) (snd h)) (flat list_in t) (flat list_in m))
+  end
+
+include O
+variable (ok : K -> S -> Bool)
+include ok
+
+-- Every subtree is well formed, and its separator is below the keys of the later ones.
+def row_ok (l : List (K * S)) : Bool :=
+  match l with
+  | nil => true
+  | cons h t => andb (ok (fst h) (snd h)) (andb (all_keys (ltb O (fst h)) (flat list_in t)) (row_ok O list_in ok t))
+  end
+
+theorem row_ok_intro (h : K * S) (t : List (K * S)) (a : ok (fst h) (snd h) = true)
+    (b : all_keys (ltb O (fst h)) (flat list_in t) = true) (c : row_ok O list_in ok t = true) :
+    row_ok O list_in ok (cons h t) = true :=
+  andb_intro (ok (fst h) (snd h)) (andb (all_keys (ltb O (fst h)) (flat list_in t)) (row_ok O list_in ok t)) a
+    (andb_intro (all_keys (ltb O (fst h)) (flat list_in t)) (row_ok O list_in ok t) b c)
+
+theorem row_ok_head (h : K * S) (t : List (K * S)) (e : row_ok O list_in ok (cons h t) = true) :
+    ok (fst h) (snd h) = true :=
+  andb_left (ok (fst h) (snd h)) (andb (all_keys (ltb O (fst h)) (flat list_in t)) (row_ok O list_in ok t)) e
+
+theorem row_ok_above (h : K * S) (t : List (K * S)) (e : row_ok O list_in ok (cons h t) = true) :
+    all_keys (ltb O (fst h)) (flat list_in t) = true :=
+  andb_left (all_keys (ltb O (fst h)) (flat list_in t)) (row_ok O list_in ok t)
+    (andb_right (ok (fst h) (snd h)) (andb (all_keys (ltb O (fst h)) (flat list_in t)) (row_ok O list_in ok t)) e)
+
+theorem row_ok_tail (h : K * S) (t : List (K * S)) (e : row_ok O list_in ok (cons h t) = true) :
+    row_ok O list_in ok t = true :=
+  andb_right (all_keys (ltb O (fst h)) (flat list_in t)) (row_ok O list_in ok t)
+    (andb_right (ok (fst h) (snd h)) (andb (all_keys (ltb O (fst h)) (flat list_in t)) (row_ok O list_in ok t)) e)
+
+theorem row_ok_one (h : K * S) (a : ok (fst h) (snd h) = true) : row_ok O list_in ok (cons h nil) = true :=
+  row_ok_intro O list_in ok h nil a (<i> true) (<i> true)
+
+-- `s` separates `l` from `m`.
+theorem row_ok_app (s : K) (m : List (K * S)) (b : row_ok O list_in ok m = true)
+    (d : all_keys (ltb O s) (flat list_in m) = true) (l : List (K * S)) : row_ok O list_in ok l = true ->
+    most O s l = true -> row_ok O list_in ok (app l m) = true :=
+  match l with
+  | nil => fun _ _ => b
+  | cons h t => fun a c =>
+      let hs : O.leqb (fst h) s = true := andb_left (O.leqb (fst h) s) (most O s t) c in
+      row_ok_intro O list_in ok h (app t m) (row_ok_head O list_in ok h t a)
+        (trans (<i> all_keys (ltb O (fst h)) ((flat_app list_in t m) @ i))
+          (all_keys_app (ltb O (fst h)) (flat list_in t) (flat list_in m) (row_ok_above O list_in ok h t a)
+            (all_keys_above O (fst h) s hs (flat list_in m) d)))
+        (row_ok_app O list_in ok s m b d t (row_ok_tail O list_in ok h t a)
+          (andb_right (O.leqb (fst h) s) (most O s t) c))
+  end
+
+theorem row_ok_app_right (m l : List (K * S)) : row_ok O list_in ok (app l m) = true -> row_ok O list_in ok m = true :=
+  match l with
+  | nil => fun e => e
+  | cons h t => fun e => row_ok_app_right O list_in ok m t (row_ok_tail O list_in ok h (app t m) e)
+  end
+
+theorem row_ok_app_left (m l : List (K * S)) : row_ok O list_in ok (app l m) = true -> row_ok O list_in ok l = true :=
+  match l with
+  | nil => fun _ => <i> true
+  | cons h t => fun e =>
+      row_ok_intro O list_in ok h t (row_ok_head O list_in ok h (app t m) e)
+        (all_keys_app_left (ltb O (fst h)) (flat list_in t) (flat list_in m)
+          (trans (<i> all_keys (ltb O (fst h)) ((sym (flat_app list_in t m)) @ i))
+            (row_ok_above O list_in ok h (app t m) e)))
+        (row_ok_app_left O list_in ok m t (row_ok_tail O list_in ok h (app t m) e))
+  end
+end Rows
+
+-- `Right O T` says that the operations of the level `T` do what those of `Programs.SortedList` do to the entries.
+structure Right {K V : U 0} (O : KeyOrder K) (T : Level K V) : U 0 where
+  list_in : K -> T.Sub -> List (K * V);                           -- the entries of a subtree with its separator
+  ok : K -> T.Sub -> Bool;
+  below : Pi (s : K) -> Pi (x : T.Sub) -> ok s x = true -> most O s (list_in s x) = true;
+  sorted_in : Pi (s : K) -> Pi (x : T.Sub) -> ok s x = true -> sorted O (list_in s x) = true;
+  -- A separator is not below all keys of its subtree, so no subtree is empty.
+  reach : Pi (r s : K) -> Pi (x : T.Sub) -> ok s x = true -> all_keys (ltb O r) (list_in s x) = true -> ltb O r s = true;
+  find_ok : Pi (k s : K) -> Pi (x : T.Sub) -> ok s x = true -> T.find_in k s x = seek O k (list_in s x);
+  new_flat : Pi (k : K) -> Pi (r : Option V) -> flat list_in (T.new_in k r) = one k r;
+  new_ok : Pi (k : K) -> Pi (r : Option V) -> row_ok O list_in ok (T.new_in k r) = true;
+  new_most : Pi (k c : K) -> Pi (r : Option V) -> O.leqb k c = true -> most O c (T.new_in k r) = true;
+  alter_flat : Pi (k : K) -> Pi (f : Option V -> Option V) -> Pi (b : Bool) -> Pi (s : K) -> Pi (x : T.Sub) ->
+    O.leqb k s = b -> ok s x = true -> flat list_in (T.alter_in k f b s x) = alter_sorted O k f (list_in s x);
+  alter_ok : Pi (k : K) -> Pi (f : Option V -> Option V) -> Pi (b : Bool) -> Pi (s : K) -> Pi (x : T.Sub) ->
+    O.leqb k s = b -> ok s x = true -> row_ok O list_in ok (T.alter_in k f b s x) = true;
+  alter_most : Pi (k : K) -> Pi (f : Option V -> Option V) -> Pi (b : Bool) -> Pi (s : K) -> Pi (x : T.Sub) ->
+    O.leqb k s = b -> ok s x = true -> Pi (c : K) -> O.leqb s c = true -> O.leqb k c = true ->
+    most O c (T.alter_in k f b s x) = true;
+  join_flat : Pi (s : K) -> Pi (x : T.Sub) -> Pi (r : K) -> Pi (y : T.Sub) -> ok s x = true -> ok r y = true ->
+    all_keys (ltb O s) (list_in r y) = true ->
+    flat list_in (T.join s x r y) = app (list_in s x) (list_in r y);
+  join_ok : Pi (s : K) -> Pi (x : T.Sub) -> Pi (r : K) -> Pi (y : T.Sub) -> ok s x = true -> ok r y = true ->
+    all_keys (ltb O s) (list_in r y) = true -> row_ok O list_in ok (T.join s x r y) = true;
+  join_most : Pi (s : K) -> Pi (x : T.Sub) -> Pi (r : K) -> Pi (y : T.Sub) -> ok s x = true -> ok r y = true ->
+    all_keys (ltb O s) (list_in r y) = true -> Pi (c : K) -> O.leqb r c = true -> most O c (T.join s x r y) = true;
+  first_ok : Pi (p : K -> Bool) -> goes_up O p -> Pi (s : K) -> Pi (x : T.Sub) -> ok s x = true ->
+    T.first_in p s x = first_where p (list_in s x);
+  last_ok : Pi (q : K -> Bool) -> goes_down O q -> Pi (s : K) -> Pi (x : T.Sub) -> ok s x = true ->
+    T.last_in q s x = last_where q (list_in s x);
+  between_ok : Pi (p q : K -> Bool) -> goes_up O p -> goes_down O q -> Pi (s : K) -> Pi (x : T.Sub) ->
+    ok s x = true -> Pi (rest : List (K * V)) ->
+    T.between_in p q s x rest = app (keep (fun k => andb (p k) (q k)) (list_in s x)) rest
+end
+
+-- 2. The lowest level
+
+section Lowest
+variable {K V : U 0} (O : KeyOrder K)
+
+-- A subtree has one entry.
+def alone (s : K) (x : V) : List (K * V) := cons (s, x) nil
+
+theorem flat_alone (l : List (K * V)) : flat alone l = l :=
+  match l with | nil => <i> nil | cons h t => <i> cons h ((flat_alone t) @ i) end
+
+def any (_ : K) (_ : V) : Bool := true
+
+include O
+
+theorem one_front (k : K) (r : Option V) : one k r = put_front (order_keys O) k r nil :=
+  match r return (r0. one k r0 = put_front (order_keys O) k r0 nil) with | inl v => <i> cons (k, v) nil | inr _ => <i> nil end
+
+theorem one_ok (k : K) (r : Option V) : row_ok O alone any (one k r) = true :=
+  match r return (r0. row_ok O alone any (one k r0) = true) with | inl v => <i> true | inr _ => <i> true end
+
+theorem one_most (k c : K) (r : Option V) (e : O.leqb k c = true) : most O c (one k r) = true :=
+  match r return (r0. most O c (one k r0) = true) with
+  | inl v => andb_intro (O.leqb k c) true e (<i> true)
+  | inr _ => <i> true
+  end
+
+theorem two_ok (h g : K * V) (e : ltb O (fst h) (fst g) = true) : row_ok O alone any (cons h (cons g nil)) = true :=
+  row_ok_intro O alone any h (cons g nil) (<i> true) (andb_intro (ltb O (fst h) (fst g)) true e (<i> true)) (<i> true)
+
+theorem two_most (h g : K * V) (c : K) (e : O.leqb (fst h) c = true) (d : O.leqb (fst g) c = true) :
+    most O c (cons h (cons g nil)) = true :=
+  andb_intro (O.leqb (fst h) c) (most O c (cons g nil)) e (andb_intro (O.leqb (fst g) c) true d (<i> true))
+
+def low_alter : K -> (Option V -> Option V) -> Bool -> K -> V -> List (K * V) := (@lowest K V O).alter_in
+
+theorem low_alter_all (k : K) (f : Option V -> Option V) (b : Bool) (s : K) (x : V) : O.leqb k s = b ->
+    ((low_alter O k f b s x = alter_sorted O k f (cons (s, x) nil))
+      * (row_ok O alone any (low_alter O k f b s x) = true))
+      * (Pi (c : K) -> O.leqb s c = true -> O.leqb k c = true -> most O c (low_alter O k f b s x) = true) :=
+  match b return (b0. O.leqb k s = b0 ->
+      ((low_alter O k f b0 s x = alter_sorted O k f (cons (s, x) nil))
+        * (row_ok O alone any (low_alter O k f b0 s x) = true))
+        * (Pi (c : K) -> O.leqb s c = true -> O.leqb k c = true -> most O c (low_alter O k f b0 s x) = true)) with
+  | true => fun e =>
+      let q : alter_at O k f (s, x) nil = alter_sorted O k f (cons (s, x) nil) :=
+        <i> match (sym e) @ i with
+            | true => alter_at O k f (s, x) nil
+            | false => cons (s, x) (put_front (order_keys O) k (f none) nil)
+            end in
+      let m : Bool -> List (K * V) := fun c => match c with
+        | true => one s (f (some x))
+        | false => before k (f none) (s, x)
+        end in
+      let r : ((m (O.leqb s k) = alter_at O k f (s, x) nil) * (row_ok O alone any (m (O.leqb s k)) = true))
+          * (Pi (c : K) -> O.leqb s c = true -> O.leqb k c = true -> most O c (m (O.leqb s k)) = true) :=
+        (match O.leqb s k return (c. O.leqb s k = c -> ((m c = (match c with
+                | true => put_front (order_keys O) s (f (some x)) nil
+                | false => put_front (order_keys O) k (f none) (cons (s, x) nil)
+                end)) * (row_ok O alone any (m c) = true))
+              * (Pi (c0 : K) -> O.leqb s c0 = true -> O.leqb k c0 = true -> most O c0 (m c) = true)) with
+         | true => fun _ => ((one_front O s (f (some x)), one_ok O s (f (some x))), fun c a _ => one_most O s c (f (some x)) a)
+         | false => fun n =>
+             match f none return (r.
+                 (((before k r (s, x))
+                     = put_front (order_keys O) k r (cons (s, x) nil))
+                   * (row_ok O alone any (before k r (s, x)) = true))
+                 * (Pi (c0 : K) -> O.leqb s c0 = true -> O.leqb k c0 = true ->
+                     most O c0 (before k r (s, x)) = true)) with
+             | inl v => ((<i> cons (k, v) (cons (s, x) nil), two_ok O (k, v) (s, x) (not_leqb_ltb O k s n)),
+                 fun c a d => two_most O (k, v) (s, x) c d a)
+             | inr _ => ((<i> cons (s, x) nil, <i> true), fun c a _ => andb_intro (O.leqb s c) true a (<i> true))
+             end
+         end) (<i> O.leqb s k) in
+      ((trans (fst (fst r)) q, snd (fst r)), snd r)
+  | false => fun e =>
+      let q : cons (s, x) (put_front (order_keys O) k (f none) nil) = alter_sorted O k f (cons (s, x) nil) :=
+        <i> match (sym e) @ i with
+            | true => alter_at O k f (s, x) nil
+            | false => cons (s, x) (put_front (order_keys O) k (f none) nil)
+            end in
+      (match f none return (r. ((cons (s, x) (put_front (order_keys O) k r nil) = alter_sorted O k f (cons (s, x) nil)) ->
+          (((cons (s, x) (one k r) = alter_sorted O k f (cons (s, x) nil))
+            * (row_ok O alone any (cons (s, x) (one k r)) = true))
+          * (Pi (c : K) -> O.leqb s c = true -> O.leqb k c = true -> most O c (cons (s, x) (one k r)) = true)))) with
+      | inl v => fun q0 => ((q0, two_ok O (s, x) (k, v) (not_leqb_ltb O s k e)), fun c a d => two_most O (s, x) (k, v) c a d)
+      | inr _ => fun q0 => ((q0, <i> true), fun c a _ => andb_intro (O.leqb s c) true a (<i> true))
+      end) q
+  end
+
+theorem low_alter_flat (k : K) (f : Option V -> Option V) (b : Bool) (s : K) (x : V) (e : O.leqb k s = b) :
+    low_alter O k f b s x = alter_sorted O k f (cons (s, x) nil) := fst (fst (low_alter_all O k f b s x e))
+
+def lowest_right : Right O (@lowest K V O) := Right_mk
+  alone
+  any
+  (fun s x _ => andb_intro (O.leqb s s) true (leqb_refl O s) (<i> true))
+  (fun s x _ => <i> true)
+  (fun r s x _ e => andb_left (ltb O r s) true e)
+  (fun k s x _ => <i> seek O k (cons (s, x) nil))
+  (fun k r => flat_alone (one k r))
+  (one_ok O)
+  (one_most O)
+  (fun k f b s x e _ => trans (flat_alone (low_alter O k f b s x)) (low_alter_flat O k f b s x e))
+  (fun k f b s x e _ => snd (fst (low_alter_all O k f b s x e)))
+  (fun k f b s x e _ => snd (low_alter_all O k f b s x e))
+  (fun s x r y _ _ _ => <i> cons (s, x) (cons (r, y) nil))
+  (fun s x r y _ _ a => two_ok O (s, x) (r, y) (andb_left (ltb O s r) true a))
+  (fun s x r y _ _ a c d => two_most O (s, x) (r, y) c
+    (ltb_leqb O s c (ltb_leqb_trans O s r c (andb_left (ltb O s r) true a) d)) d)
+  (fun p _ s x _ => <i> match p s with | true => some (s, x) | false => none end)
+  (fun p _ s x _ => <i> match p s with | true => some (s, x) | false => none end)
+  (fun p q _ _ s x _ rest =>
+    match andb (p s) (q s) return (c. (match c with | true => cons (s, x) rest | false => rest end) =[List (K * V)]
+        app (match c with | true => cons (s, x) nil | false => nil end) rest) with
+    | true => <i> cons (s, x) rest
+    | false => <i> rest
+    end)
+end Lowest
+
+-- 3. The operations of a row, over a level that is right
+
+theorem andb_false (a b : Bool) (e : b = false) : andb a b = false :=
+  match a return (a0. andb a0 b = false) with | true => e | false => <i> false end
+
+theorem or_else_front {A : U 0} (r : Option A) : r = or_else none r :=
+  match r with | inl v => <i> some v | inr _ => <i> none end
+
+section RowRight
+variable {K V : U 0} (O : KeyOrder K) (T : Level K V) (R : Right O T)
+include R
+
+def row_list (l : List (K * T.Sub)) : List (K * V) := flat R.list_in l
+
+def row_right (l : List (K * T.Sub)) : Bool := row_ok O R.list_in R.ok l
+
+theorem most_flat (c : K) (l : List (K * T.Sub)) : row_right O T R l = true -> most O c l = true ->
+    most O c (row_list O T R l) = true :=
+  match l with
+  | nil => fun _ _ => <i> true
+  | cons h t => fun a b =>
+      let hc : O.leqb (fst h) c = true := andb_left (O.leqb (fst h) c) (most O c t) b in
+      all_keys_app (fun k => O.leqb k c) (R.list_in (fst h) (snd h)) (row_list O T R t)
+        (all_keys_map (fun k => O.leqb k (fst h)) (fun k => O.leqb k c) (fun k e => O.leqb_trans k (fst h) c e hc)
+          (R.list_in (fst h) (snd h)) (R.below (fst h) (snd h) (row_ok_head O R.list_in R.ok h t a)))
+        (most_flat O T R c t (row_ok_tail O R.list_in R.ok h t a) (andb_right (O.leqb (fst h) c) (most O c t) b))
+  end
+
+theorem sorted_flat (l : List (K * T.Sub)) :
+    row_right O T R l = true -> sorted O (row_list O T R l) = true :=
+  match l with
+  | nil => fun _ => <i> true
+  | cons h t => fun a =>
+      let g : R.ok (fst h) (snd h) = true := row_ok_head O R.list_in R.ok h t a in
+      sorted_app O (fst h) (R.list_in (fst h) (snd h)) (row_list O T R t) (R.sorted_in (fst h) (snd h) g)
+        (sorted_flat O T R t (row_ok_tail O R.list_in R.ok h t a)) (R.below (fst h) (snd h) g)
+        (row_ok_above O R.list_in R.ok h t a)
+  end
+
+-- 3.1 Look-up
+
+theorem row_find_step (k : K) (h : K * T.Sub) (t : List (K * T.Sub)) (a : row_right O T R (cons h t) = true)
+    (ih : row_find O T k t = seek O k (row_list O T R t)) :
+    (match O.leqb k (fst h) with | true => T.find_in k (fst h) (snd h) | false => row_find O T k t end)
+      = seek O k (row_list O T R (cons h t)) :=
+  let g : R.ok (fst h) (snd h) = true := row_ok_head O R.list_in R.ok h t a in
+  (match O.leqb k (fst h) return (c. O.leqb k (fst h) = c ->
+      (match c with | true => T.find_in k (fst h) (snd h) | false => row_find O T k t end)
+        = seek O k (row_list O T R (cons h t))) with
+   | true => fun e => trans (R.find_ok k (fst h) (snd h) g)
+       (sym (seek_left O k (fst h) e (row_list O T R t) (row_ok_above O R.list_in R.ok h t a) (R.list_in (fst h) (snd h))))
+   | false => fun e => trans ih
+       (sym (seek_right O k (fst h) (not_leqb_ltb O (fst h) k e) (row_list O T R t) (R.list_in (fst h) (snd h))
+         (R.below (fst h) (snd h) g)))
+   end) (<i> O.leqb k (fst h))
+
+theorem row_find_ok (k : K) (l : List (K * T.Sub)) : row_right O T R l = true ->
+    row_find O T k l = seek O k (row_list O T R l) :=
+  match l with
+  | nil => fun _ => <i> none
+  | cons h t => fun a =>
+      (match t return (t0. row_right O T R (cons h t0) = true -> (row_find O T k t0 = seek O k (row_list O T R t0)) ->
+          row_find O T k (cons h t0) = seek O k (row_list O T R (cons h t0))) with
+       | nil => fun a0 _ => trans (R.find_ok k (fst h) (snd h) (row_ok_head O R.list_in R.ok h nil a0))
+           (<i> seek O k ((sym (app_nil (R.list_in (fst h) (snd h)))) @ i))
+       | cons g u => fun a0 ih => row_find_step O T R k h (cons g u) a0 ih
+       end) a (row_find_ok O T R k t (row_ok_tail O R.list_in R.ok h t a))
+  end
+
+-- 3.2 Putting back what became of a subtree
+
+theorem settle_end (c : K * T.Sub) :
+    row_list O T R (cons c nil) = app (row_list O T R (cons c nil)) (row_list O T R nil) :=
+  sym (app_nil (row_list O T R (cons c nil)))
+
+section Settle
+variable (s : K)
+include s
+
+theorem settle_join (c g : K * T.Sub) (t : List (K * T.Sub)) (a : row_right O T R (cons c nil) = true)
+    (b : row_right O T R (cons g t) = true) (m : most O s (cons c nil) = true)
+    (d : all_keys (ltb O s) (row_list O T R (cons g t)) = true) :
+    row_list O T R (app (T.join (fst c) (snd c) (fst g) (snd g)) t)
+      = app (row_list O T R (cons c nil)) (row_list O T R (cons g t)) :=
+  let x : List (K * V) := R.list_in (fst c) (snd c) in
+  let y : List (K * V) := R.list_in (fst g) (snd g) in
+  let z : List (K * V) := row_list O T R t in
+  let j : row_list O T R (T.join (fst c) (snd c) (fst g) (snd g)) = app x y :=
+    R.join_flat (fst c) (snd c) (fst g) (snd g) (row_ok_head O R.list_in R.ok c nil a)
+      (row_ok_head O R.list_in R.ok g t b)
+      (all_keys_above O (fst c) s (andb_left (O.leqb (fst c) s) true m) y (all_keys_app_left (ltb O s) y z d)) in
+  let p : app (app x y) z = app x (app y z) := sym (app_assoc x y z) in
+  let q : app x (app y z) = app (app x nil) (app y z) := <i> app ((sym (app_nil x)) @ i) (app y z) in
+  trans (flat_app R.list_in (T.join (fst c) (snd c) (fst g) (snd g)) t) (trans (<i> app (j @ i) z) (trans p q))
+
+theorem settle_flat (r t : List (K * T.Sub)) (a : row_right O T R r = true) (b : row_right O T R t = true)
+    (m : most O s r = true) (d : all_keys (ltb O s) (row_list O T R t) = true) :
+    row_list O T R (settle O T r t) = app (row_list O T R r) (row_list O T R t) :=
+  (match r return (r0. row_right O T R r0 = true -> most O s r0 = true ->
+      row_list O T R (settle O T r0 t) = app (row_list O T R r0) (row_list O T R t)) with
+   | nil => fun _ _ => <i> row_list O T R t
+   | cons c u =>
+       match u return (u0. row_right O T R (cons c u0) = true -> most O s (cons c u0) = true ->
+           row_list O T R (settle O T (cons c u0) t) = app (row_list O T R (cons c u0)) (row_list O T R t)) with
+       | nil => fun a0 m0 =>
+           match T.small (snd c) return (q. row_list O T R (match q with
+               | true => match t with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end
+               | false => cons c t
+               end) = app (row_list O T R (cons c nil)) (row_list O T R t)) with
+           | true =>
+               (match t return (t1. row_right O T R t1 = true -> all_keys (ltb O s) (row_list O T R t1) = true ->
+                   row_list O T R (match t1 with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end)
+                     = app (row_list O T R (cons c nil)) (row_list O T R t1)) with
+                | nil => fun _ _ => settle_end O T R c
+                | cons g t0 => fun b0 d0 => settle_join O T R s c g t0 a0 b0 m0 d0
+                end) b d
+           | false => flat_app R.list_in (cons c nil) t
+           end
+       | cons c0 u0 => fun _ _ => flat_app R.list_in (cons c (cons c0 u0)) t
+       end
+   end) a m
+
+theorem settle_up (c g : K * T.Sub) (t : List (K * T.Sub)) (a : row_right O T R (cons c nil) = true)
+    (b : row_right O T R (cons g t) = true) (m : most O s (cons c nil) = true)
+    (d : all_keys (ltb O s) (row_list O T R (cons g t)) = true) :
+    all_keys (ltb O (fst c)) (R.list_in (fst g) (snd g)) = true :=
+  all_keys_above O (fst c) s (andb_left (O.leqb (fst c) s) true m) (R.list_in (fst g) (snd g))
+    (all_keys_app_left (ltb O s) (R.list_in (fst g) (snd g)) (row_list O T R t) d)
+
+theorem settle_join_right (c g : K * T.Sub) (t : List (K * T.Sub)) (a : row_right O T R (cons c nil) = true)
+    (b : row_right O T R (cons g t) = true) (m : most O s (cons c nil) = true)
+    (d : all_keys (ltb O s) (row_list O T R (cons g t)) = true) :
+    row_right O T R (app (T.join (fst c) (snd c) (fst g) (snd g)) t) = true :=
+  let c1 : R.ok (fst c) (snd c) = true := row_ok_head O R.list_in R.ok c nil a in
+  let g1 : R.ok (fst g) (snd g) = true := row_ok_head O R.list_in R.ok g t b in
+  let up : all_keys (ltb O (fst c)) (R.list_in (fst g) (snd g)) = true := settle_up O T R s c g t a b m d in
+  row_ok_app O R.list_in R.ok (fst g) t (row_ok_tail O R.list_in R.ok g t b) (row_ok_above O R.list_in R.ok g t b)
+    (T.join (fst c) (snd c) (fst g) (snd g)) (R.join_ok (fst c) (snd c) (fst g) (snd g) c1 g1 up)
+    (R.join_most (fst c) (snd c) (fst g) (snd g) c1 g1 up (fst g) (leqb_refl O (fst g)))
+
+theorem settle_join_most (c g : K * T.Sub) (t : List (K * T.Sub)) (a : row_right O T R (cons c nil) = true)
+    (b : row_right O T R (cons g t) = true) (m : most O s (cons c nil) = true)
+    (d : all_keys (ltb O s) (row_list O T R (cons g t)) = true) (n : K)
+    (e : most O n (cons g t) = true) : most O n (app (T.join (fst c) (snd c) (fst g) (snd g)) t) = true :=
+  all_keys_app (fun k => O.leqb k n) (T.join (fst c) (snd c) (fst g) (snd g)) t
+    (R.join_most (fst c) (snd c) (fst g) (snd g) (row_ok_head O R.list_in R.ok c nil a)
+      (row_ok_head O R.list_in R.ok g t b) (settle_up O T R s c g t a b m d) n (andb_left (O.leqb (fst g) n) (most O n t) e))
+    (andb_right (O.leqb (fst g) n) (most O n t) e)
+
+theorem settle_right (r t : List (K * T.Sub)) (a : row_right O T R r = true) (b : row_right O T R t = true)
+    (m : most O s r = true) (d : all_keys (ltb O s) (row_list O T R t) = true) :
+    row_right O T R (settle O T r t) = true :=
+  (match r return (r0. row_right O T R r0 = true -> most O s r0 = true -> row_right O T R (settle O T r0 t) = true) with
+   | nil => fun _ _ => b
+   | cons c u =>
+       match u return (u0. row_right O T R (cons c u0) = true -> most O s (cons c u0) = true ->
+           row_right O T R (settle O T (cons c u0) t) = true) with
+       | nil => fun a0 m0 =>
+           match T.small (snd c) return (q. row_right O T R (match q with
+               | true => match t with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end
+               | false => cons c t
+               end) = true) with
+           | true =>
+               (match t return (t1. row_right O T R t1 = true -> all_keys (ltb O s) (row_list O T R t1) = true ->
+                   row_right O T R (match t1 with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end)
+                     = true) with
+                | nil => fun _ _ => a0
+                | cons g t0 => fun b0 d0 => settle_join_right O T R s c g t0 a0 b0 m0 d0
+                end) b d
+           | false => row_ok_app O R.list_in R.ok s t b d (cons c nil) a0 m0
+           end
+       | cons c0 u0 => fun a0 m0 => row_ok_app O R.list_in R.ok s t b d (cons c (cons c0 u0)) a0 m0
+       end
+   end) a m
+
+theorem settle_most (r t : List (K * T.Sub)) (a : row_right O T R r = true) (b : row_right O T R t = true)
+    (m : most O s r = true) (d : all_keys (ltb O s) (row_list O T R t) = true) (n : K) (mr : most O n r = true)
+    (mt : most O n t = true) : most O n (settle O T r t) = true :=
+  (match r return (r0. row_right O T R r0 = true -> most O s r0 = true -> most O n r0 = true ->
+      most O n (settle O T r0 t) = true) with
+   | nil => fun _ _ _ => mt
+   | cons c u =>
+       match u return (u0. row_right O T R (cons c u0) = true -> most O s (cons c u0) = true ->
+           most O n (cons c u0) = true -> most O n (settle O T (cons c u0) t) = true) with
+       | nil => fun a0 m0 e =>
+           match T.small (snd c) return (q. @most K T.Sub O n (match q with
+               | true => match t with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end
+               | false => cons c t
+               end) = true) with
+           | true =>
+               (match t return (t1. row_right O T R t1 = true -> all_keys (ltb O s) (row_list O T R t1) = true ->
+                   most O n t1 = true ->
+                   @most K T.Sub O n (match t1 with | nil => cons c nil | cons g t0 => app (T.join (fst c) (snd c) (fst g) (snd g)) t0 end)
+                     = true) with
+                | nil => fun _ _ _ => e
+                | cons g t0 => fun b0 d0 f => settle_join_most O T R s c g t0 a0 b0 m0 d0 n f
+                end) b d mt
+           | false => all_keys_app (fun k => O.leqb k n) (cons c nil) t e mt
+           end
+       | cons c0 u0 => fun _ _ e => all_keys_app (fun k => O.leqb k n) (cons c (cons c0 u0)) t e mt
+       end
+   end) a m mr
+
+-- Two rows, one after the other.
+theorem link_right (m : List (K * T.Sub)) (b : row_right O T R m = true)
+    (d : all_keys (ltb O s) (row_list O T R m) = true) (l : List (K * T.Sub)) : row_right O T R l = true ->
+    most O s l = true ->
+    (row_list O T R (link O T l m) = app (row_list O T R l) (row_list O T R m)) * (row_right O T R (link O T l m) = true) :=
+  match l with
+  | nil => fun _ _ => (<i> row_list O T R m, b)
+  | cons h t =>
+      (match t return (t0. (row_right O T R t0 = true -> most O s t0 = true ->
+            (row_list O T R (link O T t0 m) = app (row_list O T R t0) (row_list O T R m))
+              * (row_right O T R (link O T t0 m) = true)) ->
+          row_right O T R (cons h t0) = true -> most O s (cons h t0) = true ->
+            (row_list O T R (link O T (cons h t0) m) = app (row_list O T R (cons h t0)) (row_list O T R m))
+              * (row_right O T R (link O T (cons h t0) m) = true)) with
+      | nil => fun _ a0 e => (settle_flat O T R s (cons h nil) m a0 b e d, settle_right O T R s (cons h nil) m a0 b e d)
+      | cons g u => fun ih0 a0 e =>
+          let a : row_right O T R (cons h (cons g u)) = true := a0 in
+          let x : List (K * V) := R.list_in (fst h) (snd h) in
+          let hs : O.leqb (fst h) s = true := andb_left (O.leqb (fst h) s) (most O s (cons g u)) e in
+          let ih : (row_list O T R (link O T (cons g u) m) = app (row_list O T R (cons g u)) (row_list O T R m))
+              * (row_right O T R (link O T (cons g u) m) = true) :=
+            ih0 (row_ok_tail O R.list_in R.ok h (cons g u) a) (andb_right (O.leqb (fst h) s) (most O s (cons g u)) e) in
+          (trans (<i> app x ((fst ih) @ i)) (app_assoc x (row_list O T R (cons g u)) (row_list O T R m)),
+           row_ok_intro O R.list_in R.ok h (link O T (cons g u) m) (row_ok_head O R.list_in R.ok h (cons g u) a)
+             (trans (<i> all_keys (ltb O (fst h)) ((fst ih) @ i))
+               (all_keys_app (ltb O (fst h)) (row_list O T R (cons g u)) (row_list O T R m)
+                 (row_ok_above O R.list_in R.ok h (cons g u) a) (all_keys_above O (fst h) s hs (row_list O T R m) d)))
+             (snd ih))
+      end) (link_right O T R s m b d t)
+  end
+
+theorem link_most (m : List (K * T.Sub)) (b : row_right O T R m = true)
+    (d : all_keys (ltb O s) (row_list O T R m) = true) (n : K) (mn : most O n m = true) (l : List (K * T.Sub)) :
+    row_right O T R l = true -> most O s l = true -> most O n l = true -> most O n (link O T l m) = true :=
+  match l with
+  | nil => fun _ _ _ => mn
+  | cons h t =>
+      (match t return (t0. (row_right O T R t0 = true -> most O s t0 = true -> most O n t0 = true ->
+            most O n (link O T t0 m) = true) ->
+          row_right O T R (cons h t0) = true -> most O s (cons h t0) = true -> most O n (cons h t0) = true ->
+            most O n (link O T (cons h t0) m) = true) with
+      | nil => fun _ a0 e f => settle_most O T R s (cons h nil) m a0 b e d n f mn
+      | cons g u => fun ih a e f =>
+          andb_intro (O.leqb (fst h) n) (most O n (link O T (cons g u) m)) (andb_left (O.leqb (fst h) n) (most O n (cons g u)) f)
+            (ih (row_ok_tail O R.list_in R.ok h (cons g u) a) (andb_right (O.leqb (fst h) s) (most O s (cons g u)) e)
+              (andb_right (O.leqb (fst h) n) (most O n (cons g u)) f))
+      end) (link_most O T R s m b d n mn t)
+  end
+end Settle
+
+-- 3.3 Change
+
+section Alter
+variable (k : K) (f : Option V -> Option V)
+include k f
+
+-- Where the change happens in `cons h t`, by the comparison `b` of `k` with the first separator.
+def alter_step (b : Bool) (h : K * T.Sub) (t : List (K * T.Sub)) : List (K * T.Sub) :=
+  match spot O T b t with
+  | inl c => settle O T (T.alter_in k f c (fst h) (snd h)) t
+  | inr _ => cons h (row_alter O T k f t)
+  end
+
+theorem row_alter_flat (l : List (K * T.Sub)) : row_right O T R l = true ->
+    row_list O T R (row_alter O T k f l) = alter_sorted O k f (row_list O T R l) :=
+  match l with
+  | nil => fun _ => trans (R.new_flat k (f none)) (one_front O k (f none))
+  | cons h t => fun a =>
+      let g : R.ok (fst h) (snd h) = true := row_ok_head O R.list_in R.ok h t a in
+      let up : all_keys (ltb O (fst h)) (row_list O T R t) = true := row_ok_above O R.list_in R.ok h t a in
+      let x : List (K * V) := R.list_in (fst h) (snd h) in
+      (match O.leqb k (fst h) return (b. O.leqb k (fst h) = b ->
+          row_list O T R (alter_step O T R k f b h t) = alter_sorted O k f (app x (row_list O T R t))) with
+       | true => fun e =>
+           trans (settle_flat O T R (fst h) (T.alter_in k f true (fst h) (snd h)) t
+               (R.alter_ok k f true (fst h) (snd h) e g) (row_ok_tail O R.list_in R.ok h t a)
+               (R.alter_most k f true (fst h) (snd h) e g (fst h) (leqb_refl O (fst h)) e) up)
+             (trans (<i> app ((R.alter_flat k f true (fst h) (snd h) e g) @ i) (row_list O T R t))
+               (sym (alter_left O k (fst h) f e (row_list O T R t) up x)))
+       | false => fun e =>
+           (match t return (t0. (row_list O T R (row_alter O T k f t0) = alter_sorted O k f (row_list O T R t0)) ->
+               row_list O T R (alter_step O T R k f false h t0) = alter_sorted O k f (app x (row_list O T R t0))) with
+            | nil => fun _ =>
+                trans (settle_flat O T R k (T.alter_in k f false (fst h) (snd h)) nil
+                    (R.alter_ok k f false (fst h) (snd h) e g) (<i> true)
+                    (R.alter_most k f false (fst h) (snd h) e g k (O.leqb_total k (fst h) e) (leqb_refl O k)) (<i> true))
+                  (trans (app_nil (row_list O T R (T.alter_in k f false (fst h) (snd h))))
+                    (trans (R.alter_flat k f false (fst h) (snd h) e g) (<i> alter_sorted O k f ((sym (app_nil x)) @ i))))
+            | cons c u => fun ih =>
+                trans (<i> app x (ih @ i))
+                  (sym (alter_right O k (fst h) f (not_leqb_ltb O (fst h) k e) (row_list O T R (cons c u)) x
+                    (R.below (fst h) (snd h) g)))
+            end) (row_alter_flat O T R k f t (row_ok_tail O R.list_in R.ok h t a))
+       end) (<i> O.leqb k (fst h))
+  end
+
+theorem row_alter_right (l : List (K * T.Sub)) : row_right O T R l = true ->
+    row_right O T R (row_alter O T k f l) = true :=
+  match l with
+  | nil => fun _ => R.new_ok k (f none)
+  | cons h t => fun a =>
+      let g : R.ok (fst h) (snd h) = true := row_ok_head O R.list_in R.ok h t a in
+      let up : all_keys (ltb O (fst h)) (row_list O T R t) = true := row_ok_above O R.list_in R.ok h t a in
+      let at : row_right O T R t = true := row_ok_tail O R.list_in R.ok h t a in
+      (match O.leqb k (fst h) return (b. O.leqb k (fst h) = b -> row_right O T R (alter_step O T R k f b h t) = true) with
+       | true => fun e =>
+           settle_right O T R (fst h) (T.alter_in k f true (fst h) (snd h)) t (R.alter_ok k f true (fst h) (snd h) e g) at
+             (R.alter_most k f true (fst h) (snd h) e g (fst h) (leqb_refl O (fst h)) e) up
+       | false => fun e =>
+           (match t return (t0. row_right O T R t0 = true -> all_keys (ltb O (fst h)) (row_list O T R t0) = true ->
+               (row_right O T R (row_alter O T k f t0) = true) ->
+               row_right O T R (alter_step O T R k f false h t0) = true) with
+            | nil => fun _ _ _ =>
+                settle_right O T R k (T.alter_in k f false (fst h) (snd h)) nil
+                  (R.alter_ok k f false (fst h) (snd h) e g) (<i> true)
+                  (R.alter_most k f false (fst h) (snd h) e g k (O.leqb_total k (fst h) e) (leqb_refl O k)) (<i> true)
+            | cons c u => fun at0 up0 ih =>
+                row_ok_intro O R.list_in R.ok h (row_alter O T k f (cons c u)) g
+                  (trans (<i> all_keys (ltb O (fst h)) ((row_alter_flat O T R k f (cons c u) at0) @ i))
+                    (all_keys_alter O (ltb O (fst h)) k f (not_leqb_ltb O (fst h) k e) (row_list O T R (cons c u)) up0))
+                  ih
+            end) at up (row_alter_right O T R k f t at)
+       end) (<i> O.leqb k (fst h))
+  end
+
+theorem row_alter_most (n : K) (kn : O.leqb k n = true) (l : List (K * T.Sub)) : row_right O T R l = true ->
+    most O n l = true -> most O n (row_alter O T k f l) = true :=
+  match l with
+  | nil => fun _ _ => R.new_most k n (f none) kn
+  | cons h t => fun a m =>
+      let g : R.ok (fst h) (snd h) = true := row_ok_head O R.list_in R.ok h t a in
+      let up : all_keys (ltb O (fst h)) (row_list O T R t) = true := row_ok_above O R.list_in R.ok h t a in
+      let at : row_right O T R t = true := row_ok_tail O R.list_in R.ok h t a in
+      let hn : O.leqb (fst h) n = true := andb_left (O.leqb (fst h) n) (most O n t) m in
+      let tn : most O n t = true := andb_right (O.leqb (fst h) n) (most O n t) m in
+      (match O.leqb k (fst h) return (b. O.leqb k (fst h) = b -> most O n (alter_step O T R k f b h t) = true) with
+       | true => fun e =>
+           settle_most O T R (fst h) (T.alter_in k f true (fst h) (snd h)) t (R.alter_ok k f true (fst h) (snd h) e g) at
+             (R.alter_most k f true (fst h) (snd h) e g (fst h) (leqb_refl O (fst h)) e) up n
+             (R.alter_most k f true (fst h) (snd h) e g n hn kn) tn
+       | false => fun e =>
+           (match t return (t0. (most O n (row_alter O T k f t0) = true) ->
+               most O n (alter_step O T R k f false h t0) = true) with
+            | nil => fun _ =>
+                settle_most O T R k (T.alter_in k f false (fst h) (snd h)) nil
+                  (R.alter_ok k f false (fst h) (snd h) e g) (<i> true)
+                  (R.alter_most k f false (fst h) (snd h) e g k (O.leqb_total k (fst h) e) (leqb_refl O k)) (<i> true) n
+                  (R.alter_most k f false (fst h) (snd h) e g n hn kn) (<i> true)
+            | cons c u => fun ih => andb_intro (O.leqb (fst h) n) (most O n (row_alter O T k f (cons c u))) hn ih
+            end) (row_alter_most O T R k f n kn t at tn)
+       end) (<i> O.leqb k (fst h))
+  end
+end Alter
+
+-- 3.4 The first and the last entry that pass a test, and the entries that pass two
+
+theorem fails_below (p : K -> Bool) (u : goes_up O p) (s : K) (e : p s = false) (l : List (K * V))
+    (a : most O s l = true) : all_keys (fails p) l = true :=
+  all_keys_map (fun k => O.leqb k s) (fails p)
+    (fun k r => let n : p k = false := false_of_not (fun q => true_ne_false (trans (sym (u k s r q)) e)) in
+      <i> notBool (n @ i)) l a
+
+theorem fails_above (q : K -> Bool) (d : goes_down O q) (s : K) (e : q s = false) (l : List (K * V))
+    (a : all_keys (ltb O s) l = true) : all_keys (fails q) l = true :=
+  all_keys_map (ltb O s) (fails q)
+    (fun k r => let n : q k = false := false_of_not (fun p => true_ne_false (trans (sym (d s k (ltb_leqb O s k r) p)) e)) in
+      <i> notBool (n @ i)) l a
+
+theorem row_first_ok (p : K -> Bool) (u : goes_up O p) (l : List (K * T.Sub)) : row_right O T R l = true ->
+    row_first O T p l = first_where p (row_list O T R l) :=
+  match l with
+  | nil => fun _ => <i> none
+  | cons h t => fun a =>
+      let g : R.ok (fst h) (snd h) = true := row_ok_head O R.list_in R.ok h t a in
+      let x : List (K * V) := R.list_in (fst h) (snd h) in
+      let y : List (K * V) := row_list O T R t in
+      let ih : row_first O T p t = first_where p y := row_first_ok O T R p u t (row_ok_tail O R.list_in R.ok h t a) in
+      let w : first_where p (app x y) = or_else (first_where p x) (first_where p y) := first_where_app p x y in
+      (match p (fst h) return (c. p (fst h) = c ->
+          (match c with | true => or_else (T.first_in p (fst h) (snd h)) (row_first O T p t) | false => row_first O T p t end)
+            = first_where p (app x y)) with
+       | true => fun _ => trans (<i> or_else ((R.first_ok p u (fst h) (snd h) g) @ i) (ih @ i)) (sym w)
+       | false => fun e =>
+           let n : first_where p x = none :=
+             first_where_none p x (fails_below O T R p u (fst h) e x (R.below (fst h) (snd h) g)) in
+           trans ih (sym (trans w (<i> or_else (n @ i) (first_where p y))))
+       end) (<i> p (fst h))
+  end
+
+theorem row_last_back (q : K -> Bool) (d : goes_down O q) (l : List (K * T.Sub)) : Pi (done : List (K * T.Sub)) ->
+    row_right O T R l = true ->
+    row_try O T q (row_back O T (fun _ => true) q l done) = or_else (last_where q (row_list O T R l)) (row_try O T q done) :=
+  match l with
+  | nil => fun done _ =>
+      or_else_front (row_try O T q done)
+  | cons h t => fun done a =>
+      let g : R.ok (fst h) (snd h) = true := row_ok_head O R.list_in R.ok h t a in
+      let x : List (K * V) := R.list_in (fst h) (snd h) in
+      let y : List (K * V) := row_list O T R t in
+      let c : Option (K * V) := row_try O T q done in
+      let z : T.last_in q (fst h) (snd h) = last_where q x := R.last_ok q d (fst h) (snd h) g in
+      let w : last_where q (app x y) = or_else (last_where q y) (last_where q x) := last_where_app q x y in
+      let v : or_else (last_where q y) (or_else (last_where q x) c) = or_else (last_where q (app x y)) c :=
+        trans (sym (or_else_assoc (last_where q y) (last_where q x) c)) (<i> or_else ((sym w) @ i) c) in
+      let ih : row_try O T q (row_back O T (fun _ => true) q t (cons h done))
+          = or_else (last_where q y) (or_else (T.last_in q (fst h) (snd h)) c) :=
+        row_last_back O T R q d t (cons h done) (row_ok_tail O R.list_in R.ok h t a) in
+      (match q (fst h) return (b. q (fst h) = b ->
+          row_try O T q (match b with | true => row_back O T (fun _ => true) q t (cons h done) | false => cons h done end)
+            = or_else (last_where q (app x y)) c) with
+       | true => fun _ => trans ih (trans (<i> or_else (last_where q y) (or_else (z @ i) c)) v)
+       | false => fun e =>
+           let n : last_where q y = none :=
+             last_where_none q y (fails_above O T R q d (fst h) e y (row_ok_above O R.list_in R.ok h t a)) in
+           let m : or_else none (or_else (last_where q x) c) = or_else (last_where q y) (or_else (last_where q x) c) :=
+             <i> or_else ((sym n) @ i) (or_else (last_where q x) c) in
+           let k : or_else (T.last_in q (fst h) (snd h)) c = or_else none (or_else (last_where q x) c) :=
+             trans (<i> or_else (z @ i) c) (or_else_front (or_else (last_where q x) c)) in
+           trans k (trans m v)
+       end) (<i> q (fst h))
+  end
+
+theorem row_last_ok (q : K -> Bool) (d : goes_down O q) (l : List (K * T.Sub)) (a : row_right O T R l = true) :
+    row_last O T q l = last_where q (row_list O T R l) :=
+  trans (row_last_back O T R q d l nil a) (or_else_none (last_where q (row_list O T R l)))
+
+section Between
+variable (p q : K -> Bool) (u : goes_up O p) (d : goes_down O q) (rest : List (K * V))
+include p q u d rest
+
+theorem row_between_back (l : List (K * T.Sub)) : Pi (done : List (K * T.Sub)) -> row_right O T R l = true ->
+    row_put O T p q (row_back O T p q l done) rest
+      = row_put O T p q done (app (keep (fun k => andb (p k) (q k)) (row_list O T R l)) rest) :=
+  match l with
+  | nil => fun done _ => <i> row_put O T p q done rest
+  | cons h t => fun done a =>
+      let g : R.ok (fst h) (snd h) = true := row_ok_head O R.list_in R.ok h t a in
+      let r : K -> Bool := fun k => andb (p k) (q k) in
+      let x : List (K * V) := R.list_in (fst h) (snd h) in
+      let y : List (K * V) := row_list O T R t in
+      let ih : Pi (e : List (K * T.Sub)) ->
+          row_put O T p q (row_back O T p q t e) rest = row_put O T p q e (app (keep r y) rest) := fun e =>
+        row_between_back O T R p q u d rest t e (row_ok_tail O R.list_in R.ok h t a) in
+      let w : app (keep r (app x y)) rest = app (keep r x) (app (keep r y) rest) :=
+        trans (<i> app ((keep_app r x y) @ i) rest) (sym (app_assoc (keep r x) (keep r y) rest)) in
+      let b : Pi (z : List (K * V)) -> T.between_in p q (fst h) (snd h) z = app (keep r x) z :=
+        R.between_ok p q u d (fst h) (snd h) g in
+      let goal : List (K * V) := row_put O T p q done (app (keep r (app x y)) rest) in
+      let back : row_put O T p q done (app (keep r x) (app (keep r y) rest)) = goal :=
+        <i> row_put O T p q done ((sym w) @ i) in
+      (match p (fst h) return (c. p (fst h) = c ->
+          row_put O T p q (match c with
+            | true => match q (fst h) with | true => row_back O T p q t (cons h done) | false => cons h done end
+            | false => row_back O T p q t done
+            end) rest = goal) with
+       | true => fun _ =>
+           (match q (fst h) return (c. q (fst h) = c ->
+               row_put O T p q (match c with | true => row_back O T p q t (cons h done) | false => cons h done end) rest = goal) with
+            | true => fun _ =>
+                let j : row_put O T p q (cons h done) (app (keep r y) rest)
+                    = row_put O T p q done (app (keep r x) (app (keep r y) rest)) :=
+                  <i> row_put O T p q done ((b (app (keep r y) rest)) @ i) in
+                trans (ih (cons h done)) (trans j back)
+            | false => fun e =>
+                let n : keep r y = nil := keep_none r y
+                  (all_keys_map (fails q) (fails r) (fun k c => <i> notBool ((andb_false (p k) (q k) (fails_false q k c)) @ i)) y
+                    (fails_above O T R q d (fst h) e y (row_ok_above O R.list_in R.ok h t a))) in
+                let m : app (keep r x) rest = app (keep r x) (app (keep r y) rest) :=
+                  <i> app (keep r x) (app ((sym n) @ i) rest) in
+                let j : row_put O T p q (cons h done) rest = row_put O T p q done (app (keep r x) rest) :=
+                  <i> row_put O T p q done ((b rest) @ i) in
+                let k : row_put O T p q done (app (keep r x) rest)
+                    = row_put O T p q done (app (keep r x) (app (keep r y) rest)) :=
+                  <i> row_put O T p q done (m @ i) in
+                trans j (trans k back)
+            end) (<i> q (fst h))
+       | false => fun e =>
+           let n : keep r x = nil := keep_none r x
+             (all_keys_map (fails p) (fails r) (fun k c => <i> notBool (andb ((fails_false p k c) @ i) (q k))) x
+               (fails_below O T R p u (fst h) e x (R.below (fst h) (snd h) g))) in
+           let m : app (keep r y) rest = app (keep r x) (app (keep r y) rest) :=
+             <i> app ((sym n) @ i) (app (keep r y) rest) in
+           let k : row_put O T p q done (app (keep r y) rest)
+               = row_put O T p q done (app (keep r x) (app (keep r y) rest)) := <i> row_put O T p q done (m @ i) in
+           trans (ih done) (trans k back)
+       end) (<i> p (fst h))
+  end
+
+theorem row_between_ok (l : List (K * T.Sub)) (a : row_right O T R l = true) :
+    row_between O T p q rest l = app (keep (fun k => andb (p k) (q k)) (row_list O T R l)) rest :=
+  row_between_back O T R p q u d rest l nil a
+end Between
+end RowRight
+
+-- 4. The next level is right
+
+theorem app_take_drop {A : U 0} (n : Nat) : Pi (l : List A) -> app (take n l) (drop n l) = l :=
+  match n with
+  | zero => fun l => <i> l
+  | succ m => fun l =>
+      match l with
+      | nil => drop_nil m
+      | cons h t => <i> cons h ((app_take_drop m t) @ i)
+      end
+  end
+
+def full {A : U 0} (l : List A) : Bool := match l with | nil => false | cons _ _ => true end
+
+-- The separator after a change: `k` if it is above the old one.
+def raise {K : U 0} (b : Bool) (k s : K) : K := match b with | true => s | false => k end
+
+section Raise
+variable {K : U 0} (O : KeyOrder K)
+include O
+
+theorem raise_key (b : Bool) (k s : K) : O.leqb k s = b -> O.leqb k (raise b k s) = true :=
+  match b return (b0. O.leqb k s = b0 -> O.leqb k (raise b0 k s) = true) with
+  | true => fun e => e
+  | false => fun _ => leqb_refl O k
+  end
+
+theorem raise_old (b : Bool) (k s : K) : O.leqb k s = b -> O.leqb s (raise b k s) = true :=
+  match b return (b0. O.leqb k s = b0 -> O.leqb s (raise b0 k s) = true) with
+  | true => fun _ => leqb_refl O s
+  | false => fun e => O.leqb_total k s e
+  end
+
+theorem raise_most (b : Bool) (k s c : K) (a : O.leqb s c = true) (d : O.leqb k c = true) :
+    O.leqb (raise b k s) c = true :=
+  match b return (b0. O.leqb (raise b0 k s) c = true) with | true => a | false => d end
+
+theorem most_up {X : U 0} (s c : K) (e : O.leqb s c = true) (l : List (K * X)) (a : most O s l = true) : most O c l = true :=
+  all_keys_map (fun k => O.leqb k s) (fun k => O.leqb k c) (fun k d => O.leqb_trans k s c d e) l a
+end Raise
+
+section NodeRight
+variable {K V : U 0} (O : KeyOrder K) (lo hi : Nat) (T : Level K V) (R : Right O T)
+include R
+
+theorem row_reach (r s : K) (h : K * T.Sub) (t : List (K * T.Sub)) (a : row_right O T R (cons h t) = true)
+    (m : most O s (cons h t) = true) (e : all_keys (ltb O r) (row_list O T R (cons h t)) = true) : ltb O r s = true :=
+  ltb_leqb_trans O r (fst h) s
+    (R.reach r (fst h) (snd h) (row_ok_head O R.list_in R.ok h t a)
+      (all_keys_app_left (ltb O r) (R.list_in (fst h) (snd h)) (row_list O T R t) e))
+    (andb_left (O.leqb (fst h) s) (most O s t) m)
+
+-- 4.1 The last separator of the first part separates it from the second
+
+theorem cut_apart (n : Nat) : Pi (h : K * T.Sub) -> Pi (t : List (K * T.Sub)) -> row_right O T R (cons h t) = true ->
+    (most O (last_key (take n t) (fst h)) (cons h (take n t)) = true)
+      * (all_keys (ltb O (last_key (take n t) (fst h))) (row_list O T R (drop n t)) = true) :=
+  match n with
+  | zero => fun h t a =>
+      (andb_intro (O.leqb (fst h) (fst h)) true (leqb_refl O (fst h)) (<i> true), row_ok_above O R.list_in R.ok h t a)
+  | succ m => fun h t =>
+      match t return (t0. row_right O T R (cons h t0) = true ->
+          (most O (last_key (take (succ m) t0) (fst h)) (cons h (take (succ m) t0)) = true)
+            * (all_keys (ltb O (last_key (take (succ m) t0) (fst h))) (row_list O T R (drop (succ m) t0)) = true)) with
+      | nil => fun _ =>
+          (andb_intro (O.leqb (fst h) (fst h)) true (leqb_refl O (fst h)) (<i> true),
+           <i> all_keys (ltb O (fst h)) (row_list O T R ((@drop_nil (K * T.Sub) m) @ i)))
+      | cons g u => fun a =>
+          let b : row_right O T R (cons g u) = true := row_ok_tail O R.list_in R.ok h (cons g u) a in
+          let ih : (most O (last_key (take m u) (fst g)) (cons g (take m u)) = true)
+              * (all_keys (ltb O (last_key (take m u) (fst g))) (row_list O T R (drop m u)) = true) :=
+            cut_apart O T R m g u b in
+          let s : K := last_key (take m u) (fst g) in
+          let c : ltb O (fst h) (fst g) = true := R.reach (fst h) (fst g) (snd g) (row_ok_head O R.list_in R.ok g u b)
+            (all_keys_app_left (ltb O (fst h)) (R.list_in (fst g) (snd g)) (row_list O T R u)
+              (row_ok_above O R.list_in R.ok h (cons g u) a)) in
+          let d : O.leqb (fst h) s = true := ltb_leqb O (fst h) s (ltb_leqb_trans O (fst h) (fst g) s c
+            (andb_left (O.leqb (fst g) s) (most O s (take m u)) (fst ih))) in
+          (andb_intro (O.leqb (fst h) s) (most O s (cons g (take m u))) d (fst ih), snd ih)
+      end
+  end
+
+-- 4.2 The subtrees of the next level
+
+def node_list (_ : K) (l : List (K * T.Sub)) : List (K * V) := row_list O T R l
+
+def node_ok (s : K) (l : List (K * T.Sub)) : Bool := andb (full l) (andb (row_right O T R l) (most O s l))
+
+theorem node_ok_row (s : K) (l : List (K * T.Sub)) (e : node_ok O T R s l = true) : row_right O T R l = true :=
+  andb_left (row_right O T R l) (most O s l) (andb_right (full l) (andb (row_right O T R l) (most O s l)) e)
+
+theorem node_ok_most (s : K) (l : List (K * T.Sub)) (e : node_ok O T R s l = true) : most O s l = true :=
+  andb_right (row_right O T R l) (most O s l) (andb_right (full l) (andb (row_right O T R l) (most O s l)) e)
+
+theorem node_ok_intro (s : K) (h : K * T.Sub) (t : List (K * T.Sub)) (a : row_right O T R (cons h t) = true)
+    (b : most O s (cons h t) = true) : node_ok O T R s (cons h t) = true :=
+  andb_intro (row_right O T R (cons h t)) (most O s (cons h t)) a b
+
+theorem node_reach (r s : K) (l : List (K * T.Sub)) (e : node_ok O T R s l = true) :
+    all_keys (ltb O r) (row_list O T R l) = true -> ltb O r s = true :=
+  (match l return (l0. node_ok O T R s l0 = true -> all_keys (ltb O r) (row_list O T R l0) = true -> ltb O r s = true) with
+   | nil => fun e0 _ => emptyRec _ (false_ne_true e0)
+   | cons h t => fun e0 => row_reach O T R r s h t (node_ok_row O T R s (cons h t) e0) (node_ok_most O T R s (cons h t) e0)
+   end) e
+
+-- What `pack` promises, for one subtree or two.
+def packed (s : K) (l : List (K * T.Sub)) (r : List (K * List (K * T.Sub))) : U 0 :=
+  ((flat (node_list O T R) r = row_list O T R l) * (row_ok O (node_list O T R) (node_ok O T R) r = true))
+    * (Pi (c : K) -> O.leqb s c = true -> most O c r = true)
+
+theorem packed_one (s : K) (h : K * T.Sub) (t : List (K * T.Sub)) (a : row_right O T R (cons h t) = true)
+    (b : most O s (cons h t) = true) : packed O T R s (cons h t) (cons (s, cons h t) nil) :=
+  ((app_nil (row_list O T R (cons h t)),
+    row_ok_one O (node_list O T R) (node_ok O T R) (s, cons h t) (node_ok_intro O T R s h t a b)),
+   fun c e => andb_intro (O.leqb s c) true e (<i> true))
+
+theorem packed_two (s r : K) (h g : K * T.Sub) (t u : List (K * T.Sub))
+    (a : row_right O T R (app (cons h t) (cons g u)) = true) (b : most O s (app (cons h t) (cons g u)) = true)
+    (c : most O r (cons h t) = true) (d : all_keys (ltb O r) (row_list O T R (cons g u)) = true) :
+    packed O T R s (app (cons h t) (cons g u)) (cons (r, cons h t) (cons (s, cons g u) nil)) :=
+  let x : List (K * V) := row_list O T R (cons h t) in
+  let y : List (K * V) := row_list O T R (cons g u) in
+  let ga : row_right O T R (cons g u) = true := row_ok_app_right O R.list_in R.ok (cons g u) (cons h t) a in
+  let gb : most O s (cons g u) = true := all_keys_app_right (fun k => O.leqb k s) (cons h t) (cons g u) b in
+  let ha : row_right O T R (cons h t) = true := row_ok_app_left O R.list_in R.ok (cons g u) (cons h t) a in
+  let rs : ltb O r s = true := row_reach O T R r s g u ga gb d in
+  let p : app x (app y nil) = app x y := <i> app x ((app_nil y) @ i) in
+  let q : app x y = row_list O T R (app (cons h t) (cons g u)) := sym (flat_app R.list_in (cons h t) (cons g u)) in
+  ((trans p q,
+    row_ok_intro O (node_list O T R) (node_ok O T R) (r, cons h t) (cons (s, cons g u) nil) (node_ok_intro O T R r h t ha c)
+      (trans (<i> all_keys (ltb O r) ((app_nil y) @ i)) d)
+      (row_ok_one O (node_list O T R) (node_ok O T R) (s, cons g u) (node_ok_intro O T R s g u ga gb))),
+   fun n e => andb_intro (O.leqb r n) (andb (O.leqb s n) true) (O.leqb_trans r s n (ltb_leqb O r s rs) e)
+     (andb_intro (O.leqb s n) true e (<i> true)))
+
+include lo hi
+
+theorem cut_packed (s : K) (n : Nat) (h : K * T.Sub) (t : List (K * T.Sub)) (a : row_right O T R (cons h t) = true)
+    (b : most O s (cons h t) = true) : packed O T R s (cons h t) (cut O lo hi T s n h t) :=
+  let q : app (cons h (take n t)) (drop n t) = cons h t := <i> cons h ((app_take_drop n t) @ i) in
+  let r : K := last_key (take n t) (fst h) in
+  (match drop n t return (u. (app (cons h (take n t)) u = cons h t) -> (all_keys (ltb O r) (row_list O T R u) = true) ->
+      packed O T R s (cons h t) (match u with
+        | nil => cons (s, cons h t) nil
+        | cons g v => cons (r, cons h (take n t)) (cons (s, cons g v) nil)
+        end)) with
+   | nil => fun _ _ => packed_one O T R s h t a b
+   | cons g v => fun e d =>
+       transport (fun (l : List (K * T.Sub)) =>
+           packed O T R s l (cons (r, cons h (take n t)) (cons (s, cons g v) nil))) e
+         (packed_two O T R s r h g (take n t) v (trans (<i> row_right O T R (e @ i)) a)
+           (trans (<i> most O s (e @ i)) b) (fst (cut_apart O T R n h t a)) d)
+   end) q (snd (cut_apart O T R n h t a))
+
+theorem pack_packed (s : K) (l : List (K * T.Sub)) : row_right O T R l = true -> most O s l = true ->
+    packed O T R s l (pack O lo hi T s l) :=
+  match l with
+  | nil => fun _ _ => ((<i> nil, <i> true), fun _ _ => <i> true)
+  | cons h t => fun a b =>
+      match longer t (sub hi 1) return (c. packed O T R s (cons h t) (match c with
+          | true => cut O lo hi T s (nat_div (pred (length t)) 2) h t
+          | false => cons (s, cons h t) nil
+          end)) with
+      | true => cut_packed O lo hi T R s (nat_div (pred (length t)) 2) h t a b
+      | false => packed_one O T R s h t a b
+      end
+  end
+
+-- 4.3 The three ways to make a subtree
+
+theorem node_new (k : K) (r : Option V) : packed O T R k (T.new_in k r) (pack O lo hi T k (T.new_in k r)) :=
+  pack_packed O lo hi T R k (T.new_in k r) (R.new_ok k r) (R.new_most k k r (leqb_refl O k))
+
+theorem node_alter (k : K) (f : Option V -> Option V) (b : Bool) (s : K) (l : List (K * T.Sub))
+    (e : O.leqb k s = b) (a : node_ok O T R s l = true) :
+    packed O T R (raise b k s) (row_alter O T k f l) (pack O lo hi T (raise b k s) (row_change O T k f l)) :=
+  let g : row_right O T R l = true := node_ok_row O T R s l a in
+  let r : packed O T R (raise b k s) (row_alter O T k f l) (pack O lo hi T (raise b k s) (row_alter O T k f l)) :=
+    pack_packed O lo hi T R (raise b k s) (row_alter O T k f l) (row_alter_right O T R k f l g)
+    (row_alter_most O T R k f (raise b k s) (raise_key O b k s e) l g
+      (most_up O s (raise b k s) (raise_old O b k s e) l (node_ok_most O T R s l a))) in
+  transport (fun (m : List (K * T.Sub)) => packed O T R (raise b k s) (row_alter O T k f l) (pack O lo hi T (raise b k s) m))
+    (sym (row_change_alter O T k f l)) r
+
+theorem node_join (s r : K) (l m : List (K * T.Sub)) (a : node_ok O T R s l = true) (b : node_ok O T R r m = true)
+    (d : all_keys (ltb O s) (row_list O T R m) = true) :
+    packed O T R r (link O T l m) (pack O lo hi T r (link O T l m)) :=
+  let sr : O.leqb s r = true := ltb_leqb O s r (node_reach O T R s r m b d) in
+  let g : row_right O T R l = true := node_ok_row O T R s l a in
+  let n : row_right O T R m = true := node_ok_row O T R r m b in
+  let e : most O s l = true := node_ok_most O T R s l a in
+  pack_packed O lo hi T R r (link O T l m) (snd (link_right O T R s m n d l g e))
+    (link_most O T R s m n d r (node_ok_most O T R r m b) l g e (most_up O s r sr l e))
+
+def node_right : Right O (node O lo hi T) := Right_mk
+  (node_list O T R)
+  (node_ok O T R)
+  (fun s l a => most_flat O T R s l (node_ok_row O T R s l a) (node_ok_most O T R s l a))
+  (fun s l a => sorted_flat O T R l (node_ok_row O T R s l a))
+  (fun r s l a => node_reach O T R r s l a)
+  (fun k s l a => row_find_ok O T R k l (node_ok_row O T R s l a))
+  (fun k r => trans (fst (fst (node_new O lo hi T R k r))) (R.new_flat k r))
+  (fun k r => snd (fst (node_new O lo hi T R k r)))
+  (fun k c r e => snd (node_new O lo hi T R k r) c e)
+  (fun k f b s l e a => trans (fst (fst (node_alter O lo hi T R k f b s l e a)))
+    (row_alter_flat O T R k f l (node_ok_row O T R s l a)))
+  (fun k f b s l e a => snd (fst (node_alter O lo hi T R k f b s l e a)))
+  (fun k f b s l e a c p q => snd (node_alter O lo hi T R k f b s l e a) c (raise_most O b k s c p q))
+  (fun s l r m a b d => trans (fst (fst (node_join O lo hi T R s r l m a b d)))
+    (fst (link_right O T R s m (node_ok_row O T R r m b) d l (node_ok_row O T R s l a) (node_ok_most O T R s l a))))
+  (fun s l r m a b d => snd (fst (node_join O lo hi T R s r l m a b d)))
+  (fun s l r m a b d c e => snd (node_join O lo hi T R s r l m a b d) c e)
+  (fun p u s l a => row_first_ok O T R p u l (node_ok_row O T R s l a))
+  (fun q d s l a => row_last_ok O T R q d l (node_ok_row O T R s l a))
+  (fun p q u d s l a rest => row_between_ok O T R p q u d rest l (node_ok_row O T R s l a))
+end NodeRight
+
+def levels_right {K V : U 0} (O : KeyOrder K) (lo hi : Nat) (d : Nat) : Right O (@levels K V O lo hi d) :=
+  match d with
+  | zero => lowest_right O
+  | succ d0 => node_right O lo hi (levels O lo hi d0) (levels_right O lo hi d0)
+  end

@@ -1,0 +1,64 @@
+module OrderedExamples.WrongMaps
+-- Ordered maps that are wrong on purpose, and the law that rejects each. The wrong maps of
+-- examples/finite_maps/WrongMaps.fj are rejected here too, because an ordered map is a finite map.
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyOrder
+import Programs.AssocList
+import Programs.SortedList
+import Programs.FiniteMap
+import Programs.OrderedMap
+
+-- 1. A map that lists its entries as they came, as a hash map does. `sorted_entries` rejects it.
+theorem not_as_they_came : sorted nat_order (cons (2, 7) (cons (1, 7) nil)) = false := <i> false
+
+section Wrong
+variable {K : U 0} {O : KeyOrder K} (D : OrderedMap O) (j k : K) (a : ltb O j k = true)
+include D k
+
+def only : D.Map Unit := put D.toFiniteMap k tt (D.empty Unit)
+
+theorem only_there : D.find Unit k (only D k) = none -> Empty := fun n =>
+  some_ne_none (trans (sym (find_put_same D.toFiniteMap k tt (D.empty Unit))) n)
+
+-- 2. A map whose `first` finds nothing. `first_entries` rejects it.
+theorem not_blind (h : Pi (p : K -> Bool) -> Pi (m : D.Map Unit) -> D.first Unit p m = none) : Empty :=
+  only_there D k (first_none D (fun _ => true) (up_all O) (only D k) (h (fun _ => true) (only D k)) k (<i> true))
+
+include j a
+
+-- The map with the keys `j` and `k`, where `j` is below `k`.
+def both : D.Map Unit := put D.toFiniteMap j tt (only D k)
+
+theorem differ (p : k = j) : Empty := ltb_irrefl O k (trans (<i> ltb O (p @ i) k) a)
+
+theorem both_there : D.find Unit k (both D j k a) = none -> Empty := fun n =>
+  only_there D k (trans (sym (find_put_other D.toFiniteMap k j tt (only D k) (differ D j k a))) n)
+
+-- 3. A map whose `first` finds the last entry: what it finds is in the map and passes the test, and there is
+-- a smaller key. `first_entries` rejects it.
+theorem not_last (h : D.first Unit (fun _ => true) (both D j k a) = some (k, tt)) : Empty :=
+  some_ne_none (trans (sym (find_put_same D.toFiniteMap j tt (only D k)))
+    (first_is_first D (fun _ => true) (up_all O) (both D j k a) (k, tt) h j (<i> true) a))
+
+-- 4. A map whose `between` forgets the upper test. `between_entries` rejects it.
+theorem not_open (h : Pi (p q : K -> Bool) -> Pi (m : D.Map Unit) -> D.between Unit p q m = D.entries Unit m) :
+    Empty :=
+  let q : K -> Bool := fun i => ltb O i k in
+  let m : D.Map Unit := both D j k a in
+  let n : andb true (ltb O k k) = false := false_of_not (ltb_irrefl O k) in
+  both_there D j k a
+    (trans (sym (D.look_entries Unit k m))
+      (trans (<i> look (order_keys O) k ((sym (h (fun _ => true) q m)) @ i))
+        (trans (look_between D (fun _ => true) q (up_all O) (down_ltb O k) k m)
+          (<i> cond (n @ i) (D.find Unit k m) none))))
+end Wrong
+
+-- 5. An order that puts every key below every other. A map with it would hold one key, and would satisfy its
+-- laws. `leqb_path` rejects it.
+theorem not_flat {K : U 0} (O : KeyOrder K) (j k : K) (n : j = k -> Empty)
+    (h : Pi (a b : K) -> O.leqb a b = true) : Empty :=
+  n (O.leqb_path j k (h j k) (h k j))

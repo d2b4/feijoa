@@ -67,9 +67,9 @@ feijoa/
 ├── Main.lean                  # Thin IO wrapper over Feijoa.LSP.IO / Feijoa.CLI.Defs
 ├── Feijoa.lean                # Library root exports
 ├── Feijoa/
-│   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst/{Defs,Sound}, FastSubst/{Defs,Sound,Shape,Reducts,ReductsSound}, TermEq, CMap
+│   ├── Syntax/                # Lvl, Dim, Cof, Term, Subst, SubstLaws, LvlSubst/{Defs,Sound}, FastSubst/{Defs,Sound,Shape,Reducts,ReductsSound}, Size, Uses/{Defs}, TermEq, CMap
 │   ├── Rules/                 # Cof, CofDec/{Defs,Sound}, Judgments, Stability/{SigFace,DSubst,TRen,TSubst,LSubst,CMap}, Inversion/{CtxCong,KanReduct,GlueReduct,GlueAnnotations,HitReduct,QuotReduct,PushoutReduct,Presup}, Link
-│   ├── Kernel/                # Cof/{Defs} (re-exports Rules.CofDec), Outcome, Eval/{Base,GlueSound,SideSound,Sound,Mono,Lit,LitBase,LitPrim,LitArith,LitWay,LitComplete}, Conv/{Core,SoundTm,Sound,Mono,CodeComplete}, Check/{Defs,Sound}, Complete
+│   ├── Kernel/                # Cof/{Defs} (re-exports Rules.CofDec), Outcome, Eval/{Base,GlueSound,SideSound,Sound,Mono,Lit,LitBase,LitPrim,LitArith,LitWay,LitComplete,NoError,Fold,Spine,Shared/{Table,Eval,Meaning,TableSound,ReadSound,CollectSound,ForceSound,CallSound,ElimSound,StepSound,EvalSound,EvalMono}}, Conv/{Core,SoundTm,Sound,Mono,CodeComplete}, Check/{Defs,Sound}, Complete
 │   ├── Model/                 # Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Trunc,Id,Quot,Pushout}, Interp/{Base,Core,F3,Trunc,Id,Quot,QuotTy,QuotRec,Pushout,PushoutRec,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # Core language (Span, Lexer, AST, Core, Resolve/{Graph,Elab/{Defs,Sound,Visible},Check/{Defs,Sound},Link/{Elab,Assumptions,Module,Renumber,Interface,View,FastView,Separate,Matcher,SeparateMatcher}}) & Surface/ (AST, Lexer, Section, Struct, Parser, PrettyCore, Validate/{Numbered,Decls,Levels,LvlSound}, LetShare, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono}, Infer, Unify, RingNorm, Linarith, Tactic, Elab, Lower/{Defs,Sound}; what each one does: docs/design/elaborator.md §2.1) & ObjectFile/ (Format, Core, Interface, Checked, ImportOrder, Elaborate, CheckModule, Join: stored modules, docs/design/object-files.md)
 │   ├── Extract/               # Runtime, CoreIR/{Defs,Sound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,ExtRel,LowerDefs,Lower,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}, RunExported, KernelRfl
@@ -79,7 +79,7 @@ feijoa/
 │   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet), and bounds on the steps of our own functions (Steps, ADR-40; `FeijoaCost` library, issues #100, #141); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
-├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, F6, Link, Surface/{Base,Core,Hints,Hygiene,Features,Recent}, LSP, Sha256) & Negative.lean suites, the test-only core reader (CoreText), and the audit fixtures (AuditFixtures)
+├── FeijoaTests/               # Modular positive (Core, SharedEval, Frontend, Extract, Kan, F3, F4, F5, F6, Link, Surface/{Base,Core,Hints,Hygiene,Features,Recent}, LSP, Sha256) & Negative.lean suites, the test-only core reader (CoreText), and the audit fixtures (AuditFixtures)
 ├── examples/                  # Checked .fj modules: fully explicit ones (NatAdd..Circle) & surface/ (modules over lib/Foundations: NatList, Hedberg, LoopSpace, Hopf, Suspension, Truncation, UniversePoly, Identity; checked with --root lib) & review_protocol/ (a model of the review protocol, with proofs that it does not get stuck) & finite_maps/ (clients of the maps in lib/Programs)
 ├── lib/                       # Library (Phase 12): Foundations/ (Prelude, Equiv), ports from Quince, modules written for Feijoa such as Temporal/ and Programs/ (data structures for certified programs), Lib.fj root module, LEDGER.md, README.md; never imported by Feijoa/
 ├── scripts/

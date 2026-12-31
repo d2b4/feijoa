@@ -1,6 +1,6 @@
 # How The Library Of Programming Constructs Should Be Built
 
-**Status:** accepted with the pull request that adds it, 2026-12-30. [ADR-34](../decisions/adr-34-program-library.md) records the decision. Its first entry, [finite maps](#what-the-first-entry-changed), is in `lib/Programs/`. The survey, the drafts and the trials it rests on are not public, so this page says what they showed.
+**Status:** accepted with the pull request that adds it, 2026-12-30. [ADR-34](../decisions/adr-34-program-library.md) records the decision. Its first two data structures, [finite maps](#what-the-first-entry-changed) and [maps in order](#what-maps-in-order-added), are in `lib/Programs/`. The survey, the drafts and the trials it rests on are not public, so this page says what they showed.
 
 **The decision.** The [vision](../vision.md#the-libraries) promises a library of reusable parts for people and agents who write their own certified programs. None existed when this was written. What should an entry look like, and which entries come first?
 
@@ -79,6 +79,7 @@ These follow from how extraction works at `1322fb8`, and each can go when its ca
 
 - Pass a slow value to a function instead of naming it with `let`, if you use it under `snd` or in the first part of a pair. The elaborator [calls these uses dependent](elaborator.md), and the value is [computed again](https://github.com/d2b4/feijoa/issues/593) at each use, and at each call if the use is in a `fun`. So a pair of which you need both parts is computed twice. The same happens when `fst` or `snd` reads a pair that a `let` builds, also if another definition builds it. There, pass the pair to a function that takes the part.
 - Do not call a recursive result in a branch that may not need it without delaying it, by making it a function of a dummy argument.
+- Do not use a recursive result under a condition inside another expression, such as `match (match b with | true => rec t | false => none end) with …` or `f (cond b (rec t) x)`. The compiled recursion then [visits the whole list](https://github.com/d2b4/feijoa/issues/684), also where the source stops early. Put the condition on the outside, or write a loop that carries its answer along. Time each operation on a large structure, because no proof shows this.
 - Do not transport between implementations in a program. The extractor refuses most of these.
 
 ### What this does not promise
@@ -97,7 +98,7 @@ The rule follows from the vision's description of the library: take next the par
 | ---: | --- | --- | --- |
 | 1 | **Fast division,** with remainder and tests of single bits | It comes first for 11 of 43 modules in one sorting and 10 in the other. It is short and needs no interface | [Issue 586](https://github.com/d2b4/feijoa/issues/586), to be fixed in the extractor, see [below](#entry-1-is-the-extractors-to-fix). A library version is tried and proved. It divides numbers of 4,000 digits by numbers of 2,000 in 0.03 s |
 | 2 | **Tables, and maps without order** | Look-up comes first for 10 modules in one sorting and 7 in the other. At most six of the ten could use such a map | **Done:** `Programs.FiniteMap` and its two implementations ([what changed](#what-the-first-entry-changed), [report](../experiments/m12-10-finite-maps.md)) |
-| 3 | **Maps that keep keys in order** | Sorted containers, overlaps of intervals and longest prefixes need it. So trees come up here, as a means | A sorted list is drafted. A tree waits for a trial, see [What is open](#what-is-open) |
+| 3 | **Maps that keep keys in order** | Sorted containers, overlaps of intervals and longest prefixes need it. So trees come up here, as a means | **Done:** `Programs.OrderedMap` and its two implementations ([what they added](#what-maps-in-order-added), [report](../experiments/m12-12-ordered-maps.md)) |
 | 4 | **Checkers of answers** from other programs, with one worked case | The shortest theorems, and slowness matters least | Tried and proved for resolution proofs. The [backlog entry on protocols](https://github.com/d2b4/feijoa/issues/464) keeps its label and does not start because of this |
 | 5 | **A queue, with clients written as machines** | It carries state, which every service needs. No module in the sample waits for it | Tried and proved |
 | 6 | **Message formats** | Proof adds much, because someone else chooses the input. They want maps and numbers first | Drafted |
@@ -194,11 +195,21 @@ Finite maps are the first entry that was built ([`M12.10`](../experiments/m12-10
 
 Start the next entry from `lib/Programs/FiniteMap.fj` and not from the trial shown here.
 
+## What maps in order added
+
+Maps that keep their keys in order are the second data structure ([`M12.12`](../experiments/m12-12-ordered-maps.md)). They keep the form of an entry and add four things:
+
+- **An interface can extend another.** `OrderedMap` extends `FiniteMap`, so every fact and every client of finite maps works for it. A program writes `D.toFiniteMap` where a finite map is asked for.
+- **The laws compare each operation with the same operation on the sorted list of entries.** So the list of entries is the model, and two maps with the same look-ups answer every question alike.
+- **The shape of a fast structure is part of its type.** The proof that the tree is balanced is stored with it, and extraction erases it. A bound on the number of comparisons then holds for every map that a program can build.
+- **A tree can be fast without a type of trees.** A tree with a fixed number of levels is built by recursion on that number, over a structure that holds a type and its operations. With 8 to 16 subtrees in each row, six levels are enough for some ten millions of entries. Its rows are lists, so it takes 3 times as long as Lean's `Std.TreeMap` at 100,000 entries, and 9 times at a million.
+
+**Timing found what the proofs could not.** The first version was proved right and balanced, and two of its operations read the whole map once they were extracted. The [rule above](#rules-for-programs-that-run) about conditions inside other expressions comes from it.
+
 ## What is open
 
 - **Does the order hold?** If authors of three real programs name other obstacles, follow them. A second reader who sorts the 43 modules differently would also change it.
 - **Does a program with several interfaces stay readable?** The first service that uses a queue, a map and a format together will show it. If its statements cannot be read, try instance arguments ([ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower)) before modules.
-- **Can a tree be fast?** An earlier study held balanced trees back because extracted recursion could not stop early. Recursion over a number now [can](https://github.com/d2b4/feijoa/issues/568). Feijoa still has no tree type whose subtrees can be reached in one step, and nobody has timed a tree since. Entry 3 starts with that trial, and its result bears on the vision's question about inductive types.
-- **Should maps be built in?** An array or a map in the extractor would be faster and would add to what has to be proved. Take it up when a real program is too slow with the map above, which gives the baseline.
+- **Should maps be built in?** An array or a map in the extractor would be faster and would add to what has to be proved. Take it up when a real program is too slow with the maps above, which give the baseline. For maps in order an array would gain more: at a million entries they take 9 times as long as Lean's, and most of that is [reading memory](../experiments/m12-12-ordered-maps.md#where-the-factor-comes-from).
 - **Should extraction name types and share `let`?** Both would remove limits reported here, and change no promise. [Issue 593](https://github.com/d2b4/feijoa/issues/593) covers the second.
 - **What would undo the design:** an entry whose client needs to know the implementation. Then its interface is wrong, or this way of writing interfaces is.

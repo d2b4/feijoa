@@ -50,7 +50,7 @@ The prover and the program framework share the same parts:
 - facts about such structures and algorithms, for users' own proofs
 - general constructs and proof techniques that apply to users' programs
 
-Example programs show how to use these, and test whether they are any good. A collection of finished programs is not the aim. It has one data structure so far, [finite maps](experiments/m12-10-finite-maps.md). Feijoa also has examples of extracted programs, and the arithmetic in `lib/` can be extracted.
+Example programs show how to use these, and test whether they are any good. A collection of finished programs is not the aim. It has two data structures so far, [finite maps](experiments/m12-10-finite-maps.md) and [maps that keep their keys in order](experiments/m12-12-ordered-maps.md). Feijoa also has examples of extracted programs, and the arithmetic in `lib/` can be extracted.
 
 ## Who writes and who reads
 
@@ -75,7 +75,7 @@ People read the definitions, the statements and the reported assumptions to deci
 These are not settled, and no work should assume an answer.
 
 1. **What should come first in the library of programming constructs?** [The libraries](#the-libraries) says what belongs in it, and [ADR-34](decisions/adr-34-program-library.md) gives a first order, which later evidence may change.
-2. **Should authors be able to define their own inductive types?** Version 1 left this out, and authors choose from a fixed list of built-in types. Programs often need their own trees and syntax.
+2. **Should authors be able to define their own inductive types?** Version 1 left this out, and authors choose from a fixed list of built-in types. Programs often need their own trees and syntax. One balanced tree was built without them, with a fixed number of levels and rows of lists ([how](experiments/m12-12-ordered-maps.md#why-a-b-tree-of-lists)). Trees of any depth and syntax remain.
 3. **How far should certified programs cover effects?** Input and output, without a new language feature: a program is a state machine that asks questions, run by a short loop whose calls to the system are tested and not proved ([proposal](design/programs-with-effects.md), 2026-12-31). Nothing is built yet, and crashes, time and many clients stay open. Running time is no longer part of this question: Dan asked on 2026-12-30 for a way to prove the efficiency of programs that also applies to users' own, and [a design](design/program-cost.md) says how. None of that is built yet either.
 4. **What result would show how far certified programming can go?** The experiment has no stated measure yet.
 
