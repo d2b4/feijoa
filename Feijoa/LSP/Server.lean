@@ -223,7 +223,7 @@ def checkElabDeps (fuel : Nat) (deps : List SurfaceModule)
     (elaborated : Except SurfaceElabErr (List CoreModule × List GlobalInfo)) :
     Except SurfaceFrontErr (List CoreModule × SurfaceMetaEnv × List GlobalInfo × CheckState) := do
   let (coreDeps, globalsDeps) ← elaborated.mapError SurfaceFrontErr.elabErr
-  let metaEnvDeps ← (checkSurfaceModsMatches (fuel + 512) [] deps coreDeps).mapError (fun e => SurfaceFrontErr.certErr (.valErr e))
+  let metaEnvDeps ← (checkSurfaceModsMatches [] deps coreDeps).mapError (fun e => SurfaceFrontErr.certErr (.valErr e))
   let stDeps ← (checkModList fuel initCheckState coreDeps).mapError fun e =>
     (SurfaceCertErr.coreErr e).explain (explainKernelErr fuel deps coreDeps)
   .ok (coreDeps, metaEnvDeps, globalsDeps, stDeps)
@@ -259,7 +259,7 @@ def checkDeclsIncremental (fuel : Nat) (curMod : ModName) (impSpecs : List Surfa
       | .error e =>
           .failed revCks.reverse globals st (d :: rest) (.elabErr e)
       | .ok (sd, gi) =>
-          match checkSurfaceDeclMatches (fuel + 512) metaEnv curMod impSpecs d sd with
+          match checkSurfaceDeclMatches metaEnv curMod impSpecs d sd with
           | .error ve =>
               .failed revCks.reverse globals st (d :: rest) (.certErr (.valErr ve))
           | .ok () =>
@@ -306,7 +306,7 @@ def checkDeclsKnown (fuel : Nat) (curMod : ModName) (impSpecs : List SurfaceImpo
       | (_, .error e) =>
           .failed revCks.reverse globals st (d :: rest) (.elabErr e)
       | (known, .ok (sd, gi)) =>
-          match checkSurfaceDeclMatches (fuel + 512) metaEnv curMod impSpecs d sd with
+          match checkSurfaceDeclMatches metaEnv curMod impSpecs d sd with
           | .error ve =>
               .failed revCks.reverse globals st (d :: rest) (.certErr (.valErr ve))
           | .ok () =>

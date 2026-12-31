@@ -49,16 +49,13 @@ namespace Feijoa.Syntax
 
 /-! ## One pass over a term -/
 
-count_steps TyLeaf.ctorIdx TmLeaf.ctorIdx TyUnOp.ctorIdx TmUnOp.ctorIdx BinderKind.ctorIdx TmBinOp.ctorIdx
-  TmDim1Op.ctorIdx TmTriDim1Op.ctorIdx Fin.ofNat
+count_steps Fin.ofNat
 
 count_steps Tm.fold Tm.renumber
 
 local macro "fold_node" : tactic => `(tactic|
   (intros; unfold_steps
-   simp only [Ty.size, Tm.size, Extract.Fold.var.steps, Extract.Fold.tag.steps, Extract.Fold.add.steps,
-     TyLeaf.ctorIdx.steps, TmLeaf.ctorIdx.steps, TyUnOp.ctorIdx.steps, TmUnOp.ctorIdx.steps,
-     BinderKind.ctorIdx.steps, TmBinOp.ctorIdx.steps, TmDim1Op.ctorIdx.steps, TmTriDim1Op.ctorIdx.steps]
+   simp only [Ty.size, Tm.size, Extract.Fold.var.steps, Extract.Fold.tag.steps, Extract.Fold.add.steps]
    use_bounds []; omega))
 
 /-- Computing a number from a type takes at most five steps for each node. -/
@@ -96,7 +93,7 @@ theorem Tm.renumber_steps_le {ρ ρ_steps : Nat → Nat} {w : Nat} (hw : ∀ x, 
 
 /-! ## The function and the arguments of a call -/
 
-count_steps Tm.ctorIdx Tm.shape Tm.waits Tm.callee? Tm.args
+count_steps Tm.shape Tm.waits Tm.callee? Tm.args
 
 local macro "head_node" : tactic => `(tactic|
   first | exact True.intro | (unfold_steps; simp only [Tm.size]; use_bounds []; omega))
@@ -104,15 +101,14 @@ local macro "head_node" : tactic => `(tactic|
 /-- The number for the head of a call and the kinds of its arguments is found in at most `3 * k + 2` steps, however large
     the term is. -/
 theorem Tm.shape_steps_le : ∀ (k : Nat) {d n : Nat} (t : Tm d n), shape.steps k t ≤ 3 * k + 2 := by
-  have hc : ∀ {d n : Nat} (t : Tm d n), ctorIdx.steps t ≤ 1 := by intro d n t; cases t <;> exact Nat.le_refl _
   intro k
   induction k with
-  | zero => intro d n t; cases t <;> (try rename_i op _ _; cases op) <;> (unfold_steps; use_bounds [hc]; omega)
+  | zero => intro d n t; cases t <;> (try rename_i op _ _; cases op) <;> (unfold_steps; use_bounds []; omega)
   | succ k ih =>
       intro d n t
       cases t
-      case binOp op _ _ => cases op <;> (unfold_steps; use_bounds [hc, ih]; omega)
-      all_goals (unfold_steps; (try simp only [TmUnOp.ctorIdx.steps]); use_bounds [hc, ih]; omega)
+      case binOp op _ _ => cases op <;> (unfold_steps; use_bounds [ih]; omega)
+      all_goals (unfold_steps; use_bounds [ih]; omega)
 
 /-- Whether a term waits for a variable is found in at most one step for each node. -/
 theorem Tm.waits_steps_le {d n : Nat} (t : Tm d n) : waits.steps t ≤ t.size := by
@@ -284,7 +280,8 @@ theorem usedFrom_some {n : Nat} (Γ : Ctx 0 n) (k : Nat) :
 
 /-! ## The problem that a term gives -/
 
-count_steps List.length Option.map Option.isSome Option.isNone Problem.room hash
+count_steps Option.isSome Option.isNone Problem.room hash
+count_steps EShape.room EShape.beqFast Expected.renumber
 count_steps roomAfter usedBy problemLater? problem?
 
 theorem length_steps {α : Type} (l : List α) : List.length.steps l = l.length + 1 := by
@@ -292,27 +289,41 @@ theorem length_steps {α : Type} (l : List α) : List.length.steps l = l.length 
   | nil => rfl
   | cons a l ih => unfold_steps; rw [ih]; rfl
 
-/-- The nodes of the type that is asked for. -/
-def expectedWeight {n : Nat} : Option (Ty 0 n) → Nat
+/-- Counting the parts of a shape takes at most six steps for each part counted, and one more, as for a type
+    (`Ty.room_le`). -/
+theorem EShape.room_le (s : EShape) :
+    ∀ r, s.room r ≤ r ∧ (s.room r = 0 ∨ s.size + s.room r ≤ r) ∧ room.steps s r + 6 * s.room r ≤ 6 * r + 1 := by
+  induction s <;> intro r <;> cases r <;> unfold_steps <;> simp only [room, size] <;> use_bounds [] <;>
+    exact ⟨by omega, by first | omega | exact .inl rfl | exact .inl trivial, by omega⟩
+
+theorem EShape.room_steps_le (s : EShape) (r : Nat) : room.steps s r ≤ 6 * r + 1 := by have := s.room_le r; omega
+
+/-- Comparing two shapes takes at most four steps for each part of either of them. -/
+theorem EShape.beqFast_steps_le (s : EShape) : ∀ t, beqFast.steps s t ≤ 4 * t.size := by
+  induction s <;> intro t <;> cases t <;> unfold_steps <;> simp only [size] <;> (repeat' split) <;> use_bounds [] <;> omega
+
+/-- The nodes of the type that is asked for, and the parts of its shape. -/
+def expectedWeight {n : Nat} : Option (Expected n) → Nat
   | none => 0
-  | some A => A.weight
+  | some A => A.ty.weight + A.sh.size
 
 /-- Finding out whether a term is too large takes at most `6 * Problem.room + 5` steps, however large it is. -/
-theorem roomAfter_le {n : Nat} (t : Tm 0 n) (A : Option (Ty 0 n)) :
+theorem roomAfter_le {n : Nat} (t : Tm 0 n) (A : Option (Expected n)) :
     roomAfter.steps t A ≤ 6 * Problem.room + 5 ∧
       (roomAfter t A = 0 ∨ t.weight + expectedWeight A + roomAfter t A ≤ Problem.room) := by
   have h : Problem.room.steps = 1 := rfl
   cases A <;> unfold_steps <;> simp only [roomAfter, expectedWeight, h] <;> generalize Problem.room = r
   case none => have := t.room_le r; constructor <;> omega
-  case some A => have := t.room_le r; have := A.room_le (t.room r); constructor <;> omega
+  case some A =>
+    have := t.room_le r; have := A.ty.room_le (t.room r); have := A.sh.room_le (A.ty.room (t.room r)); constructor <;> omega
 
-theorem usedBy_steps_le {n : Nat} (t : Tm 0 n) (A : Option (Ty 0 n)) :
+theorem usedBy_steps_le {n : Nat} (t : Tm 0 n) (A : Option (Expected n)) :
     usedBy.steps t A ≤ 5 * (t.weight + expectedWeight A) + 3 := by
   have h : freeVars.steps = 1 := rfl
   have := Tm.fold_steps_le freeVars 0 t; have := t.size_le_weight
   cases A <;> unfold_steps <;> simp only [expectedWeight, h]
   case none => omega
-  case some A => have := Ty.fold_steps_le freeVars A 0; have := A.size_le_weight; omega
+  case some A => have := Ty.fold_steps_le freeVars A.ty 0; have := A.ty.size_le_weight; omega
 
 /-- Computing `f` for the types of the variables. -/
 theorem mapTypes_steps_le {n : Nat} (Γ : Ctx 0 n) {β : Type} {f : Fin n → β} {f_steps : Fin n → Nat} {c d : Nat}
@@ -327,7 +338,7 @@ theorem mapTypes_steps_le {n : Nat} (Γ : Ctx 0 n) {β : Type} {f : Fin n → β
 /-- **The problem of a term is computed in a number of steps that does not depend on the size of the term.** With `n`
     variables in scope it is at most `(n + 34) * Problem.room + n * (4 * n + 13) + 20`. This includes the steps that are
     taken when the `Thunk` is first used. -/
-theorem problemLater?_steps_le {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Ty 0 n)) :
+theorem problemLater?_steps_le {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Expected n)) :
     problemLater?.steps Γ t A ≤ (n + 34) * Problem.room + n * (4 * n + 13) + 20 := by
   have hr := roomAfter_le t A
   have hfold := usedBy_steps_le t A
@@ -364,17 +375,17 @@ theorem problemLater?_steps_le {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option
             (vars.length + 1 + 3) * (Γ.lookupFast x).weight + 4 * (Γ.lookupFast x).weight := by
               rw [← Nat.add_mul]
           rw [length_steps]; omega) vars
-      have h5 : Option.map.steps (fun x => Ty.renumber (fun x => placeIn x vars) 0 (m := vars.length) x)
-          (fun x => List.length.steps vars +
-            Ty.renumber.steps (fun x => placeIn x vars) (fun x => placeIn.steps x vars) 0 (m := vars.length) x) A ≤
-          vars.length + 2 + (vars.length + 8) * expectedWeight A := by
+      have h5 : Option.map.steps (fun E : Expected n => E.renumber (m := vars.length) (fun x => placeIn x vars) 0)
+          (fun E => List.length.steps vars +
+            Expected.renumber.steps (fun x => placeIn x vars) (fun x => placeIn.steps x vars) 0 (m := vars.length) E) A ≤
+          vars.length + 3 + (vars.length + 8) * expectedWeight A := by
         cases A with
         | none => unfold_steps; omega
         | some A =>
-            have := Ty.renumber_steps_le (ρ := fun x => placeIn x vars) hp A 0 vars.length
-            have := A.size_le_weight
+            have := Ty.renumber_steps_le (ρ := fun x => placeIn x vars) hp A.ty 0 vars.length
+            have := A.ty.size_le_weight
             have := Nat.mul_le_mul (show vars.length + 1 + 3 ≤ vars.length + 8 by omega) (Nat.le_trans (Nat.le_add_right _ _) this)
-            unfold_steps; rw [length_steps]; simp only [expectedWeight]; omega
+            unfold_steps; unfold_steps; rw [length_steps]; simp only [expectedWeight, Nat.mul_add]; omega
       have h6 := Nat.mul_le_mul (show vars.length + 1 + 3 ≤ vars.length + 8 by omega) (Nat.le_trans (Nat.le_add_right _ _) h2)
       have h7 : (vars.length + 8) * t.weight + (vars.length + 8) * expectedWeight A + (vars.length + 8) * typesWeight Γ vars
           ≤ (n + 8) * R := by
@@ -385,14 +396,14 @@ theorem problemLater?_steps_le {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option
       simp only [length_steps] at *
       omega
 
-theorem problem?_steps_le {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Ty 0 n)) :
+theorem problem?_steps_le {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Expected n)) :
     problem?.steps Γ t A ≤ (n + 34) * Problem.room + n * (4 * n + 13) + 21 := by
   have := problemLater?_steps_le Γ t A
   unfold_steps; omega
 
 /-! ## The lookup -/
 
-count_steps listBeq optionBeq Problem.beq problemKey shapeDigit
+count_steps listBeq Expected.optionBeq Problem.beq problemKey shapeDigit
 count_steps Failed.find?
 count_steps Failed.why? Failed.add
 
@@ -405,7 +416,7 @@ def listWeight {d n : Nat} : List (Ty d n) → Nat
 def Problem.weight (p : Problem) : Nat := p.t.weight + expectedWeight p.expected + listWeight p.Γ
 
 /-- The problem of a term is small, however large the term is. -/
-theorem problem?_weight {n : Nat} {Γ : Ctx 0 n} {t : Tm 0 n} {A : Option (Ty 0 n)} {p : Problem}
+theorem problem?_weight {n : Nat} {Γ : Ctx 0 n} {t : Tm 0 n} {A : Option (Expected n)} {p : Problem}
     (h : problem? Γ t A = some p) :
     p.weight ≤ Problem.room ∧ t.weight + expectedWeight A ≤ Problem.room ∧ p.Γ.length ≤ n := by
   have hr := (roomAfter_le t A).2
@@ -429,7 +440,7 @@ theorem problem?_weight {n : Nat} {Γ : Ctx 0 n} {t : Tm 0 n} {A : Option (Ty 0 
         | nil => rfl
         | cons x l ih => simp only [List.map_cons, listWeight, typesWeight, Ty.weight_renumber, ih]
       have hA : expectedWeight (A.map (·.renumber (m := vars.length) (fun x => placeIn x vars) 0)) = expectedWeight A := by
-        cases A <;> simp only [Option.map, expectedWeight, Ty.weight_renumber]
+        cases A <;> simp only [Option.map, expectedWeight, Expected.renumber, Ty.weight_renumber]
       simp only [Problem.weight, Thunk.get, Tm.weight_renumber, hl, hA, List.length_map]
       exact ⟨by omega, by omega, by omega⟩
 
@@ -438,8 +449,9 @@ theorem listBeq_steps_le {d n : Nat} (As : List (Ty d n)) :
   induction As <;> intro Bs <;> cases Bs <;> unfold_steps <;> simp only [listWeight, List.length_cons] <;>
     (repeat' split) <;> use_bounds [Ty.beqFast_steps_le] <;> omega
 
-theorem optionBeq_steps_le {n : Nat} (A B : Option (Ty 0 n)) : optionBeq.steps A B ≤ 4 * expectedWeight B + 1 := by
-  cases A <;> cases B <;> unfold_steps <;> simp only [expectedWeight] <;> use_bounds [Ty.beqFast_steps_le] <;> omega
+theorem optionBeq_steps_le {n : Nat} (A B : Option (Expected n)) : Expected.optionBeq.steps A B ≤ 4 * expectedWeight B + 1 := by
+  cases A <;> cases B <;> unfold_steps <;> simp only [expectedWeight] <;> (repeat' split) <;>
+    use_bounds [Ty.beqFast_steps_le, EShape.beqFast_steps_le] <;> omega
 
 /-- Comparing a stored problem with `p` takes at most four steps for each node of `p`, and three more for each of its
     variables or so. -/
@@ -456,16 +468,16 @@ theorem Problem.beq_steps_le (q p : Problem) : beq.steps q p ≤ 4 * p.weight + 
     (repeat' split) <;> omega
   · omega
 
-theorem problemKey_steps_le {n : Nat} (t : Tm 0 n) (A : Option (Ty 0 n)) :
+theorem problemKey_steps_le {n : Nat} (t : Tm 0 n) (A : Option (Expected n)) :
     problemKey.steps t A ≤ 5 * (t.weight + expectedWeight A) + 10 := by
   have h : hash.steps = 1 := rfl
   have := Tm.fold_steps_le hash 0 t; have := t.size_le_weight
   cases A <;> unfold_steps <;> simp only [expectedWeight, h, Fold.add.steps]
   case none => omega
-  case some A => have := Ty.fold_steps_le hash A 0; have := A.size_le_weight; omega
+  case some A => have := Ty.fold_steps_le hash A.ty 0; have := A.ty.size_le_weight; omega
 
 /-- The first comparison of a lookup takes at most 200 steps, however large the term is. -/
-theorem shapeDigit_steps_le {n : Nat} (t : Tm 0 n) (A : Option (Ty 0 n)) : shapeDigit.steps t A ≤ 200 := by
+theorem shapeDigit_steps_le {n : Nat} (t : Tm 0 n) (A : Option (Expected n)) : shapeDigit.steps t A ≤ 200 := by
   have := Tm.shape_steps_le 64 t
   cases A <;> (unfold_steps; unfold_steps; omega)
 
@@ -488,7 +500,7 @@ def lookupBound (R n h : Nat) : Nat := (n + 45) * R + n * (4 * n + 13) + (4 * R 
 
 /-- **A lookup takes a number of steps that does not depend on the size of the term.** A term that shares its parts can
     be exponentially larger written out than in memory, and the lookup stops after `Problem.room` nodes (issue 698). -/
-theorem Failed.why?_steps_le (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Ty 0 n)) :
+theorem Failed.why?_steps_le (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Expected n)) :
     why?.steps failed Γ t A ≤ lookupBound Problem.room n failed.terms.height := by
   have h1 := shapeDigit_steps_le t A
   have h2 := roomAfter_le t A
@@ -522,7 +534,7 @@ theorem Failed.why?_steps_le (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 
     omega
 
 /-- Remembering a term takes at most as many steps as looking it up. -/
-theorem Failed.add_steps_le (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Ty 0 n))
+theorem Failed.add_steps_le (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Expected n))
     (why : ExtractErr) : add.steps failed Γ t A why ≤ lookupBound Problem.room n failed.terms.height := by
   have h1 := shapeDigit_steps_le t A
   have h3 := problemKey_steps_le t A

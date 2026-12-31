@@ -1,6 +1,6 @@
 # Running Programs over Finite Types
 
-**Status:** proposal, 2026-12-30. [ADR-35](../decisions/adr-35-finite-types-as-numbers.md) adopts it. The extractor has not changed yet, and [what to build](#what-to-build) gives the order.
+**Status:** proposal, 2026-12-30. [ADR-35](../decisions/adr-35-finite-types-as-numbers.md) adopts it. Steps 1 and 2 of [what to build](#what-to-build) are built. "Today" on this page means before step 1.
 
 **The question.** `Fin n`, the type with `n` elements, is the usual index type for sums, tuples and searches. How should the extractor run a program over it, so that `n` can be an input and the program is about as fast as an ordinary loop?
 
@@ -52,10 +52,10 @@ So passing from `Fin k` to `Fin (succ k)` costs nothing. This is also the number
 
 - **An element of `Empty`** never exists when a program without assumptions runs. The case `n = 0` of most functions on `Fin n` eliminates one. It becomes a default value of the result's type. Today it is refused with `UNSUPPORTED_EMPTY_TYPE`. This replaces the [recommendation of #410](extraction.md#empty-refutations-and-decisions-410) to keep refusing it:
   - That section names what would change it: a library entry that needs the case. Every library function by recursion on `Fin n` does, for `n = 0`.
-  - It gives two reasons for the refusal. An axiom could give `Empty` an element, also where `--allow-erased-assumptions` accepts the axiom. Here files with an axiom [extract as today](#what-does-not-change). And the proof needs the model's consistency, which the proofs will [import](#why-it-can-be-proved).
+  - It gives two reasons for the refusal. An axiom could give `Empty` an element, also where `--allow-erased-assumptions` accepts the axiom. Here a file with an axiom [keeps the refusal](#what-does-not-change). And the proof needs the model's consistency, which the proofs will [import](#why-it-can-be-proved).
   - It leaves to the sponsor whether the theorems about extraction may get consistency as a hypothesis. They get none, because consistency is a theorem, so that question does not arise.
-- **A type passed as an argument** has no use at run time and is dropped. If the general form of a function and its use at one type then disagree about what a value looks like, the extractor evaluates the function's body as it does today.
-- **A proof whose type is a recursion** in which every case is `Empty`, `Unit` or again such a type, such as `leq n m`, is dropped. With this, programs over `FinNat n`, the library's pairs of a number and a proof, also run with `n` as an input.
+- **A type passed as an argument** has no use at run time. The extractor unfolds such a function and puts the type in, as it does today. Only a recursion or a case split on an unknown value cannot be unfolded. Its type arguments are dropped, and so are the elements of these types. An earlier version of this page wanted this for every function on types. We built that and limited it: each such function was translated twice, which took 9 s in place of 0.7 s for programs with the library's hash map ([log](../research-log/2026-12-31-parts-left-out.md#the-type-has-to-be-known-first)).
+- **A proof whose type is a recursion** in which every case is `Empty`, `Unit` or again such a type, such as `leq n m`, is not computed. The program holds the unit value for it. With this, programs over `FinNat n`, the library's pairs of a number and a proof, also run with `n` as an input.
 
 ### Three passes over the extracted program
 
@@ -85,11 +85,11 @@ This is [built](extraction.md#deeply-nested-programs-617-632-661). The trial com
 
 ### What does not change
 
-- **What an entry may be.** The type of the extracted definition itself follows today's rules. A definition whose own type is `Fin n` with `n` an input stays refused. One with `Fin 3` in its own type keeps its JSON form, so callers see no change. A definition with an input of type `Empty` stays refused.
-- **Programs with assumptions.** If the file, or one that it imports, declares an `axiom`, the extractor works as today. The number for an element of `Fin n` is right only if `Empty` has no elements, and an axiom could give it one. Nothing in the library declares one. The trial does not have this check yet.
+- **What an entry may be.** The type of the extracted definition itself follows today's rules. A definition whose own type is `Fin n` with `n` an input stays refused. One with `Fin 3` in its own type keeps its JSON form, so callers see no change. A definition with an input of type `Empty` is extracted, and the program warns that nobody can supply that input, as for any other proof. An earlier version of this page wanted it refused. But today such a definition is refused only if it takes a value from the element, so that rule would have refused definitions that extract today.
+- **Programs with assumptions.** If the file, or one that it imports, declares an `axiom`, an element of `Fin n` gets no number, and a value taken from an element of `Empty` is refused as today. The number, and the default value that a program gets in place of such an element, are right only if `Empty` has no elements, and an axiom could give it one. Leaving out types and proofs does not need that, so it happens in every file. Nothing in the library declares an axiom. The trial does not have this check yet.
 - **Other stuck types.** A type computed by recursion that is neither `Fin i` nor a proof stays refused.
 
-**The theorems about extraction keep their text, and their meaning changes.** They are stated with a relation between a term and its run-time value. That relation gets a case for `Fin n`, and drops the proofs that are left out. So a value of `Fin 3` inside a program, today a nest of `Sum` constructors, is then promised to be a number. Steps 2 and 3 [below](#what-to-build) each list this as a changed statement.
+**The theorems about extraction keep their text.** They are stated with a relation between a term and its run-time value. Leaving out proofs does not change what that relation means. Inside a program, a proof whose type is a recursion gets a case of its own, and the theorems exclude that case (`EShape.hasProof`), because no entry has such a type. For `Fin n` the relation gets a case, so step 3 [below](#what-to-build) lists it as a changed statement. An earlier version of this page expected that step 2 changes the relation too.
 
 It promises no speed for programs in general. A program that counts up from 0 to find its element, as the library's `fin_nat` does, does that work at each use.
 
@@ -138,7 +138,7 @@ Lean itself, given the same recursive type and the same sum, takes 0.51 s at 10,
 
 **Other programs keep their results.** We gave 1,382 definitions of the library and the examples to both versions. Both refuse 1,131. They give the same program for 136 of the others, and another one for 107. Of those 107, 98 gave equal values on every input that we tried, and 9 were not run, because no input of the script fits them. Eight definitions change sides:
 
-- Seven are newly accepted. Six are functions about divisors, such as `nat_divides_l_gcd`. The seventh is `NatClient.exfalso`, whose input has type `Empty`. The final version must refuse it, as said above.
+- Seven are newly accepted. Six are functions about divisors, such as `nat_divides_l_gcd`. The seventh is `NatClient.exfalso`, whose input has type `Empty`. The final version accepts it too.
 - One is newly refused, `Hierarchy.Fin.contr_fin1`, because its own type mentions `Fin 1`. The trial does not yet keep the JSON form of such types, and the final version must.
 
 Left out were 689 definitions that are only reachable through files that take over 0.6 s to check.
@@ -178,7 +178,7 @@ We compare them on what this design changes: how an element of a finite type run
 
 **So the number is the usual answer,** and we adopt it. We differ in how the system knows, because our type is a recursive function and not a declaration. Every system above that gets a number does it for a declared type. We found none that recognizes one computed by recursion, and Lean's compiler, given exactly our type, runs chains of constructors.
 
-**Remembering the results of a search is common.** Lean keeps a table of the problems that its search for an instance has met, so that it solves each of them [once](../bibliography.md#selsam-ullrich-and-de-moura-2020). That paper gives the same reason: a chain of diamonds takes exponential time without it. We keep only failures, because a success is used at once. Lean also [stops looking](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Meta/SynthInstance.lean) after `synthInstance.maxHeartbeats` allocations, and says so. We have no such limit.
+**Remembering the results of a search is common.** Lean keeps a table of the problems that its search for an instance has met, so that it solves each of them [once](../bibliography.md#selsam-ullrich-and-de-moura-2020). That paper gives the same reason: a chain of diamonds takes exponential time without it. We keep only failures, because a success is used at once. Lean also [stops looking](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Meta/SynthInstance.lean) after `synthInstance.maxHeartbeats` allocations, and says so. Since [ADR-42](../decisions/adr-42-extraction-search.md) our search stops too, after 1,000 failures that it could not remember.
 
 **The second pass is known too.** [Santos](../bibliography.md#santos-1995) studied it for Haskell and found that it "does not seem to improve many programs" there. Here it matters more, because each unchanged function argument would otherwise become a chain of calls.
 
@@ -213,7 +213,7 @@ We compare them on what this design changes: how an element of a finite type run
 After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same files. Each step is a pull request with its proofs.
 
 1. **The list of what failed.** Fixes #617 and #632. Done, with [#593](extraction.md#arguments-computed-once-593).
-2. **Leave out types, elements of `Empty` and proofs computed by recursion.** The section on `Empty` in [extraction.md](extraction.md) is rewritten here.
+2. **Leave out types, elements of `Empty` and proofs computed by recursion.** Done ([how](extraction.md#types-and-proofs-by-recursion-are-left-out-adr-35)). `extraction.md` also has the new rules for [`Empty`](extraction.md#empty-refutations-and-decisions-410).
 3. **An element of `Fin n` as a number.** Fixes #589, and the size in #615. [extraction.md](extraction.md) and the layout of the code change here.
 4. **The three passes,** with a test that a sum and two searches stay near an ordinary program at 1,000 and 10,000.
 5. **Library functions that start from `n`,** so that its own search is fast.

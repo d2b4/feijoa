@@ -1,4 +1,4 @@
-import CountSteps
+import Feijoa.Cost.Lists
 import Feijoa.Cost.Size
 
 /-!
@@ -14,9 +14,6 @@ shift at every binder, makes a proof here fail:
 - `{Ty,Tm}.dsubstFastAt_steps_le`: a dimension substitution takes at most `13 * size + 9 * cofSize`,
   where looking up a dimension in a general `DSub` counts as one step.
 -/
-
--- Counted here once, because two files that both count it cannot be imported together.
-count_steps List.map
 
 namespace Feijoa.Syntax
 

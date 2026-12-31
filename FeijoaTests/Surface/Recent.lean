@@ -283,11 +283,11 @@ private def i231ReadingCore : CoreModule :=
 #guard match checkSurfaceFiles (fun m => if m == "PB" then some i231Src else none) "PB" 128 with
   | .error (.elabErr (.unsolvedMeta _ _ _ _)) => true | _ => false
 #guard coreChecksOk i231ReadingCore
-#guard match checkSurfaceModsMatches 64 [] [mustParseSurface i231Src] [i231ReadingCore] with
+#guard match checkSurfaceModsMatches [] [mustParseSurface i231Src] [i231ReadingCore] with
   | .error (.bodyMismatch _ _ _) => true | _ => false
 -- The same through a qualified head, `PB.constN true`.
 private def i231LibSrc : String := "module PB\ndef constN {b : Bool} (c : Bool) : Bool := b\n"
-#guard match checkSurfaceModsMatches 64 []
+#guard match checkSurfaceModsMatches []
     [mustParseSurface i231LibSrc, mustParseSurface "module PC\nimport PB\ndef h : Bool -> Bool := PB.constN true\n"]
     [mustParseCore ("module PB\n" ++ i231ConstCore),
      mustParseCore "module PC\nimport PB\ndef h : Pi (_x : Bool) -> Bool := PB.constN true\n"] with
@@ -326,7 +326,7 @@ private def i235Core : CoreModule :=
 #guard match checkSurfaceFiles (fun m => if m == "PB" then some i235Src else none) "PB" 128 with
   | .error (.elabErr _) => true | _ => false
 #guard coreChecksOk i235Core
-#guard match checkSurfaceModsMatches 64 [] [mustParseSurface i235Src] [i235Core] with
+#guard match checkSurfaceModsMatches [] [mustParseSurface i235Src] [i235Core] with
   | .ok _ => true | .error _ => false
 
 -- 64. Printed core shows the module it was printed from (issue #150): the tests' core reader reads
@@ -555,7 +555,7 @@ private def i236ExplicitCore : CoreModule := mustParseCore
     "UseX" 128 with
   | .error _ => true | .ok _ => false
 #guard match checkCoreModules [i236LibCore, i236ExplicitCore] 64 with | .ok _ => true | .error _ => false
-#guard match checkSurfaceModsMatches 64 [] [mustParseSurface i236Lib, mustParseSurface i236ExplicitSrc] [i236LibCore, i236ExplicitCore] with
+#guard match checkSurfaceModsMatches [] [mustParseSurface i236Lib, mustParseSurface i236ExplicitSrc] [i236LibCore, i236ExplicitCore] with
   | .error (.bodyMismatch _ _ _) => true | _ => false
 
 -- 68. Issue #395: a `let` whose body never names its variable, over a body with a metavariable still
@@ -587,12 +587,39 @@ private def i395Core (fBody : String) : CoreModule := mustParseCore ("module P39
   def f : Pi (n : Nat) -> Nat := fun (n : Nat) => " ++ fBody ++ "\n")
 private def i395Dropped : CoreModule := i395Core "((k (cList (cNat 0))) (nl (cNat 0))) (cons zero nil)"
 private def i395Redex : CoreModule := i395Core
-  "((k (cList (cNat 0))) ((fun (Y : Nat) => nl (cNat 0) : Pi (_m1 : Nat) -> El (cList (cNat 0))) n)) (cons zero nil)"
+  "((k (cList (cNat 0))) ((fun (Y : Nat) => nl (cNat 0) : Pi (_l5 : Nat) -> El (cList (cNat 0))) n)) (cons zero nil)"
 #guard match checkCoreModules [i395Dropped] 64 with | .ok _ => true | .error _ => false
-#guard match checkSurfaceModsMatches 64 [] [mustParseSurface (i395Src "k (let Y := n in nl) (cons zero nil)")] [i395Dropped] with
+#guard match checkSurfaceModsMatches [] [mustParseSurface (i395Src "k (let Y := n in nl) (cons zero nil)")] [i395Dropped] with
   | .error (.bodyMismatch _ _ _) => true | _ => false
 #guard match checkCoreModules [i395Redex] 64 with | .ok _ => true | .error _ => false
-#guard match checkSurfaceModsMatches 64 [] [mustParseSurface (i395Src "k (let Y := n in nl) (cons zero nil)")] [i395Redex] with
+#guard match checkSurfaceModsMatches [] [mustParseSurface (i395Src "k (let Y := n in nl) (cons zero nil)")] [i395Redex] with
   | .ok _ => true | .error _ => false
+
+-- 69. Issue #673: `2 * k` `let`s of equal value, of which half are used twice and so stay functions applied
+--     to their value. Core says which ones, so the matcher does not try them all, whether the answer is yes
+--     or no: `g` has the same shape and another function at the innermost place.
+private def i673Src (k : Nat) (last : String) : String :=
+  let is := List.range k
+  let lets := String.join (is.map fun i => s!"let x{i} := zero in let y{i} := zero in ")
+  let uses := is.foldl (fun b i => s!"(add x{i} (add y{i} (add y{i} {b})))") s!"({last} zero zero)"
+  "module P673\ndef add (a b : Nat) : Nat := succ b\ndef sub (a b : Nat) : Nat := b\ndef f : Nat := "
+    ++ lets ++ uses ++ "\n"
+#guard match checkFiles (fun m => if m == "P673" then some (i673Src 40 "add") else none) "P673" 1000 with
+  | .ok rep =>
+      matchVerdict [mustParseSurface (i673Src 40 "add")] rep.coreReport.modules == 0 &&
+      matchVerdict [mustParseSurface (i673Src 40 "sub")] rep.coreReport.modules == 1
+  | .error _ => false
+
+-- The kept `let` can come from a value that a name stands for, or from the name of another name.
+private def i673Alias (body : String) : Bool :=
+  let src := "module P673A\ndef add (a b : Nat) : Nat := succ b\ndef f (x : Nat) : Nat := " ++ body ++ "\n"
+  match checkFiles (fun m => if m == "P673A" then some src else none) "P673A" 128 with
+  | .ok _ => true | .error _ => false
+#guard i673Alias "let z := (let a := succ x in add a a) in z"
+#guard i673Alias "let y := (let a := succ x in add a a) in let z := y in z"
+#guard i673Alias "let y : Nat := (let a : Nat := succ x in add a a) in (let z : Nat := y in z : Nat)"
+#guard i673Alias "let y := (let a := succ x in add a a) in let b := x in let z := y in add b (add b z)"
+-- A function that the author applies is not a `let`, whatever its type calls the argument.
+#guard i673Alias "let y := x in (fun (a : Nat) => add a y : Pi (_l5 : Nat) -> Nat) x"
 
 end Feijoa.Surface.Tests

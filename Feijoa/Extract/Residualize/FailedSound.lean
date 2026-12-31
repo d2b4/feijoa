@@ -135,10 +135,23 @@ theorem listBeq_self {d n : Nat} (l : List (Ty d n)) : listBeq l l = true := by
   | nil => rfl
   | cons A As ih => simp only [listBeq, Ty.beqFast_eq, decide_true, ih]
 
-theorem optionBeq_self {d n : Nat} (A : Option (Ty d n)) : optionBeq A A = true := by
+theorem EShape.beqFast_self (s : EShape) : s.beqFast s = true := by
+  induction s <;> simp only [EShape.beqFast, *]
+
+theorem EShape.beqFast_eq : ∀ {s t : EShape}, s.beqFast t = true → s = t := by
+  intro s
+  induction s <;> intro t h <;> cases t <;> simp only [EShape.beqFast, Bool.false_eq_true] at h <;>
+    first
+    | rfl
+    | (split at h
+       · cases h
+       next h1 => rename_i i1 i2 _ _ _; rw [i1 h1, i2 h])
+    | (rename_i i1 _; rw [i1 h])
+
+theorem optionBeq_self {n : Nat} (A : Option (Expected n)) : Expected.optionBeq A A = true := by
   cases A with
   | none => rfl
-  | some A => simp only [optionBeq, Ty.beqFast_eq, decide_true]
+  | some A => simp only [Expected.optionBeq, Ty.beqFast_eq, decide_true, EShape.beqFast_self]
 
 theorem Problem.beq_self (p : Problem) : p.beq p = true := by
   simp only [beq, dite_true, Tm.beqFast_eq, decide_true, optionBeq_self, listBeq_self]
@@ -152,10 +165,14 @@ theorem listBeq_eq {d n : Nat} : ∀ {l l' : List (Ty d n)}, listBeq l l' = true
       · cases h
       next hA => rw [Ty.beqFast_eq] at hA; rw [of_decide_eq_true hA, listBeq_eq h]
 
-theorem optionBeq_eq {d n : Nat} : ∀ {A B : Option (Ty d n)}, optionBeq A B = true → A = B
+theorem optionBeq_eq {n : Nat} : ∀ {A B : Option (Expected n)}, Expected.optionBeq A B = true → A = B
   | none, none, _ => rfl
-  | some A, some B, h => by
-      simp only [optionBeq, Ty.beqFast_eq] at h; rw [of_decide_eq_true h]
+  | some ⟨A, s⟩, some ⟨B, t⟩, h => by
+      unfold Expected.optionBeq at h
+      dsimp only at h
+      split at h
+      · cases h
+      next hA => rw [Ty.beqFast_eq] at hA; cases of_decide_eq_true hA; rw [EShape.beqFast_eq h]
 
 theorem Problem.eq_of_beq : ∀ {p q : Problem}, p.beq q = true → p = q
   | ⟨n, Γ, t, A⟩, ⟨m, Δ, u, B⟩, h => by
@@ -176,7 +193,7 @@ theorem Problem.eq_of_beq : ∀ {p q : Problem}, p.beq q = true → p = q
       · cases h
 
 /-- Numbering the variables of a term again changes neither its key nor its shape. -/
-theorem key_renumber {n r : Nat} {ρ : Nat → Nat} (hρ : ∀ x, ρ x ≤ r) (t : Tm 0 n) (A : Option (Ty 0 n)) :
+theorem key_renumber {n r : Nat} {ρ : Nat → Nat} (hρ : ∀ x, ρ x ≤ r) (t : Tm 0 n) (A : Option (Expected n)) :
     problemKey t A = problemKey (t.renumber ρ 0 (m := r)) (A.map (·.renumber ρ 0 (m := r))) ∧
       shapeDigit t A = shapeDigit (t.renumber ρ 0 (m := r)) (A.map (·.renumber ρ 0 (m := r))) := by
   have hF := hash_var_renumber hρ
@@ -187,15 +204,15 @@ theorem key_renumber {n r : Nat} {ρ : Nat → Nat} (hρ : ∀ x, ρ x ≤ r) (t
     rw [Tm.fold_renumber hF t 0 _ h0]
     cases A with
     | none => rfl
-    | some A => dsimp only [Option.map]; rw [Ty.fold_renumber hF A 0 _ h0]
+    | some A => dsimp only [Option.map]; rw [Expected.renumber, Ty.fold_renumber hF A.ty 0 _ h0]
   · cases A <;> simp only [shapeDigit, Tm.shape_renumber, Option.map] <;> rfl
 
-theorem problem?_later {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Ty 0 n)) :
+theorem problem?_later {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Expected n)) :
     problem? Γ t A = (problemLater? Γ t A).map (·.get) := by
   unfold problem?; split <;> simp only [*, Option.map]
 
 /-- What a term and its problem have in common. -/
-theorem problem?_some {n : Nat} {Γ : Ctx 0 n} {t : Tm 0 n} {A : Option (Ty 0 n)} {p : Problem}
+theorem problem?_some {n : Nat} {Γ : Ctx 0 n} {t : Tm 0 n} {A : Option (Expected n)} {p : Problem}
     (h : problem? Γ t A = some p) :
     roomAfter t A ≠ 0 ∧ problemKey t A = problemKey p.t p.expected ∧ shapeDigit t A = shapeDigit p.t p.expected := by
   rw [problem?_later] at h
@@ -223,7 +240,7 @@ theorem Failed.holds_nil : Failed.Holds {} [] := by
 
 /-- A term is found exactly if its `Problem` is in the table. -/
 theorem Failed.Holds.why?_iff {T : Failed} {log : List Problem} (h : T.Holds log) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n)
-    (A : Option (Ty 0 n)) : (T.why? Γ t A).isSome = true ↔ ∃ p ∈ log, problem? Γ t A = some p := by
+    (A : Option (Expected n)) : (T.why? Γ t A).isSome = true ↔ ∃ p ∈ log, problem? Γ t A = some p := by
   cases hp : problem? Γ t A with
   | none =>
       refine ⟨fun hw => ?_, fun ⟨_, _, h⟩ => nomatch h⟩
@@ -254,7 +271,7 @@ theorem Failed.Holds.why?_iff {T : Failed} {log : List Problem} (h : T.Holds log
 
 /-- After a term failed, its `Problem` is in the table, unless it is too large. -/
 theorem Failed.Holds.add {T : Failed} {log : List Problem} (h : T.Holds log) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n)
-    (A : Option (Ty 0 n)) (why : ExtractErr) :
+    (A : Option (Expected n)) (why : ExtractErr) :
     ∃ log', (T.add Γ t A why).Holds log' ∧ (∀ p ∈ log, p ∈ log') ∧ ∀ p, problem? Γ t A = some p → p ∈ log' := by
   unfold Failed.add
   rw [problem?_later]
@@ -304,7 +321,7 @@ theorem Failed.Holds.add {T : Failed} {log : List Problem} (h : T.Holds log) {n 
               rw [← hs, this, Bool.or_true]
           | tail _ hq => rw [h.bit q hq, Bool.true_or]
 
-theorem Failed.count_add (T : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Ty 0 n)) (why : ExtractErr) :
+theorem Failed.count_add (T : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Expected n)) (why : ExtractErr) :
     (T.add Γ t A why).count = T.count + 1 := by
   unfold add count
   dsimp only

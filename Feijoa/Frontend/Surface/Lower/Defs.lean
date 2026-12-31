@@ -23,7 +23,7 @@ inductive SurfaceCertErr where
     `Feijoa.Frontend.checkCoreModules` (`ElaboratesDecl` + `SigWf` + `AssumptionsSound`). -/
 def checkSurfaceValidatedModules (fuel : Nat) (surfaceMods : List SurfaceModule) (coreMods : List CoreModule) :
     Except SurfaceCertErr (SurfaceMetaEnv × CheckCharReport) := do
-  let env ← (checkSurfaceModsMatches (fuel + 512) [] surfaceMods coreMods).mapError SurfaceCertErr.valErr
+  let env ← (checkSurfaceModsMatches [] surfaceMods coreMods).mapError SurfaceCertErr.valErr
   let rep ← (checkCoreModules coreMods fuel).mapError SurfaceCertErr.coreErr
   .ok (env, rep)
 

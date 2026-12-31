@@ -1,5 +1,6 @@
 import Feijoa.LSP.IO
 import Feijoa.CLI.Extract.Run
+import Feijoa.CLI.Extract.CountedDefs
 import Feijoa.CLI.ObjectFiles
 import Feijoa.CLI.CheckModule
 import Feijoa.CLI.Join
@@ -20,6 +21,8 @@ Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, a
 - `feijoa join [--module CHECKED RECORD]... [--json] <Module.Name>`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|-> [--steps]`
+- `feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --steps-module <Mod> [--output <path.fj>]`
+- `feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --counted-by <Mod.name>`
 - `feijoa lsp [--root DIR]... [--objects DIR]... [--program-digest HEX] [--fuel N] [--max-imports N]`
 
 `elaborate`, `check --core`, `check-module`, `join` and `lsp --objects` work with object files (`docs/design/object-files.md`).
@@ -51,6 +54,8 @@ private def usageText : String :=
   "  feijoa join [--module CHECKED RECORD]... [--json] <Module.Name>\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|-> [--steps]\n" ++
+  "  feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --steps-module <Mod> [--output <path.fj>]\n" ++
+  "  feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --counted-by <Mod.name>\n" ++
   "  feijoa lsp [--root DIR]... [--objects DIR]... [--program-digest HEX] [--fuel N] [--max-imports N]\n" ++
   "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
   "  feijoa resolve --defaults [--root DIR]... [--file FILE] [--repo-root DIR] [--json]\n" ++
@@ -75,7 +80,10 @@ private def usageText : String :=
   "JSON result, as the native program would; '-' reads the arguments from stdin. An argument that\n" ++
   "does not decode as the entry's inputs exits 1 (INVALID_RUN_INPUT), as the native program does.\n" ++
   "With --steps it prints {\"result\":RESULT,\"steps\":N}, where N counts the operations and the turns\n" ++
-  "of loops that the extracted program ran. N is the same in every run and on every machine.\n\n" ++
+  "of loops that the extracted program ran. N is the same in every run and on every machine.\n" ++
+  "extract --steps-module writes the Feijoa module Mod. It has a function <name>_steps that returns N\n" ++
+  "and the result, and theorems can bound N. extract --counted-by checks that a function of the project\n" ++
+  "is that function, so that a bound on it is a bound on the steps of the extracted program.\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
   "  1  check, extraction, or extract --run argument error (or LSP exit before shutdown)\n" ++
@@ -168,6 +176,10 @@ private structure ExtractArgs where
   run : Option String := none
   /-- `--steps`: print the steps of the run too (ADR-33). -/
   steps : Bool := false
+  /-- `--steps-module MOD`: write the module `MOD` that counts the steps of the entry (ADR-33). -/
+  stepsModule : Option String := none
+  /-- `--counted-by NAME`: check that the function `NAME` counts the steps of the entry (ADR-33). -/
+  countedBy : Option String := none
 
 private def parseExtractArgs (acc : ExtractArgs) : List String → Except String ExtractArgs
   | [] => .ok acc
@@ -203,6 +215,10 @@ private def parseExtractArgs (acc : ExtractArgs) : List String → Except String
   | "-o" :: [] => .error "missing argument for -o"
   | "--run" :: j :: rest =>
       parseExtractArgs { acc with run := some j } rest
+  | "--steps-module" :: m :: rest => parseExtractArgs { acc with stepsModule := some m } rest
+  | "--steps-module" :: [] => .error "missing argument for --steps-module"
+  | "--counted-by" :: c :: rest => parseExtractArgs { acc with countedBy := some c } rest
+  | "--counted-by" :: [] => .error "missing argument for --counted-by"
   | "--run" :: [] => .error "missing argument for --run (JSON arguments, or '-' for stdin)"
   | arg :: rest =>
       if arg.startsWith "-" then
@@ -429,7 +445,7 @@ private def emitExtractRootDiag (cfg : ExtractArgs) (headerKnown : Bool) (rootPa
     IO.eprintln (d'.renderJson stats)
     return d'.exitCode
 
-/-- `feijoa extract --run`: evaluate the extracted entry in process with `IRExpr.eval` through
+/-- `feijoa extract --run`: evaluate the extracted entry in process with `IRExpr.run` through
     `runExtracted`, whose success is described by `CLI.runExtracted_ok` (issue #216). With `--steps`
     it runs `runExtractedSteps`, which `CLI.runExtractedSteps_eq` relates to it. Reading the arguments
     and printing the result are unproved I/O, as in every command. -/
@@ -482,6 +498,51 @@ private def runExtractEval (cfg : ExtractArgs) (file : System.FilePath) (entry i
           IO.println (String.ofList s)
           return 0
 
+/-- `feijoa extract --steps-module`: write the module that counts the steps of the entry. Nothing is claimed
+    about its text, which is checked like any other module. `--counted-by` checks what it says. -/
+private def runStepsModule (cfg : ExtractArgs) (file : System.FilePath) (entry modName : String) :
+    IO UInt32 := do
+  match ← loadProjectMap file cfg.rootDirs cfg.maxImports with
+  | .error d => emitDiag cfg.json d
+  | .ok (rootPath, headerKnown, filesMap, _) =>
+      match extractSurfaceFromFiles filesMap rootPath entry cfg.fuel false cfg.allowErasedAssumptions
+          cfg.liftBool with
+      | .error e => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfExtractFileErr e)
+      | .ok out =>
+          let text := stepsModuleOf modName entry out.prog
+          let counter := s!"{modName}.{stepsFunName entry}"
+          match cfg.output with
+          | none =>
+              IO.print text
+              return 0
+          | some path =>
+              try
+                IO.FS.writeFile path text
+              catch e =>
+                return ← emitDiag cfg.json (ioDiag s!"failed to write '{path}': {e}")
+              if cfg.json then
+                IO.println s!"\{\"status\":\"ok\",\"entry\":{jsonStr entry},\"output\":{jsonStr path.toString},\"counter\":{jsonStr counter}}"
+              else
+                IO.println s!"ok: wrote '{counter}', which counts the steps of '{entry}' -> {path}"
+              return 0
+
+/-- `feijoa extract --counted-by`: check that a function of the project counts the steps of the entry.
+    `CLI.countedByFromFiles_sound` says what a success means. -/
+private def runCountedBy (cfg : ExtractArgs) (file : System.FilePath) (entry counter : String) :
+    IO UInt32 := do
+  match ← loadProjectMap file cfg.rootDirs cfg.maxImports with
+  | .error d => emitDiag cfg.json d
+  | .ok (rootPath, headerKnown, filesMap, _) =>
+      match countedByFromFiles filesMap rootPath entry counter cfg.fuel cfg.allowErasedAssumptions
+          cfg.liftBool with
+      | .error e => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfCountedErr entry e)
+      | .ok _ =>
+          if cfg.json then
+            IO.println s!"\{\"status\":\"ok\",\"entry\":{jsonStr entry},\"countedBy\":{jsonStr counter}}"
+          else
+            IO.println s!"ok: '{counter}' counts the steps of '{entry}'"
+          return 0
+
 private def runExtract (args : List String) : IO UInt32 := do
   match parseExtractArgs {} args with
   | .error msg => emitDiag (hasJsonFlag args) (usageDiag msg)
@@ -491,6 +552,10 @@ private def runExtract (args : List String) : IO UInt32 := do
         emitDiag cfg.json (usageDiag "--run cannot be combined with --output, --verify or --stats")
       else if cfg.steps && cfg.run.isNone then
         emitDiag cfg.json (usageDiag "--steps requires --run")
+      else if cfg.stepsModule.isSome && (cfg.run.isSome || cfg.countedBy.isSome || cfg.verify || cfg.stats) then
+        emitDiag cfg.json (usageDiag "--steps-module cannot be combined with --run, --counted-by, --verify or --stats")
+      else if cfg.countedBy.isSome && (cfg.run.isSome || cfg.output.isSome || cfg.verify || cfg.stats) then
+        emitDiag cfg.json (usageDiag "--counted-by cannot be combined with --run, --output, --verify or --stats")
       else if cfg.stats && (!cfg.json || cfg.output.isNone) then
         -- Without `--output` stdout carries the Lean source, so there is no report to extend.
         emitDiag cfg.json (usageDiag "--stats requires --json and --output")
@@ -499,9 +564,11 @@ private def runExtract (args : List String) : IO UInt32 := do
       | none, _ => emitDiag cfg.json (usageDiag "missing <file.fj> argument for 'feijoa extract'")
       | _, none => emitDiag cfg.json (usageDiag "missing required --entry <Mod.name> option for 'feijoa extract'")
       | some file, some entry =>
-          match cfg.run with
-          | some input => runExtractEval cfg file entry input
-          | none =>
+          match cfg.run, cfg.stepsModule, cfg.countedBy with
+          | some input, _, _ => runExtractEval cfg file entry input
+          | none, some modName, _ => runStepsModule cfg file entry modName
+          | none, none, some counter => runCountedBy cfg file entry counter
+          | none, none, none =>
           match ← loadProjectMap file cfg.rootDirs cfg.maxImports with
           | .error d => emitDiag cfg.json d
           | .ok (rootPath, headerKnown, filesMap, sources) =>

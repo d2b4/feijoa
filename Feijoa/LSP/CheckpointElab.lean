@@ -194,7 +194,7 @@ theorem checkDeclsIncremental_elab (fuel : Nat) (curMod : ModName) (impSpecs : L
       | ok pair =>
           rcases pair with ⟨sd, gi⟩
           dsimp only
-          cases checkSurfaceDeclMatches (fuel + 512) metaEnv curMod impSpecs d sd with
+          cases checkSurfaceDeclMatches metaEnv curMod impSpecs d sd with
           | error ve => exact hAcc
           | ok u =>
               cases u
@@ -279,7 +279,7 @@ theorem checkDeclsKnown_eq {fuel : Nat} {curMod : ModName} {impSpecs : List Surf
           obtain ⟨gEnd', hRest⟩ := hNext p rfl
           rcases p with ⟨sd, gi⟩
           dsimp only
-          cases checkSurfaceDeclMatches (fuel + 512) metaEnv curMod impSpecs d sd with
+          cases checkSurfaceDeclMatches metaEnv curMod impSpecs d sd with
           | error _ => rfl
           | ok u =>
               cases u

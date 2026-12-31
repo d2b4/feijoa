@@ -1,4 +1,5 @@
 import CountSteps
+import Feijoa.Cost.Search
 
 /-! `count_steps` counts what a definition does, and refuses what it can't count. -/
 
@@ -79,6 +80,10 @@ count_steps evens
 
 example : evens.steps [1, 2, 3] = 4 := rfl
 
+def divisors (k : Nat) : Nat → Nat
+  | 0 => 0
+  | n + 1 => Nat.gcd k (n + 1) + divisors k n
+
 def halvings (n : Nat) : Nat := if n = 0 then 0 else halvings (n / 2) + 1
 termination_by n
 
@@ -110,6 +115,9 @@ count_steps funLet
 example : funLet.steps [1, 2, 3] false = 5 := rfl
 example : funLet.steps [1, 2, 3] true = 6 := rfl
 
+/-- error: count_steps: Nat.gcd has no count. Give it one first -/
+#guard_msgs in count_steps divisors
+
 /-- error: count_steps: Nat.log2 has no count. Give it one first -/
 #guard_msgs in count_steps digits
 
@@ -123,6 +131,26 @@ termination_by n
 count_steps countdown
 
 example : countdown.steps 3 = 4 := by simp [countdown.steps]
+
+/-! A function argument after the `match` may change in a recursion, and its count changes with it. -/
+
+inductive Chain where
+  | stop (n : Nat)
+  | next (n : Nat) (c : Chain)
+
+def Chain.run : Chain → (Nat → Nat) → Nat
+  | .stop n => fun g => g n
+  | .next n c => fun g => c.run (fun m => g (m + n))
+
+count_steps Chain.run
+
+-- `g` takes 3 steps, and each link adds one for itself. The addition in the new function is free.
+example : Chain.run.steps (.next 1 (.next 2 (.stop 0))) (fun m => m) (fun _ => 3) = 6 := by decide
+
+-- `g` takes as many steps as its argument says, so the count follows what the links add: 3 and 3 more.
+example : Chain.run.steps (.next 1 (.next 2 (.stop 0))) (fun m => m) (fun m => m) = 6 := by decide
+
+example : Chain.run.steps (.next 1 (.next 2 (.stop 4))) (fun m => m) (fun m => m) = 10 := by decide
 
 /-! What can't be counted is an error. -/
 
@@ -149,5 +177,23 @@ error: count_steps: cannot count
   inst✝.1 x x
 -/
 #guard_msgs in count_steps twoTimes
+
+/-! The matcher's search on questions as in #668: `n + 1` leads to `n` in two ways, and the answer is no.
+Without its table the steps would double with `n`. -/
+
+open Feijoa.Frontend.Surface
+
+def both : Nat → List (List Nat)
+  | 0 => []
+  | n + 1 => [[n], [n]]
+
+theorem both_space :
+    Space both (fun _ => 1) id (fun _ => 1) (fun _ _ => 1) (List.range 31) (· + 1) 2 1 2 5 31 := by
+  constructor <;> decide
+
+example := search_steps_le (eq := (· == ·)) both_space (by simp) 31 (g := 30) (by decide)
+
+#guard search.steps both (fun _ => 1) id (fun _ => 1) (· == ·) (fun _ _ => 1) 31 30 .none == 700
+#guard search.steps both (fun _ => 1) id (fun _ => 1) (· == ·) (fun _ _ => 1) 61 60 .none == 1509
 
 end FeijoaTests.CountSteps

@@ -1,4 +1,4 @@
-import Feijoa.Cost.Steps
+import Feijoa.Cost.Lists
 import Feijoa.Extract.CoreIR.Steps
 
 /-!

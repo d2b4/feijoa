@@ -137,9 +137,9 @@ Modules: `Feijoa.Frontend.Surface.Validate`
 
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
-| Right | Partly | `Frontend.Surface.checkSurfaceModsMatches_sound`, `Frontend.Surface.Numbered.check_sound`, `Frontend.Surface.Numbered.var_only_binder` | `FeijoaTests/Surface/Hygiene.lean` | The relation leaves some inferred terms free ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#235](https://github.com/d2b4/feijoa/issues/235)) |
-| Accepts | Partly | `Frontend.Surface.Numbered.check_complete`, `Frontend.Surface.Numbered.checkBody_complete` | `FeijoaTests/Surface/Numbered.lean` | It finds every match that the relation has, with enough fuel ([#613](https://github.com/d2b4/feijoa/issues/613)). The relation leaves out some correct bodies ([#236](https://github.com/d2b4/feijoa/issues/236)) |
-| Fast | Open | – | – | Doubles with each nested annotation in a refused body ([#668](https://github.com/d2b4/feijoa/issues/668)) |
+| Right | Partly | `Frontend.Surface.checkSurfaceModsMatches_sound`, `Frontend.Surface.Numbered.check_iff`, `Frontend.Surface.Numbered.var_only_binder` | `FeijoaTests/Surface/Hygiene.lean` | The relation leaves some inferred terms free ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#235](https://github.com/d2b4/feijoa/issues/235)) |
+| Accepts | Partly | `Frontend.Surface.checkSurfaceModsMatches_complete`, `Frontend.Surface.Numbered.checkBody_iff` | `FeijoaTests/Surface/Numbered.lean` | It accepts all that the relation allows, at any size. The relation leaves out some correct bodies ([#236](https://github.com/d2b4/feijoa/issues/236)) |
+| Fast | Partly | `Frontend.Surface.search_steps_le`, `Frontend.Surface.Numbered.Placed.key_steps_le`, `Frontend.Surface.SurfaceExpr.number_steps_le` | `tests/boundaries.sh` | The bound is in the number of questions that can come up. That they are few is tested and not proved ([#685](https://github.com/d2b4/feijoa/issues/685)), and so is that few answers are found under one number, on which a look-up depends (`Numbered.Placed.key`) |
 
 ### Resolver and declaration loop
 
@@ -208,18 +208,28 @@ Modules: `Feijoa.Extract.CoreIR`, `Feijoa.Extract.Reduce`, `Feijoa.Extract.Resid
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Extract.extract_sound`, `CLI.extractSurfaceFromFiles_sound`, `Bridge.extractSurfaceFromFiles_semantic_adequacy` | `FeijoaTests/Extract.lean`, `tests/extraction.sh` | – |
-| Accepts | Tested | – | `tests/extraction.sh` | No class of programs is stated that always extracts ([#648](https://github.com/d2b4/feijoa/issues/648), [#555](https://github.com/d2b4/feijoa/issues/555), [#508](https://github.com/d2b4/feijoa/issues/508)) |
-| Fast | Partly | `Extract.lowerTm_asked_le`, `Extract.Failed.why?_steps_le`, `Extract.Failed.add_steps_le` | `tests/extraction.sh`, `tests/boundaries.sh` | [How many terms the search tries](extraction-search.md#what-is-proved) is bounded, and so is a lookup of a failed term. The other passes are not ([#669](https://github.com/d2b4/feijoa/issues/669)), nor is the size of the translated program. Known slowdowns: [#616](https://github.com/d2b4/feijoa/issues/616), [#636](https://github.com/d2b4/feijoa/issues/636), [#664](https://github.com/d2b4/feijoa/issues/664), [#679](https://github.com/d2b4/feijoa/issues/679) |
+| Accepts | Tested | – | `tests/extraction.sh` | No class of programs is stated that always extracts ([#692](https://github.com/d2b4/feijoa/issues/692), [#555](https://github.com/d2b4/feijoa/issues/555), [#508](https://github.com/d2b4/feijoa/issues/508)) |
+| Fast | Partly | `Extract.lowerTm_asked_le`, `Extract.Failed.why?_steps_le`, `Extract.Failed.add_steps_le`, `Extract.isShaped_steps_le`, `Extract.EShape.recast_steps_le`, `Extract.EShape.recast_loopFree` | `tests/extraction.sh`, `tests/boundaries.sh` | [How many terms the search tries](extraction-search.md#what-is-proved) is bounded, and so are a lookup of a failed term, the question what a program leaves out, and the conversion between two forms of a value. The converting program has no loop and no call. The other passes are not ([#669](https://github.com/d2b4/feijoa/issues/669)), nor is the size of the translated program. Known slowdowns: [#616](https://github.com/d2b4/feijoa/issues/616), [#636](https://github.com/d2b4/feijoa/issues/636), [#664](https://github.com/d2b4/feijoa/issues/664), [#679](https://github.com/d2b4/feijoa/issues/679) |
 
 ### Running and printing programs
 
-Modules: `Feijoa.Extract.Runtime`, `Feijoa.Extract.RunExported`, `Feijoa.Extract.EmitLean`, `Feijoa.Extract.CoreIR.Steps`
+Modules: `Feijoa.Extract.Runtime`, `Feijoa.Extract.RunExported`, `Feijoa.Extract.EmitLean`, `Feijoa.Extract.CoreIR.Run`, `Feijoa.Extract.CoreIR.Steps`
 
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
-| Right | Partly | `CLI.runExtracted_extractSurfaceFromFiles_sound`, `Extract.decodeArgsChars_encodeArgsChars`, `Extract.emitIRExpr_eq_spec`, `CLI.runExtractedSteps_eq` | `tests/extraction.sh`, `FeijoaTests/Steps.lean` | Accepted: `--run` is proved, and the printed Lean and its compiler are only tested, and [another document](native-tcb.md) weighs the ways to trust less. Printed Lean has failed to compile twice (#562, #591). What counts as a step under `--steps` is a definition, compared with counts made by hand |
-| Accepts | Partly | `Extract.runExportedChars_ok`, `Extract.runExportedChars_error` | `tests/extraction.sh`, `tests/steps.py` | A long recursion can run out of stack ([which ones](../guide.md#running-an-entry-without-compiling-it---run), [#627](https://github.com/d2b4/feijoa/issues/627)) |
+| Right | Partly | `CLI.runExtracted_extractSurfaceFromFiles_sound`, `Extract.decodeArgsChars_encodeArgsChars`, `Extract.emitIRExpr_eq_spec`, `Extract.IRExpr.run_eq`, `CLI.runExtractedSteps_eq` | `tests/extraction.sh`, `FeijoaTests/Steps.lean` | Accepted: `--run` is proved, and the printed Lean and its compiler are only tested, and [another document](native-tcb.md) weighs the ways to trust less. Printed Lean has failed to compile twice (#562, #591). What counts as a step under `--steps` is a definition, compared with counts made by hand |
+| Accepts | Partly | `Extract.runExportedChars_ok`, `Extract.runExportedChars_error` | `tests/extraction.sh`, `tests/steps.py` | Accepted: a long recursion with work left after each call runs out of stack ([how long](../guide.md#running-an-entry-without-compiling-it---run)), as it does in the compiled program. That other recursions do not is tested, since Lean's logic does not speak of the stack (#627) |
 | Fast | Partly | `Extract.natFoldLoopC_steps_le`, `Extract.DataTy.toCounted_steps_le` | `tests/extraction.sh`, `tests/steps.py` | The simple loops of `--steps` and its passing of arguments are bounded. No bound yet for the printer and the JSON reader ([#669](https://github.com/d2b4/feijoa/issues/669)). The cost of the programs themselves is [another matter](program-cost.md) |
+
+### Counting functions
+
+Modules: `Feijoa.Extract.Counting`, `Feijoa.CLI.Extract.CountedDefs`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `CLI.countedByFromFiles_sound`, `Extract.ExtractedProg.stepFun_sound`, `Extract.ExtractedProg.stepTerm_eval` | `tests/counted.py` | – |
+| Accepts | Tested | – | `tests/counted.py` | Nothing says that the module that Feijoa writes elaborates to what it checks, since that is about the elaborator. A run over the library and the examples [found two ways](../research-log/2026-12-31-counting-functions.md) in which it did not ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Fast | Partly | `Extract.IRExpr.flat_steps_le`, `Extract.ExtractedProg.stepTerm_steps_le`, `Extract.ExtractedProg.checkSteps_work`, `Extract.ExtractedProg.showSteps_steps_le` | `tests/counted.py` | Writing the module is bounded. So is what the check does before it compares two core terms and asks the kernel about the functions of `lib/` that it uses. These two are not, and neither is elaborating the module, which [takes the most time](program-cost.md#the-cost-of-counting) ([#669](https://github.com/d2b4/feijoa/issues/669)). It was cubic in a chain of calls while the module left types out ([#603](https://github.com/d2b4/feijoa/issues/603)) |
 
 ### Reports and messages
 
@@ -257,7 +267,7 @@ Modules: `Main`
 
 By how many defects each would have ruled out, for its cost:
 
-1. **The matcher:** a search that compares each pair of terms once, with a bound that holds for refused bodies ([#668](https://github.com/d2b4/feijoa/issues/668)).
+1. **The matcher:** a bound in the sizes of the text and the core, instead of in the number of questions ([#685](https://github.com/d2b4/feijoa/issues/685)).
 2. **The passes over `CoreIR`,** once the open work on them has landed, and the other functions that walk a tree once ([#669](https://github.com/d2b4/feijoa/issues/669)).
 3. **The comparison of types:** which equal types it finds equal ([#671](https://github.com/d2b4/feijoa/issues/671)).
 4. **The elaborator:** first the tests with rewrites that keep the meaning, then theorems for the pieces that fail ([#670](https://github.com/d2b4/feijoa/issues/670)).

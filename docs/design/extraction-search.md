@@ -33,7 +33,7 @@ Two things differ here from parsing. The questions are not given in advance, bec
 
 **One table for the whole search.** `LowerM` is a computation that gets the state of the search (`Search`) and returns it with its answer, also when it fails. A failure is in the table from then on, wherever it happened. Before, a failure carried its list along with the error, and the list was lost when a second way worked.
 
-**Two terms are the same question** if they have the same `Problem`: the term, the type that is asked for, and the types of the variables that these need, with the variables numbered again in order. The numbered copy is built only when a question with the same hash comes up, because it shares nothing with the program. Without that, a chain of 80 levels took 2.1 GB instead of 0.75 GB.
+**Two terms are the same question** if they have the same `Problem`: the term, the type that is asked for with the form in which the program has to hold the value, and the types of the variables that these need, with the variables numbered again in order. The numbered copy is built only when a question with the same hash comes up, because it shares nothing with the program. Without that, a chain of 80 levels took 2.1 GB instead of 0.75 GB.
 
 **Only failures are in the table.** An answer that worked is part of the result, and the bound below charges it there.
 

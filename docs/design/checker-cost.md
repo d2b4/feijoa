@@ -146,9 +146,9 @@ The count is read off the Lean definition. Three things are outside it, and keep
 | --- | --- | --- |
 | What is counted | Calls, in the Lean definition | Operations of the extracted `CoreIR` program |
 | Why there | Lean has no smaller form that we can reason about | The extractor can change the cost, and did (#592) |
-| Who writes the count | `count_steps` | `feijoa extract` ([planned](program-cost.md#what-to-build)) |
+| Who writes the count | `count_steps` | `feijoa extract --steps-module` |
 | Where the bound is proved | In Lean | In Feijoa, with the library's facts about the user's own data |
-| What ties the count to what runs | Trust in `count_steps`, and tests | Two of three statements are proved |
+| What ties the count to what runs | Trust in `count_steps`, and tests | A theorem: `--counted-by` accepts a function only if it returns the steps of the extracted program ([what it says](program-cost.md#what-ties-a-bound-to-the-program)) |
 | What is claimed | A bound in the size of the input, a bound in the number of different questions, or no repeated work, by the kind of function | A bound in the size of the input, and one on the size of numbers |
 | What is not | The compiled code: Lean's compiler is the last step of both | The same |
 

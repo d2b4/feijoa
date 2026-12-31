@@ -498,6 +498,12 @@ Yannick Forster, Matthieu Sozeau and Nicolas Tabareau. *Verified Extraction from
 
 An extraction pipeline from Coq (now Rocq) to OCaml, implemented and verified in Coq and built on MetaCoq (now MetaRocq); a point of comparison for Feijoa's verified extraction to `CoreIR` ([ADR-11](decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission)).
 
+### Carneiro 2019, The Type Theory of Lean
+
+Mario Carneiro. *The Type Theory of Lean.* Master's thesis, Carnegie Mellon University, April 2019. [PDF of release 1.0](https://github.com/digama0/lean-type-theory/releases/download/v1.0/main.pdf)
+
+Writes out the type theory of Lean 3 with its axioms (quotients, propositional extensionality, choice), builds a model of it in sets, and concludes that Lean is consistent if ZFC with `n` inaccessible cardinals is, for every `n` (Corollary 6.8). The grounds that [ADR-05](decisions.md#adr-05-lean-axiom-policy) gives for `Classical.choice` beside the other two axioms. [Lean4Lean](#lean4lean) says that nested inductive types and eta for structures, new in Lean 4, keep the proof from applying directly. Read: the abstract, §1.2, the list of contents, and Corollary 6.8 with its proof. Stored copy: `sha256:cd631ba59850370692a13151b7c9f58d40f094ecbefb72cd1c7950486afea4ec`.
+
 ### Lean4Lean
 
 Mario Carneiro. *Lean4Lean: Verifying a Typechecker for Lean, in Lean.* TYPES 2025, LIPIcs 384, pp. 2:1–2:23, 2026. [doi:10.4230/LIPIcs.TYPES.2025.2](https://doi.org/10.4230/LIPIcs.TYPES.2025.2) · [arXiv:2403.14064](https://arxiv.org/abs/2403.14064) (full version) · [GitHub](https://github.com/digama0/lean4lean)
@@ -704,6 +710,36 @@ A tool that records a reviewer's decision about a Lean statement together with f
 
 ## Cost of programs
 
+### Burton 1982
+
+F. Warren Burton. *An efficient functional implementation of FIFO queues.* Information Processing Letters 14(5), pp. 205–206, 1982. [doi:10.1016/0020-0190(82)90015-1](https://doi.org/10.1016/0020-0190(82)90015-1)
+
+The usual source for a queue made of two lists, which [`examples/program_cost/`](../examples/program_cost/README.md) proves linear. Not read: the details and the description come from later papers and a library that cite it.
+
+### Johnsson 1985
+
+Thomas Johnsson. *Lambda lifting: Transforming programs to recursive equations.* FPCA 1985, LNCS 201, pp. 190–203, 1985. [doi:10.1007/3-540-15975-4_37](https://doi.org/10.1007/3-540-15975-4_37)
+
+Turns local functions into global ones that take their free variables as arguments. `feijoa extract --steps-module` does this to each loop, so that a proof can speak about it ([program cost](design/program-cost.md#the-cost-of-counting)). Read: the abstract only.
+
+### Tarjan 1985
+
+Robert Endre Tarjan. *Amortized Computational Complexity.* SIAM Journal on Algebraic and Discrete Methods 6(2), pp. 306–318, 1985. [doi:10.1137/0606031](https://doi.org/10.1137/0606031)
+
+The potential method, for bounding a sequence of operations of which a few are expensive. `pay` in [`Programs/StepBounds.fj`](../lib/Programs/StepBounds.fj) is one step of such a proof. Not read: the publisher's site could not be opened from the machine that wrote this, so the entry rests on a search engine's summary.
+
+### Danvy 2003
+
+Olivier Danvy. *A New One-Pass Transformation into Monadic Normal Form.* CC 2003, and BRICS report RS-02-52, 2002. [doi:10.7146/brics.v9i52.21767](https://doi.org/10.7146/brics.v9i52.21767)
+
+A translation that visits a program once, copies no code, and names each intermediate computation. The pass that writes a program that counts its steps has this form ([`Counting/Defs.lean`](../Feijoa/Extract/Counting/Defs.lean)). Read: the abstract only.
+
+### Danvy and Schultz 2004
+
+Olivier Danvy and Ulrik P. Schultz. *Lambda-Lifting in Quadratic Time.* FLOPS 2002, LNCS 2441, pp. 134–151, 2002, and BRICS report RS-04-12, 2004. [doi:10.1007/3-540-45788-7_8](https://doi.org/10.1007/3-540-45788-7_8)
+
+Brings lambda lifting from cubic to quadratic time in the size of the program, and says why no way is faster: the result can have quadratic size. It is what the bounds on our own pass are [compared with](design/program-cost.md#the-cost-of-counting). Read: the abstracts only.
+
 ### Danielsson 2008
 
 Nils Anders Danielsson. *Lightweight Semiformal Time Complexity Analysis for Purely Functional Data Structures.* POPL 2008. [doi:10.1145/1328438.1328457](https://doi.org/10.1145/1328438.1328457)
@@ -902,19 +938,13 @@ Advice from ordinary software: write a protocol as code that takes bytes and ret
 
 ## Proofs and the defects they leave
 
-None of these three could be opened from the machine that added them on 2026-12-31. The descriptions rest on their abstracts and on excerpts that a web search returned. No copy is stored yet.
+Neither of these two could be opened from the machine that added them on 2026-12-31. The descriptions rest on their abstracts and on excerpts that a web search returned. No copy is stored yet.
 
 ### Yang et al. 2011
 
 Xuejun Yang, Yang Chen, Eric Eide and John Regehr. *Finding and Understanding Bugs in C Compilers.* PLDI 2011, pp. 283–294. [doi:10.1145/1993316.1993532](https://doi.org/10.1145/1993316.1993532)
 
 Generates random C programs without undefined behaviour and found more than 325 unknown bugs in C compilers, among them some in the unproved parts of the verified compiler CompCert. Cited in [proof coverage](design/proof-coverage.md#how-others-do-it) for where the bugs of verified software are. Read: excerpts only.
-
-### Fonseca et al. 2017
-
-Pedro Fonseca, Kaiyuan Zhang, Xi Wang and Arvind Krishnamurthy. *An Empirical Study on the Correctness of Formally Verified Distributed Systems.* EuroSys 2017, pp. 328–343. [Author's copy](https://www.cs.purdue.edu/homes/pfonseca/papers/eurosys2017-dsbugs.pdf)
-
-Finds 16 bugs in three verified systems, at the boundary between the verified components and the others: the specification, the code around the verified part, and the tools. Cited with Yang et al. Read: excerpts only.
 
 ### Sozeau et al. 2025
 

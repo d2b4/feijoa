@@ -20,6 +20,9 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.CLI.extractSurfaceFromFiles_sound",
     # `feijoa extract --run` composed with the theorem above; owner decision 2026-12-19 (issue #386)
     "Feijoa.CLI.runExtracted_extractSurfaceFromFiles_sound",
+    # `feijoa extract --counted-by`, composed with `extractSurfaceFromFiles_sound` (ADR-33); the check that it
+    # wraps, `ExtractedProg.checkSteps_sound`, is pinned without choice
+    "Feijoa.CLI.countedByFromFiles_sound",
     # M9.4 End-to-End Semantic Extraction Bridge (CLI String wrapper only)
     "Feijoa.Bridge.extractSurfaceFromFiles_semantic_adequacy",
     # LSP String/UTF-8 boundary theorems (Issues #24, #29, #138)
@@ -211,6 +214,15 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Syntax.Tm.dsubstFastAt_steps_le",
     "Feijoa.Syntax.Cof.dshiftAt_steps_le",
     "Feijoa.Syntax.Cof.dsubstFastAt_steps_le",
+    "Feijoa.Frontend.Surface.search_steps_le",
+    "Feijoa.Frontend.Surface.ETm.size_steps_le",
+    "Feijoa.Frontend.Surface.SurfaceExpr.size_steps_le",
+    "Feijoa.Frontend.Surface.ETm.number_steps_le",
+    "Feijoa.Frontend.Surface.SurfaceExpr.number_steps_le",
+    "Feijoa.Frontend.Surface.Numbered.Placed.key_steps_le",
+    "Feijoa.Frontend.Surface.Numbered.Placed.key_lt",
+    "Feijoa.Frontend.Surface.Numbered.Placed.same_eq",
+    "Feijoa.Frontend.Surface.Numbered.Placed.same_self",
     "Feijoa.Syntax.Ty.used_steps_le",
     "Feijoa.Syntax.Tm.used_steps_le",
     "Feijoa.Kernel.Shared.Env.get_steps_le",
@@ -244,6 +256,11 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.listFoldLoopC_steps_le",
     "Feijoa.Extract.DataTy.toCounted_steps_le",
     "Feijoa.Extract.DataTy.ofCounted_steps_le",
+    # and of the way from an extracted program to the function that counts its steps (ADR-33)
+    "Feijoa.Extract.IRExpr.flat_steps_le",
+    "Feijoa.Extract.ExtractedProg.stepTerm_steps_le",
+    "Feijoa.Extract.ExtractedProg.checkSteps_work",
+    "Feijoa.Extract.ExtractedProg.showSteps_steps_le",
     # a term that the extractor could not translate is found again
     "Feijoa.Extract.Failed.Holds.why?_iff",
     "Feijoa.Extract.Failed.Holds.add",
@@ -353,12 +370,12 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound",
     "Feijoa.Frontend.Surface.checkSurfaceModMatches_sound",
     "Feijoa.Frontend.Surface.checkSurfaceModsMatches_sound",
+    "Feijoa.Frontend.Surface.checkSurfaceModMatches_complete",
+    "Feijoa.Frontend.Surface.checkSurfaceModsMatches_complete",
     "Feijoa.Frontend.Surface.sLvlEqv_iff",
     "Feijoa.Frontend.Surface.Numbered.lvlOk_elabLvl",
-    "Feijoa.Frontend.Surface.Numbered.check_sound",
-    "Feijoa.Frontend.Surface.Numbered.check_complete",
-    "Feijoa.Frontend.Surface.Numbered.checkBody_sound",
-    "Feijoa.Frontend.Surface.Numbered.checkBody_complete",
+    "Feijoa.Frontend.Surface.Numbered.check_iff",
+    "Feijoa.Frontend.Surface.Numbered.checkBody_iff",
     "Feijoa.Frontend.Surface.Numbered.var_only_binder",
     "Feijoa.Frontend.Surface.Numbered.let_reads_value",
     "Feijoa.Frontend.Surface.Numbered.case_reads_pattern",
@@ -394,6 +411,11 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.CLI.runExtracted_ok",
     # `feijoa extract --run --steps` (ADR-33)
     "Feijoa.CLI.runExtractedSteps_eq",
+    # `feijoa extract --steps-module` and `--counted-by` (ADR-33)
+    "Feijoa.Extract.ExtractedProg.stepFun_sound",
+    "Feijoa.Extract.ExtractedProg.stepTerm_eval",
+    "Feijoa.Extract.ExtractedProg.checkSteps_sound",
+    "Feijoa.CLI.countedByFromFiles_sound",
     # Issue #411: the pure part of every extracted program's `main`, which `evalExtracted` also runs
     "Feijoa.Extract.runExportedChars_ok",
     "Feijoa.Extract.runExportedChars_error",
@@ -514,6 +536,8 @@ PRODUCTION_ENTRY_THEOREMS = {
     "runExtracted": "Feijoa.CLI.runExtracted_ok",
     # The same with `--steps` (ADR-33).
     "runExtractedSteps": "Feijoa.CLI.runExtractedSteps_eq",
+    # `feijoa extract --counted-by` (ADR-33) reports this function's success.
+    "countedByFromFiles": "Feijoa.CLI.countedByFromFiles_sound",
 }
 # Entry points that never report acceptance on their own (goal display re-checks via checkSurfaceFiles).
 NON_ACCEPTING_ENTRY_POINTS = {"inspectSurfaceFileGoals"}
@@ -523,7 +547,7 @@ NON_ACCEPTING_ENTRY_POINTS = {"inspectSurfaceFileGoals"}
 # spelling of the call escapes the rule.
 HINTED_CHECKER_RE = re.compile(r'[A-Za-z0-9_.]*WithHints[A-Za-z0-9_]*')
 ENTRY_POINT_RE = re.compile(
-    r'\b((?:check|extract|inspect)[A-Za-z0-9]*File[A-Za-z0-9]*|checkModule|joinFiles|(?:run|eval)Extracted[A-Za-z0-9]*)\b'
+    r'\b((?:check|extract|inspect|counted)[A-Za-z0-9]*File[A-Za-z0-9]*|checkModule|joinFiles|(?:run|eval)Extracted[A-Za-z0-9]*)\b'
 )
 
 # Every LSP server/IO checking or dispatch entry point in `Feijoa/LSP/{Server,IO}.lean`, mapped to

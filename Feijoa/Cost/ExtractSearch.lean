@@ -27,7 +27,7 @@ def Search.failures (s : Search) : Nat := s.terms.count + s.misfits.count
 /-- How many of the failures no table holds: the term was too large, or it was in the table already. -/
 def Search.missed (s : Search) : Nat := s.terms.missed + s.misfits.missed
 
-theorem Failed.missed_add_le (T : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Ty 0 n)) (why : ExtractErr) :
+theorem Failed.missed_add_le (T : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Expected n)) (why : ExtractErr) :
     (T.add Γ t A why).missed ≤ T.missed + 1 := by
   unfold add missed
   dsimp only
@@ -42,7 +42,7 @@ def Failed.Distinct (T : Failed) : Prop := T.terms.height ≤ T.saved ∧ ∃ lo
 def Search.Distinct (s : Search) : Prop := s.terms.Distinct ∧ s.misfits.Distinct
 
 theorem Failed.distinct_add {T : Failed} (h : T.Distinct) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n)
-    (A : Option (Ty 0 n)) (why : ExtractErr) : (T.add Γ t A why).Distinct := by
+    (A : Option (Expected n)) (why : ExtractErr) : (T.add Γ t A why).Distinct := by
   obtain ⟨hh, _, h⟩ := h
   have ⟨log, h, _⟩ := h.add Γ t A why
   refine ⟨?_, log, h⟩
@@ -115,6 +115,10 @@ theorem Asks.lift_bind {i k : Nat} (r : Except ExtractErr α) {f : α → LowerM
     Asks B i k (liftM r >>= f) :=
   ((Asks.lift (i := 0) (k := 0) r).next' hf fun _ => .error _).mono (Nat.le_of_eq (Nat.zero_add k))
 
+/-- Work on the answer that asks for no term. -/
+theorem Asks.bind_lift {i k : Nat} {x : LowerM α} (hx : Asks B i k x) (f : α → Except ExtractErr β) :
+    Asks B i k (x >>= fun a => liftM (f a)) := hx.next' (i' := 0) (k := 0) (fun _ => .lift _) fun _ => .error _
+
 theorem Asks.withSearch {i k : Nat} {f : Search → LowerM α} (h : ∀ s, Asks B i k (f s)) : Asks B i k (withSearch f) :=
   fun s => h s s
 
@@ -128,7 +132,7 @@ theorem Asks.inBody {i k : Nat} (c : DeclId) (ls : List Lvl) {x : LowerM α} (h 
 
 /-- Three questions, and the work of a failure, are paid for by the term itself. After `Search.maxMissed` failures that no
     table holds, no attempt starts. So those that come after are from attempts that had started, at most two for each. -/
-theorem Asks.attempt (chain : List DeclId) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) {x : LowerM α}
+theorem Asks.attempt (chain : List DeclId) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Expected n)) {x : LowerM α}
     (hB : Search.maxMissed ≤ B) (h : Asks B 1 3 x) : Asks (B + 2) 0 1 (x.attempt chain Γ t e) := by
   intro s
   unfold LowerM.attempt
@@ -156,7 +160,7 @@ theorem Asks.attempt (chain : List DeclId) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n)
       simp only [Nat.mul_add, Nat.mul_one] at *
       constructor <;> omega
 
-theorem Asks.orElse {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) {x : LowerM (Except ExtractErr α)}
+theorem Asks.orElse {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Expected n)) {x : LowerM (Except ExtractErr α)}
     {y : ExtractErr → LowerM α} (hx : Asks B 0 2 x) (hy : ∀ e, Asks B 0 1 (y e)) : Asks B 1 3 (x.orElse Γ t e y) := by
   intro s
   unfold LowerM.orElse
@@ -228,9 +232,9 @@ local macro "ask_step" h:ident : tactic => `(tactic| first
 section
 variable {normFuel : Nat}
   {lowerNext : Trail → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
-    ECtx n Γ irΓ → Tm 0 n → Option (Ty 0 n) → LowerM (LowerRes n irΓ)}
+    ECtx n Γ irΓ → Tm 0 n → Option (Expected n) → LowerM (LowerRes n irΓ)}
   (hnext : ∀ {i k : Nat} (tr : Trail) {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} (ec : ECtx n Γ irΓ) (t : Tm 0 n)
-    (e : Option (Ty 0 n)), Asks B i (k + 1) (lowerNext tr ec t e))
+    (e : Option (Expected n)), Asks B i (k + 1) (lowerNext tr ec t e))
 include hnext
 
 theorem evaluateFn_asks (S : Sig) (tr : Trail) {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} (ec : ECtx n Γ irΓ)
@@ -258,16 +262,19 @@ theorem lowerBody_asks (liftBool : Bool) (S : Sig) (tr : Trail) {n : Nat} {Γ : 
   all_goals repeat' first | exact ha _ _ _ | ask_step hnext
 
 theorem lowerTmWith_asks (liftBool : Bool) (S : Sig) (tr : Trail) {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
-    (ec : ECtx n Γ irΓ) (t : Tm 0 n) (exp : Option (Ty 0 n)) :
+    (ec : ECtx n Γ irΓ) (t : Tm 0 n) (exp : Option (Expected n)) :
     Asks B 1 3 (lowerTmWith liftBool normFuel lowerNext S tr ec t exp) := by
   have hb := lowerBody_asks (normFuel := normFuel) hnext liftBool S tr ec
   unfold lowerTmWith
-  repeat' first | exact hb _ _ | ask_step hnext
+  repeat' first
+    | exact hb _ _
+    | with_reducible exact (hb _ _).bind_lift _
+    | ask_step hnext
 end
 
 /-- One term asks for one term, whatever it takes to translate it. -/
 theorem lowerTm_asks (liftBool : Bool) (fuel : Nat) : ∀ {i k : Nat} (S : Sig) (tr : Trail) {n : Nat} {Γ : Ctx 0 n}
-    {irΓ : List IRTy} (ec : ECtx n Γ irΓ) (t : Tm 0 n) (exp : Option (Ty 0 n)),
+    {irΓ : List IRTy} (ec : ECtx n Γ irΓ) (t : Tm 0 n) (exp : Option (Expected n)),
     Asks (Search.maxMissed + 2 * fuel) i (k + 1) (lowerTm liftBool fuel S tr ec t exp) := by
   induction fuel with
   | zero => intros; exact .error _
@@ -282,7 +289,7 @@ theorem lowerTm_asks (liftBool : Bool) (fuel : Nat) : ∀ {i k : Nat} (S : Sig) 
     `9 * largest + 3` for each failure, where `largest` is the number of parts of the largest term that was translated on
     the way. -/
 theorem lowerTm_asked_le (liftBool : Bool) (fuel : Nat) (S : Sig) (tr : Trail) {n : Nat} {Γ : Ctx 0 n}
-    {irΓ : List IRTy} (ec : ECtx n Γ irΓ) (t : Tm 0 n) (exp : Option (Ty 0 n)) :
+    {irΓ : List IRTy} (ec : ECtx n Γ irΓ) (t : Tm 0 n) (exp : Option (Expected n)) :
     let s := (lowerTm liftBool fuel S tr ec t exp {}).2
     s.asked ≤ 3 * s.parts + (9 * s.largest + 3) * s.failures + 1 ∧ s.Distinct ∧
       s.missed ≤ Search.maxMissed + 2 * fuel := by

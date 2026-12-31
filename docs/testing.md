@@ -99,6 +99,16 @@ When a change to the extractor breaks a ceiling, find out why the program takes 
 python3 tests/steps.py .bazel/bin/bin/feijoa
 ```
 
+### Counting functions (ADR-33)
+
+`//:counted_test` runs [`tests/counted.py`](../tests/counted.py) on the functions that `feijoa extract --steps-module` writes. That an accepted function counts right is a theorem, so the test is about the rest: for a program with each kind of loop, the module is accepted, and its function, extracted and run, gives the numbers of `--run --steps`. Seven functions that are wrong are refused, among them one that uses a changed `tick`. The text grows in proportion to the program for long chains of calls and for powers inside powers. It takes about 10 s:
+
+```sh
+python3 tests/counted.py .bazel/bin/bin/feijoa
+```
+
+`//:queue_counted_test` is an `fj_counted_test` ([`bazel/feijoa.bzl`](../bazel/feijoa.bzl)). It checks that the function with a proved bound in `examples/program_cost/` counts the steps of its program. Add one for each program whose cost is proved.
+
 `FeijoaTests/Steps.lean` compares the count of each kind of expression with one made by hand. A new kind of `CoreIR` expression or loop in `Runtime.lean` needs a case in `Feijoa/Extract/CoreIR/Steps.lean` and a line there.
 
 ### On GitHub Actions
