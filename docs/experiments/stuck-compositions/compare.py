@@ -3,10 +3,12 @@
 
 Usage: compare.py BEFORE AFTER COUNT SEED DIRECTORY
 
-Each program asks whether two terms are equal. Both are written from one random tree of compositions, coercions,
-matches and calls, and each of them puts functions that return their argument at random places, so four in five
-programs hold a true equality. One in five compares two different trees. The programs go into DIRECTORY, and those
-that both builds accept are deleted. Exit status 1 if some answers differ.
+Each program asks whether two terms with the dimensions `k` and `j` are equal. Both are written from one random
+tree of compositions, coercions, matches and calls, and each of them puts functions that return their argument at
+random places, so four in five programs hold a true equality. One in five compares two different trees. Some
+compositions have a side on `k = 0 \\/ k = 1`. That side can be a `split`, or a composition on a face of the other
+dimension whose side has a `split` in a `split`. The programs go into DIRECTORY, and those that both builds accept
+are deleted. Exit status 1 if some answers differ.
 """
 
 import collections
@@ -19,6 +21,7 @@ import sys
 
 TYPES = {"Bool": "Bool", "Nat": "Nat", "Sum": "Sum A A", "List": "List A"}
 VARIABLES = {"Bool": "bc", "Nat": "nm", "Sum": "sw", "List": "lo"}
+VALUES = {"Bool": ["true", "false"], "Nat": ["0", "1"], "Sum": ["inl a", "inr a"], "List": ["nil", "cons a nil"]}
 CASES = {"Bool": ("true", "false"), "Sum": ("inl _", "inr _"), "Nat": ("zero", "succ _")}
 
 
@@ -35,34 +38,56 @@ def header():
 
 
 def tree(rng, ty, depth):
-    """A random term of type `ty`, as (kind, type, end of k, name of a dimension, parts)."""
+    """A random term of type `ty`, as (kind, type, face, name of a dimension, parts)."""
     if depth == 0:
-        return ("variable", ty, None, rng.choice(VARIABLES[ty]), [])
-    kind = rng.choice(["coe", "com", "com", "nested", "nested", "match", "call", "constructor"])
+        return ("variable", ty, None, rng.choice(list(VARIABLES[ty]) + VALUES[ty]), [])
+    kind = rng.choice(["coe", "com", "nested", "nested", "faces", "faces", "match", "call", "constructor"])
     if kind == "match":
         scrutinee = rng.choice(list(CASES))
         parts = [tree(rng, scrutinee, depth - 1)] + [tree(rng, ty, max(0, depth - 2)) for _ in range(2)]
         return (kind, ty, None, scrutinee, parts)
-    return (kind, ty, rng.choice("01"), f"i{depth}", [tree(rng, ty, depth - 1)])
+    return (kind, ty, (rng.choice("kj"), rng.choice("01")), f"i{depth}", [tree(rng, ty, depth - 1)])
 
 
 def write(rng, term):
-    kind, ty, end, name, parts = term
+    kind, ty, face, name, parts = term
     line = f"(_. {TYPES[ty]})"
 
     def part(n=0):
         return write(rng, parts[n])
 
+    if face:
+        k, end = face
+        j = "j" if k == "k" else "k"
     if kind == "variable":
-        out = name
+        out = f"({name})"
     elif kind == "coe":
         out = f"coe {line} 0 1 ({part()})"
     elif kind == "com":
-        out = f"com {line} 0 1 [k = {end} -> _. {part()}] ({part()})"
+        out = f"com {line} 0 1 [{k} = {end} -> _. {part()}] ({part()})"
     elif kind == "nested":
-        side = f"com {line} 0 {name} [k = 1 -> _. {part()}] ({part()})"
-        cap = f"com {line} 0 0 [k = 1 -> _. {part()}] ({part()})"
-        out = f"com {line} 0 1 [k = {end} -> {name}. {side}] ({cap})"
+        side = f"com {line} 0 {name} [{k} = 1 -> _. {part()}] ({part()})"
+        cap = f"com {line} 0 0 [{k} = 1 -> _. {part()}] ({part()})"
+        out = f"com {line} 0 1 [{k} = {end} -> {name}. {side}] ({cap})"
+    elif kind == "faces":
+        way = rng.choice(["plain", "split", "nested", "nested"])
+        split = rng.random() < 0.7
+
+        def side():
+            if way == "plain":
+                return part()
+            if way == "split":
+                return f"split [{k} = 0 -> {part()} | {k} = 1 -> {part()}]"
+            inner = f"split [{k} = 0 /\\ {j} = {end} -> {part()} | {k} = 1 /\\ {j} = {end} -> {part()}]"
+            if split:
+                inner = f"split [{k} = 0 \\/ {j} = {end} -> {inner} | {k} = 1 -> {part()}]"
+            return f"com {line} 0 1 [{j} = {end} -> _. {inner}] ({part()})"
+
+        # Where the side can be stuck, the cap is the same composition without a `split`.
+        cap = part()
+        if way == "nested" and parts[0][3] not in VALUES[ty]:
+            cap = f"com {line} 0 1 [{j} = {end} -> _. {cap}] ({part()})"
+        out = f"com {line} 0 1 [{k} = 0 \\/ {k} = 1 -> _. {side()}] ({cap})"
     elif kind == "call":
         out = f"f{ty} ({part()})"
     elif kind == "constructor":
@@ -75,13 +100,20 @@ def write(rng, term):
 def program(seed, number):
     rng = random.Random(seed * 1000000 + number)
     ty = rng.choice(list(TYPES))
-    term = tree(rng, ty, rng.choice([2, 3, 4]))
+    term = tree(rng, ty, rng.choice([1, 2, 3]))
     other = tree(rng, ty, 2) if rng.random() < 0.2 else term
     left, right = write(rng, term), write(rng, other)
-    ends = [re.sub(r"\bk\b", end, left) for end in "01"]
+
+    def at(**ends):
+        out = left
+        for name, end in ends.items():
+            out = re.sub(rf"\b{name}\b", end, out)
+        return out
+
+    square = f"PathP (k. Path ({TYPES[ty]}) ({at(j='0')}) ({at(j='1')})) (<j> {at(k='0')}) (<j> {at(k='1')})"
     return (f"module G{number}\n{header()}"
             "theorem t (b c : Bool) (n m : Nat) (s w : Sum A A) (l o : List A) :\n"
-            f"  Path (Path ({TYPES[ty]}) ({ends[0]}) ({ends[1]})) (<k> {left}) (<k> {right}) := <_> <k> {left}\n")
+            f"  Path ({square}) (<k> <j> {left}) (<k> <j> {right}) := <_> <k> <j> {left}\n")
 
 
 def answer(feijoa, path):

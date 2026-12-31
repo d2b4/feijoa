@@ -179,7 +179,7 @@ Modules: `Feijoa.Kernel.Eval`, `Feijoa.Kernel.Outcome`
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Kernel.whnfTm_sound`, `Kernel.whnfTy_sound`, `Kernel.Shared.whnfTm_ok`, `Kernel.Shared.whnfTy_ok`, `Kernel.Shared.whnfTm_mono`, `Kernel.evalNatLit_sound` | `FeijoaTests/F4.lean`, `FeijoaTests/SharedEval.lean` | – |
 | Accepts | Partly | `Kernel.evalNatLit_complete`, `Kernel.litAll_complete`, `Kernel.Shared.whnfTm_of_ok` | `tests/boundaries.sh` | Complete for arithmetic on literals, and the evaluator that shares answers whatever the one that substitutes does. Some closed terms run out of fuel ([#635](https://github.com/d2b4/feijoa/issues/635)) or stop short ([#517](https://github.com/d2b4/feijoa/issues/517)) |
-| Fast | Partly | `Kernel.Shared.Env.get_steps_le`, `Kernel.Shared.Tree.find_steps_le`, `Kernel.Shared.Tree.insert_steps_le` | `tests/boundaries.sh` | It runs the user's program, so no bound in the size of the input exists. The aim is to repeat no work. An argument is stored and computed once, and a stuck composition keeps what was evaluated ([#700](https://github.com/d2b4/feijoa/issues/700)). Both are tested and not proved, and neither is a bound on a collection of the stored arguments ([#669](https://github.com/d2b4/feijoa/issues/669)). Numbers still copy ([#636](https://github.com/d2b4/feijoa/issues/636)) |
+| Fast | Partly | `Kernel.Shared.Env.get_steps_le`, `Kernel.Shared.Tree.find_steps_le`, `Kernel.Shared.Tree.insert_steps_le` | `tests/boundaries.sh` | It runs the user's program, so no bound in the size of the input exists. The aim is to repeat no work. An argument is stored and computed once, and a stuck composition at a sum or list type is evaluated once ([#700](https://github.com/d2b4/feijoa/issues/700)). Both are tested and not proved, and neither is a bound on a collection of the stored arguments ([#669](https://github.com/d2b4/feijoa/issues/669)). Numbers still copy ([#636](https://github.com/d2b4/feijoa/issues/636)) |
 
 ### Type checker
 
@@ -213,12 +213,12 @@ Modules: `Feijoa.Extract.CoreIR`, `Feijoa.Extract.Reduce`, `Feijoa.Extract.Resid
 
 ### Running and printing programs
 
-Modules: `Feijoa.Extract.Runtime`, `Feijoa.Extract.RunExported`, `Feijoa.Extract.EmitLean`, `Feijoa.Extract.CoreIR.Steps`
+Modules: `Feijoa.Extract.Runtime`, `Feijoa.Extract.RunExported`, `Feijoa.Extract.EmitLean`, `Feijoa.Extract.CoreIR.Run`, `Feijoa.Extract.CoreIR.Steps`
 
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
-| Right | Partly | `CLI.runExtracted_extractSurfaceFromFiles_sound`, `Extract.decodeArgsChars_encodeArgsChars`, `Extract.emitIRExpr_eq_spec`, `CLI.runExtractedSteps_eq` | `tests/extraction.sh`, `FeijoaTests/Steps.lean` | Accepted: `--run` is proved, and the printed Lean and its compiler are only tested, and [another document](native-tcb.md) weighs the ways to trust less. Printed Lean has failed to compile twice (#562, #591). What counts as a step under `--steps` is a definition, compared with counts made by hand |
-| Accepts | Partly | `Extract.runExportedChars_ok`, `Extract.runExportedChars_error` | `tests/extraction.sh`, `tests/steps.py` | A long recursion can run out of stack ([which ones](../guide.md#running-an-entry-without-compiling-it---run), [#627](https://github.com/d2b4/feijoa/issues/627)) |
+| Right | Partly | `CLI.runExtracted_extractSurfaceFromFiles_sound`, `Extract.decodeArgsChars_encodeArgsChars`, `Extract.emitIRExpr_eq_spec`, `Extract.IRExpr.run_eq`, `CLI.runExtractedSteps_eq` | `tests/extraction.sh`, `FeijoaTests/Steps.lean` | Accepted: `--run` is proved, and the printed Lean and its compiler are only tested, and [another document](native-tcb.md) weighs the ways to trust less. Printed Lean has failed to compile twice (#562, #591). What counts as a step under `--steps` is a definition, compared with counts made by hand |
+| Accepts | Partly | `Extract.runExportedChars_ok`, `Extract.runExportedChars_error` | `tests/extraction.sh`, `tests/steps.py` | Accepted: a long recursion with work left after each call runs out of stack ([how long](../guide.md#running-an-entry-without-compiling-it---run)), as it does in the compiled program. That other recursions do not is tested, since Lean's logic does not speak of the stack (#627) |
 | Fast | Partly | `Extract.natFoldLoopC_steps_le`, `Extract.DataTy.toCounted_steps_le` | `tests/extraction.sh`, `tests/steps.py` | The simple loops of `--steps` and its passing of arguments are bounded. No bound yet for the printer and the JSON reader ([#669](https://github.com/d2b4/feijoa/issues/669)). The cost of the programs themselves is [another matter](program-cost.md) |
 
 ### Reports and messages

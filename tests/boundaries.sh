@@ -3052,8 +3052,8 @@ for i in range(50):
     uses = f"(add y{i} {uses})"
 in_time("Scope", f"{lets}  add {tree(0, 8192, '({} : Nat)')} {uses}")
 
-# #700: a coercion or a composition that is stuck keeps what was evaluated. While it kept the terms as
-# they were written, each level evaluated the one below it twice. Nesting the coercion of an identity
+# #700: a coercion or a composition at a sum or list type that is stuck is evaluated once. While it was
+# evaluated again as an fhcom, each level evaluated the one below it twice. Nesting the coercion of an identity
 # function took 1.8 million allocations at 6 levels and 28 million at 8. Nesting compositions in each
 # other's sides took 26 times as many at 10 levels as at 5, and now 5 times. The type of that program
 # repeats the term, so its source grows faster than n and its exponent still rises at these sizes:
@@ -3083,6 +3083,18 @@ why = ladder("#700 coercions", w700c, 5, 2)
 assert why is None, why
 s5, s10 = allocations("#700 sides", w700s, 5), allocations("#700 sides", w700s, 10)
 assert s10 < 8 * s5, f"#700 sides: {s5} allocations at 5 levels, {s10} at 10"
+# Accepted: a composition in the side of another, where the outer face `i = 0` decides the first `split`. A
+# stuck composition whose side has been evaluated on `j = 0` alone has lost that `split`, and was refused.
+def w700split(ty, value):
+    return lambda n: (f"""module R700split{ty}
+theorem t : Path (Path (Path {ty} {value} {value}) (<_> {value}) (<_> {value}))
+    (<j> <i> hcom {ty} 0 1 [i = 0 \\/ i = 1 -> k. hcom {ty} 0 1 [j = 0 -> l.
+        split [i = 0 \\/ j = 0 -> split [i = 0 /\\ j = 0 -> {value} | i = 1 /\\ j = 0 -> {value}]
+              | i = 1 -> {value}]] {value}] {value})
+    (<j> <i> {value}) := <_> <j> <i> {value}
+""", [], 0)
+for ty, value in (("Nat", "1"), ("Bool", "true")):
+    allocations(f"#700 split {ty}", w700split(ty, value), 1)
 
 # #623: a recursive result, or an argument, that is used twice is computed once. While the evaluator
 # computed it again at each use, every program here took 2^n steps and stopped only at the time limit.

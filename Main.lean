@@ -429,7 +429,7 @@ private def emitExtractRootDiag (cfg : ExtractArgs) (headerKnown : Bool) (rootPa
     IO.eprintln (d'.renderJson stats)
     return d'.exitCode
 
-/-- `feijoa extract --run`: evaluate the extracted entry in process with `IRExpr.eval` through
+/-- `feijoa extract --run`: evaluate the extracted entry in process with `IRExpr.run` through
     `runExtracted`, whose success is described by `CLI.runExtracted_ok` (issue #216). With `--steps`
     it runs `runExtractedSteps`, which `CLI.runExtractedSteps_eq` relates to it. Reading the arguments
     and printing the result are unproved I/O, as in every command. -/
