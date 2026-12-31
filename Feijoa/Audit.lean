@@ -1,5 +1,6 @@
 import Feijoa
 import Feijoa.Cost.Size
+import Feijoa.Cost.Steps
 import Feijoa.Cost.ElabLet
 import Feijoa.Syntax.FastSubst.Shape
 import Lean.Meta.Basic
@@ -960,6 +961,50 @@ example :
       (t.tsubstFast s).size ≤ t.size * s.sizeBound :=
   @Feijoa.Syntax.Tm.tsubstFast_size_le
 
+-- ADR-40: how many steps shifting and substitution take. `f.steps` is generated from the definition of
+-- `f` by `count_steps`, so these bound the work of the functions that run.
+section
+open Feijoa.Syntax
+
+example : ∀ {d d' : Nat} (dc dd : Nat) (hd : d + dd ≤ d') (φ : Cof d),
+    Cof.dshiftAt.steps dc dd hd φ ≤ 3 * φ.size :=
+  @Feijoa.Syntax.Cof.dshiftAt_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n) {d' n' : Nat} (dc dd : Nat) (hd : d + dd ≤ d') (tc td : Nat)
+    (hn : n + td ≤ n'), Ty.shiftDT.steps dc dd hd tc td hn A + 3 ≤ 4 * A.size + 3 * A.cofSize :=
+  @Feijoa.Syntax.Ty.shiftDT_steps_le
+
+example : ∀ {d n d' n' : Nat} (dc dd : Nat) (hd : d + dd ≤ d') (tc td : Nat) (hn : n + td ≤ n')
+    (t : Tm d n), Tm.shiftDT.steps dc dd hd tc td hn t ≤ 4 * t.size + 3 * t.cofSize :=
+  @Feijoa.Syntax.Tm.shiftDT_steps_le
+
+example : ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d)
+    (hn : n0 + td = n) (x : Fin n), FastTSub.applyVar.steps s dd td hd hn x ≤ s.weight + 2 :=
+  @Feijoa.Syntax.FastTSub.applyVar_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n) {d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat)
+    (hd : d0 + dd = d) (hn : n0 + td = n),
+    Ty.tsubstFastAt.steps s dd td hd hn A + s.weight + 2 ≤ (s.weight + 3) * A.size :=
+  @Feijoa.Syntax.Ty.tsubstFastAt_steps_le
+
+example : ∀ {d n d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d)
+    (hn : n0 + td = n) (t : Tm d n), Tm.tsubstFastAt.steps s dd td hd hn t ≤ (s.weight + 3) * t.size :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_steps_le
+
+example : ∀ {d : Nat} (φ : Cof d) {k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d),
+    Cof.dsubstFastAt.steps s dd hd φ ≤ 9 * φ.size :=
+  @Feijoa.Syntax.Cof.dsubstFastAt_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n) {k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d),
+    Ty.dsubstFastAt.steps s dd hd A + 12 ≤ 13 * A.size + 9 * A.cofSize :=
+  @Feijoa.Syntax.Ty.dsubstFastAt_steps_le
+
+example : ∀ {d n k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d) (t : Tm d n),
+    Tm.dsubstFastAt.steps s dd hd t ≤ 13 * t.size + 9 * t.cofSize :=
+  @Feijoa.Syntax.Tm.dsubstFastAt_steps_le
+
+end
+
 -- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
 example :
     ∀ (fuel : Nat) (st : Feijoa.Frontend.Surface.ElabState) (t z : Feijoa.Frontend.Surface.ETm),
@@ -1230,6 +1275,15 @@ example :
 #print axioms Feijoa.Syntax.Tm.beqFast_eq
 #print axioms Feijoa.Syntax.Ty.tsubstFast_size_le
 #print axioms Feijoa.Syntax.Tm.tsubstFast_size_le
+#print axioms Feijoa.Syntax.Ty.shiftDT_steps_le
+#print axioms Feijoa.Syntax.Tm.shiftDT_steps_le
+#print axioms Feijoa.Syntax.FastTSub.applyVar_steps_le
+#print axioms Feijoa.Syntax.Ty.tsubstFastAt_steps_le
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_steps_le
+#print axioms Feijoa.Syntax.Ty.dsubstFastAt_steps_le
+#print axioms Feijoa.Syntax.Tm.dsubstFastAt_steps_le
+#print axioms Feijoa.Syntax.Cof.dshiftAt_steps_le
+#print axioms Feijoa.Syntax.Cof.dsubstFastAt_steps_le
 #print axioms Feijoa.Frontend.Surface.zonk_ok_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked

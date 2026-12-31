@@ -76,7 +76,7 @@ feijoa/
 │   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, ObjectFiles, CheckModule, Join, Extract/{Defs,Sound,Run,RunSound}
 │   ├── LSP/                   # Protocol/{Defs,Sound}, Goals, Server, ElabMemo, Objects, ObjectsSound, IO (+ IO/Sound), BeqSound, ElabMemoSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
-│   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet; `FeijoaCost` library, issues #100, #141); only Audit.lean imports them
+│   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet), and bounds on the steps of our own functions (Steps, ADR-40; `FeijoaCost` library, issues #100, #141); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, F6, Link, Surface/{Base,Core,Hints,Hygiene,Features,Recent}, LSP, Sha256) & Negative.lean suites, the test-only core reader (CoreText), and the audit fixtures (AuditFixtures)
@@ -94,6 +94,8 @@ feijoa/
 │   └── bench.sh               # Reproducible checking, LSP, native C, and hot-loop univalence benchmark harness
 ├── tools/
 │   ├── EnvAudit.lean          # Compiled-environment, cost and optional kernel-replay audit (`feijoa-audit`, Issues #28 and #100)
+│   ├── CountSteps.lean        # `count_steps f` defines the function that counts the calls of `f`, for the bounds in Feijoa/Cost/ (ADR-40)
+│   ├── CostCoverage.lean      # Lists the recursive functions of `feijoa` that have no proved bound (`cost-coverage`, ADR-40)
 │   ├── FjJoin.lean            # `feijoa join` that rejects unlisted assumptions, for the Bazel build
 │   ├── FjGoals.lean           # The goal pass agrees with elaboration on one module, for the Bazel build (#414)
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
@@ -197,7 +199,7 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 | `[2/7]` | `//:warnings_test` | `lean_warnings_test` in `bazel/lean/defs.bzl` |
 | `[3/7]` | `//:unit_tests` | |
 | `[4/7]` | `//:axioms_test` | `scripts/gates/axioms.py` |
-| `[5/7]` | `//:source_scan_test`, `//:env_audit_test`, `//:proof_dependency_test`, `//:cbv_probe_test`, `//:verify_gates_test` | `scripts/gates/source_scan.py`, `scripts/gates/env_audit.sh` with `audit_coverage.py`, `lean_proof_dependency_test` in `bazel/lean/defs.bzl`, `scripts/test-verify-gates.sh` |
+| `[5/7]` | `//:source_scan_test`, `//:env_audit_test`, `//:proof_dependency_test`, `//:cbv_probe_test`, `//:verify_gates_test`, `//:cost_coverage_test`, `//:proof_coverage_test` | `scripts/gates/source_scan.py`, `scripts/gates/env_audit.sh` with `audit_coverage.py`, `scripts/gates/cost_coverage.sh`, `scripts/gates/coverage.py`, `lean_proof_dependency_test` in `bazel/lean/defs.bzl`, `scripts/test-verify-gates.sh` |
 | `[6/7]` | `//:extraction_test`, `//:extraction_library_test`, `//:boundaries_test`, `//:boundaries_library_test` | `tests/extraction.sh`, `tests/boundaries.sh` |
 | `[7/7]` | `//:documents_test`, `//:syntax_test`, `//:library_gate_self_test` | `scripts/gates/documents.py`, `scripts/gates/syntax.sh`, `scripts/verify-lib.sh` |
 
@@ -213,6 +215,7 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 5. **Source hygiene, DAG scan & gate self-tests (`[5/7]`):** Scan all mainline Lean files (stripping comments and string literals, but keeping the code inside an interpolated string's `{…}`, #36) to forbid `sorry`, `admit`, `axiom`, `partial`, `unsafe`, `native_decide`, `implemented_by`, `extern`, `csimp`, `opaque`, the interpolated-string syntaxes whose string the scan cannot locate (`throwErrorAt`, `trace[…]`, `throwNamedError`, `interpolatedStr`, …), any `import Feijoa.Experiments`, and any inter-layer import edge violating the architecture DAG above (`ALLOWED_LAYER_IMPORTS`), then run [`scripts/test-verify-gates.sh`](../scripts/test-verify-gates.sh) to confirm Gates `[1/7]`, `[4/7]`, `[5/7]`, and `[7/7]` reject planted violations.
    - *Since issue #332:* the imports are read by Lean's own header parser (`lean --deps-json`), so a second import on one line and a `module` file's `public import`, `meta import` and `import all` are checked like any other import.
    - Gate `[5/7]` also checks that `feijoa-audit` loaded `Feijoa`, `Feijoa.Audit`, the main module of every program in `BUILD.bazel` except the tools, and every module under `Feijoa/Cost/`, and that their imports reach every other module under `Feijoa/` except `Feijoa/Experiments/`. So a module that nothing imports, or a new program that is not audited, fails the gate.
+   - Gate `[5/7]` compares the recursive functions of `feijoa` that have no proved bound on their steps with `scripts/gates/cost_gaps.txt`. After you prove a bound, or add a function and say why it has none, `bash scripts/gates/cost_coverage.sh --write` writes the list again. It also checks that the [map of what is proved](design/proof-coverage.md#the-map) leaves out no module and no question.
    - Gate `[5/7]` asks Bazel whether the step that links `//:feijoa` still reads `Feijoa.Audit`, and looks for a target that uses `//:feijoa-unproved` ([why](design/specification.md#what-a-bazel-build-guarantees)).
    - *Since issue #202:* `feijoa-audit` rejects any compiled declaration (`Lean.IR`) in an audited module that calls a panicking function: one with a name component that contains `!` or `panic` in any case, or starts with `outOfBounds`. `xs[i]!` compiles to a call to `Array.get!InternalBorrowed`, and `panic!`, `assert!` and `Option.get!` to a `panic` call. A Lean panic prints a message and returns `default` instead of stopping. The compiled code is checked rather than the elaborated terms because types and proofs never run. *Since #332* it is read from the `.ir` file as well, where a Lean 4.36.0 `module` file keeps its compiled bodies (its `.olean` holds only `extern` stubs); the cost audit's IR walk reads the same code. `feijoa-audit` also names an axiom with a `_native` component as native evaluation.
    - *Since issue #100:* `feijoa-audit` also runs a **cost audit** on the compiled environment, skipping proofs.

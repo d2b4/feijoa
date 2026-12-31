@@ -746,6 +746,116 @@ AdaCore. *SPARK User's Guide*, the sections "Choosing an Assurance Target" and "
 
 Five levels of what is proved about a program, and a table that counts proved, justified and unproved checks. The table of claims in [ADR-33](decisions/adr-33-program-cost.md) takes up the second. Read: the first section, and the second up to the summary table. Stored copies: targets `sha256:a81f9329e574e6696adce7e935a646b51331195411d073f5263a3b330ced5173`, output `sha256:01ff9e5953cbf4873cca5d2c0cd57cf2a1c6aa86a645ba52879a6bdddb009ce1`.
 
+## Programs with input and output
+
+These inform the proposal on [programs with input and output](design/programs-with-effects.md).
+
+### Hancock and Setzer 2000
+
+Peter Hancock and Anton Setzer. *Interactive Programs in Dependent Type Theory.* CSL 2000, LNCS 1862, pp. 317–331, 2000. [doi:10.1007/3-540-44622-2_21](https://doi.org/10.1007/3-540-44622-2_21) · [preprint](https://csetzer.github.io/articles/iopreprint.pdf)
+
+A program is a possibly infinite tree of commands, with a branch for each response, and running it is an operation outside the type theory. The type of a response may depend on the command. Trees are compared by bisimulation. Read: most, in the preprint. Stored copy: `ca0f7a839aa38533204cb1213cbc53d4cbee19a26b15365ff934b92466c73d61`.
+
+### Ahrens, Capriotti and Spadotti 2015
+
+Benedikt Ahrens, Paolo Capriotti and Régis Spadotti. *Non-wellfounded Trees in Homotopy Type Theory.* TLCA 2015, LIPIcs 38, pp. 17–30, 2015. [doi:10.4230/LIPIcs.TLCA.2015.17](https://doi.org/10.4230/LIPIcs.TLCA.2015.17) · [arXiv:1504.02949](https://arxiv.org/abs/1504.02949)
+
+Constructs coinductive types from natural numbers and univalence, so that Feijoa could have interaction trees as library code. Read: abstract and main theorem. Stored copy: `c0b45aac44de8e9e62429132fd5d3828fb248ee3012040cad14fa19d407808bf`.
+
+### Hawblitzel et al. 2015
+
+Chris Hawblitzel, Jon Howell, Manos Kapritsos, Jacob R. Lorch, Bryan Parno, Michael L. Roberts, Srinath Setty and Brian Zill. *IronFleet: Proving Practical Distributed Systems Correct.* SOSP 2015, pp. 1–17, 2015. [doi:10.1145/2815400.2815428](https://doi.org/10.1145/2815400.2815428) · [author's copy](https://www.andrew.cmu.edu/user/bparno/papers/ironfleet.pdf)
+
+Two distributed systems proved in Dafny, with the code that turns messages into bytes. A short main loop and a description of the network calls are trusted. Read: §§2.5 and 3.7, part of §3.4, and what it says of messages and effort. Stored copy: `a780f9b0ac2676e0153952a96f8a5a2d9b1afd9b4386e802d3fc485f3f8d5fb9`.
+
+### Fonseca et al. 2017
+
+Pedro Fonseca, Kaiyuan Zhang, Xi Wang and Arvind Krishnamurthy. *An Empirical Study on the Correctness of Formally Verified Distributed Systems.* EuroSys 2017. [doi:10.1145/3064176.3064183](https://doi.org/10.1145/3064176.3064183) · [author's copy](https://www.cs.purdue.edu/homes/pfonseca/papers/eurosys2017-dsbugs.pdf)
+
+Sixteen faults in three verified systems. None was in the proved protocols, and eleven were in the unproved code between the program and the operating system. Nine of the eleven made a server crash or hang, and none was in IronFleet, the system with the fewest unproved parts. Read: the findings, and the account of each of the eleven. Stored copy: `f296afc2f134fc30f3791340faac224b06f41e35517d2dea556304862c7d281b`.
+
+### Férée et al. 2018
+
+Hugo Férée, Johannes Åman Pohjola, Ramana Kumar, Scott Owens, Magnus O. Myreen and Son Ho. *Program Verification in the Presence of I/O: Semantics, Verified Library Routines, and Verified Applications.* VSTTE 2018. [author's copy](https://cakeml.org/vstte18.pdf)
+
+CakeML's model of a file system, in which a read or a write may handle fewer characters than asked. The code behind each call is trusted and kept short. Read: most. Stored copy: `196ed5ba85fe2d14eace5ea1ef52ec790d152568f9034858b1ef15a04a1da3c9`.
+
+### Goy 2018
+
+Alexandre Goy. *Trace Semantics via Determinization for Probabilistic Transition Systems.* Master's report, 2018. [arXiv:1802.09084](https://arxiv.org/abs/1802.09084)
+
+Its Proposition 10 proves the standard fact that the functions from lists of inputs to outputs are the final machine of the kind that the proposal uses. Read: the section with that proposition. Stored copy: `4febd2260bae29c640f906df2a6b885d5d45ce860a9b28c0d291ae88d754cf2e`.
+
+### Koh et al. 2019
+
+Nicolas Koh, Yao Li, Yishuai Li, Li-yao Xia, Lennart Beringer, Wolf Honoré, William Mansky, Benjamin C. Pierce and Steve Zdancewic. *From C to Interaction Trees: Specifying, Verifying, and Testing a Networked Server.* CPP 2019. [doi:10.1145/3293880.3294106](https://doi.org/10.1145/3293880.3294106) · [arXiv:1811.11911](https://arxiv.org/abs/1811.11911)
+
+A server in C proved to follow an interaction tree, over a model of sockets. Read: most, in the arXiv version. Stored copy: `8c7d610f72255df0c60ad718cf14b958e8ae88b5ea3d6f286aa4272e5f4b652c`.
+
+### Popescu, Lammich and Hou 2020
+
+Andrei Popescu, Peter Lammich and Ping Hou. *CoCon: A Conference Management System with Formally Verified Document Confidentiality.* Journal of Automated Reasoning 65, pp. 321–356, 2021 (online 2020). [doi:10.1007/s10817-020-09566-9](https://doi.org/10.1007/s10817-020-09566-9)
+
+A state machine extracted from Isabelle and used for two conferences. A data race in the unproved layer around it mixed up two users' tokens. Read: sections 1, 2 and 5. Stored copy: `1739a7c38df78b12d64b1ff768d3d863d7b14404bfc6fcbfc33235cfc8a6de89`.
+
+### Erbsen et al. 2021
+
+Andres Erbsen, Samuel Gruetter, Joonwon Choi, Clark Wood and Adam Chlipala. *Integration Verification across Software and Hardware for a Simple Embedded System.* PLDI 2021, pp. 604–619, 2021. [doi:10.1145/3453483.3454065](https://doi.org/10.1145/3453483.3454065) · [author's copy](https://adam.chlipala.net/papers/LightbulbPLDI21/LightbulbPLDI21.pdf)
+
+A controller for a light bulb, proved in Rocq by one theorem from its program down to the processor. Read: §§3.1, 5.9 and 7, and parts of §§1 and 6. Stored copy: `1f75988c76c9d655de8a9cf83f434ade06574d3aab6bd9a63f6f6156252c43c5`.
+
+### Zhang et al. 2021
+
+Hengchu Zhang, Wolf Honoré, Nicolas Koh, Yao Li, Yishuai Li, Li-yao Xia, Lennart Beringer, William Mansky, Benjamin Pierce and Steve Zdancewic. *Verifying an HTTP Key-Value Server with Interaction Trees and VST.* ITP 2021, LIPIcs 193, 32:1–32:19, 2021. [doi:10.4230/LIPIcs.ITP.2021.32](https://doi.org/10.4230/LIPIcs.ITP.2021.32)
+
+Testing found that some clients could hang, which the proof did not exclude. Read: most. Stored copy: `f159b5ea9b2cbde408d7fd37fbdde308a27d999431ecd4dd944d2c9a7e72b04c`.
+
+### Andrici et al. 2024
+
+Cezar-Constantin Andrici, Ștefan Ciobâcă, Cătălin Hrițcu, Guido Martínez, Exequiel Rivas, Éric Tanter and Théo Winterhalter. *Securing Verified IO Programs Against Unverified Code in F\*.* Proceedings of the ACM on Programming Languages 8(POPL), pp. 2226–2259, 2024. [doi:10.1145/3632916](https://doi.org/10.1145/3632916) · [arXiv:2303.01350](https://arxiv.org/abs/2303.01350)
+
+Input and output as an effect in the types of a language, with contracts about the calls made so far. Read: abstract, and what it leaves out of scope, in the preprint's version 3. Stored copy: `98ed2ef8bdb718df24ef8a446310247c3cc2ecb9763124a96bbd9f31ef9a9478`.
+
+### Moon and Varshney 2026
+
+Royce Moon and Lav R. Varshney. *Containment Verification: AI Safety Guarantees Independent of Alignment.* Preprint, version 2, 2026. [arXiv:2605.09045](https://arxiv.org/abs/2605.09045)
+
+Proves in Dafny that the program around an AI model keeps to a policy whatever the model answers. Read: most. Stored copy: `06e699209e2bd6ba5fe5d34160261c4e96c6bb1e61979818d6e19de95c0cb396`.
+
+### Agda's interaction trees
+
+*Cubical/Codata/M/itree.agda*, in the cubical library of Agda, at commit `374ed76`. [GitHub](https://github.com/agda/cubical/blob/374ed7622f9f22181c4dd7e4baa3cd0396d5c83e/Cubical/Codata/M/itree.agda)
+
+Interaction trees in a cubical type theory, defined from a type of possibly infinite trees. Read: the definitions. Stored copy: `986dd8cc367e9bb96bf4de392a8485b78f81fcc4e48ed06881c2b6fe5607336e`.
+
+### Sans-I/O
+
+*Writing I/O-Free (Sans-I/O) Protocol Implementations*, documentation page as served on 2026-12-31. [sans-io.readthedocs.io](https://sans-io.readthedocs.io/how-to-sans-io.html)
+
+Advice from ordinary software: write a protocol as code that takes bytes and returns bytes, and keep sockets out of it. Read: all. Stored copy: `04bffdee12afe9906cab8c61408f2ff3ec93751fa539990a5d346e410170f38a`.
+
+## Proofs and the defects they leave
+
+None of these three could be opened from the machine that added them on 2026-12-31. The descriptions rest on their abstracts and on excerpts that a web search returned. No copy is stored yet.
+
+### Yang et al. 2011
+
+Xuejun Yang, Yang Chen, Eric Eide and John Regehr. *Finding and Understanding Bugs in C Compilers.* PLDI 2011, pp. 283–294. [doi:10.1145/1993316.1993532](https://doi.org/10.1145/1993316.1993532)
+
+Generates random C programs without undefined behaviour and found more than 325 unknown bugs in C compilers, among them some in the unproved parts of the verified compiler CompCert. Cited in [proof coverage](design/proof-coverage.md#how-others-do-it) for where the bugs of verified software are. Read: excerpts only.
+
+### Fonseca et al. 2017
+
+Pedro Fonseca, Kaiyuan Zhang, Xi Wang and Arvind Krishnamurthy. *An Empirical Study on the Correctness of Formally Verified Distributed Systems.* EuroSys 2017, pp. 328–343. [Author's copy](https://www.cs.purdue.edu/homes/pfonseca/papers/eurosys2017-dsbugs.pdf)
+
+Finds 16 bugs in three verified systems, at the boundary between the verified components and the others: the specification, the code around the verified part, and the tools. Cited with Yang et al. Read: excerpts only.
+
+### Sozeau et al. 2025
+
+Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM. [doi:10.1145/3706056](https://doi.org/10.1145/3706056)
+
+Proves a type checker for most of Coq's kernel sound and complete with respect to a specification, and reports a source of incompleteness in Coq's own checker, since repaired. The precedent for a theorem that a checker accepts enough ([proof coverage](design/proof-coverage.md#how-others-do-it)). Read: the abstract only.
+
 ## Temporal logic and fairness
 
 ### Ruíz Barradas and Bert 2005
@@ -884,13 +994,13 @@ A demonstration of fast elaboration with dependent types. Definitions are evalua
 
 ### Loquat
 
-Loquat. Private repository. [GitHub](https://github.com/d2b4/loquat)
+Loquat. [GitHub](https://github.com/d2b4/loquat)
 
 Feijoa's sibling: mechanized metatheory of Cartesian cubical type systems in Rocq. The rule sheet cites it at commit `32d2e5f8` ([rule sheet §9](design/rule-sheet.md#9-provenance-and-departures)).
 
 ### Quince
 
-Quince. Private repository. [GitHub](https://github.com/d2b4/quince)
+Quince. [GitHub](https://github.com/d2b4/quince)
 
 Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the source of most `lib/` ports ([library ledger](../lib/LEDGER.md)).
 
