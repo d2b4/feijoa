@@ -12,8 +12,7 @@
 -- the pair of the two implications, `x - y` is `plus_Q x (neg_Q y)`, and `merely` is `Trunc`.
 -- `Univalence` is dropped (proved in Feijoa). `closeness_cut` names the closeness that Quince
 -- finds by instance search. A multiple such as `e / 8` is reached by halving with `Q_halves`,
--- and each inequality that Quince proves inside a proof is a lemma about rationals. `Cut` is
--- written out in `@Approximation Cut`, since inference would fill in its unfolding.
+-- and each inequality that Quince proves inside a proof is a lemma about rationals.
 
 module Numbers.CutsConstructiveReals
 
@@ -166,11 +165,11 @@ theorem iscofarchimedean_cut :
 def closeness_cut : Closeness.{1, 0} Cut :=
   closeness_cof.{1, 0, 0, 0} {{isconstructiveorderedfield_cut}}
 
-def lim_lower (x : @Approximation.{1, 0} Cut closeness_cut) (q : Q) : HProp.{0} :=
+def lim_lower (x : Approximation.{1, 0} closeness_cut) (q : Q) : HProp.{0} :=
   (Trunc (Sigma (e : Qpos) * Sigma (t : Qpos) *
     fst ((x.approximate e).lower (plus_Q (plus_Q q (fst e)) (fst t)))), isPropTrunc.{0})
 
-def lim_upper (x : @Approximation.{1, 0} Cut closeness_cut) (r : Q) : HProp.{0} :=
+def lim_upper (x : Approximation.{1, 0} closeness_cut) (r : Q) : HProp.{0} :=
   (Trunc (Sigma (e : Qpos) * Sigma (t : Qpos) *
     fst ((x.approximate e).upper (plus_Q (plus_Q r (neg_Q (fst e))) (neg_Q (fst t))))),
    isPropTrunc.{0})
@@ -181,7 +180,7 @@ theorem lim_disjoint_Q (q e t d s r : Q) (pt : lt_Q zero_Q t) (ps : lt_Q zero_Q 
   let k : lt_Q zero_Q zero_Q := by { linarith isorderedfield_Q } in
   Q_lt_irrefl zero_Q k
 
-theorem lim_disjoint (x : @Approximation.{1, 0} Cut closeness_cut) (q : Q) :
+theorem lim_disjoint (x : Approximation.{1, 0} closeness_cut) (q : Q) :
     fst (lim_lower x q) -> fst (lim_upper x q) -> Empty :=
   fun hl hu =>
     truncRecProp.{0, 0} isPropEmpty
@@ -225,7 +224,7 @@ theorem lim_located_upper (r c : Q) (pc : lt_Q zero_Q c) :
     lt_Q (plus_Q r (neg_Q (plus_Q c (plus_Q c c)))) (plus_Q (plus_Q r (neg_Q c)) (neg_Q c)) :=
   by { linarith isorderedfield_Q }
 
-theorem lim_located (x : @Approximation.{1, 0} Cut closeness_cut) (q r : Q) (p : lt_Q q r) :
+theorem lim_located (x : Approximation.{1, 0} closeness_cut) (q r : Q) (p : lt_Q q r) :
     Trunc (Sum (fst (lim_lower x q)) (fst (lim_upper x r))) :=
   let ea : Qpos := qpos_half (qpos_diff q r p) in
   let eb : Qpos := qpos_half ea in
@@ -260,7 +259,7 @@ theorem Q_above_three (c : Q) :
       (neg_Q one_Q)) :=
   by { linarith isorderedfield_Q }
 
-theorem lim_lower_inhabited (x : @Approximation.{1, 0} Cut closeness_cut) :
+theorem lim_lower_inhabited (x : Approximation.{1, 0} closeness_cut) :
     Trunc (Sigma (q : Q) * fst (lim_lower x q)) :=
   let y : Cut := x.approximate qpos_one in
   truncRecProp.{0, 0} isPropTrunc.{0}
@@ -271,7 +270,7 @@ theorem lim_lower_inhabited (x : @Approximation.{1, 0} Cut closeness_cut) :
         lower_down y (plus_Q (plus_Q q one_Q) one_Q) c (Q_below_three c) (snd w)))))
     y.cut_lower_inhabited
 
-theorem lim_upper_inhabited (x : @Approximation.{1, 0} Cut closeness_cut) :
+theorem lim_upper_inhabited (x : Approximation.{1, 0} closeness_cut) :
     Trunc (Sigma (r : Q) * fst (lim_upper x r)) :=
   let y : Cut := x.approximate qpos_one in
   truncRecProp.{0, 0} isPropTrunc.{0}
@@ -304,7 +303,7 @@ theorem Q_shift_lt (q r e t : Q) (p : lt_Q q r) :
     lt_Q (plus_Q (plus_Q q e) t) (plus_Q (plus_Q r e) t) :=
   by { linarith isorderedfield_Q }
 
-theorem lim_lower_rounded (x : @Approximation.{1, 0} Cut closeness_cut) (q : Q) :
+theorem lim_lower_rounded (x : Approximation.{1, 0} closeness_cut) (q : Q) :
     (fst (lim_lower x q) -> Trunc (Sigma (r : Q) * (lt_Q q r * fst (lim_lower x r)))) *
       (Trunc (Sigma (r : Q) * (lt_Q q r * fst (lim_lower x r))) -> fst (lim_lower x q)) :=
   (truncRecProp.{0, 0} isPropTrunc.{0}
@@ -334,7 +333,7 @@ theorem lim_lower_rounded (x : @Approximation.{1, 0} Cut closeness_cut) (q : Q) 
                (Q_shift_lt q r e t (fst (snd v))) (snd (snd w)))))
          (snd (snd v))))
 
-theorem lim_upper_rounded (x : @Approximation.{1, 0} Cut closeness_cut) (r : Q) :
+theorem lim_upper_rounded (x : Approximation.{1, 0} closeness_cut) (r : Q) :
     (fst (lim_upper x r) -> Trunc (Sigma (q : Q) * (lt_Q q r * fst (lim_upper x q)))) *
       (Trunc (Sigma (q : Q) * (lt_Q q r * fst (lim_upper x q))) -> fst (lim_upper x r)) :=
   (truncRecProp.{0, 0} isPropTrunc.{0}
@@ -365,11 +364,11 @@ theorem lim_upper_rounded (x : @Approximation.{1, 0} Cut closeness_cut) (r : Q) 
                (Q_shift_lt q r e t (fst (snd v))) (snd (snd w)))))
          (snd (snd v))))
 
-def cut_lim (x : @Approximation.{1, 0} Cut closeness_cut) : Cut :=
+def cut_lim (x : Approximation.{1, 0} closeness_cut) : Cut :=
   Cut_mk (lim_lower x) (lim_upper x) (lim_lower_inhabited x) (lim_upper_inhabited x)
     (lim_lower_rounded x) (lim_upper_rounded x) (lim_disjoint x) (lim_located x)
 
-def cut_lim_lower (x : @Approximation.{1, 0} Cut closeness_cut) (q : Q) :
+def cut_lim_lower (x : Approximation.{1, 0} closeness_cut) (q : Q) :
     (cut_lim x).lower q = lim_lower x q :=
   <i> lim_lower x q
 
@@ -392,7 +391,7 @@ theorem islimit_lower_2 (c d e a b h : Q) (ph : lt_Q zero_Q h) (ha : plus_Q a a 
 
 -- The HoTT Book's Theorem 11.2.12: a narrow interval around `x_d` (`cut_approx` of
 -- `Numbers.CutsApprox`) puts rational points of the limit on either side of it.
-theorem islimit_cut_lim (x : @Approximation.{1, 0} Cut closeness_cut) :
+theorem islimit_cut_lim (x : Approximation.{1, 0} closeness_cut) :
     IsApproxLimit.{1, 0} x (cut_lim x) :=
   fun e d =>
     let y : Cut := x.approximate d in
@@ -444,7 +443,7 @@ instance def isconstructivereals_cut :
 -- ============================================================================
 
 -- The constant approximation at a cut, its closeness that of the field.
-def const_cut (a : Cut) : @Approximation.{1, 0} Cut closeness_cut :=
+def const_cut (a : Cut) : Approximation.{1, 0} closeness_cut :=
   const_approximation.{1, 0} (ispremetric_cr.{1, 0, 0, 0} {{isconstructivereals_cut}}) a
 
 -- The limit of the constant approximation at the cut of zero has `- 3` in its lower cut and `3`
