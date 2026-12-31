@@ -1,0 +1,347 @@
+-- Origin: written for Feijoa. How many steps the rate limiter takes, for all requests together.
+--
+-- One request can take many steps: after a quiet time, all times of a client are old, and each has to be dropped.
+-- `limits_cost` says that all requests together take few. The proof saves credits: a request that puts a time into a
+-- queue pays for the step that will drop it. `bank` is what is saved in a state.
+--
+-- The rules are in the library: `Programs.QueueCost` for the queue, `Programs.AssocListCost` for the map,
+-- `Programs.ServiceCost` for the loop over the requests, and `Programs.Sums` for adding up.
+
+module ServiceExamples.LimiterCost
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Numbers.NatHierarchy
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.Steps
+import Programs.StepBounds
+import Programs.Credits
+import Programs.Sums
+import Programs.QueueCost
+import Programs.AssocListCost
+import Programs.ServiceCost
+import ServiceExamples.RateLimiter
+import ServiceExamples.LimiterSteps
+import ServiceExamples.LimiterParts
+
+-- 1. What each part costs
+
+def leq_rest (a b d : Nat) : Nat * Bool :=
+  tick 8 (match d with
+    | zero => tick 6 (bnd (1, fun (n : Nat) => (1, true)) (fun (t : Nat -> Nat * Bool) => t (sub b a)))
+    | succ _ => (1, false)
+    end)
+
+theorem leq_c_cost (a b : Nat) : leq (fst (leq_c a b)) 16 :=
+  match sub a b return (d. leq (fst (leq_rest a b d)) 16) with | zero => tt | succ _ => tt end
+
+theorem leq_c_right (a b : Nat) : snd (leq_c a b) = nat_leqb a b :=
+  let G : Nat -> Bool := fun d => snd (leq_rest a b d) in
+  by_test (nat_leqb a b)
+    (fun e =>
+      let p : sub a b = 0 := nat_sub_leq_zero a b (nat_leqb_leq a b e) in
+      trans (<i> G (p @ i)) (sym e))
+    (fun e =>
+      (match sub a b return (d. sub a b = d -> G d = nat_leqb a b) with
+       | zero => fun p => emptyRec _ (true_ne_false (trans (sym (leq_nat_leqb a b (leq_of_sub_zero a b p))) e))
+       | succ _ => fun _ => sym e
+       end) (<i> sub a b))
+
+def eq_rest (d f : Nat) : Nat * Bool := tick 15 (match d with | zero => tick 5 (zero_c f) | succ _ => (1, false) end)
+
+theorem zero_c_cost (n : Nat) : leq (fst (zero_c n)) 3 := match n with | zero => tt | succ _ => tt end
+
+theorem key_cost (k j : Nat) : leq (fst (test_c eq_c k j)) 23 :=
+  match sub k j return (d. leq (fst (eq_rest d (sub j k))) 23) with
+  | zero => zero_c_cost (sub j k)
+  | succ _ => tt
+  end
+
+def key_answer (d f : Nat) : Bool := match d with | zero => (match f with | zero => true | succ _ => false end) | succ _ => false end
+
+theorem key_answer_right (k : Nat) : Pi (j : Nat) -> key_answer (sub k j) (sub j k) = nat_eqb k j :=
+  match k with
+  | zero => fun j => match j with | zero => <i> true | succ _ => <i> false end
+  | succ k0 => fun j => match j with | zero => <i> false | succ j0 => key_answer_right k0 j0 end
+  end
+
+theorem key_right (k j : Nat) : snd (test_c eq_c k j) = nat_keys.eqb k j :=
+  let p : snd (test_c eq_c k j) = key_answer (sub k j) (sub j k) :=
+    match sub k j return (d. snd (eq_rest d (sub j k)) = key_answer d (sub j k)) with
+    | zero => match sub j k return (f. snd (zero_c f) = key_answer 0 f) with | zero => <i> true | succ _ => <i> false end
+    | succ _ => <i> false
+    end in
+  trans p (key_answer_right k j)
+
+theorem later_cost (clock t : Nat) : leq (fst (later_c clock t)) 27 :=
+  let L : Nat * Bool := leq_c clock t in
+  let K : Bool -> Nat * Nat := fun b => tick 2 (match b with | true => (3, t) | false => (3, clock) end) in
+  match snd L return (b. leq (fst (tick 6 (bnd (fst L, b) K))) 27) with
+  | true => leq_add_mono_r (fst L) 16 5 (leq_c_cost clock t)
+  | false => leq_add_mono_r (fst L) 16 5 (leq_c_cost clock t)
+  end
+
+theorem old_cost (window now t : Nat) : leq (fst (old_c window now t)) 35 :=
+  let L : Nat * Bool := leq_c (succ now) (add t window) in
+  let K : Bool -> Nat * Bool := fun b => tick 2 (match b with | true => (1, false) | false => (1, true) end) in
+  match snd L return (b. leq (fst (tick 3 (bnd (tick 13 (fst L, b)) K))) 35) with
+  | true => leq_add_mono_r (fst L) 16 3 (leq_c_cost (succ now) (add t window))
+  | false => leq_add_mono_r (fst L) 16 3 (leq_c_cost (succ now) (add t window))
+  end
+
+def no_time : Entry := (0, (nil, nil))
+
+def times_of (r : Option Entry) : Entry := match r with | inl v => v | inr _ => no_time end
+
+theorem find_cost (k : Nat) (m : List (Nat * Entry)) : leq (fst (find_c k m)) (add (mul (length m) 33) 31) :=
+  let L : Nat * Option Entry := look_c eq_c k m in
+  let n : Nat := mul (length m) 33 in
+  let K : Option Entry -> Nat * Entry := fun o => tick 2 (match o with | inl x => (1, x) | inr _ => tick 6 (3, (0, (nil, nil))) end) in
+  let h : leq (fst L) (add n 2) := look_cost eq_c 23 key_cost k m in
+  let env : List Nat := cons (fst L) (cons n nil) in
+  let l0 : Term := at 0 in
+  let n0 : Term := at 1 in
+  let k1 : Fact env := fact env l0 (plus n0 (lit 2)) h in
+  match snd L return (o. leq (fst (tick 6 (bnd (tick 12 (fst L, o)) K))) (add n 31)) with
+  | inl x => sums env k1 (plus (lit 18) (plus l0 (lit 3))) (plus n0 (lit 31)) (<i> true)
+  | inr _ => sums env k1 (plus (lit 18) (plus l0 (lit 11))) (plus n0 (lit 31)) (<i> true)
+  end
+
+theorem find_right (k : Nat) (m : List (Nat * Entry)) : snd (find_c k m) = times_of (look nat_keys k m) :=
+  let K : Option Entry -> Nat * Entry := fun o => tick 2 (match o with | inl x => (1, x) | inr _ => tick 6 (3, (0, (nil, nil))) end) in
+  let p : Pi (o : Option Entry) -> snd (K o) = times_of o := fun o => match o with | inl x => <i> x | inr _ => <i> no_time end in
+  trans (p (snd (look_c eq_c k m))) (<i> times_of (look_c_right nat_keys eq_c key_right k m @ i))
+
+theorem put_cost (k : Nat) (x : Entry) (m : List (Nat * Entry)) : leq (fst (put_c k x m)) (add 21 (add (mul (length m) 34) 20)) :=
+  alter_cost eq_c (fun (_ : Option Entry) => (4, some x)) 23 4 key_cost (fun _ => tt) k m
+
+theorem put_right (k : Nat) (x : Entry) (m : List (Nat * Entry)) : snd (put_c k x m) = alter nat_keys k (fun _ => some x) m :=
+  alter_c_right nat_keys eq_c (fun (_ : Option Entry) => (4, some x)) key_right k m
+
+-- 88 credits for each time that waits, and 6 more while it is in the second list of its queue.
+def saved (v : Entry) : Nat := held 88 (snd v)
+
+def bank (s : State) : Nat := credits saved (snd s)
+
+-- 2. One request
+
+-- The sums of a turn. The names are those of the parts of a step.
+theorem refused_sum (l f d e n n2 c b : Nat) (h1 : leq l 27) (h2 : leq f (add n 31)) (h3 : leq d 65) (h4 : leq e 21) (h5 : leq (add n n2) c) :
+    leq (add 1 (add (add 4 (add l (add 3 (add (add 6 (add f (add 15 d))) (add 4 (add e 8)))))) b)) (add (add 360 c) b) :=
+  let env : List Nat := cons l (cons f (cons d (cons e (cons n (cons n2 (cons c (cons b nil))))))) in
+  let L : Term := at 0 in let F : Term := at 1 in let D : Term := at 2 in let E : Term := at 3 in
+  let N : Term := at 4 in let N2 : Term := at 5 in let C : Term := at 6 in let B : Term := at 7 in
+  let k1 : Fact env := fact env L (lit 27) h1 in
+  let k2 : Fact env := both env k1 (fact env F (plus N (lit 31)) h2) in
+  let k3 : Fact env := both env k2 (fact env D (lit 65) h3) in
+  let k4 : Fact env := both env k3 (fact env E (lit 21) h4) in
+  let k5 : Fact env := both env k4 (fact env (plus N N2) C h5) in
+  sums env k5 (plus (lit 1) (plus (plus (lit 4) (plus L (plus (lit 3) (plus (plus (lit 6) (plus F (plus (lit 15) D))) (plus (lit 4) (plus E (lit 8))))))) B))
+    (plus (plus (lit 360) C) B) (<i> true)
+
+theorem allowed_sum (l f d e n n2 c b s p b1 y x r hf hb : Nat) (h1 : leq l 27) (h2 : leq f (add n 31)) (h3 : leq e 21) (h4 : leq (add n n2) c)
+    (h5 : leq (add d (add hf hb)) (add 65 x)) (h6 : leq (add s y) (add 16 (add hf (add 94 hb)))) (h7 : leq p (add 21 (add n2 20)))
+    (h8 : leq b1 (add y r)) (h9 : leq (add x r) b) :
+    leq (add 1 (add (add 4 (add l (add 3 (add (add 6 (add f (add 15 d))) (add 4 (add e (add 8 (add (add 3 (add (add 21 (add s 0)) p)) 0)))))))) b1))
+      (add (add 360 c) b) :=
+  let env : List Nat := cons l (cons f (cons d (cons e (cons n (cons n2 (cons c (cons b
+    (cons s (cons p (cons b1 (cons y (cons x (cons r (cons hf (cons hb nil))))))))))))))) in
+  let L : Term := at 0 in let F : Term := at 1 in let D : Term := at 2 in let E : Term := at 3 in
+  let N : Term := at 4 in let N2 : Term := at 5 in let C : Term := at 6 in let B : Term := at 7 in
+  let S : Term := at 8 in let P : Term := at 9 in let B1 : Term := at 10 in let Y : Term := at 11 in
+  let X : Term := at 12 in let R : Term := at 13 in let HF : Term := at 14 in let HB : Term := at 15 in
+  let k1 : Fact env := fact env L (lit 27) h1 in
+  let k2 : Fact env := both env k1 (fact env F (plus N (lit 31)) h2) in
+  let k3 : Fact env := both env k2 (fact env E (lit 21) h3) in
+  let k4 : Fact env := both env k3 (fact env (plus N N2) C h4) in
+  let k5 : Fact env := both env k4 (fact env (plus D (plus HF HB)) (plus (lit 65) X) h5) in
+  let k6 : Fact env := both env k5 (fact env (plus S Y) (plus (lit 16) (plus HF (plus (lit 94) HB))) h6) in
+  let k7 : Fact env := both env k6 (fact env P (plus (lit 21) (plus N2 (lit 20))) h7) in
+  let k8 : Fact env := both env k7 (fact env B1 (plus Y R) h8) in
+  let k9 : Fact env := both env k8 (fact env (plus X R) B h9) in
+  sums env k9 (plus (lit 1) (plus (plus (lit 4) (plus L (plus (lit 3) (plus (plus (lit 6) (plus F (plus (lit 15) D))) (plus (lit 4) (plus E
+      (plus (lit 8) (plus (plus (lit 3) (plus (plus (lit 21) (plus S (lit 0))) P)) (lit 0))))))))) B1))
+    (plus (plus (lit 360) C) B) (<i> true)
+
+-- The queue of a client is settled and has no more than `limit` times.
+def Within (limit : Nat) (v : Entry) : U 0 := Settled (snd v) * leq (fst v) limit
+
+-- What holds of every state. `cs` has the clients that may come.
+def Inv (limit : Nat) (cs : List Nat) (s : State) : U 0 :=
+  (once nat_keys (snd s) = true) * (Every nat_keys (Within limit) (snd s) * KeysIn nat_keys cs (snd s))
+
+-- The clock after a request, what the map has for its client, and what is left of that when the old times are dropped.
+def now_of (r : Request) (s : State) : Nat := snd (later_c (fst s) (snd r))
+def before_of (r : Request) (s : State) : Entry := snd (find_c (fst r) (snd s))
+def dropped_of (window : Nat) (r : Request) (s : State) : Nat * Entry :=
+  drop_c (old_c window (now_of r s)) (fst (before_of r s)) (snd (before_of r s))
+
+theorem size_leq (limit : Nat) (cs : List Nat) (s : State) (inv : Inv limit cs s) :
+    leq (mul (length (snd s)) 67) (mul (length cs) 67) :=
+  leq_mul_mono_l (length (snd s)) (length cs) 67 (length_keys nat_keys cs (snd s) (fst inv) (snd (snd inv)))
+
+theorem before_within (limit : Nat) (cs : List Nat) (r : Request) (s : State) (inv : Inv limit cs s) :
+    Within limit (before_of r s) :=
+  let k : Nat := fst r in
+  let m : List (Nat * Entry) := snd s in
+  transport (Within limit) (sym (find_right k m))
+    (by_option (look nat_keys k m)
+      (fun v e => transport (fun (o : Option Entry) => Within limit (times_of o)) (sym e) (fst (snd inv) k v e))
+      (fun e => transport (fun (o : Option Entry) => Within limit (times_of o)) (sym e) ((settled_nil, tt) : Within limit no_time)))
+
+-- What the client's queue holds, and the rest.
+theorem bank_split (r : Request) (s : State) :
+    bank s = add (saved (before_of r s)) (credits saved (remove nat_keys (fst r) (snd s))) :=
+  let k : Nat := fst r in
+  let m : List (Nat * Entry) := snd s in
+  let R : Nat := credits saved (remove nat_keys k m) in
+  let p : Pi (o : Option Entry) -> credits_of saved o = saved (times_of o) := fun o =>
+    match o with | inl v => <i> saved v | inr _ => <i> 0 end in
+  let q : credits_of saved (look nat_keys k m) = saved (before_of r s) :=
+    trans (p (look nat_keys k m)) (<i> saved (sym (find_right k m) @ i)) in
+  trans (credits_split nat_keys saved k m) (<i> add (q @ i) R)
+
+-- The end of a step, when the test says `b`.
+def answer_c (r : Request) (s : State) (now : Nat) (x : Entry) (b : Bool) : Nat * (State * Reply) :=
+  match b with
+  | true => tick 8 (bnd (tick 3 (bnd (add_time_c now x) (fun (y : Entry) => put_c (fst r) y (snd s)))) (fun (m : List (Nat * Entry)) =>
+      (0, ((now, m), allowed))))
+  | false => (8, ((now, snd s), refused))
+  end
+
+section Step
+variable (limit window : Nat) (cs : List Nat) (r : Request) (s : State)
+include limit window r s
+
+def step_after (b : Bool) : Nat * (State * Reply) :=
+  let now : Nat := now_of r s in
+  let D : Nat * Entry := dropped_of window r s in
+  tick 4 (bnd (fst (later_c (fst s) (snd r)), now) (fun (_ : Nat) =>
+    tick 3 (bnd (tick 6 (bnd (find_c (fst r) (snd s)) (fun (_ : Entry) => tick 15 D))) (fun (x : Entry) =>
+      tick 4 (bnd (fst (less_c limit (fst x)), b) (answer_c r s now x))))))
+
+include cs
+
+-- What `run_costs` asks of a step.
+def Turn (b : Bool) : U 0 :=
+  let a : Nat * (State * Reply) := step_after limit window r s b in
+  leq (add 1 (add (fst a) (bank (fst (snd a))))) (add (add 360 (mul (length cs) 67)) (bank s)) * Inv limit cs (fst (snd a))
+
+variable (inv : Inv limit cs s)
+include inv
+
+-- If a time had been dropped, there would be room for this request. So nothing was dropped, and the state stays.
+theorem refused_turn (e : nat_leqb (succ (fst (snd (dropped_of window r s)))) limit = false) : Turn limit window cs r s false :=
+  let k : Nat := fst r in
+  let m : List (Nat * Entry) := snd s in
+  let x : Entry := before_of r s in
+  let now : Nat := now_of r s in
+  let D : Nat * Entry := dropped_of window r s in
+  let W : Within limit x := before_within limit cs r s inv in
+  let facts := drop_facts (old_c window now) 35 (old_cost window now) (fst x) (snd x) (fst W) in
+  let few : leq (fst D) 65 :=
+    match snd facts with
+    | inl l =>
+        emptyRec _ (true_ne_false (trans (sym (leq_nat_leqb (succ (fst (snd D))) limit
+          (leq_trans (succ (fst (snd D))) (fst x) limit l (snd W)))) e))
+    | inr p => snd p
+    end in
+  let n : Nat := mul (length m) 33 in
+  let al : Nat := fst (later_c (fst s) (snd r)) in
+  let af : Nat := fst (find_c k m) in
+  let ae : Nat := fst (less_c limit (fst (snd D))) in
+  let size : leq (add n (mul (length m) 34)) (mul (length cs) 67) :=
+    transport (fun (z : Nat) => leq z (mul (length cs) 67)) (nat_dist_l (length m) 33 34) (size_leq limit cs s inv) in
+  (refused_sum al af (fst D) ae n (mul (length m) 34) (mul (length cs) 67) (bank s) (later_cost (fst s) (snd r)) (find_cost k m) few
+      (leq_c_cost (succ (fst (snd D))) limit) size, inv)
+
+variable (known : InList (fst r) cs)
+include known
+
+-- The new time comes with its credits. What the client's queue held pays for the times that were dropped.
+theorem allowed_turn (e : nat_leqb (succ (fst (snd (dropped_of window r s)))) limit = true) : Turn limit window cs r s true :=
+  let k : Nat := fst r in
+  let m : List (Nat * Entry) := snd s in
+  let o : once nat_keys m = true := fst inv in
+  let x : Entry := before_of r s in
+  let now : Nat := now_of r s in
+  let D : Nat * Entry := dropped_of window r s in
+  let W : Within limit x := before_within limit cs r s inv in
+  let facts := drop_facts (old_c window now) 35 (old_cost window now) (fst x) (snd x) (fst W) in
+  let f : List Nat := fst (snd (snd D)) in
+  let b : List Nat := snd (snd (snd D)) in
+  let S : Nat * Waiting := settle_c f (cons now b) in
+  let y : Entry := (succ (fst (snd D)), snd S) in
+  let P : Nat * List (Nat * Entry) := put_c k y m in
+  let m1 : List (Nat * Entry) := alter nat_keys k (fun _ => some y) m in
+  let p : snd P = m1 := put_right k y m in
+  let R : Nat := credits saved (remove nat_keys k m) in
+  let p1 : credits saved (snd P) = add (saved y) R := trans (<i> credits saved (p @ i)) (credits_put nat_keys saved k y m o) in
+  let p2 : bank s = add (saved x) R := bank_split r s in
+  let good : Within limit y := (settle_settled f (cons now b), nat_leqb_leq (succ (fst (snd D))) limit e) in
+  let inv1 : Inv limit cs (now, m1) :=
+    (once_alter nat_keys k (fun _ => some y) m o,
+      (every_put nat_keys (Within limit) k y m o good (fst (snd inv)), keys_put nat_keys cs k y m o known (snd (snd inv)))) in
+  let n : Nat := mul (length m) 33 in
+  let n2 : Nat := mul (length m) 34 in
+  let al : Nat := fst (later_c (fst s) (snd r)) in
+  let af : Nat := fst (find_c k m) in
+  let ae : Nat := fst (less_c limit (fst (snd D))) in
+  let size : leq (add n n2) (mul (length cs) 67) :=
+    transport (fun (z : Nat) => leq z (mul (length cs) 67)) (nat_dist_l (length m) 33 34) (size_leq limit cs s inv) in
+  let c1 : leq (add (fst D) (add (mul (length f) 88) (mul (length b) 94))) (add 65 (saved x)) :=
+    drop_costs (old_c window now) 35 (old_cost window now) (fst x) (snd x) (fst W) in
+  let c2 : leq (add (fst S) (saved y)) (add 16 (add (mul (length f) 88) (add 94 (mul (length b) 94)))) := settle_costs 88 f (cons now b) in
+  let c3 : leq (credits saved (snd P)) (add (saved y) R) :=
+    transport (fun (z : Nat) => leq (credits saved (snd P)) z) p1 (leq_refl (credits saved (snd P))) in
+  let c4 : leq (add (saved x) R) (bank s) := transport (fun (z : Nat) => leq z (bank s)) p2 (leq_refl (bank s)) in
+  (allowed_sum al af (fst D) ae n n2 (mul (length cs) 67) (bank s) (fst S) (fst P) (credits saved (snd P)) (saved y) (saved x) R
+      (mul (length f) 88) (mul (length b) 94) (later_cost (fst s) (snd r)) (find_cost k m) (leq_c_cost (succ (fst (snd D))) limit) size
+      c1 c2 (put_cost k y m) c3 c4,
+   transport (fun (z : List (Nat * Entry)) => Inv limit cs (now, z)) (sym p) inv1)
+
+theorem step_turn : Turn limit window cs r s (snd (less_c limit (fst (snd (dropped_of window r s))))) :=
+  let n : Nat := fst (snd (dropped_of window r s)) in
+  let p : nat_leqb (succ n) limit = snd (less_c limit n) := sym (leq_c_right (succ n) limit) in
+  transport (Turn limit window cs r s) p
+    (by_test (nat_leqb (succ n) limit)
+      (fun e => transport (Turn limit window cs r s) (sym e) (allowed_turn limit window cs r s inv known e))
+      (fun e => transport (Turn limit window cs r s) (sym e) (refused_turn limit window cs r s inv e)))
+end Step
+
+-- 3. All requests
+
+def Known_client (cs : List Nat) (r : Request) : U 0 := InList (fst r) cs
+
+theorem step_costs (limit window : Nat) (cs : List Nat) : StepCosts (step_c limit window) (Known_client cs) (Inv limit cs) bank (add 360 (mul (length cs) 67)) :=
+  fun r known s inv => step_turn limit window cs r s inv known
+
+theorem start_inv (limit : Nat) (cs : List Nat) : Inv limit cs (0, nil) :=
+  let none_there : Every nat_keys (Within limit) nil := fun j v e => emptyRec _ (some_ne_none (sym e)) in
+  ((<i> true), (none_there, fun j f => emptyRec _ (true_ne_false f)))
+
+-- `cs` is any list with all clients of `l` in it. So with `c` clients, `n` requests take at most `n * (383 + 67 * c) + 36`
+-- steps. The part `67 * c` is the way through the map, which is a list here. Neither `limit` nor `window` is in the bound:
+-- a time is looked at when it is dropped, and one more time for each request.
+theorem limits_cost (limit window : Nat) (cs : List Nat) (l : List Request) (known : for_all (Known_client cs) l) :
+    leq (fst (limits_list_steps limit window l)) (add (mul (length l) (add 383 (mul (length cs) 67))) 36) :=
+  let n : Nat := mul (length l) (add 383 (mul (length cs) 67)) in
+  let r : Nat * List Reply := bnd (run_c (step_c limit window) l (0, nil)) (fun (h : List Reply -> Nat * List Reply) => h nil) in
+  let h : leq (fst r) (add n 15) :=
+    run_costs (step_c limit window) (Known_client cs) (Inv limit cs) bank (add 360 (mul (length cs) 67))
+      (step_costs limit window cs) l known (0, nil) (start_inv limit cs) nil in
+  let p : fst (limits_list_steps limit window l) = add 21 (fst r) := <i> fst (limits_parts limit window l @ i) in
+  let q : leq (add 21 (fst r)) (add n 36) := transport (fun (z : Nat) => leq (add 21 (fst r)) z) (nat_add_swap 21 n 15) h in
+  transport (fun (z : Nat) => leq z (add n 36)) (sym p) q
+
+-- For a fixed list of clients, the program is linear in the number of requests.
+theorem limits_linear (limit window : Nat) (cs : List Nat) :
+    GrowsLike (fun n => n) (fun (x : Sigma (l : List Request) * for_all (Known_client cs) l) => length (fst x))
+      (fun x => fst (limits_list_steps limit window (fst x))) :=
+  (add 383 (mul (length cs) 67), (36, fun x => limits_cost limit window cs (fst x) (snd x)))

@@ -16,6 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 FEIJOA = str(pathlib.Path(sys.argv[1]).resolve())
 QUEUE = "examples/program_cost/Queue.fj"
 
+SERVICES = "examples/services/Runs.fj"
+LIMITER = ("--entry", "ServiceExamples.Runs.limits_list", "--steps-module", "ServiceExamples.LimiterSteps")
+
 def feijoa(file, *args, roots=(), command="extract"):
     dirs = [a for r in ("lib", *roots) for a in ("--root", str(r))]
     return subprocess.run([FEIJOA, command, *dirs, str(file), *args], capture_output=True, text=True, timeout=300)
@@ -136,6 +139,7 @@ with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor(os.cpu_count()) as p
     sizes = {(f, n): pool.submit(text_size, tmp, f"{f.__name__.capitalize()}{n}", f(n)) for f in (chain, powers) for n in (10, 20, 40)}
     long = pool.submit(long_chain, tmp)
     queue = pool.submit(feijoa, QUEUE, "--entry", ENTRY, "--steps-module", "CostExamples.QueueSteps")
+    limiter = pool.submit(feijoa, SERVICES, *LIMITER, roots=["examples/services"])
     for case, t in zip(CASES, trips):
         print(f"  {case[1]:42} {t.result():>7} steps, counted by its generated function")
     for t in refusals:
@@ -143,6 +147,8 @@ with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor(os.cpu_count()) as p
     for text in (STEPS, long.result()):
         assert "@bnd " in text and not UNTYPED.search(text), UNTYPED.search(text)
     assert ok(queue.result()) == STEPS, "write examples/program_cost/QueueSteps.fj again (examples/program_cost/README.md)"
+    assert ok(limiter.result()) == pathlib.Path("examples/services/LimiterSteps.fj").read_text(), \
+        "write examples/services/LimiterSteps.fj again (examples/services/README.md)"
     for f in (chain, powers):
         a, b, c = (sizes[f, n].result() for n in (10, 20, 40))
         assert c - b <= 2.5 * (b - a), (f.__name__, a, b, c)

@@ -12,8 +12,8 @@
 -- What is proved, for every map, every queue and all requests:
 -- * The program gives the same replies as the specification (`limiter_right`), on bytes too (`limiter_server_right`).
 -- * No client gets more than `limit` allowed requests in any window (`at_most_limit`).
--- It is not proved how much time and memory the program takes. The comment at `step` gives a reason why it is fast,
--- not a theorem. The program never forgets a client, so its map grows with the number of clients.
+-- `LimiterCost.fj` bounds the steps for one choice of the map and the queue. How much memory the program takes is not
+-- proved. It never forgets a client, so its map grows with the number of clients.
 
 module ServiceExamples.RateLimiter
 
