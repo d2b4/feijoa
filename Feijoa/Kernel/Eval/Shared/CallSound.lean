@@ -24,7 +24,7 @@ theorem Env.refs_mono {k : Nat} {ρ : Env d n k} {need need' a : Nat}
   exact ρ.refs_get need' i hi (hb i h1) (by rw [h2]; rfl)
 
 /-- A term under a binder reads the new entry and what the binder reads. -/
-theorem Env.refs_cons {k l : Nat} {ρ : Env d n k} {x : Arg d n} {t : Tm d (n + (k + 1))} {a : Nat}
+theorem Env.refs_cons {k l m : Nat} {ρ : Env d n k} {x : Arg d n} {t : Tm d m} {a : Nat}
     (h : (ρ.cons x).Refs (t.used l (k + 1)) a) : x.Refs a ∨ ρ.Refs (t.used (l + 1) k) a := by
   rcases h with ⟨_, h⟩ | h
   · exact .inl h
