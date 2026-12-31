@@ -27,8 +27,8 @@ theorem t : Path Bool (f 20) false := <i> false
 | | 200 | over 30 s | 0.00 s |
 | `finite_enumeration_repeats`, the library's search for a repeated value | 15 | 2.3 s, 1.3 GB | 0.0 s, 60 MB |
 | | 17 | 6.5 s, 5.4 GB | 0.0 s, 60 MB |
-| | 40 | not run | 0.5 s, 84 MB |
-| | 60 | not run | 3.5 s, 170 MB |
+| | 40 | not run | 0.7 s, 84 MB |
+| | 60 | not run | 4.1 s, 166 MB |
 
 Processor time of one run each on a 4-core cloud worker. For the search, the time that its imports take is subtracted, 1.9 s now and 1.8 s with the trial. That figure varies by about 0.3 s. The memory includes the imports, which take 41 MB now and 58 MB with the trial. It ran at the default step limit. The first two programs ran with `--fuel 200000`. Lean's kernel checks `f 1000` in about 0.2 s beyond starting up, and `f 4000` in 2.4 s ([file](../experiments/shared-evaluation/LeanKernel.lean)).
 
@@ -42,7 +42,7 @@ This serves anyone who states what a program returns and lets the checker comput
 
 **One value for each definition.** The table also keeps the value of each definition that was unfolded, one for each choice of universe levels, as in Rocq. Without this, a chain of definitions that each use the one before twice still doubles in time ([issue 636](https://github.com/d2b4/feijoa/issues/636)).
 
-**Dropping cells.** Without more, the table would keep a cell for each step until the evaluation ends, and a computation of a few seconds would need gigabytes. So when the table is full, the evaluator looks for the cells that are still in use and gives the places of the others to new cells. This is a *collection*. It starts from the values of the definitions and from what the steps under way still need, which the evaluator passes along as a list, and follows references from there. No cell moves. The next collection comes when the table has about twice as many cells as were in use, so collections cost a fixed share of the time. The systems [below](#what-others-do) need no collection of their own, because the memory manager of their language sees which values are in use. Lean's does not see it through the numbers of cells.
+**Dropping cells.** Without more, the table would keep a cell for each step until the evaluation ends, and a computation of a few seconds would need gigabytes. So when the table is full, the evaluator looks for the cells that are still in use and gives the places of the others to new cells. This is a *collection*. It starts from the values of the definitions and from what the steps under way still need, which the evaluator passes along as a list, and follows references from there. No cell moves. The next collection comes when the table has about twice as many cells as were in use, and later if this one had many waiting steps to look at. So the cost of following references is a fixed share of the time. The systems [below](#what-others-do) need no collection of their own, because the memory manager of their language sees which values are in use. Lean's does not see it through the numbers of cells.
 
 **What counts as in use.** Following every reference would keep too much. Three rules prevent that. Before the trial had them, [programs](../research-log/2026-12-30-shared-evaluation.md) that need about 20 MB today took one to four gigabytes:
 
@@ -50,7 +50,7 @@ This serves anyone who states what a program returns and lets the checker comput
 2. A cell that has its value does not need the term that it came from. Neither does a cell whose value is being computed.
 3. The result is a term, and may have to mention a cell in the form that it had before. If that was dropped, the evaluator starts again and keeps what was missing, and what that refers to. After three tries it keeps every term. Only evaluations with more than 16,384 cells in use drop terms. No evaluation in the library is that large, so none starts again there.
 
-Agda's evaluator follows the second rule: it empties a cell while computing its value, and then overwrites it. It has code for the first, but [does not use it](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Reduce/Fast.hs#L775-L790) except for closed terms, because doing this at each step "costs 50% on some benchmarks". Here it happens only in a collection.
+Agda's evaluator follows the second rule: it empties a cell while computing its value, and then overwrites it. It has code for the first, but [does not use it](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Reduce/Fast.hs#L775-L790) except for closed terms, because doing this at each step "costs 50% on some benchmarks". Here it happens only in a collection. Finding the variables means reading the whole term. The first collection that meets a waiting step or a cell does this, and later ones remember the answer. So each step pays at most once for the size of its term. Today's evaluator pays that too, because it copies the term ([measurements](#costs)).
 
 **What runs in the environment:** functions, pairs, paths applied to a point, and the recursors of `Bool`, `Nat`, sums and lists. The eliminators of truncations, quotients and pushouts run there on a point constructor. A recursor gives its step a cell for the recursive result. A constructor keeps its arguments as cells, so that two uses of a pair share the parts.
 
@@ -144,19 +144,27 @@ So the fast checkers either evaluate in an environment or remember results. Of t
 - **Proofs.** The evaluator and its proofs of soundness and monotonicity are about 4,500 lines. The old ones stay, and the new evaluator and its three proofs come on top. The model suggests one to three thousand lines more. That is a guess.
 - **Two evaluators in the code.** A new type former needs a rule in the old evaluator, and a line in the new one if it should share.
 - **Programs that share nothing get slower,** by up to 5 times in our tests ([below](#where-sharing-costs-time)).
-- **The library takes the same time.** Its 176 modules, from source and side by side, took 87 s with the trial and 89 s without, and in a second run 96 s and 95 s. The output is the same.
+- **The library takes about the same time.** Its 176 modules, from source and side by side, took 91 s to 100 s with the trial in four runs, and 87 s to 98 s without. The means are 95 s and 92 s. The output is the same.
 - **Memory follows what is in use, not the number of steps,** and is a few times what it is today:
 
   | Program | Now | Trial, dropping cells only after each part | Trial |
   | --- | ---: | ---: | ---: |
-  | Reverse a list of 4,000 twice | 21 MB | 4,203 MB | 50 MB |
-  | Sort a list of 4,000 | 25 MB | not run | 81 MB |
-  | Read a list of 4,000 to its end, and then an element | 21 MB | not run | 50 MB |
-  | A property of every number below 4,000 | 19 MB | 22 MB | 32 MB |
-  | The same with sums in place of truth values | 19 MB | 36 MB | 31 MB |
-  | A recursion 100,000 deep | 124 MB | 197 MB | 230 MB |
-  | Search among 60 values | not run | 844 MB | 170 MB |
-  | Search among 100 values | not run | 5,715 MB | 630 MB |
+  | Reverse a list of 4,000 twice | 21 MB | 4,203 MB | 51 MB |
+  | Sort a list of 4,000 | 25 MB | not run | 83 MB |
+  | Read a list of 4,000 to its end, and then an element | 22 MB | not run | 51 MB |
+  | A property of every number below 4,000 | 19 MB | 22 MB | 30 MB |
+  | The same with sums in place of truth values | 19 MB | 36 MB | 30 MB |
+  | A recursion 100,000 deep | 124 MB | 197 MB | 238 MB |
+  | Search among 60 values | not run | 844 MB | 166 MB |
+  | Search among 100 values | not run | 5,715 MB | 628 MB |
+- **Large terms cost less than today.** Today's evaluator copies the term of each step, and the new one reads it at most once. `J` is a term of 1,024 parts, 25 KB of source, that reads two variables and is never evaluated:
+
+  | Program | Now | Trial |
+  | --- | ---: | ---: |
+  | 2,000 steps, each with `J` in a branch, wait for a loop of 200,000 steps | 0.84 s, 925 MB | 0.84 s, 209 MB |
+  | A loop of 200,000 steps with `J` in a branch | over 60 s | 0.26 s, 207 MB |
+
+  The review found that the first program took 35 s in an earlier version, because each collection read the terms of all waiting steps again.
 
 - **More proofs for the collection.** `fair_of_kept` took 60 lines in the model. The collection of the trial has about 120 lines of code, with 55 more to find the variables that a term reads. Their proofs come on top.
 - **The stack at a raised step limit.** Each step takes more of it. With `--fuel` at 100 million, a recursion 550,000 deep checks and one 600,000 deep overflows the stack. Today 1,000,000 checks and 1,400,000 overflows. A fix of issue 640 has to use the new number.
@@ -165,23 +173,23 @@ So the fast checkers either evaluate in an environment or remember results. Of t
 
 | Program, nothing used twice | Now | Trial with `Thunk` | Trial |
 | --- | ---: | ---: | ---: |
-| Append 1,000 elements at the end of a list, one by one, and count them | 0.04 s | 0.34 s | 0.17 s |
-| The same with 4,000 | 0.80 s | 6.5 s | 3.4 s |
-| 100,000 steps, a truth value carried along | 0.11 s | 0.38 s | 0.19 s |
-| 100,000 steps, the recursive result used once | 0.07 s | 0.16 s | 0.14 s |
-| Two calls on different arguments, 17 deep | 0.28 s | 0.09 s | 0.08 s |
-| A property of every number below 4,000 | 8.4 s | not run | 17.1 s |
-| Reverse a list of 4,000 twice | 6.2 s | not run | 15.7 s |
-| Sort a list of 4,000 | 6.2 s | not run | 20.9 s |
-| Read a list of 4,000 to its end, and then an element | 6.7 s | not run | 24.6 s |
+| Append 1,000 elements at the end of a list, one by one, and count them | 0.04 s | 0.34 s | 0.20 s |
+| The same with 4,000 | 0.80 s | 6.5 s | 3.5 s |
+| 100,000 steps, a truth value carried along | 0.11 s | 0.38 s | 0.20 s |
+| 100,000 steps, the recursive result used once | 0.07 s | 0.16 s | 0.16 s |
+| Two calls on different arguments, 17 deep | 0.28 s | 0.09 s | 0.10 s |
+| A property of every number below 4,000 | 8.1 s | not run | 18.9 s |
+| Reverse a list of 4,000 twice | 6.4 s | not run | 15.0 s |
+| Sort a list of 4,000 | 5.9 s | not run | 21.1 s |
+| Read a list of 4,000 to its end, and then an element | 5.9 s | not run | 26.9 s |
 
-Processor time, the best of three runs, and one run for the last four rows. The version with `Thunk` was measured on an earlier occasion. In the first six rows, the number of steps is the same in all columns. In the last row, the trial evaluates again. Appending and the last four rows are quadratic in all of them.
+Processor time, the best of three runs. The version with `Thunk` was measured on an earlier occasion. In the first six rows, the number of steps is the same in all columns. In the last row, the trial evaluates again. Appending and the last four rows are quadratic in all of them.
 
-**Where the time goes.** To keep a result, a step has to make objects that a plain substitution does not make. By the checker's own count (`--stats`), a step of appending makes 20 objects, and 4 with the present evaluator. Before we added collections, about half of the trial's instructions in this program made and freed objects.
+**Where the time goes.** To keep a result, a step has to make objects that a plain substitution does not make. By the checker's own count (`--stats`), a step of appending makes 21 objects, and 4 with the present evaluator. Before we added collections, about half of the trial's instructions in this program made and freed objects.
 
 **Sharing only what is used more than once** would help little here. In `cons h (app t ys)`, the recursive result is written once. But it goes into a list cell, and whoever takes that apart twice uses it twice. Leaving it unshared is the doubling again, in the program with pairs for example. One occurrence is enough only where the step needs the result at once, as in `not (f k)`, which costs 2 times and not 5. Reading each step for that adds a rule to the proofs, so we leave it as a later improvement. We did not try it.
 
-**Which real terms are slower.** Few, and by little. Checking all modules of the library again, one at a time and without elaborating them, takes 23.9 s in place of 22.6 s. The largest loss that we found is 0.4 s on 1.3 s (`Numbers.CutsMinMax`), and the largest gain is 0.7 s of 1.1 s (`Foundations.Circle`). The slow case is a proof by computation that takes a list or number apart one constructor at a time over many steps. The comparison then starts again from a term at each constructor. [Comparing values in the environment](#alternatives) would remove those restarts.
+**Which real terms are slower.** Few, and by little. Checking all modules of the library again, one at a time and without elaborating them, takes 23.1 s in place of 22.2 s. The largest loss that we found is 0.4 s on 1.3 s (`Numbers.CutsMinMax`), and the largest gain is 0.6 s of 1.0 s (`Foundations.Circle`). The slow case is a proof by computation that takes a list or number apart one constructor at a time over many steps. The comparison then starts again from a term at each constructor. [Comparing values in the environment](#alternatives) would remove those restarts.
 
 ## How to build it
 

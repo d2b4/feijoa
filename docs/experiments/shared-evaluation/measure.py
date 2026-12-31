@@ -42,6 +42,24 @@ def lets(n):
             + "".join(f"let x{i} := sub x{i - 1} x{i - 1} in " for i in range(1, n)) + f"x{n - 1}\n")
 
 
+EVEN = """def neg (b : Bool) : Bool := match b with | true => false | false => true end
+def andb (a b : Bool) : Bool := match a with | true => b | false => false end
+def add (a b : Nat) : Nat := match a with | zero => b | succ k => succ (add k b) end
+def even (n : Nat) : Bool := match n with | zero => true | succ k => neg (even k) end
+def count (n : Nat) (acc : Bool) : Bool :=
+  match n with
+  | zero => acc
+  | succ k => (match acc with | true => count k false | false => count k true end)
+  end
+"""
+
+
+def large(n):
+    """A term of n parts that reads the variables k and x."""
+    return "even (add k x)" if n == 1 else f"andb ({large(n // 2)}) ({large(n - n // 2)})"
+
+
+
 PROGRAMS = {
     # The recursive result, a truth value, used twice.
     "twice": (XOR + "def f (n : Nat) : Bool := match n with | zero => true | succ k => nxor (f k) (f k) end\n",
@@ -102,6 +120,14 @@ PROGRAMS = {
     "read twice": (APPEND + LISTS + "def full (xs : List Nat) : List Nat :="
                    " match nth xs 1000000 with | zero => xs | succ k => nil end\n",
                    lambda n: f"Path Nat (nth (full (rev (rev (upto {n})))) 5) {n - 6} := <i> {n - 6}"),
+    # Terms of n parts that are never evaluated. In the first, 2,000 steps with such a term wait for a loop
+    # of 200,000 steps. In the second, the loop itself has the term in each step. They need --fuel 1000000.
+    "large waiting": (lambda n: EVEN + "def g (n : Nat) (x : Nat) : Bool := match n with | zero => count 200000 true"
+                      " | succ k => (match g k x with | true => true | false => " + large(n) + " end) end\n",
+                      lambda n: "Path Bool (g 2000 3) true := <i> true"),
+    "large loop": (lambda n: EVEN + "def f (n : Nat) (acc : Bool) (x : Nat) : Bool := match n with | zero => true"
+                   " | succ k => (match acc with | true => f k true x | false => " + large(n) + " end) end\n",
+                   lambda n: "Path Bool (f 200000 true 3) true := <i> true"),
     # These two show what bounds the depth. With the default --fuel they should end with OUT_OF_FUEL, and
     # not with an overflow of the stack. h n applies neg 2^n times, each to a result not computed yet.
     "nested": ("def neg (b : Bool) : Bool := match b with | true => false | false => true end\n"
@@ -172,7 +198,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
         results = pool.map(lambda j: run(j[3], j[0], j[1], a.fuel, a.limit, lib), jobs)
         for (name, size, label, _), result in zip(jobs, results):
-            print(f"{name:12}{size:6}  {label:8}{result}", flush=True)
+            print(f"{name:13}{size:6}  {label:8}{result}", flush=True)
 
 
 if __name__ == "__main__":

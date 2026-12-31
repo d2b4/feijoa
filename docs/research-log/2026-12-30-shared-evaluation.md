@@ -23,17 +23,17 @@
   | `lets`, each used twice | 20 | 1.54 s | 0.00 s |
   | | 200 | over 30 s | 0.03 s, 18 MB |
   | `number lets` | 20 | 3.63 s, 182 MB | 5.74 s, 184 MB |
-  | | 22 | 15.4 s, 686 MB | 21.6 s, 687 MB |
+  | | 22 | 15.4 s, 686 MB | 23.3 s, 687 MB |
 
   Programs that use nothing twice, the best of three runs, `--fuel 2000000`. The third trial was measured on an earlier occasion:
 
   | Program | Size | Now | Third trial | Trial |
   | --- | ---: | ---: | ---: | ---: |
-  | `append` | 1,000 | 0.04 s | 0.34 s | 0.17 s |
-  | | 4,000 | 0.80 s | 6.5 s | 3.38 s |
-  | `carry` | 100,000 | 0.11 s, 83 MB | 0.38 s | 0.19 s, 208 MB |
-  | `parity` | 100,000 | 0.07 s, 124 MB | 0.16 s | 0.14 s, 230 MB |
-  | `branch` | 17 | 0.28 s, 14 MB | 0.09 s | 0.08 s, 18 MB |
+  | `append` | 1,000 | 0.04 s | 0.34 s | 0.20 s |
+  | | 4,000 | 0.80 s | 6.5 s | 3.45 s |
+  | `carry` | 100,000 | 0.11 s, 83 MB | 0.38 s | 0.20 s, 212 MB |
+  | `parity` | 100,000 | 0.07 s, 124 MB | 0.16 s | 0.16 s, 238 MB |
+  | `branch` | 17 | 0.28 s, 14 MB | 0.09 s | 0.10 s, 18 MB |
 
   The first trial took 0.83 s and 16.3 s for `append`, the fourth 0.11 s and 2.53 s, and the fifth 0.16 s and 3.78 s.
 
@@ -41,41 +41,41 @@
 
   | Values | Now | Trial |
   | ---: | ---: | ---: |
-  | imports alone | 1.91 s, 41 MB | 1.80 s, 58 MB |
-  | 11 | 2.03 s, 111 MB | 1.86 s, 58 MB |
-  | 15 | 4.24 s, 1,349 MB | 1.78 s, 60 MB |
-  | 17 | 8.38 s, 5,436 MB | 1.55 s, 60 MB |
-  | 40 | not run | 2.25 s, 84 MB |
-  | 60 | not run | 5.25 s, 170 MB |
-  | 100 | not run | 30.6 s, 630 MB |
+  | imports alone | 1.91 s, 41 MB | 1.82 s, 58 MB |
+  | 11 | 2.03 s, 111 MB | 1.80 s, 58 MB |
+  | 15 | 4.24 s, 1,349 MB | 1.88 s, 60 MB |
+  | 17 | 8.38 s, 5,436 MB | 1.93 s, 60 MB |
+  | 40 | not run | 2.57 s, 84 MB |
+  | 60 | not run | 5.92 s, 166 MB |
+  | 100 | not run | 31.4 s, 628 MB |
 
   Imports alone took 1.65 s to 1.97 s in three runs of the trial.
 
-  `lib/Lib.fj` from source, side by side: 88.6 s now and 87.3 s with the trial, then 95.1 s and 96.3 s, with the same output of 3,725 lines. Peak memory 284 MB and 294 MB.
+  `lib/Lib.fj` from source, side by side, four times: 89.0, 86.6, 96.1 and 97.5 s now, and 92.3, 95.9, 91.2 and 99.5 s with the trial, with the same output of 3,725 lines. Peak memory 284 MB and 294 MB.
 - **Memory, found in the fourth review:** the fourth trial kept every cell until the evaluation ended, so its memory grew with the number of steps. The review found it with `loop`. `sum loop` has sums in place of truth values:
 
   | Program | Size | Now | Fourth trial | Fifth trial | Trial |
   | --- | ---: | ---: | ---: | ---: | ---: |
-  | `loop` | 2,000 | 1.67 s, 17 MB | 3.16 s, 968 MB | 3.16 s, 18 MB | 3.96 s, 23 MB |
-  | | 4,000 | 8.36 s, 19 MB | 17.1 s, 3,815 MB | 15.4 s, 22 MB | 17.1 s, 32 MB |
-  | | 8,000 | 38.7 s, 23 MB | not run | 61.4 s, 30 MB | 94.9 s, 41 MB |
-  | `sum loop` | 2,000 | 3.11 s, 17 MB | 3.40 s, 906 MB | 3.70 s, 27 MB | 4.49 s, 23 MB |
-  | | 4,000 | 11.0 s, 19 MB | 14.9 s, 3,573 MB | 16.0 s, 36 MB | 18.9 s, 31 MB |
-  | `branch` | 24 | 37.2 s, 14 MB | not run | 11.8 s, 18 MB | 11.3 s, 18 MB |
+  | `loop` | 2,000 | 1.67 s, 17 MB | 3.16 s, 968 MB | 3.16 s, 18 MB | 4.70 s, 23 MB |
+  | | 4,000 | 8.07 s, 19 MB | 17.1 s, 3,815 MB | 15.4 s, 22 MB | 18.9 s, 30 MB |
+  | | 8,000 | 38.7 s, 23 MB | not run | 61.4 s, 30 MB | 94.9 s, 41 MB (before the last repair) |
+  | `sum loop` | 2,000 | 3.11 s, 17 MB | 3.40 s, 906 MB | 3.70 s, 27 MB | 4.77 s, 23 MB |
+  | | 4,000 | 11.0 s, 19 MB | 14.9 s, 3,573 MB | 16.0 s, 36 MB | 20.1 s, 30 MB |
+  | `branch` | 24 | 37.2 s, 14 MB | not run | 11.8 s, 18 MB | 15.3 s, 18 MB |
 
 - **Memory, found in the fifth review:** the fifth trial dropped cells only when it had evaluated a part, and only those made since the part began. The review found a program where that is not enough, `nth (rev (rev (upto n))) (n - 1)`, here `reverse`. `sort` is insertion sort. `read twice` reads the reversed list to its end and then its sixth element. It comes from our own search for programs that would defeat the repair:
 
   | Program | Size | Now | Fifth trial | Trial |
   | --- | ---: | ---: | ---: | ---: |
-  | `reverse` | 1,000 | 0.36 s, 17 MB | not run | 0.85 s, 39 MB |
-  | | 2,000 | 1.75 s, 17 MB | 6.8 s, 1,103 MB | 4.11 s, 45 MB |
-  | | 4,000 | 6.16 s, 21 MB | 31.6 s, 4,203 MB (in the review) | 15.7 s, 50 MB |
-  | `sort` | 1,000 | 0.37 s, 18 MB | not run | 1.03 s, 53 MB |
-  | | 2,000 | 1.49 s, 19 MB | not run | 4.64 s, 63 MB |
-  | | 4,000 | 6.23 s, 25 MB | not run | 20.9 s, 81 MB |
-  | `read twice` | 2,000 | 1.34 s, 18 MB | not run | 5.08 s, 45 MB |
+  | `reverse` | 1,000 | 0.36 s, 17 MB | not run | 0.73 s, 44 MB |
+  | | 2,000 | 1.75 s, 17 MB | 6.8 s, 1,103 MB | 3.90 s, 45 MB |
+  | | 4,000 | 6.36 s, 21 MB | 31.6 s, 4,203 MB (in the review) | 15.0 s, 51 MB |
+  | `sort` | 1,000 | 0.37 s, 18 MB | not run | 1.09 s, 55 MB |
+  | | 2,000 | 1.49 s, 19 MB | not run | 4.88 s, 57 MB |
+  | | 4,000 | 5.94 s, 25 MB | not run | 21.1 s, 83 MB |
+  | `read twice` | 2,000 | 1.34 s, 18 MB | not run | 6.57 s, 45 MB |
   | | 3,000 | 3.4 s, 22 MB | 16.5 s, 2,992 MB | not run |
-  | | 4,000 | 6.69 s, 21 MB | not run | 24.6 s, 50 MB |
+  | | 4,000 | 5.86 s, 22 MB | not run | 26.9 s, 51 MB |
 
   What kept the memory, in the order in which we found it:
   1. A cell with a value kept the term that it came from, and with it the list before the step.
@@ -86,6 +86,18 @@
   Fourteen more programs over lists, pairs and functions stay within a few times of today's memory. To test the collection itself, we built a version that collects from 32 cells on and drops terms from 40 on. It checks the library and 104 small programs with the same output. Five times in the library, an evaluation there starts again, once until it keeps every term.
 
   An evaluation can run inside another one. At first each could start again three times, so the runs would have multiplied with the nesting. Now only the outermost can, and one inside another starts again once. This changed no time in the tables by more than they vary.
+- **Time of a collection, found in the sixth review:** each collection read the terms of all waiting steps, to find the variables that they need. A loop below 2,000 waiting steps with large terms then paid for all of them again and again. The review found it with `large waiting`. The size is the number of parts of the term, and 1,024 parts are 25 KB of source:
+
+  | Program | Size | Now | Before the repair | Trial |
+  | --- | ---: | ---: | ---: | ---: |
+  | `large waiting` | 1 | 0.38 s, 157 MB | 0.22 s, 208 MB | 0.19 s, 205 MB |
+  | | 64 | 0.40 s, 203 MB | not run | 0.26 s, 205 MB |
+  | | 256 | 0.39 s, 349 MB | not run | 0.38 s, 207 MB |
+  | | 1,024 | 0.84 s, 925 MB | 29.0 s, 210 MB | 0.84 s, 209 MB |
+  | `large loop` | 64 | 8.93 s, 156 MB | not run | 0.22 s, 202 MB |
+  | | 1,024 | over 60 s | 0.24 s, 208 MB | 0.26 s, 207 MB |
+
+  A waiting step, a cell and the value of a definition now each remember which variables they need. A waiting step keeps the answer in a `Thunk`, which is harmless here because it uses no fuel. This makes two more objects for each waiting step, and `append` at 4,000 took 3.83 s in place of 3.32 s, the best of three runs of each, one after the other. With 20,000 waiting steps the program takes 6.1 s and 277 MB, and 5.9 s and 8,034 MB now. Large terms in list cells or in the value of a definition were not slow before the repair either.
 - **Depth, found in review:** at the default `--fuel`, the third trial followed programs so deep that the stack overflowed. The review found it with `deep definitions`. `nested` shows that definitions are not needed for it:
 
   | Program | Size | Now | Third trial | Trial |
@@ -97,8 +109,8 @@
   | | 5,000 | `OUT_OF_FUEL`, 1.47 s | stack overflow, 1,683 MB | `OUT_OF_FUEL`, 1.37 s |
 
   The least `--fuel` for `examples/surface/ClosedNumbers.fj` is 888 now and 888 with the trial. With `--fuel 100000000` and a stack of 8 MB (`ulimit -s`), `f n` with `f (succ k) = neg (f k)` checks at 1,000,000 now and overflows the stack at 1,400,000. With the trial it checks at 550,000, with 1,223 MB, and overflows at 600,000.
-- **Cost of a step without sharing:** from `append` at 200 and 400, `--stats` gives 4 allocations a step now, 29 in the first trial, 13 in the third, 16 in the fourth, 26 in the fifth and 20 in the trial. `callgrind` puts about half of the fourth trial's instructions in making and freeing objects. In the first trial, 20% were in `lean_mark_mt`, which `lean_thunk_get_core` calls on each result to mark it for several threads. With that call overwritten by a no-op in the program file, `append` with the second trial took 0.19 s in place of 0.32 s at 1,000. The table has no such marking.
-- **Single modules:** each of the 176 modules was elaborated and checked alone, over the checked interfaces of its imports. The sums are 81.1 s now and 83.0 s with the trial for elaborating, and 22.6 s and 23.9 s for checking. The largest differences in checking, one run each: `Numbers.CutsMinMax` 1.33 s now and 1.75 s with the trial, `Foundations.Circle` 1.12 s and 0.45 s.
+- **Cost of a step without sharing:** from `append` at 200 and 400, `--stats` gives 4 allocations a step now, 29 in the first trial, 13 in the third, 16 in the fourth, 26 in the fifth and 21 in the trial. `callgrind` puts about half of the fourth trial's instructions in making and freeing objects. In the first trial, 20% were in `lean_mark_mt`, which `lean_thunk_get_core` calls on each result to mark it for several threads. With that call overwritten by a no-op in the program file, `append` with the second trial took 0.19 s in place of 0.32 s at 1,000. The table has no such marking.
+- **Single modules:** each of the 176 modules was elaborated and checked alone, over the checked interfaces of its imports. The sums are 76.2 s now and 73.5 s with the trial for elaborating, and 22.2 s and 23.1 s for checking. The largest differences in checking, one run each: `Numbers.CutsMinMax` 1.28 s now and 1.71 s with the trial, `Foundations.Circle` 1.04 s and 0.47 s.
 - **Still exponential, with both:** a pair carried along a path between types at each step. 3.5 s now and 3.0 s with the trial at 24 steps, 59 s and 60 s at 30, imports included:
 
   ```text
