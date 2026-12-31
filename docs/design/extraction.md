@@ -367,12 +367,12 @@ Object-level HoTT propositions (`isProp P := Π x y : P, PathP (_. P) x y`) expr
 
 **One type must always be held in one way.** `Fin 1` evaluates to `Sum Empty Unit`, whose elements could also be held as a sum. So `foldFin` writes `Sum Empty Unit` as `Fin 1` and `Sum (Fin i) Unit` as `Fin (succ i)` wherever `extNormTy` meets them.
 
-**A transport keeps the number** if each `Fin i` in the type line has the same `i` at every point (`sameFin`), as in `coe (i. Sum Nat (Fin 1)) 0 1 x`. If `i` changes along the line, as in a transport from `Fin m` to `Fin n` along a proof of `m = n`, the program is still refused with `LIVE_CUBICAL_OP`.
+**A transport keeps the number** if each `Fin i` in the type line has the same `i` at every point (`sameFin`), as in `coe (i. Sum Nat (Fin 1)) 0 1 x`. If the numbers differ as they are written, `extNormLine` evaluates them first (`evalFins`). So a transport along `Fin (p @ i)` is extracted when `p` is a path between two known numbers. If `p` is a proof of `m = n` for inputs `m` and `n`, the number `p @ i` does not evaluate, and the program is refused with `LIVE_CUBICAL_OP`, as before.
 
 **When it is off.** The parameter `fin` of `lowerTmWith` is false in two cases, and the extractor then works as before:
 
 - **The file declares or imports an axiom** (`Sig.hasAxiom`). An axiom could make two of these types equal, or give `Fin 0` an element, and the number would then mean nothing.
-- **The entry's own type mentions such a type,** as in `Fin 3 -> Nat`. Callers read and write a sum there, as JSON.
+- **The entry's own type mentions such a type,** as in `Fin 3 -> Nat`. Callers read and write a sum there, as JSON. `Option Empty` is such a type too, because `Sum Empty Unit` is `Fin 1`. So with an argument of that type, a program that uses `Fin n` for an input `n` is still refused.
 
 **What is proved.** `EShape.fin` is the shape. `ExtRelSh` relates a term `t` of type `A` to the number `v` when, for some `n`, `A` equals `Fin n`, `v < n`, and `t` equals the element that has `v` elements before it (`finVal n v`). Only one `n` is possible: `finCl_inj` proves that `Fin n = Fin m` gives `n = m` if `Empty` has no closed element, which is the model's consistency theorem.
 

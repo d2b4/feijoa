@@ -76,6 +76,8 @@ Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.instDecidableEqEShape.decEq
 Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToDataTy
 Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToExportSig
 Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.lowerTm
+Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.evalFins
+Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.evalIndex
 Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.sameFin
 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callHead
 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callTy

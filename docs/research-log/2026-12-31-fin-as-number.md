@@ -26,10 +26,10 @@ The time grows with the square of `n`, as [#615](https://github.com/d2b4/feijoa/
 
 - **What the theorems say:** the relation `ExtRelSh`, which the proofs use, has a new case: a term of type `Fin n` is related to a number `v` below `n` when it equals the element with `v` elements before it. `ExtRel`, the relation in the theorems about a finished program, leaves the new case out. An entry whose own type mentions `Fin n` is extracted in the old way, so callers read and write the same JSON as before.
 - **Why `ExtRel` leaves it out:** otherwise the theorems would allow a program of type `Fin 3` that returns a number, which is not what a caller reads.
-- **Replay:** build this version and the ones before and after it, copy each program, and run about four minutes of measurements from the root of the repository. The last argument is this version:
+- **Replay:** build this version and the one before it, copy each program, and run about four minutes of measurements from the root of the repository. The script compares three programs, so this version is given twice:
 
 ```sh
 bash scripts/bazel.sh build //:feijoa-unproved   # gives .bazel/bin/bin/feijoa-unproved
 bash scripts/bazel.sh run //:lean_env -- \
-  python3 $PWD/docs/experiments/fin-extraction/measure.py $PWD/lib STEP-2 STEP-4 STEP-3
+  python3 $PWD/docs/experiments/fin-extraction/measure.py $PWD/lib STEP-2 STEP-3 STEP-3
 ```

@@ -1186,10 +1186,19 @@ def inSum (n : Nat) : Nat := add (orElse (succ n) (inl (ofNat n 2))) (orElse (su
 def coe_fin (n : Nat) : Nat := toNat (succ n) (coe (i. Fin (succ n)) 0 1 (ofNat n 2))
 def coe_sum (n : Nat) : Nat := match coe (i. Sum Nat (Fin 1)) 0 1 (inl n) with | inl k => k | inr y => toNat 1 y end
 def coe_list (n : Nat) : Nat := sumList 3 (coe (i. List (Fin 3)) 0 1 (cons (ofNat 2 n) (cons (ofNat 2 1) nil)))
+-- The same along a path between two known numbers. The number is written with the place on the line in it.
+def three : Path Nat 3 3 := <i> 3
+def add_zero (n : Nat) : Path Nat (add n 0) n := match n with | zero => <i> zero | succ k => <i> succ (add_zero k @ i) end
+def coe_path (n : Nat) : Nat := toNat 3 (coe (i. Fin (three @ i)) 0 1 (ofNat 2 n))
+def coe_rec (n : Nat) : Nat := toNat 3 (coe (i. Fin (add_zero 3 @ i)) 0 1 (ofNat 2 n))
+def coe_pair (n : Nat) : Nat := toNat 3 (snd (coe (i. Nat * Fin (succ (add_zero 2 @ i))) 0 1 (n, ofNat 2 n)))
+def coe_fun (n : Nat) : Nat := toNat 3 ((coe (i. Fin (add_zero 3 @ i) -> Fin (three @ i)) 0 1 (fun (x : Fin 3) => x)) (ofNat 2 n))
+def coe_back (n : Nat) : Nat := match coe (i. List (Fin (three @ i))) 1 0 (cons (ofNat 2 n) nil) with | nil => 9 | cons x t => toNat 3 x end
 FJ
 for row in 'sum_squares|[10]|285' 'repeat_squares|[10]|false' 'repeat_fin|[10]|false' 'ones|[1000]|1000' 'ones1000|[]|1000' \
     'held|[5]|2' 'held|[1]|0' 'inList|[5]|3' 'inSum|[5]|9' \
     'coe_fin|[5]|2' 'coe_fin|[1]|0' 'coe_sum|[5]|5' 'coe_list|[2]|3' \
+    'coe_path|[2]|2' 'coe_path|[1]|1' 'coe_rec|[2]|2' 'coe_rec|[0]|0' 'coe_pair|[1]|1' 'coe_fun|[2]|2' 'coe_back|[1]|1' \
     'number|[{"inr":null}]|1' 'middle|[]|{"inl":{"inr":null}}' 'swap|[{"inr":null}]|{"inl":{"inr":null}}' 'swap|[{"inl":{"inr":null}}]|{"inr":null}'; do
   IFS='|' read -r entry input want <<< "$row"
   [[ "$(run_rc extract "$scratch/FinNumbers.fj" --entry "FinNumbers.$entry" --run "$input")" == 0 && "$(cat "$scratch/run_rc.out")" == "$want" ]] \

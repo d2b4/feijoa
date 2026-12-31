@@ -287,6 +287,31 @@ def sameFin (k : Nat) {d n : Nat} : Ty d n → Bool
     | none => true
   | _ => true
 
+/-- The number `i`, with its successors evaluated one after the other, so that a number that the program writes in
+    another way becomes one without variables. -/
+def evalIndex (normFuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) : Nat → Tm d n → Tm d n
+  | 0, i => i
+  | fuel + 1, i => match extWhnfTm normFuel S Γ i with
+    | some (.succ j) => .succ (evalIndex normFuel S Γ fuel j)
+    | some i' => i'
+    | none => i
+
+/-- The type with the number `i` of each part `Fin i` evaluated. -/
+def evalFins (normFuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) : Ty d n → Ty d n
+  | .sum A B => .sum (evalFins normFuel S Γ A) (evalFins normFuel S Γ B)
+  | .pi A B => .pi (evalFins normFuel S Γ A) (evalFins normFuel S (.snoc Γ A) B)
+  | .sigma A B => .sigma (evalFins normFuel S Γ A) (evalFins normFuel S (.snoc Γ A) B)
+  | .list A => .list (evalFins normFuel S Γ A)
+  | .el c => match finIndex? (.el c) with
+    | some (L, i) => finTy L (evalIndex normFuel S Γ normFuel i)
+    | none => .el c
+  | A => A
+
+/-- `extNormTy` for a line of types. In `Fin (p @ i)` with `p : Path Nat 3 3` the number changes along the line only as
+    it is written, so the numbers are evaluated if they are not the same everywhere (`sameFin`). -/
+def extNormLine (fin : Bool) (normFuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (A : Ty d n) : Option (Ty d n) :=
+  (extNormTy fin normFuel S Γ A).map fun A' => if sameFin 0 A' then A' else evalFins normFuel S Γ A'
+
 theorem eraseTyOpt_finTy {d n : Nat} (L : Lvl × Lvl × Lvl) (i : Tm d n) : eraseTyOpt (finTy L i) = some .nat := rfl
 
 /-- Renaming that puts one more value below the innermost one. -/
@@ -705,7 +730,7 @@ where
         else if extCofEval0 φ then
           lowerNext tr ec (t.dsubst1Fast r') (exp.map .of)
         else
-          match extNormTy fin normFuel S Γ.dshiftFast A with
+          match extNormLine fin normFuel S Γ.dshiftFast A with
           | none => .error (.fuelExhausted tr.chain)
           | some A' =>
               if isRefutable0 φ && isFixedLine A' && sameFin 0 A' then do

@@ -64,6 +64,45 @@ theorem finTy_pred {L : Lvl × Lvl × Lvl} {fuel m : Nat} {Γ : Ctx 0 m} {F : Ty
   obtain ⟨h2, h3⟩ := finTy_succ hSig (h1.tyWfs hSig).2
   exact ⟨rfl, ((hij.hasTypes hSig).2.inv_succ hSig).1, h2, h1.trans h3⟩
 
+theorem evalIndex_sound {S : Sig} (hSig : SigWf S) {normFuel d n : Nat} {Γ : Ctx d n} : ∀ (fuel : Nat) {i : Tm d n},
+    HasType S [] Γ i .nat → TmEq S [] Γ i (evalIndex normFuel S Γ fuel i) .nat
+  | 0, _, h => .refl h
+  | fuel + 1, _, h => by
+      unfold evalIndex; split
+      · next j hw =>
+          obtain ⟨h1, h2⟩ := extWhnfTm_sound hSig h hw
+          exact h1.trans (.succ_cong (evalIndex_sound hSig fuel (h2.inv_succ hSig).1))
+      · next hw => exact (extWhnfTm_sound hSig h hw).1
+      · exact .refl h
+
+theorem evalFins_sound {S : Sig} (hSig : SigWf S) {normFuel d : Nat} : ∀ {n : Nat} {Γ : Ctx d n} (A : Ty d n),
+    TyWf S [] Γ A → TyEq S [] Γ A (evalFins normFuel S Γ A)
+  | _, _, .sum A B, h => by
+      cases h with | sum h1 h2 => exact .sum (evalFins_sound hSig A h1) (evalFins_sound hSig B h2)
+  | _, _, .pi A B, h => by
+      cases h with | pi h1 h2 => exact .pi h1 (evalFins_sound hSig A h1) (evalFins_sound hSig B h2)
+  | _, _, .sigma A B, h => by
+      cases h with | sigma h1 h2 => exact .sigma h1 (evalFins_sound hSig A h1) (evalFins_sound hSig B h2)
+  | _, _, .list A, h => .list (evalFins_sound hSig A h.inv_list)
+  | _, _, .el c, h => by
+      unfold evalFins; split
+      · next hF =>
+          have hc := finIndex?_eq hF
+          rw [hc] at h ⊢
+          exact finTy_congr hSig h (evalIndex_sound hSig _ (finTy_index hSig h))
+      · exact .refl h
+  | _, _, .empty, h | _, _, .unit, h | _, _, .bool, h | _, _, .nat, h | _, _, .pathP _ _ _, h | _, _, .u _, h
+  | _, _, .glue _ _ _ _, h | _, _, .s1, h | _, _, .trunc _, h | _, _, .id _ _ _, h | _, _, .quot _ _, h
+  | _, _, .pushout _ _ _ _ _, h => .refl h
+
+theorem extNormLine_sound {S : Sig} (hSig : SigWf S) {fin : Bool} {fuel d n : Nat} {Γ : Ctx d n}
+    {A A' : Ty d n} (h : extNormLine fin fuel S Γ A = some A') (hA : TyWf S [] Γ A) : TyEq S [] Γ A A' := by
+  obtain ⟨B, hB, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨h1, h2⟩ := extNormTy_sound hSig hB hA
+  split
+  · exact h1
+  · exact h1.trans (evalFins_sound hSig B h2)
+
 theorem eval_finCase {Γ : List IRTy} {T : IRTy} (below : IRExpr (.nat :: Γ) T) (last : IRExpr (.unit :: Γ) T)
     (n j : IRExpr Γ .nat) (ρ : EnvIR Γ) :
     (finCase below last n j).eval ρ =
