@@ -22,8 +22,7 @@ section EquivalenceRelation
     (Rt : Transitive.{u, v} R) (Rs : Symmetric.{u, v} R)
   include hR Rt Rs
 
-  -- `R a b` as a proposition. It has a name because of #618: written out as a pair, it makes the pass that
-  -- looks for open goals elaborate `in_class` differently.
+  -- `R a b` as a proposition.
   def related_hprop (a b : A) : HProp.{v} := (R a b, hR a b)
 
   -- Whether `b` is in the class `q`, as a proposition: `R a b` when `q` is the class of `a`.
