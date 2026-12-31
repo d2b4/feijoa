@@ -3,3 +3,4 @@
 #   KIND FINGERPRINT MODULE: NAME | REASON
 # as `bash scripts/gates/cost_coverage.sh` prints it. The reason names the issue for the bound, or starts with
 # "Accepted: " and says why there can be none.
+walks 18315859 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.scanVarUsage | It visits each part once, and evaluates at most one type for each. What that costs has no bound (#743).
