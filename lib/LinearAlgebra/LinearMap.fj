@@ -47,7 +47,7 @@ theorem lin_indep_injective.{u, v} {R : U u} {plus : Plus.{u} R} {mult : Mult.{u
     (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) (k : Nat) (vs : Fin k -> M) :
     (lin_indep z plusM zM scalar k vs -> IsInjective.{u, v} (fvec_rec plusM zM scalar k vs)) *
     (IsInjective.{u, v} (fvec_rec plusM zM scalar k vs) -> lin_indep z plusM zM scalar k vs) :=
-  modulehom_injective (isleftmodule_fvec R1 k) L (fvec_rec plusM zM scalar k vs) (ismodulehom_fvec_rec R1 L k vs)
+  modulehom_injective (isleftmodule_fvec R1 k) L (fvec_rec plusM zM scalar k vs) (ismodulehom_fvec_rec L k vs)
 
 -- 2. Matrices of composites
 

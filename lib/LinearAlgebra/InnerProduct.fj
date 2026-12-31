@@ -59,7 +59,7 @@ section Inner
     {inv : Inv.{u} F} {le : Le.{u, v} F} {lt : Lt.{u, w} F} (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt)
     {V : U x} {plusV : Plus.{x} V} {zV : Zero.{x} V} {negV : Neg.{x} V} {scalar : Scalar.{u, x} F V}
     {ip : V -> V -> F} (I : IsInnerProduct.{u, v, x} plus mult z o le plusV zV negV scalar ip)
-  include OF I
+  include I
 
   -- 2. Linearity in the second argument
 
@@ -69,6 +69,8 @@ section Inner
 
   theorem inner_scalar_r (r : F) (u v : V) : ip u (scalar r v) = mult r (ip u v) :=
     trans (I.inner_sym u (scalar r v)) (trans (I.inner_scalar_l r v u) (ap (mult r) (I.inner_sym v u)))
+
+  include OF
 
   theorem inner_zero_l (v : V) : ip zV v = z :=
     let R1 := OF.ordered_field_decfield.toIsCommutativeRing.toIsRing in
@@ -95,8 +97,8 @@ section Inner
           (mult (mult c c) (ip v v)) :=
     let w : V := plusV (scalar a u) (scalar c v) in
     let e : Pi (y : V) -> ip y w = plus (mult a (ip y u)) (mult c (ip y v)) := fun y =>
-      trans (inner_plus_r OF I y (scalar a u) (scalar c v))
-        (ap011 plus (inner_scalar_r OF I a y u) (inner_scalar_r OF I c y v)) in
+      trans (inner_plus_r I y (scalar a u) (scalar c v))
+        (ap011 plus (inner_scalar_r I a y u) (inner_scalar_r I c y v)) in
     trans (I.inner_plus_l (scalar a u) (scalar c v) w)
       (trans
         (ap011 plus (trans (I.inner_scalar_l a u w) (ap (mult a) (e u)))

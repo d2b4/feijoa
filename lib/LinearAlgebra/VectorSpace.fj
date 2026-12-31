@@ -58,7 +58,7 @@ section Span
 
   def issubmodule_span (k : Nat) (vs : Fin k -> M) :
       IsSubmodule.{u, v, max u v} plusM zM negM scalar (span plusM zM scalar k vs) :=
-    issubmodule_image (isleftmodule_fvec R1 k) L (fvec_rec plusM zM scalar k vs) (ismodulehom_fvec_rec R1 L k vs)
+    issubmodule_image (isleftmodule_fvec R1 k) L (fvec_rec plusM zM scalar k vs) (ismodulehom_fvec_rec L k vs)
 
   theorem span_in (k : Nat) (vs : Fin k -> M) (j : Fin k) : span plusM zM scalar k vs (vs j) :=
     inTrunc (fbasis z o k j, fvec_rec_basis R1 L k vs j)

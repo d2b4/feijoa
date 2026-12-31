@@ -1,6 +1,6 @@
 # `M12.13`: modules, matrices and inner products from Quince
 
-- **Date:** 2026-12-31. **Commits:** step 1 is #693 and step 2 is #699. Step 3 is the pull request that adds this report. **Quince:** `d2b4/quince` at `b351c18` (read-only).
+- **Date:** 2026-12-31. **Pull requests:** step 1 is #693 and step 2 is #699. Step 3 is the pull request that adds this report. **Quince:** `d2b4/quince` at `b351c18` (read-only).
 - **Replay:** every module has a row in [lib/LEDGER.md](../../lib/LEDGER.md) and a provenance header. `bash scripts/verify-lib.sh` checks the library, `bash tests/extraction.sh --filter "The product of two matrices"` runs the test of the program, and [run.py](m12-13-modules-matrices/run.py) runs the timings below. The `ms/decl` column was measured with a script that is not in the repository; the ledger's introduction says what it times.
 - **Plan:** [PLAN.md Phase 12](../../PLAN.md#phase-12-library-ported-from-quince-lib-m121m123-and-a-review), item 14, and issue #691, which has the ranking that chose these files. **Earlier port:** [M12.11](m12-11-series-derivatives-exponential.md).
 
@@ -13,7 +13,7 @@ The stage is complete, and no stop condition was met. All 19 files are ported.
 - **What is proved about inner products:** the Cauchy-Schwarz inequality for every inner product over an ordered field, and the triangle inequality for its norm, with the dot product as an instance ([lib/LinearAlgebra/EuclideanNorm.fj](../../lib/LinearAlgebra/EuclideanNorm.fj)).
 - **What it assumes:** nothing beyond the statements. The norms take a square root and its two laws as arguments, as in Quince. No declaration has an axiom.
 - **What runs:** the product of two matrices, as a program on lists of rows. A theorem says that it computes the ported product for all sizes. §3 has its times, which are tested and not proved.
-- **Lines:** 1,439 Rocq lines became 2,056 Feijoa lines, **1.43** Feijoa lines per Rocq line, against 1.42 in [M12.11](m12-11-series-derivatives-exponential.md).
+- **Lines:** 1,439 Rocq lines became 2,059 Feijoa lines, **1.43** Feijoa lines per Rocq line, against 1.42 in [M12.11](m12-11-series-derivatives-exponential.md).
 - **Statements:** 294 Quince declarations are ported, and their `--emit-core` forms match Quince. Six more are local instances that let Quince write `+` and `0`, which Feijoa does not need. The ledger rows name each difference in form and each of the 14 helpers.
 - **Feijoa changes:** none. **Defects:** nothing false was accepted, and no new defect was found. Two that were open came up again: #589, and #647, which was repaired before the stage ended.
 
@@ -33,19 +33,19 @@ Line counts leave out blank and comment lines. `Decls` is the gate's count, in w
 | **1** | **Groups and modules (7 files)** | **508** | **656** | **1.29** | **127** | **109** | **1** | |
 | 2 | `Algebra.PairSums` | 96 | 161 | 1.68 | 20 | 15 | 5 | 2.5 |
 | 2 | `Algebra.FreeModule` | 56 | 91 | 1.62 | 19 | 19 | 0 | 1.7 |
-| 2 | `Algebra.FreeModuleRec` | 46 | 68 | 1.48 | 7 | 7 | 0 | 7.6 |
+| 2 | `Algebra.FreeModuleRec` | 46 | 69 | 1.50 | 7 | 7 | 0 | 7.2 |
 | 2 | `Algebra.Matrix` | 68 | 110 | 1.62 | 18 | 16 | 2 | 3.3 |
 | 2 | `Algebra.MatrixRing` | 87 | 103 | 1.18 | 16 | 15 | 1 | 4.2 |
 | 2 | `Algebra.MatrixTranspose` | 89 | 119 | 1.34 | 22 | 21 | 1 | 2.8 |
-| **2** | **Free modules and matrices (6 files)** | **442** | **652** | **1.48** | **102** | **93** | **9** | |
+| **2** | **Free modules and matrices (6 files)** | **442** | **653** | **1.48** | **102** | **93** | **9** | |
 | 3 | `LinearAlgebra.VectorSpace` | 94 | 153 | 1.63 | 19 | 19 | 0 | 5.5 |
 | 3 | `LinearAlgebra.LinearMap` | 88 | 108 | 1.23 | 12 | 12 | 0 | 10.0 |
 | 3 | `LinearAlgebra.DotProduct` | 87 | 129 | 1.48 | 21 | 21 | 0 | 5.0 |
-| 3 | `LinearAlgebra.InnerProduct` | 78 | 116 | 1.49 | 20 | 11 | 2 | 9.9 |
-| 3 | `LinearAlgebra.InnerProductNorm` | 73 | 134 | 1.84 | 14 | 12 | 2 | 13.9 |
+| 3 | `LinearAlgebra.InnerProduct` | 78 | 117 | 1.50 | 20 | 11 | 2 | 10.0 |
+| 3 | `LinearAlgebra.InnerProductNorm` | 73 | 135 | 1.85 | 14 | 12 | 2 | 12.8 |
 | 3 | `LinearAlgebra.EuclideanNorm` | 69 | 108 | 1.57 | 17 | 17 | 0 | 7.4 |
-| **3** | **Linear algebra (6 files)** | **489** | **748** | **1.53** | **103** | **92** | **4** | |
-| | **Stage (19 files)** | **1,439** | **2,056** | **1.43** | **332** | **294** | **14** | |
+| **3** | **Linear algebra (6 files)** | **489** | **750** | **1.53** | **103** | **92** | **4** | |
+| | **Stage (19 files)** | **1,439** | **2,059** | **1.43** | **332** | **294** | **14** | |
 | | `Foundations.IntIteration`, written for Feijoa | | 79 | | 7 | | | 1.8 |
 | | `Programs.MatrixProduct`, written for Feijoa | | 160 | | 16 | | | 2.4 |
 
@@ -53,10 +53,10 @@ No module takes more than 0.2 s to check over its checked imports.
 
 ## 2. Stop conditions
 
-| Condition (PLAN.md Phase 12) | Threshold | Measured | Met? |
+| Condition (PLAN.md Phase 12, and the last from #691) | Threshold | Measured | Met? |
 | --- | --- | --- | --- |
 | Acceptance of a false or mis-stated declaration | any | none | no |
-| Feijoa lines per Rocq line, after five files | > 3 | 1.43; highest step 1.53, highest file 1.84 | no |
+| Feijoa lines per Rocq line, after five files | > 3 | 1.43; highest step 1.53, highest file 1.85 | no |
 | Files that need a Feijoa change before they can be stated | > 1 in 3 | 0 of 19 | no |
 | Library gate time | > 10 min | 121 s to elaborate and check all 242 modules from nothing | no |
 | A statement a reviewer cannot classify against its Quince original | any | none | no |
@@ -82,7 +82,7 @@ The program runs as native code compiled with `leanc -O3`, on a cloud machine wi
 | 400 by 400 | 0.435 s | 0.049 s | 0.512 s | 0.339 s | 0.428 s | 0.563 s | 2.157 s |
 | 800 by 800 | 3.23 s | | 4.90 s | | | | |
 
-So proving the program costs little speed against the same program without a proof. The version with look-ups takes 0.37 s at 100 by 100 and 5.7 s at 200 by 200, which is 85 times as long. In the test, which compiles without `-O3`, it takes more than 25 s. The tests run on natural numbers of any size, and also on matrices that are not square or have no rows.
+So proving the program costs little speed against the same program without a proof. The version with look-ups takes 0.37 s at 100 by 100 and 5.7 s at 200 by 200, which is about 85 times the 0.067 s of the program. In the test, which compiles without `-O3`, it takes more than 25 s. The tests run on natural numbers of any size, and also on matrices that are not square or have no rows.
 
 `matrix_mult` itself runs through `extract --run` when the sizes are in the source: a whole product of 10 by 10 took 5.4 s, and one entry of a product of 100 by 100 took 5.8 s. About 5 s of each is loading the library.
 
@@ -90,6 +90,7 @@ So proving the program costs little speed against the same program without a pro
 
 - **An algebraic port with explicit structures needed no change to Feijoa.** Quince finds the operations and laws of a module as instances. Here they are arguments, and a section names them once. That makes the statements longer: step 3, which works with a field, a module and an inner product together, has the highest ratio of the three.
 - **`ring` was called in theorems of their own.** A tactic block cannot stand in a transparent `def`, and `ring` does not reduce an applied function before it reads the goal. Five of the 14 helpers are such identities, stated for general elements of the ring.
+- **Reading statements side by side missed two kinds of difference,** which the reviews of step 3 found. Three theorems had a hypothesis from the surrounding section that neither they nor their proofs use, which Rocq leaves out when it closes a section. Two examples named another product of Booleans than Quince's instance, with the same meaning. A script then looked for both in every ported file. It found one more unused hypothesis in this stage, which is repaired too, and none of the second kind.
 - **The program is a second definition with a proof that it agrees with the ported one,** as for [finite sums](m12-9-finite-types-and-sums.md). The [proposal for programs over finite types](../design/finite-types-in-programs.md) would let the ported definition run with the size as an input. Its matrices would still be functions, and nothing here says how fast that would be.
 
 ## 5. What comes next

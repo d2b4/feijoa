@@ -107,7 +107,7 @@ section Norm
 
   theorem norm_square (v : fvec.{u} F n) :
       mult (norm plus mult z sqrt n v) (norm plus mult z sqrt n v) = dot plus mult z n v v :=
-    ip_norm_square OF sqrt sqrt_square (isinnerproduct_dot OF n) v
+    ip_norm_square sqrt sqrt_square (isinnerproduct_dot OF n) v
 
   theorem norm_zero_eq (v : fvec.{u} F n) (e : norm plus mult z sqrt n v = z) : v = zero_fvec.{u} z n :=
     ip_norm_zero_eq OF sqrt sqrt_square (isinnerproduct_dot OF n) v e

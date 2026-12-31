@@ -37,7 +37,7 @@ section FreeModuleRec
     (R1 : IsRing.{u} plus mult z o neg)
     {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
     (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) (n : Nat)
-  include R1 L n
+  include L n
 
   theorem ismodulehom_fvec_rec (m : Fin n -> M) :
       IsModuleHom.{u, u, v} (plus_fvec.{u} plus n) (scalar_fvec.{u} mult n) plusM scalar
@@ -54,6 +54,8 @@ section FreeModuleRec
           (sum_fin_ext plusM zM n (fun i => scalar (mult r (v i)) (m i)) (fun i => scalar r (scalar (v i) (m i)))
             (fun i => L.scalar_mult r (v i) (m i)))
           (sym (scalar_sum_fin L r n (fun i => scalar (v i) (m i)))))
+
+  include R1
 
   theorem fvec_rec_basis (m : Fin n -> M) (j : Fin n) : fvec_rec plusM zM scalar n m (fbasis z o n j) = m j :=
     trans
