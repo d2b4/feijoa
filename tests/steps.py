@@ -2,7 +2,7 @@
 
     python3 tests/steps.py .bazel/bin/bin/feijoa      from the repository root, in a few seconds
 
-FeijoaTests/Extract.lean compares the counts of small programs with counts made by hand. This runs whole
+FeijoaTests/Steps.lean compares the counts of small programs with counts made by hand. This runs whole
 programs from examples/. Each runs at the sizes N, 2N and 4N and fails
 
 - when its steps grow faster than the declared power of N, by the rule in tests/growth.py, or
@@ -18,7 +18,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from growth import ladder_failure
 
 FEIJOA = sys.argv[1]
-COUNTS, LISTS, NUMBERS = (f"examples/surface/{f}.fj" for f in ("StepCounts", "ListRecursion", "Primes"))
+COUNTS, LISTS, NUMBERS, SHARING = (f"examples/surface/{f}.fj" for f in
+                                   ("StepCounts", "ListRecursion", "Primes", "LetSharing"))
 
 def feijoa(file, entry, args, *flags):
     return subprocess.run([FEIJOA, "extract", "--root", "lib", file, "--entry", entry, *flags, "--run", "-"],
@@ -44,7 +45,7 @@ jobs = [[1, 3], [2, 0], [3, 9], [4, 20], [5, 2]]
 CASES = [
     (COUNTS, "Surface.StepCounts.alternate", lambda n: [n, 3], 50, 1, 20),
     (COUNTS, "Surface.StepCounts.merged", evens_odds, 50, 1, 75),
-    (COUNTS, "Surface.StepCounts.answers", lambda n: [[1] * n + [0] * n], 50, 1, 100),
+    (COUNTS, "Surface.StepCounts.answers", lambda n: [[1] * n + [0] * n], 50, 1, 78),
     (COUNTS, "Surface.StepCounts.schedule", lambda n: [n, jobs], 50, 1, 55),
     (COUNTS, "Surface.StepCounts.reverse_slowly", lambda n: [list(range(n))], 50, 2, 2.6),
     (LISTS, "Surface.ListRecursion.merged", evens_odds, 50, 1, 75),
@@ -53,6 +54,10 @@ CASES = [
     (LISTS, "Surface.ListRecursion.last_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 85),
     (LISTS, "Surface.ListRecursion.passed_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 90),
     (NUMBERS, "Surface.Primes.gcd", fibonacci, 50, 1, 90),
+    # Each would take far more steps if a value named with `let` were computed again at each use (#593).
+    (SHARING, "Surface.LetSharing.halve_often", lambda n: [n], 50, 1, 105),
+    (SHARING, "Surface.LetSharing.count_from_zero", lambda n: [n], 50, 1, 15),
+    (SHARING, "Surface.LetSharing.add_half", lambda n: [n, list(range(n))], 50, 1, 20),
 ]
 
 def failure(case, counts):

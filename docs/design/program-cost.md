@@ -189,14 +189,14 @@ Three things follow.
 
 Each step is useful without the next, and step 3 waits for step 2.
 
-1. **The count. Built** ([log](../research-log/2026-12-30-step-counts.md)). `IRExpr.evalSteps` in [`Steps.lean`](../../Feijoa/Extract/CoreIR/Steps.lean) counts, `extract --run --steps` prints the count, and [`tests/steps.py`](../../tests/steps.py) gates the growth of eleven programs, among them the merge above. The function takes the count so far as an argument, so that long loops do not run out of stack. The trial's function, and the `count` of step 2, return the steps of each part instead. Step 2 has to prove that the two give the same total.
+1. **The count. Built** ([log](../research-log/2026-12-30-step-counts.md)). `IRExpr.evalSteps` in [`Steps.lean`](../../Feijoa/Extract/CoreIR/Steps.lean) counts, `extract --run --steps` prints the count, and [`tests/steps.py`](../../tests/steps.py) gates the growth of fourteen programs, among them the merge above. The function takes the count so far as an argument, so that long loops do not run out of stack. The trial's function, and the `count` of step 2, return the steps of each part instead. Step 2 has to prove that the two give the same total.
 2. **The generated function,** written by `feijoa extract` and by the Bazel build, with a definition for each loop. Move `count` and its two theorems from the trial into `Feijoa/Extract`, in the order that the text should have, and prove the [third statement](#what-ties-a-bound-to-the-program).
 3. **The library:** `tick`, `bnd` and the loop theorems, then a queue with its operations, their correctness and their bounds, and `lib/PROGRAMS.md` with its script. The queue is the first program with a row. **The library does not start to collect bounds before step 2 has its theorem or its fallback,** because the bounds are what would be costly to redo.
 4. **Arithmetic.** A tactic for inequalities on natural numbers. It would shorten every one of these proofs, and others in the library.
 
 Until the tie is proved, in general or for the program in question, a cell for steps says "tested", even where the bound on the generated function is proved.
 
-The trial found three defects in extraction, #591, #592 and #593. All are repaired. The repairs changed the counts, so the bounds of the trial have to be measured again when the counter is built.
+The trial found three defects in extraction, #591, #592 and #593. All are repaired. The repairs changed the counts, so the bounds of the trial have to be measured again, with `--steps`.
 
 ## What is open
 
