@@ -96,11 +96,8 @@ theorem Rinv_lt_contravar (lem : ExcludedMiddle.{1}) (x y : R) :
     let hy : Rlt R0 y := Rlt_trans R0 x y hx hxy in
     let nx : x = R0 -> Empty := Rlt_neq x hx in
     let ny : y = R0 -> Empty := Rlt_neq y hy in
-    -- `ring` takes only an operation with a name (#658).
-    let inv : R -> R := Rinv lem in
-    let F : @IsDecField.{1} R Rplus Rmult R0 R1 Ropp inv := R_decfield lem in
-    let p : x = Rmult (Rmult x y) (inv y) := by { ring F, ny } in
-    let q : y = Rmult (Rmult x y) (inv x) := by { ring F, nx } in
+    let p : x = Rmult (Rmult x y) (Rinv lem y) := by { ring (R_decfield lem), ny } in
+    let q : y = Rmult (Rmult x y) (Rinv lem x) := by { ring (R_decfield lem), nx } in
     Rmult_lt_reg_l (Rmult x y) (Rinv lem y) (Rinv lem x) (Rmult_lt_0_compat x y hx hy)
       (Rlt_rewrite_l p (Rlt_rewrite_r q hxy))
 

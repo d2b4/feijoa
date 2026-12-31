@@ -114,6 +114,14 @@ conversion test finds the first that is false. -/
   "4:5 PATH_BOUNDARY_MISMATCH this path is 'm' at its end 0, where 'n' is expected"
 #guard errorAt "theorem a (n m : Nat) (p : n = m) : m = n :=\n  <j> p @ j\n" ==
   "3:7 PATH_BOUNDARY_MISMATCH this path is 'p @ 0' at its end 0, where 'm' is expected"
+-- The ends of the branch for `loop` or `glueP` are those of the other branches (#646).
+#guard errorAt "def a (x : S1) : Nat :=\n  match x with\n  | base => zero\n  | loop i => succ zero\n  end\n" ==
+  "5:15 PATH_BOUNDARY_MISMATCH this path is 'succ zero' at its end 0, where 'zero' is expected"
+#guard errorAt "def a (x : S1) : Nat :=\n  s1Rec (_. Nat) zero (i. succ zero) x\n" ==
+  "3:27 PATH_BOUNDARY_MISMATCH this path is 'succ zero' at its end 0, where 'zero' is expected"
+#guard errorAt "def Sus (A : U 0) : U 0 := Pushout Unit Unit A (fun _ => tt) (fun _ => tt)\n\
+    def a (A : U 0) (n : Nat) (x : Sus A) : Nat :=\n  pushoutRec (_. Nat) (_. n) (_. zero)\n    (_ _. n) x\n" ==
+  "5:11 PATH_BOUNDARY_MISMATCH this path is 'n' at its end 1, where 'zero' is expected"
 -- The type written for the variable of a `fun`: the error is about the variable, and not the `fun`.
 #guard errorAt "def a (n : Nat) : Nat :=\n  let f : Nat -> Nat := fun (b : Bool) => zero in f n\n" ==
   "3:25 TYPE_MISMATCH the variable 'b' has type 'Bool', where 'Nat' is expected"

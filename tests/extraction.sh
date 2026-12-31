@@ -329,7 +329,8 @@ with open(sys.argv[1]) as f:
 assert d["status"] == "error" and d["stage"] == "kernel", d
 assert d["code"] == "PATH_BOUNDARY_MISMATCH", d
 assert d["declaration"] == "Examples.BadS1Bdry.bad", d
-assert d["span"]["line"] == 2 and d["span"]["col"] == 1, d
+# The place is the branch for `loop`, and not the declaration (#646).
+assert d["span"]["line"] == 2 and d["span"]["col"] == 42, d
 PY
 
 echo "  -> Verifying negative CLI exit codes (1=error, 2=usage/IO, 3=out-of-fuel)"
@@ -1163,6 +1164,9 @@ printf '%s\nimport Hierarchy.FieldTactic\ntheorem names (_r0 _r1 _r2 : Q) (_r3 :
 # A hypothesis on `b0` cancels `inv b` under `let b := b0` (#427).
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem let_inv (b0 : Q) (h : Path Q b0 zero_Q -> Empty) : mult_Q (inv_Q b0) b0 = one_Q :=\n  let b := b0 in\n  let g : mult_Q (inv_Q b) b = one_Q := by { ring isdecfield_Q, h } in\n  g\n' "$field_hdr" > "$scratch/ring/FieldLet.fj"
 "$feijoa_bin" check --root lib "$scratch/ring/FieldLet.fj" > /dev/null
+# An operation may be a name applied to others, as `inv p` is (#658).
+printf '%s\nimport Hierarchy.FieldTactic\ntheorem applied (A P : U 0) (plus : P -> A -> A -> A) (mult : A -> A -> A) (z o : A) (neg : A -> A)\n    (inv : P -> A -> A) (F : Pi (p : P) -> @IsDecField.{0} A (plus p) mult z o neg (inv p)) (p : P)\n    (x y : A) (h : y = z -> Empty) : plus p x z = mult (mult x y) (inv p y) :=\n  by { ring (F p), h }\n' "$field_hdr" > "$scratch/ring/FieldApplied.fj"
+"$feijoa_bin" check --root lib "$scratch/ring/FieldApplied.fj" > /dev/null
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (b : Q) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring isdecfield_Q }\n' "$field_hdr" > "$scratch/ring/FieldMissing.fj"
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (d b : Q) (hb : Path Q b zero_Q -> Empty) : mult_Q (mult_Q d (inv_Q d)) b = b :=\n  by { ring isdecfield_Q, hb }\n' "$field_hdr" > "$scratch/ring/FieldWrongAtom.fj"
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (b : Q) (hb : Path Q b one_Q -> Empty) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring isdecfield_Q, hb }\n' "$field_hdr" > "$scratch/ring/FieldWrongZero.fj"
