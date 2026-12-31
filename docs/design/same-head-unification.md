@@ -1,6 +1,6 @@
 # First-Order Approximation in Unification: Problem, Literature, and a Proposed Design
 
-Status: **adopted for issue [#12](https://github.com/d2b4/feijoa/issues/12)**: on 2026-12-12 the owner chose the on-demand design (§7), and parts (a) and (b) of §4 are now the rule that [elaborator.md](elaborator.md) states (rule 6). §1–§5 were written before any change to the rule and describe `M10.0u` as it then stood. The prototypes and measurements of §6 are on the branch `investigate/same-head-12`, rebased onto `main` at `72e7cb6` on 2026-12-12 and re-measured there. The branch as it stood on 2026-11-27 is kept as the tag `archive/same-head-12-2026-11-27`.
+Status: **adopted for issue [#12](https://github.com/d2b4/feijoa/issues/12)**: on 2026-12-12 the sponsor chose the on-demand design (§7), and parts (a) and (b) of §4 are now the rule that [elaborator.md](elaborator.md) states (rule 6). §1–§5 were written before any change to the rule and describe `M10.0u` as it then stood. The prototypes and measurements of §6 are on the branch `investigate/same-head-12`, rebased onto `main` at `72e7cb6` on 2026-12-12 and re-measured there. The branch as it stood on 2026-11-27 is kept as the tag `archive/same-head-12-2026-11-27`.
 
 ## 1. The problem
 
@@ -181,10 +181,10 @@ Then run `python3 docs/experiments/same-head-12/run_probes.py <dir>` and, from t
 
 **Guesses that remain.** On 2026-12-16 (#282) a same-head pair whose unfoldings fail outright is deferred like one whose unfoldings postpone: it is recorded for `trySameHeadCands` and postponed, so it is checked again. Only an occurs check (`metaScopeEscape`) or a missing metavariable makes the unfoldings fail; the change gives the same verdicts and byte-identical core on the probes and all 69 files, in 18.2 s against 17.9 s ([research log](../research-log.md)). The `M10.3` structure-head path (`hasSameStructHead`) still tries the arguments before the unfoldings, on purpose: deferring it gives the same verdicts, but solves implicits from the unfoldings, so 6 library files emit `fst X` where their statements said `DCPO_dcpo_carrier X`, and the corpus takes 28.0 s against 17.8 s. So isolation holds with one named exception: outside a guess (`checkMetaFree`) and the eager fallback, every same-head guess goes through `trySameHeadCands` except one whose head is a declared `structure`.
 
-## 7. Open questions for the owner
+## 7. Open questions for the sponsor
 
 1. Adopt (a)–(c) as the successor of the `M10.0u` rule, pending the measurements above? It changes when the rule commits, not whether it can.
-   **Answered (owner, 2026-12-12):** adopt on demand, (a) and (b), with §47g flipped to accepted and new tests, accepting the extra checking time in the Eckmann-Hilton files. The owner first planned three PRs (the spelling fix, the drain fix, the rule switch), then asked for a single one instead.
+   **Answered (sponsor, 2026-12-12):** adopt on demand, (a) and (b), with §47g flipped to accepted and new tests, accepting the extra checking time in the Eckmann-Hilton files. The sponsor first planned three PRs (the spelling fix, the drain fix, the rule switch), then asked for a single one instead.
 2. Is (c), naming the guess in diagnostics, wanted independently, even if the rule stays as it is?
    **Decided (session, 2026-12-12): not now.** No file in the corpus is rejected after a guess, and the one known way left to reach a wrong guess, an implicit needed before its deciding argument (§47l), already fails at the application with `NOT_PI`. Naming the guess needs the elaboration state on the error path (`SurfaceElabErr` carries none), and for a kernel rejection a record of the guesses in the check report. Revisit when a library port or a user reports a rejection traced to a guess.
 3. Is the solution-preservation proof of §5 worth a milestone of its own now, or later, once the guess step is separated?
@@ -192,7 +192,7 @@ Then run `python3 docs/experiments/same-head-12/run_probes.py <dir>` and, from t
 4. Which further corpora should the measurements cover (the remaining Quince files, `M12.2` probes)?
    **Decided (session, 2026-12-12): none beyond the repository.** Neither set exists as files here. The measurements cover every `.fj` file in the repository (the 69 of §6 and `Feijoa/Experiments/RingPaths/RingPathsHand.fj`, which both builds accept), and `scripts/verify-lib.sh` checks each new library module as it lands.
 
-The owner may overrule questions 2–4. [AGENTS.md](../../AGENTS.md) and [PLAN.md](../../PLAN.md) say #12 names no reserving rule, so the session decided them.
+The sponsor may overrule questions 2–4. [AGENTS.md](../../AGENTS.md) and [PLAN.md](../../PLAN.md) say #12 names no reserving rule, so the session decided them.
 
 ## 8. References and what was checked
 

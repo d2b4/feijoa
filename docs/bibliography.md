@@ -2,7 +2,7 @@
 
 This document lists the papers, theses, systems and standards that Feijoa's design draws on. Each entry gives the work's details, a stable link, and a line on what the work means for Feijoa, naming the decision, rule-sheet section or module it informs where there is one. Other documents cite a work by linking to its entry here, so a work's details live in one place. [Terminology](terminology.md) uses these works to choose Feijoa's names.
 
-An entry added after 2026-12-12 says how much of the work was read. Where an entry gives a stored copy, the file is in the owner's private store under that digest. The digest lets anyone who has the work check that it is the same file. For each entry present on that date, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
+An entry added after 2026-12-12 says how much of the work was read. Where an entry gives a stored copy, the file is in the sponsor's private store under that digest. The digest lets anyone who has the work check that it is the same file. For each entry present on that date, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
 
 Entries are grouped by topic and ordered by year within a group. To add one, check its link and its details against the work or its publisher's record rather than from memory, give a DOI or arXiv identifier where one exists, and mark preprints and theses as such.
 
@@ -1019,6 +1019,18 @@ The authors look back on their method for finding what can defeat a requirement 
 Swarat Chaudhuri, Andrew Ferraiuolo, Anton Kovsharov, Tej Chajed, Sam Schlesinger, Karn Seth, Jonathan Katz, Charles Sutton and Pushmeet Kohli. *Formally Verifying Signal's Security at the Machine-Code Level.* Preprint, 2026. [arXiv:2612.26424](https://arxiv.org/abs/2612.26424)
 
 Agents prove a Lean specification of Signal's library, and a separate agent that does not see their work decides each proposed change to the specification by three criteria: necessity, security preservation and minimality. Changes to what is trusted need a person's approval. It is the closest precedent for the same section. Read: every passage on amendments, and supplement S1.3. Stored copy: `sha256:25f3382956919dd5839ed163f739d531f72ff2a8f359b321c9e8a3afe0c1c5a7`.
+
+### Apache sponsorship
+
+Ross Gardler. *The ASF @ 15: Sponsorship and Stewardship.* The Apache Software Foundation, 5 November 2014. [Blog post](https://news.apache.org/foundation/entry/the_asf_15_sponsorship_and) · [source](https://github.com/apache/infrastructure-blogs-archive/blob/8c06c7e52cba38a5289d3a8a06c8c5806e43f2e6/_posts/2014-11-05-the_asf_15_sponsorship_and.html)
+
+The Foundation's president says that sponsorship buys no influence over the Foundation or its projects, and that influence in a project is earned by contributing to it. The page's byline names Sally Khudairi, and Gardler signs the text. [ADR-37](decisions/adr-37-no-owner.md) follows it on what a sponsor's guidance is worth. Read: in full, in the source file. Its digest is `sha256:e6c58b171775b7c42d561ffe6ea61adad5c467bf926c77171fc5b39fde3412b8`. No copy is in the store, because the session that added this entry could not reach it.
+
+### Rust leadership council
+
+*Leadership Council.* Rust RFC 3392, started 2022. [RFC](https://github.com/rust-lang/rfcs/blob/8d5464536b47165c6ddc2d51e5667a482b5c164a/text/3392-leadership-council.md) · [Rust's governance page](https://rust-lang.org/governance)
+
+A council delegates much of the project's authority to teams, which decide what lies in their field, and keeps a listed part itself. The governance page adds that each major decision starts as a request for comments that everybody may discuss. [ADR-37](decisions/adr-37-no-owner.md) compares Feijoa's design proposals with both. Read: the RFC's summary, its section on the Rust Foundation and its note on the core team, and the text of the page in [its source](https://github.com/rust-lang/www.rust-lang.org/blob/4625b4c7d072e3a00b28c74370f3b1022565ca00/locales/en-US/governance.ftl). The RFC's digest is `sha256:9e25477a8dd5d04d721834597b913d9b8fc18376cd92051c7efd15799c3991c1`. No copy is in the store, because the session that added this entry could not reach it.
 
 ### Parnas and Clements 1986
 

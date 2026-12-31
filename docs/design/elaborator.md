@@ -339,7 +339,7 @@ Two zero-kernel-change surface upgrades extend the surface language for larger H
 
 ### Abstraction features
 
-The owner set the order of these on 2026-11-26. The preferences behind them are ADR-18 and ADR-19 in [decisions.md](../decisions.md), and each remains open to revision by a stage report.
+The sponsor set the order of these on 2026-11-26. The preferences behind them are ADR-18 and ADR-19 in [decisions.md](../decisions.md), and each remains open to revision by a stage report.
 
 1. **Unify arguments when unfolding gets stuck (`M10.0u`, defect `D12`; landed).** Rule 6 of §5 above. The plan proposed trying the arguments *before* unfolding; measurement reversed the order, because arguments first committed solutions for definitions that ignore or compute away an argument and rejected programs the unifier had accepted. The rule looks through `El`, so it fires on types, and it can only produce a solution that the kernel then checks, so it adds no trusted code. For `M10.3` this means a folded structure type such as `IsMonoid op unit` stays folded during unification (`hasSameStructHead`), while ordinary definitions still unfold first.
 2. **Named structures (`M10.3`; landed), meeting all four acceptance criteria (`examples/surface/Algebra.fj`, `assumptions: []`).**
