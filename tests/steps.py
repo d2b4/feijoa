@@ -32,6 +32,15 @@ def counted(file, entry, args, *flags):
     assert list(out) == ["result", "steps"], (entry, r.stdout[:200])
     return out
 
+def peak(file, entry, args):
+    """What `--run` prints, and its peak memory in MB."""
+    p = subprocess.Popen([FEIJOA, "extract", "--root", "lib", file, "--entry", entry, "--run", json.dumps(args)],
+                         stdout=subprocess.PIPE, text=True)
+    out = p.stdout.read().strip()
+    _, status, usage = os.wait4(p.pid, 0)
+    p.returncode = os.waitstatus_to_exitcode(status)
+    return p.returncode, out, usage.ru_maxrss // 1024
+
 def fibonacci(n):  # two neighbours, for which Euclid's algorithm takes about n turns
     a, b = 0, 1
     for _ in range(n):
@@ -88,9 +97,10 @@ with ThreadPoolExecutor(os.cpu_count()) as pool, tempfile.TemporaryDirectory() a
         pool.submit(counted, COUNTS, "Surface.StepCounts.alternate", [12 * 10 ** 6, 3]),
         pool.submit(counted, LISTS, "Surface.ListRecursion.last_multiple", [10 ** 9 + 7, 10 ** 6]),
     ]
+    in_constant_memory = pool.submit(peak, COUNTS, "Surface.StepCounts.alternate", [2 * 10 ** 7, 3])
     plain_long_loops = [
-        pool.submit(feijoa, COUNTS, "Surface.StepCounts.alternate", [12 * 10 ** 6, 3]),
-        pool.submit(feijoa, SHARING, "Surface.LetSharing.count_from_zero", [6 * 10 ** 6]),
+        # Each turn has work left after the call, so this one takes 250 bytes of stack a turn, and 1 GB in all.
+        pool.submit(feijoa, SHARING, "Surface.LetSharing.count_from_zero", [4 * 10 ** 6]),
         pool.submit(feijoa, str(long_list), "LongList.count", [8 * 10 ** 6]),
     ]
     results = [[(n, t.result()) for n, t in row] for row in tasks]
@@ -101,8 +111,10 @@ with ThreadPoolExecutor(os.cpu_count()) as pool, tempfile.TemporaryDirectory() a
         assert run.result().returncode == 0 and json.loads(run.result().stdout) == row[0][1]["result"], case[1]
     assert again.result() == results[1][0][1], (again.result()["steps"], ladders[1])
     assert [r.result()["result"] for r in long_loops] == [3, 0]
-    assert [(r.result().returncode, r.result().stdout.strip()) for r in plain_long_loops] == [(0, "3"), (0, "[6000000,6000000]"), (0, "8000000")], \
+    assert [(r.result().returncode, r.result().stdout.strip()) for r in plain_long_loops] == [(0, "[4000000,4000000]"), (0, "8000000")], \
         [r.result() for r in plain_long_loops]
+    code, out, megabytes = in_constant_memory.result()
+    assert (code, out) == (0, "3") and megabytes < 100, (code, out, megabytes)
 
 for case, counts in zip(CASES, ladders):
     n, steps = counts[-1]

@@ -3417,7 +3417,7 @@ example :
 
 -- Issue #411: the pure part of every extracted program's `main`. The emitted `main` is one call to
 -- `exportedMain` (`Runtime.lean`, embedded verbatim), which runs `runExportedChars` on `exportSig`
--- and `exported`; `evalExtracted` above runs it on `prog.ir.eval ()`. A success is the encoded
+-- and `exported`; `evalExtracted` above runs it on `prog.ir.run ()`, which equals `prog.ir.eval ()`. A success is the encoded
 -- `evalArgs` result on the decoded arguments, and an error is exactly a decoding error.
 example :
     ∀ {es : Feijoa.Extract.ExportSig} {f : es.toIRTy.denote} {input s : List Char},
