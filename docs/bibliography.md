@@ -800,6 +800,12 @@ AdaCore. *SPARK User's Guide*, the sections "Choosing an Assurance Target" and "
 
 Five levels of what is proved about a program, and a table that counts proved, justified and unproved checks. The table of claims in [ADR-33](decisions/adr-33-program-cost.md) takes up the second. Read: the first section, and the second up to the summary table. Stored copies: targets `sha256:a81f9329e574e6696adce7e935a646b51331195411d073f5263a3b330ced5173`, output `sha256:01ff9e5953cbf4873cca5d2c0cd57cf2a1c6aa86a645ba52879a6bdddb009ce1`.
 
+### Ford 2002
+
+Bryan Ford. *Packrat Parsing: Simple, Powerful, Lazy, Linear Time.* ICFP 2002, pp. 36–47. [doi:10.1145/581478.581483](https://doi.org/10.1145/581478.581483) · [arXiv:cs/0603077](https://arxiv.org/abs/cs/0603077)
+
+Parses with backtracking in linear time, by keeping every intermediate result in a table. Why the cost of a search is the number of its different questions, in [the table of phases](design/checker-cost.md#the-phases). Read: §§1 and 2 of the arXiv version.
+
 ### Ganzinger and McAllester 2002
 
 Harald Ganzinger and David McAllester. *Logical Algorithms.* ICLP 2002, LNCS 2401, pp. 209–223. [doi:10.1007/3-540-45619-8_15](https://doi.org/10.1007/3-540-45619-8_15) · [authors' copy](https://people.mpi-inf.mpg.de/alumni/ag2/2011/hg/papers/conferences/_02ICLP.pdf)
@@ -818,6 +824,12 @@ Andrea Condoluci, Beniamino Accattoli and Claudio Sacerdoti Coen. *Sharing Equal
 
 Decides in linear time whether two λ-terms with shared parts are equal when written out. Cited in [what others do](design/checker-cost.md#what-others-do) for how a comparison can be bounded by the size with sharing. Read: the introduction. Stored copy: `sha256:a6e3bd27a78064fad96a30dc1ae06a9d2bbd2504385a0a1bfe98829205ad1528`.
 
+### Lasser et al. 2019
+
+Sam Lasser, Chris Casinghino, Kathleen Fisher and Cody Roux. *A Verified LL(1) Parser Generator.* ITP 2019, LIPIcs 141, article 24. [doi:10.4230/LIPIcs.ITP.2019.24](https://doi.org/10.4230/LIPIcs.ITP.2019.24)
+
+Proves in Coq that generated parsers with one token of lookahead are sound, complete and terminating, and measures that they are linear. An earlier version was not, because it computed the length of the remaining input again and again, as Feijoa's lexer once did (#136). Cited in [the table of phases](design/checker-cost.md#the-phases). Read: the introduction and the section on performance.
+
 ### Carneiro 2019
 
 Mario Carneiro. *Metamath Zero: The Cartesian Theorem Prover.* Preprint, 2019. [arXiv:1910.10703](https://arxiv.org/abs/1910.10703)
@@ -829,6 +841,12 @@ A small verifier whose proof files hold every step, also the unfolding of defini
 Beniamino Accattoli, Andrea Condoluci and Claudio Sacerdoti Coen. *Strong Call-by-Value is Reasonable, Implosively.* LICS 2021. [doi:10.1109/LICS52264.2021.9470630](https://doi.org/10.1109/LICS52264.2021.9470630) · [arXiv:2102.06928](https://arxiv.org/abs/2102.06928)
 
 An abstract machine that evaluates also below binders, in time bounded by the number of reductions and the size of the input. Cited with Condoluci et al. Read: the introduction. Stored copy: `sha256:cd09a81cc741b1e37128b8f842eee275d23960ee782b3de6142dfbef98ea1cee`.
+
+### Maziarz et al. 2021
+
+Krzysztof Maziarz, Tom Ellis, Alan Lawrence, Andrew Fitzgibbon and Simon Peyton Jones. *Hashing Modulo Alpha-Equivalence.* PLDI 2021. [arXiv:2105.02856](https://arxiv.org/abs/2105.02856)
+
+Hashes all parts of a term so that parts equal up to renaming get the same hash, in `O(n (log n)²)`, and explains why de Bruijn indices alone don't give that. Cited in [the table of phases](design/checker-cost.md#the-phases) for looking up a term. Read: the introduction and §2 of the arXiv version (v1).
 
 ### Courant and Leroy 2026
 

@@ -693,7 +693,8 @@ with tempfile.TemporaryDirectory() as tmp:
         "Feijoa/A/B.lean": "def b := 0\n",
         "Feijoa/Audit.lean": "#print axioms Feijoa.t\n",
         "tests/x.sh": "",
-        "scripts/gates/cost_gaps.txt": "# list\nFeijoa.A.B: Feijoa.f\n",
+        "scripts/gates/cost_gaps.txt": "# list\nby hand: Feijoa.g.steps\nwalks 1234 Feijoa.A.B: Feijoa.f\n",
+        "scripts/gates/cost_exceptions.txt": "# list\n",
         "docs/design/proof-coverage.md":
             "<!-- coverage map -->\n"
             "### One\n\nModules: `Feijoa.A`, `Feijoa.D`\n\n"
@@ -725,28 +726,56 @@ with tempfile.TemporaryDirectory() as tmp:
         ("| Tested | – | `tests/x.sh` |", "| Tested | – | – |", "Tested, but no test is named"),
         (f"`tests/x.sh` | {issue} |", "`tests/x.sh` | Later |", "neither links an issue nor is accepted"),
         ("| Does not apply | – | – | A reason |", "| Does not apply | – | – | – |", "no reason is given"),
-        (f"| Fast | Open | – | – | {issue} |", "| Fast | Proved | `t` | – | – |", "One: Fast is Proved, but cost_gaps.txt has functions"),
+        (f"| Fast | Open | – | – | {issue} |", "| Fast | Proved | `t` | – | – |", "One: Fast is Proved, but cost_gaps.txt or cost_exceptions.txt has functions"),
         ("<!-- end of the coverage map -->", "", "has no coverage map"),
     ]:
         assert old in good_map[doc], old
         expect_fail(run_map({doc: good_map[doc].replace(old, new, 1)}), needle, f"coverage map: {needle}")
 
-    # 8d. The list of functions without a cost bound (ADR-40) must be exactly what the compiled code has.
-    cost_gaps = (gates / "cost_gaps.txt").read_text()
-    entry = next(l for l in cost_gaps.splitlines(True) if l.startswith("Feijoa."))
-    by_hand = next(l for l in cost_gaps.splitlines(True) if l.startswith("by hand: "))
+    # 8d. The functions without a good cost bound (ADR-40, ADR-42) must be exactly those on the two lists.
+    lists = {f: (gates / f).read_text() for f in ("cost_gaps.txt", "cost_exceptions.txt", "cost_phases.txt")}
+    entries = [l for l in lists["cost_gaps.txt"].splitlines() if not l.startswith("#")]
+    walks = [l for l in entries if l.startswith("walks")]
+    walk, stale, kind, twice, both, vague = walks[:6]
+    by_hand, written = (next(l for l in entries if l.startswith(k)) for k in ("by hand", "written"))
     env = {**os.environ, "LEAN_SYSROOT": subprocess.run(["lean", "--print-prefix"], capture_output=True, text=True).stdout.strip(),
            "LEAN_PATH": os.environ["FEIJOA_BUILD"]}
-    def run_cost_coverage(text):
-        (probe_dir / "gaps.txt").write_text(text)
-        return subprocess.run([f"{os.environ['FEIJOA_BUILD']}/bin/cost-coverage", str(probe_dir / "gaps.txt")],
+    def run_cost_coverage(changes, *args, more=()):
+        for f, text in {**lists, **changes}.items():
+            (probe_dir / f).write_text(text)
+        return subprocess.run([f"{os.environ['FEIJOA_BUILD']}/bin/cost-coverage", *args, str(probe_dir), *more],
                               env=env, capture_output=True, text=True)
-    expect_ok(run_cost_coverage(cost_gaps), "cost list baseline")
-    expect_fail(run_cost_coverage(cost_gaps.replace(entry, "")), f"gaps.txt: {entry.strip()}", "cost list without a function")
-    expect_fail(run_cost_coverage(cost_gaps.replace(by_hand, "")), by_hand.strip(), "cost list without a count by hand")
-    bounded = "Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Tm.shiftDT"
-    expect_fail(run_cost_coverage(cost_gaps + bounded + "\n"), f"but no longer true: {bounded}", "cost list with a bounded function")
-    expect_fail(run_cost_coverage(cost_gaps + entry), "has a line twice", "cost list with a line twice")
+    expect_ok(run_cost_coverage({}), "cost lists baseline")
+    old_text = " ".join(["walks", "00000000", *stale.split(" ")[2:]])
+    bounded = "walks 00000000 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Tm.shiftDT"
+    phase = "match | Feijoa.Frontend.Surface.checkSurfaceModsMatches | "
+    faulty = [l for l in entries if l not in (walk, by_hand, written, vague)]
+    faulty[faulty.index(stale)] = old_text
+    faulty[faulty.index(kind)] = kind.replace("walks", "loops")
+    r = run_cost_coverage({
+        "cost_gaps.txt": "\n".join([*faulty, bounded, twice]),
+        "cost_exceptions.txt": f"{lists['cost_exceptions.txt']}{both} | Accepted: a reason\n{vague} | it searches\n",
+        "cost_phases.txt": f"{phase}Feijoa.no\n{phase}Feijoa.Syntax.Tm.shiftDT_steps_le\nmatch | Feijoa.no | #1\n"})
+    for needle in [
+        f"{walk}\n      it is new, and no theorem bounds its steps",
+        f"{by_hand}\n      this count is written by hand",
+        f"{written}\n      its bound is in the size of a term written out",
+        f"{stale}\n      it changed, and no theorem bounds its steps",
+        f"{old_text}\n      this line is no longer true",
+        f"{kind}\n      it is `walks` now, and not `loops`",
+        f"{bounded}\n      this line is no longer true",
+        f"{twice}\n      this line is there twice",
+        f"{both}\n      this line is there twice",
+        "no reason that names an issue",
+        "no theorem Feijoa.no",
+        "is no bound on the steps of",
+        "`feijoa` does not run Feijoa.no",
+    ]:
+        expect_fail(r, needle, f"cost lists: {needle}")
+    shorter = {"cost_gaps.txt": "\n".join(l for l in entries if l != walk)}
+    expect_ok(run_cost_coverage({**shorter, "cost_exceptions.txt": f"{lists['cost_exceptions.txt']}{walk} | It searches (#1)\n"}), "cost lists with an exception")
+    r = run_cost_coverage({"cost_gaps.txt": "\n".join([bounded, *entries])}, "--shrink")
+    assert r.returncode == 0 and r.stdout.splitlines() == entries, r.stderr
 
     # A count written by hand is listed wherever it is. Lean looks for all modules of `Feijoa` under the first
     # path that has any, so the planted one needs the others beside it.
@@ -763,10 +792,7 @@ with tempfile.TemporaryDirectory() as tmp:
     r = subprocess.run(["lean", "-o", str(hand / "Feijoa/Syntax/Hand.olean"), "--root", str(hand), str(hand / "Hand.lean")],
                        env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    (probe_dir / "gaps.txt").write_text(cost_gaps)
-    r = subprocess.run([f"{os.environ['FEIJOA_BUILD']}/bin/cost-coverage", str(probe_dir / "gaps.txt"), "Feijoa.Syntax.Hand"],
-                       env=env, capture_output=True, text=True)
-    expect_fail(r, "gaps.txt: by hand: Feijoa.len.steps", "count by hand outside Feijoa/Cost/")
+    expect_fail(run_cost_coverage({}, more=["Feijoa.Syntax.Hand"]), "by hand: Feijoa.len.steps", "count by hand outside Feijoa/Cost/")
 
     # 9. Gate [7/7] positive baseline: valid relative links, anchors, duplicate headings, fences, inline code, URLs
     (troot / "docs").mkdir()

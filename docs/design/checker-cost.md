@@ -1,6 +1,6 @@
 # What a Proof That Feijoa is Fast Has to Say
 
-**Status:** proposal, 2026-12-31. [ADR-41](../decisions/adr-41-checker-cost.md) adopts it. It adds to [proof coverage](proof-coverage.md) (ADR-40), which decides how the steps of Feijoa's own functions are counted. It changes nothing in the checker by itself.
+**Status:** proposal, 2026-12-31. [ADR-41](../decisions/adr-41-checker-cost.md) adopts it, and [ADR-42](../decisions/adr-42-bounds-per-phase.md) adds [the rule](#the-rule) and [the table of phases](#the-phases). It adds to [proof coverage](proof-coverage.md) (ADR-40), which decides how the steps of Feijoa's own functions are counted. It changes nothing in the checker by itself.
 
 **The questions.** Feijoa's own Lean code has often taken exponential time. What would prove that it is efficient? And is that the right way to prove it for the programs that users write in Feijoa?
 
@@ -14,7 +14,7 @@
 
 ## The problem
 
-The sponsor asked on 2026-12-31 for a way to prove that Feijoa's code is efficient. ADR-40 now generates a function that counts the steps of another. It keeps a list of the 553 recursive functions without a bound, and says that some will stay on the list, because they evaluate or search. This document says what to prove for those, and what a bound on steps misses for the rest.
+The sponsor asked on 2026-12-31 for a way to prove that Feijoa's code is efficient. ADR-40 now generates a function that counts the steps of another. It kept a list of the 553 recursive functions without a bound, and says that some will stay on the list, because they evaluate or search. This document says what to prove for those, and what a bound on steps misses for the rest.
 
 We sorted 34 slowdowns by what would have ruled each one out: the 32 that ADR-40 counted, [#668](https://github.com/d2b4/feijoa/issues/668) and [#673](https://github.com/d2b4/feijoa/issues/673). Five are in programs that Feijoa extracted, and belong to [ADR-33](../decisions/adr-33-program-cost.md). These are the other 29. The [log](../research-log/2026-12-31-checker-cost.md) names the issues and gives the reason for each.
 
@@ -38,6 +38,36 @@ Some fit two rows, and we put each where its cause is. A proof of a bound on ste
 | The elaborator elaborates nested codes for types twice at each level ([#681](https://github.com/d2b4/feijoa/issues/681)) | 3.6 s at 22 levels |
 | The elaborator copies a `let` that a type depends on ([#680](https://github.com/d2b4/feijoa/issues/680)) | 4 s at 18 `let`s |
 
+## The rule
+
+Hours after ADR-40 was merged, a change to the extractor (#655) passed its gate and made some programs ten times slower to extract ([#697](https://github.com/d2b4/feijoa/issues/697)). It looked up each term by a hash, and proved that the hash takes at most five steps for each node. The bound was true, and in the size of the term written out. The slow terms had shared parts, so they were far larger written out than stored. Eight more functions got a line on the list of gaps and no bound at all. The sponsor then asked for proofs of efficiency instead of repairs one by one, and whether the theory of algorithms fits better than counting steps. This rule answers both, and has five parts:
+
+1. **Start from the problem.** For a phase or a search, name the standard problem that it solves, the best known algorithm with its cost and a source, and the algorithm that Feijoa uses, with the reason if it costs more. [The table below](#the-phases) has this for each phase. A change of the algorithm changes the table. Counting steps is only how the claim is then proved.
+2. **A phase has one theorem,** which bounds all its steps and shows the degree. [`cost_phases.txt`](../../scripts/gates/cost_phases.txt) names it, or the issue for it. Bounds for single functions are lemmas: they can all hold while the phase is slow, as the [next section](#why-a-bound-on-steps-is-not-enough) proves.
+3. **A new recursive function comes with a proved bound, and so does one that changes.** `//:cost_coverage_test` refuses it otherwise. The functions that had none when the rule began are on [`cost_gaps.txt`](../../scripts/gates/cost_gaps.txt), each with a fingerprint of its definition. That list only gets shorter.
+4. **The bound is in the right size.**
+   - Up to core, that is the size written out. Reading, elaborating and matching work on text and on its translation, and [the size of core](#1-functions-that-walk-their-input) is to have its own bound.
+   - For the terms that evaluation and extraction build, it is not. Such a term can have `k + 1` stored nodes and size `2 ^ k` ([`Tm.size_not_bounded_by_stored`](../../Feijoa/Cost/Stored.lean)). There a bound uses the number of stored nodes (`Tm.StoredIn`), a height, the length of a list, the number of variables, or a fixed limit. A bound in the size written out leaves the function on the list, marked `written`.
+5. **An exception is visible.** Where no bound is possible yet, or ever, a line in [`cost_exceptions.txt`](../../scripts/gates/cost_exceptions.txt) names the function and gives an issue or the reason. The pull request says for each what is claimed instead: the number of different questions times the cost of one, or that no work is repeated. It can be merged only if the reviewers accept each line by name.
+
+**The order of work** is the order of `cost_gaps.txt`. First come the functions that call themselves more than once on one way through their body, because only there can the work double with each level. Then come those that count down a number, those with a bound in the wrong size, and last those that visit each part of their argument once.
+
+**Would it have stopped the changes that were slow?** We ran the new tool on the commits before and after the change behind #697. It refuses 22 functions and 3 counts written by hand. Among them are the hash of a term, the renumbering of its variables and the walk that finds what a term uses, which are the ones that were slow. On the matcher as it was before #689 it puts `checkBody`, the source of #673, among the functions that can double. It can't see everything: a term that is built twice, or an attempt that a search forgets ([#703](https://github.com/d2b4/feijoa/issues/703)), shows only in the theorem for the phase. That defect was found by writing down what the theorem for the extractor would have to assume.
+
+## The phases
+
+| Phase | Problem, and the best known cost | Feijoa's algorithm | What to prove |
+| --- | --- | --- | --- |
+| Read | Parsing with one token of lookahead (LL(1)). Linear in the text ([Lasser et al.](../bibliography.md#lasser-et-al-2019)) | Recursive descent, which tries a second way in some places | Linear in the number of characters. Not true today for long numerals (#629) |
+| Elaborate | Inferring what the text leaves out. With unknown functions this is undecidable ([Goldfarb](../bibliography.md#goldfarb-1981)), and decidable where an unknown is applied to different variables ([Miller](../bibliography.md#miller-1991)) | Bidirectional checking, with Miller's kind of unification, and evaluation where types are compared | Each part of the text is elaborated a fixed number of times, and core is polynomial in the text. Not true today (#681, #680). Unification and evaluation count apart |
+| Match | Is there a derivation by a fixed set of rules? The number of facts and partial matches ([Ganzinger and McAllester](../bibliography.md#ganzinger-and-mcallester-2002)), so with a table the number of different questions times the cost of one | The same, with a table and marks (#689) | The number of different questions is polynomial in text and core (#685) |
+| Check | Comparing terms by evaluation. No useful bound in their size ([Courant and Leroy](../bibliography.md#courant-and-leroy-2026)). If they are equal without evaluation, linear in the stored size ([Condoluci et al.](../bibliography.md#condoluci-et-al-2019)) | Evaluation with shared work (ADR-36). The comparison repeats questions (#677) | No question is asked twice, and one step costs at most a polynomial in what is stored |
+| Extract | A search that tries ways in order. With a table of all results, the number of different questions ([Ford](../bibliography.md#ford-2002), for parsing) | A table of the attempts that failed. A success is not stored, because the translated part depends on where it stands | The number of different failed attempts times the cost of one, plus the size of the program that comes out (#690, #698). It needs every failed attempt to stay in the table (#703) |
+
+Finding out whether faces cover a face can encode 3-SAT, so no polynomial bound is known, in any phase.
+
+**Looking up a term in a table** is a problem of its own, because two terms may be equal up to the names or numbers of their variables. A hash of a whole term walks it at each lookup, and with de Bruijn indices the hash of a part changes with its place. [Maziarz et al.](../bibliography.md#maziarz-et-al-2021) hash all parts of a term together in `O(n (log n)²)`, in the size written out. We know of no such result for the stored size. The extractor can instead stop each walk after a fixed number of nodes (#698).
+
 ## Why a bound on steps is not enough
 
 A step can use a value twice at no cost. The result then takes little memory, and is twice as large when it is written out, which is the size that the next function pays for:
@@ -57,7 +87,7 @@ def double (t : T) : T := .node t t
 Most of the 553 functions are of this kind: the parser, substitution, the printer, the passes over `CoreIR`, the coding of files. ADR-40 stands for them. We add two things.
 
 - **The bound shows its degree.** It is linear, or it says why not. A square or a cube goes in the statement and in the pull request, so that a reviewer sees it.
-- **A pass that returns a term, a type or a program has a second theorem,** which bounds the size of the result by a polynomial in the size of the source. "Size" is the size written out, with shared parts counted each time, because that is what the next function pays for.
+- **A pass that returns a term, a type or a program has a second theorem,** which bounds the size of the result by a polynomial in the size of the source. "Size" is the size written out, with shared parts counted each time, because that is what the next function pays for. This holds up to core. For the terms that evaluation builds, see [the rule](#the-rule), part 4.
 
 **The second theorem has to be about the whole pass.** A bound for one step is easy to prove and can allow the defect. `double` has a result of size `2n + 1`. `finishLetIn_size_le`, proved today, allows one copy of the value for each use of a `let`, and it stood while #98 was open. In a chain such factors multiply. For a single step only one form is safe: the result is at most the sum of its parts plus a constant, with each part counted once. A step that needs a part twice then has to share it.
 

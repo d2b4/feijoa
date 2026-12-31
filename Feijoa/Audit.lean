@@ -5,6 +5,7 @@ import Feijoa.Cost.CountingPrint
 import Feijoa.Cost.FailedTerms
 import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Recast
+import Feijoa.Cost.Stored
 import Feijoa.Cost.Steps
 import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
@@ -4894,5 +4895,10 @@ example :
 #print axioms Feijoa.CLI.loadTransitiveImportsFrom_unreached_congr
 #print axioms Feijoa.CLI.loadTransitiveImportsFrom_ambiguous_head
 #print axioms Feijoa.CLI.loadTransitiveImportsFrom_batch_lsp_agrees
+
+example : ∀ (F : Feijoa.Extract.Fold) (k : Nat),
+    ∃ t : Feijoa.Syntax.Tm 0 0, t.StoredIn (k + 1) ∧ 2 ^ k ≤ Feijoa.Syntax.Tm.fold.steps F 0 t :=
+  @Feijoa.Syntax.Tm.size_not_bounded_by_stored
+#print axioms Feijoa.Syntax.Tm.size_not_bounded_by_stored
 
 end Feijoa.Audit
