@@ -84,7 +84,7 @@ Here `U` is any set of questions that contains the first one and is closed under
 
 **Third: treat it like evaluation.** Some searches have no polynomial bound to find. Deciding which faces cover a face can encode satisfiability of formulas (3-SAT). The extractor runs a recursion over a number in the source. For these, and for unification and instance search, we claim what the next part claims.
 
-**The matcher takes the first way.** We ran its real comparison of a declaration's body, `checkBody`, in all three forms ([`Matcher.lean`](../experiments/checker-cost/Matcher.lean)). The answers are the same each time:
+**The matcher takes the first way.** We ran its real comparison of a declaration's body, `checkBody`, in all three forms ([`Matcher.lean`](../experiments/checker-cost/Matcher.lean)). The answers are the same each time, and the columns count comparisons and not time:
 
 | Input | Comparisons today | With a table | With a record |
 | --- | ---: | ---: | ---: |
@@ -180,7 +180,7 @@ The bounds on steps go on beside this in [#669](https://github.com/d2b4/feijoa/i
 ## What is open
 
 - **How does the elaborator know its choices?** It knows which `let`s it kept. Where the matcher has other ways to choose from, someone has to list them and look. The trial's records were written by a search with a table, and not by the elaborator.
-- **How large are the records of the library?** Not measured.
+- **How large are the records of the library?** Not measured. This and the first point decide whether the answers that ADR-41 gives to [questions 5 and 6](specification.md#open-questions) of the specification hold.
 - **Is "no question twice" enough for the comparison?** Its questions carry a context and a type, and may differ in ways that do not matter. Then a table finds nothing. Untried.
 - **Is the sorting of the slowdowns right?** One agent did it from the issues. Another did it again, and agreed on most. Its doubts are in the log.
 

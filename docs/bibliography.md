@@ -764,17 +764,17 @@ Andrea Condoluci, Beniamino Accattoli and Claudio Sacerdoti Coen. *Sharing Equal
 
 Decides in linear time whether two λ-terms with shared parts are equal when written out. Cited in [what others do](design/checker-cost.md#what-others-do) for how a comparison can be bounded by the size with sharing. Read: the introduction. Stored copy: `sha256:a6e3bd27a78064fad96a30dc1ae06a9d2bbd2504385a0a1bfe98829205ad1528`.
 
-### Accattoli et al. 2021
-
-Beniamino Accattoli, Andrea Condoluci and Claudio Sacerdoti Coen. *Strong Call-by-Value is Reasonable, Implosively.* LICS 2021. [doi:10.1109/LICS52264.2021.9470630](https://doi.org/10.1109/LICS52264.2021.9470630) · [arXiv:2102.06928](https://arxiv.org/abs/2102.06928)
-
-An abstract machine that evaluates also below binders, in time bounded by the number of reductions and the size of the input. Cited with Condoluci et al. Read: the introduction. Stored copy: `sha256:cd09a81cc741b1e37128b8f842eee275d23960ee782b3de6142dfbef98ea1cee`.
-
 ### Carneiro 2019
 
 Mario Carneiro. *Metamath Zero: The Cartesian Theorem Prover.* Preprint, 2019. [arXiv:1910.10703](https://arxiv.org/abs/1910.10703)
 
 A small verifier whose proof files hold every step, also the unfolding of definitions, so that checking takes time in the length of the proof times the longest statement. The precedent for [writing choices down](design/checker-cost.md#2-functions-that-search). Read: version 2, the abstract and the section on the proof format and its verification. Stored copy: `sha256:3f7a034ca6f024d5eaaae6f99dd6591624cd3599ea443fc7f887f8bd30b12f93`.
+
+### Accattoli et al. 2021
+
+Beniamino Accattoli, Andrea Condoluci and Claudio Sacerdoti Coen. *Strong Call-by-Value is Reasonable, Implosively.* LICS 2021. [doi:10.1109/LICS52264.2021.9470630](https://doi.org/10.1109/LICS52264.2021.9470630) · [arXiv:2102.06928](https://arxiv.org/abs/2102.06928)
+
+An abstract machine that evaluates also below binders, in time bounded by the number of reductions and the size of the input. Cited with Condoluci et al. Read: the introduction. Stored copy: `sha256:cd09a81cc741b1e37128b8f842eee275d23960ee782b3de6142dfbef98ea1cee`.
 
 ### Courant and Leroy 2026
 

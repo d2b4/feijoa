@@ -64,7 +64,7 @@ They were found by asking of each search and comparison in the code what it repe
 
   An earlier version measured `check`, which compares the terms inside a body, and missed that `checkBody` tries each `let` once more. Where core repeats a part, a table does better than a record: for a chain of 6 `let`s that each use the one before twice, 262 comparisons today, 22 with a table and 262 with a record. That is the size of the core term, which is #680. The proof that the questions of the matcher get smaller, which the table would need, is not written.
 - **`Chain.lean`** proves that functions with linear bounds can make a program that takes at least `2 ^ k` steps.
-- **`auto.py`** runs `count_steps` and one tactic on each function of `cost_gaps.txt`:
+- **`auto.py`** runs `count_steps`, as it was at d4bd132, and one tactic on each function of `cost_gaps.txt`:
 
   | Result | Functions |
   | --- | ---: |

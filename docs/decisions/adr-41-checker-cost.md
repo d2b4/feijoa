@@ -10,7 +10,7 @@
 - **Rationale:** Of 29 recorded slowdowns in Feijoa's own code, a bound on steps would have ruled out 9 to 14. Seven were terms that doubled in size. A model in Lean proves that functions with linear bounds can make an exponential program. In a trial with the matcher's real functions, a body with 10 `let`s takes 17,701 comparisons today, 2,874 with a table and 42 with a record, with the same answer.
 - **Consequences:**
   - Generated growth tests for each pass come first (#521), since they found four new defects.
-  - #668 and #673 are repaired together with records, and are the test of this design. Core files then hold the record, and completeness of the matcher is stated for a right record.
+  - #668 and #673 are repaired together with records, and are the test of this design. Core files then hold the record, and completeness of the matcher is stated for a right record. This answers parts of questions 5 and 6 of the [specification](../design/specification.md#open-questions), which says so there. Until then the matcher and its theorems stay as they are.
   - The copied `let` (#680) and the comparison of terms (#677) each need their own proposal.
 - **Alternatives:** ADR-40 alone, a table in the matcher or everywhere, records for the comparison of terms, a limit on steps, counting compiled code, types with credits, a general engine for inference rules, and a checker written in Feijoa. The proposal [weighs each](../design/checker-cost.md#alternatives).
 - **Revisit if:** a slowdown reaches `main` in a function that has these bounds; the elaborator cannot write the records, or they make core files much larger; or Lean gets a formal meaning for its compiled code, which would let both counts be made on what runs.
