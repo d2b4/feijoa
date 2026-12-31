@@ -17,9 +17,8 @@ Proved about the production `scanVarUsage` and `finishLetIn` of `Feijoa.Frontend
 - `scanVarUsage_count_eq_countVar` (#98): the single-pass `scanVarUsage` variable-usage summary
   counts `.lvar target` identically to `ETm.countVar`.
 - `finishLetIn_zonked_all` (#98): when `finishLetIn` receives `zonk`-produced `(A', eVal', body',
-  bodyTy)`, its returned term contains no solved term metavariable of `st2` on **both** the β-sharing
-  branch and the zeta-expansion branch. `elabSurfaceTerm` passes them unzonked (#603), so what it keeps
-  as a redex can hold solved metavariables until the zonk at the end of the declaration.
+  bodyTy)` (as guaranteed by `elabSurfaceTerm`'s `.letIn` case), its returned term contains no solved
+  term metavariable of `st2` on **both** the β-sharing branch and the zeta-expansion branch.
 - `finishLetIn_shares_size_eq` (#98): whenever the zonked body uses `.lvar 0` at least twice in
   non-dependent positions (`depUse = false`, clean return/synthesized type, meta-free domain and
   return type), `finishLetIn` takes the β-sharing branch and emits a term of strictly linear size
@@ -189,9 +188,9 @@ private theorem zk_occursMeta_false {fuel : Nat} {st : ElabState} {t0 t : ETm}
   | ok z => exact zonk_ok_zonked fuel st t z hz id m sol hl hs
   | outOfFuel => exact zonk_ok_zonked fuel st t0 t ht id m sol hl hs
 
-/-- When `finishLetIn` is called on `zonk`-produced `(A', eVal', body', bodyTy)`, its returned term
-    contains no solved term metavariable of `st2` on **both** the β-sharing branch and the zeta-expansion
-    branch (issue #98). `elabSurfaceTerm`'s `.letIn` arm passes them unzonked since issue #603. -/
+/-- When `finishLetIn` is called on `zonk`-produced `(A', eVal', body', bodyTy)` (as in
+    `elabSurfaceTerm`'s `.letIn` arm), its returned term contains no solved term metavariable of `st2`
+    on **both** the β-sharing branch and the zeta-expansion branch (issue #98). -/
 theorem finishLetIn_zonked_all (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
     (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A0 v0 b0 t0 A' eVal' body' bodyTy : ETm) (expected? : Option ETm)

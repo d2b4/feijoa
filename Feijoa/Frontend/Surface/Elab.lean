@@ -2322,7 +2322,7 @@ mutual
             let (tm, retTy) :=
               if surfaceVarFree x body then
                 finishLetIn env.fuel st1 st2 dctx lctx env.globals env.decl x ty?.isSome e.size
-                  A' eVal' body' bodyTy expected?
+                  (zk A') (zk eVal') (zk body') (zk bodyTy) expected?
               else
                 unusedLetRedex x e.size (zk A') (zk eVal') (zk body') (zk bodyTy)
                   expected?

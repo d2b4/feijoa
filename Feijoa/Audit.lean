@@ -1279,9 +1279,8 @@ example :
       (Feijoa.Frontend.Surface.scanVarUsage whnfFuel globals st lctx target t exp?).depUse = false :=
   Feijoa.Frontend.Surface.scanVarUsage_depUse_eq_false
 
--- Issue #98: on `zonk`-produced inputs, `finishLetIn` leaves zero solved term metavariables on BOTH the
--- β-sharing branch and the zeta-expansion branch. `elabSurfaceTerm` passes its inputs unzonked since #603, so
--- a shared `let` can hold solved metavariables until the zonk at the end of the declaration.
+-- Issue #98: on `zonk`-produced inputs (as passed by `elabSurfaceTerm`), `finishLetIn` leaves zero
+-- solved term metavariables on BOTH the β-sharing branch and the zeta-expansion branch.
 example :
     ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
       (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
