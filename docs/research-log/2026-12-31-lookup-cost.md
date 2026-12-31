@@ -12,12 +12,12 @@
 | Before #655 | 1.7 | 2.2 | 2.5 | 3.2 | 4.3 |
 | With it | 1.8 | 2.7 | 5.0 | 12.9 | 44.2 |
 
-| A search over all pairs of `Fin n` | 50 | 100 | 200 |
+| A search over all pairs of `Fin n` ([Search.fj](../experiments/checker-cost/Search.fj)) | 50 | 100 | 200 |
 | --- | ---: | ---: | ---: |
 | Before #655 | 0.16 | 0.44 | 2.4 |
 | With it | 0.21 | 0.73 | 4.6 |
 
-The extracted programs are the same, byte for byte. In the first table the difference is 0.6, 2.5, 9.7 and 39.9 s from 13 on, so it grows fourfold when `n` grows by 2. In the second it is at most about twofold, at all three sizes.
+The extracted programs are the same, byte for byte. In the first table the difference is 0.6, 2.5, 9.7 and 39.9 s from 13 on (before rounding), so it grows fourfold when `n` grows by 2. In the second it is at most about twofold, at all three sizes.
 
 ## What each part of the design says about it
 
@@ -45,4 +45,4 @@ The extracted programs are the same, byte for byte. In the first table the diffe
     for m in CountSteps Chain Lookup Real; do lean -o $m.olean -i $m.ilean $m.lean; done'
   ```
 
-  For the times, build `//:feijoa-unproved` at both commits, and extract `def rep : Nat := repeated_in 19` with `--root lib --fuel 100000000`. The search over pairs is in `tests/boundaries.sh` of [#702](https://github.com/d2b4/feijoa/pull/702).
+  For the times, build `//:feijoa-unproved` at both commits, and extract `def rep : Nat := repeated_in 19` with `--root lib --fuel 100000000`. For the other table extract `s_50`, `s_100` and `s_200` of `Search.fj`, with `--fuel 1000000000`.
