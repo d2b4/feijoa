@@ -1330,6 +1330,18 @@ private def isElMeta : ETm → Bool
   | .unOp .el (.emeta ..) => true
   | _ => false
 
+/-- `El ?m …` and `El c`, on either side, where `c` applies a transparent global: the metavariable, its
+    spine and `c`. -/
+private def elMetaAgainstName? (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) :
+    ETm → ETm → Option (Nat × List EDim × List ETm × ETm)
+  | .unOp .el (.emeta id ds ts), .unOp .el c | .unOp .el c, .unOp .el (.emeta id ds ts) =>
+      match (eAppSpine c []).1 with
+      | .leaf (.gvar m? n _) =>
+          if ((lookupGlobalInfo globals curMod impMods m? n).bind (·.body?)).isSome && !c.occursMeta id
+          then some (id, ds, ts, c) else none
+      | _ => none
+  | _, _ => none
+
 /-- **Face-monotonic Miller pattern unifier:**
     - Reports `.error (.outOfFuel ...)` when `fuel` is exhausted (`Issue #21`).
     - Rejects occurs-check violations (`metaScopeEscape`).
@@ -1427,7 +1439,31 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                 let retry := unifyWith fuel (retries - 1) true mod decl sp lparams globals curMod impMods d Φ lctx
                 unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b
               else .ok none
+            -- Solve an omitted type by the name that the other side has, `Two` or `Fin 3`, and not by what
+            -- the name unfolds to (#566). Fields and instances are found by the name, and the unfolding can
+            -- mention declarations of modules that this one doesn't import. If the name's universe isn't
+            -- the metavariable's, or the name is out of its scope, the unfolding is tried as before.
+            let named? : Except SurfaceElabErr (Option ElabState) :=
+              match elMetaAgainstName? globals curMod impMods a b with
+              | none => .ok none
+              | some (id, ds, ts, c) => do
+                  let some mTy := (lookupMeta st id).bind (·.ty?) | .ok none
+                  let some cTy ← lift (inferETmType? (fuel + 1) globals curMod impMods st lctx c) | .ok none
+                  let mTyW ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx (mTy.instSpine ds ts))
+                  let cTyW ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx cTy)
+                  let solved : Except SurfaceElabErr ElabState := do
+                    let st1 ← go d Φ lctx st mTyW cTyW
+                    go d Φ lctx st1 (.emeta id ds ts) c
+                  match solved with
+                  | .ok s =>
+                      .ok (if s.postponed.length == st.postponed.length
+                        && s.postponedLvls.length == st.postponedLvls.length then some s else none)
+                  | .error (.outOfFuel m n sp) => .error (.outOfFuel m n sp)
+                  | .error _ => .ok none
             match ← foldedStruct? with
+            | some s => .ok s
+            | none =>
+            match ← named? with
             | some s => .ok s
             | none =>
             -- Compare the unfoldings first, exactly as before `M10.0u`.

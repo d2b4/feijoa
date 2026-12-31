@@ -5,6 +5,7 @@ import FeijoaTests.Surface.ExpectedApp
 import FeijoaTests.Surface.UninferableElim
 import FeijoaTests.Surface.Hints
 import FeijoaTests.Surface.Hygiene
+import FeijoaTests.Surface.NamedTypes
 import FeijoaTests.Surface.Numbered
 import FeijoaTests.Surface.ImportLocality
 import FeijoaTests.Surface.ObjectFile
