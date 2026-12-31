@@ -882,7 +882,8 @@ FJ
   || { echo "ERROR: --run --allow-erased-assumptions on Conditional.clean must print nothing on stderr" >&2; exit 1; }
 
 echo "  -> Empty erases like PathP (#410): an Empty or refutation entry is ERASED_EXPORT_TYPE, a refutation input is an erased precondition, a live emptyRec is UNSUPPORTED_EMPTY_TYPE"
-# Before #410 all four entries failed with UNSUPPORTED_EMPTY_TYPE because their types mention Empty.
+# Before #410 all four entries failed with UNSUPPORTED_EMPTY_TYPE because their types mention Empty. exfalso still does, because
+# of the axioms.
 cat > "$scratch/EmptyExport.fj" <<'FJ'
 module EmptyExport
 axiom ax0 : Empty
@@ -905,6 +906,188 @@ done
   && grep -F 'erased-input-preconditions: yes' "$scratch/EmptyGiven.lean" > /dev/null \
   && [[ "$(run_rc extract "$scratch/EmptyExport.fj" --entry EmptyExport.given --run '[false]')" == 0 && "$(cat "$scratch/run_rc.out")" == false ]] \
   || { echo "ERROR: EmptyExport.given must extract with an erased input precondition and run [false] to false" >&2; exit 1; }
+
+echo "  -> Types, elements of Empty and proofs by recursion are left out of a program (ADR-35). An element of Empty is refused if the file has an axiom"
+cat > "$scratch/LeftOut.fj" <<'FJ'
+module LeftOut
+def left (x : Sum Nat Empty) : Nat := match x with | inl n => n | inr e => emptyRec _ e end
+def same (e : Empty) (b : Bool) : Bool := b
+def exfalso (e : Empty) : Nat := emptyRec _ e
+def leq (n m : Nat) : U 0 :=
+  match n with | zero => Unit | succ k => match m with | zero => Empty | succ j => leq k j end end
+def leq_refl (n : Nat) : leq n n := match n with | zero => tt | succ k => leq_refl k end
+def pred_leq (n m : Nat) : leq m n -> Nat :=
+  match m return (k. leq k n -> Nat) with
+  | zero => fun p => n
+  | succ k => match n return (j. leq (succ k) j -> Nat) with | zero => fun q => emptyRec _ q | succ j => fun q => j end
+  end
+def pred_self (n : Nat) : Nat := pred_leq n n (leq_refl n)
+def Below (n : Nat) : U 0 := Sigma (m : Nat) * leq m n
+def walk (k n : Nat) : Below n -> Nat :=
+  match k with | zero => fun x => fst x | succ j => fun x => succ (walk j n x) end
+def walk_top (k n : Nat) : Nat := walk k n (n, leq_refl n)
+def twice (A : U 0) (k : Nat) : A -> A * A := match k with | zero => fun x => (x, x) | succ j => fun x => (fst (twice A j x), x) end
+def twice_top (k n : Nat) : Nat := fst (snd (twice (Below n) k (n, leq_refl n)))
+FJ
+for row in 'left|[{"inl":4}]|4' 'same|[true]|true' 'pred_self|[3]|2' 'walk_top|[2,7]|9' 'twice_top|[2,7]|7'; do
+  IFS='|' read -r entry input want <<< "$row"
+  [[ "$(run_rc extract "$scratch/LeftOut.fj" --entry "LeftOut.$entry" --run "$input")" == 0 && "$(cat "$scratch/run_rc.out")" == "$want" ]] \
+    || { echo "ERROR: LeftOut.$entry on $input must be $want:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
+# Nobody has an element of Empty, so an input of type Empty is a precondition like any other proof.
+for entry in same exfalso; do
+  [[ "$(run_rc extract "$scratch/LeftOut.fj" --entry "LeftOut.$entry")" == 0 ]] \
+    && grep -F "erased-input-preconditions: yes" "$scratch/run_rc.out" > /dev/null \
+    || { echo "ERROR: LeftOut.$entry must extract with an erased input precondition:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
+sed 's/^module LeftOut$/module LeftOutAx\naxiom ax : Empty/' "$scratch/LeftOut.fj" > "$scratch/LeftOutAx.fj"
+for entry in left exfalso; do
+  [[ "$(run_rc extract --json "$scratch/LeftOutAx.fj" --entry "LeftOutAx.$entry")" == 1 ]] \
+    && grep -F UNSUPPORTED_EMPTY_TYPE "$scratch/run_rc.err" > /dev/null \
+    || { echo "ERROR: with an axiom in the file, LeftOutAx.$entry must fail with UNSUPPORTED_EMPTY_TYPE:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
+[[ "$(run_rc extract "$scratch/LeftOutAx.fj" --entry LeftOutAx.same --run '[true]')" == 0 && "$(cat "$scratch/run_rc.out")" == true ]] \
+  || { echo "ERROR: with an axiom in the file, LeftOutAx.same must still run:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+# A number with a proof about it. The proof's type is a case split on an unknown n in one place, and Unit in another. A
+# program holds the unit value for it in both. Two earlier versions refused some of these programs.
+cat > "$scratch/TwoForms.fj" <<'FJ'
+module TwoForms
+def Holds (n : Nat) : U 0 := match n with | zero => Empty | succ k => Unit end
+def Tagged (n : Nat) : U 0 := Nat * (match n return (k. U 0) with | zero => Empty | succ k => Unit end)
+def Opt (n : Nat) : U 0 := Sum (Tagged n) (match n return (k. U 0) with | zero => Empty | succ k => Unit end)
+def pair : Tagged 2 := (3, tt)
+def next (x : List (Tagged 1)) : List (Tagged 2) := match x with | nil => nil | cons y ys => cons (succ (fst y), tt) (next ys) end
+def ident (n : Nat) (x : Tagged (succ n)) : Tagged (succ n) := x
+def own (x : Tagged 2) : Tagged 2 := ident 1 x
+def inside (k : Nat) : Nat := fst (ident 1 (match k with | zero => (4, tt) | succ j => (j, tt) end : Nat * Unit))
+def idents (n : Nat) (x : List (List (Tagged (succ n)))) : List (List (Tagged (succ n))) := x
+def lists (x : List (List (Nat * Unit))) : List (List (Nat * Unit)) := idents 1 x
+def ident_opt (n : Nat) (x : Opt (succ n)) : Opt (succ n) := x
+def sums (x : Sum (Nat * Unit) Unit) : Sum (Nat * Unit) Unit := ident_opt 1 x
+def twice (n : Nat) (f : Tagged (succ n) -> Tagged (succ n)) (x : Tagged (succ n)) : Tagged (succ n) := f (f x)
+def functions (k : Nat) : Nat * Unit := twice 1 ((fun x => (succ (fst x), tt)) : Nat * Unit -> Nat * Unit) (k, tt)
+def through (n : Nat) (f : Holds (succ n) -> Nat) (g : Nat -> Holds (succ n)) : Nat := f (g 0)
+def proofs (k : Nat) : Nat := through 1 ((fun u => succ k) : Unit -> Nat) ((fun n => tt) : Nat -> Unit)
+def coe_sum (k : Nat) : Nat := match coe (i. Opt 2) 0 1 (inl (k, tt)) with | inl y => fst y | inr _ => 0 end
+def coe_list (k : Nat) : Nat := match coe (i. List (match 2 return (j. U 0) with | zero => Empty | succ j => Unit end)) 0 1 (cons tt nil) with | nil => 0 | cons y ys => k end
+def coe_open (n : Nat) (x : Opt (succ n)) : Opt (succ n) := coe (i. Opt (succ n)) 0 1 x
+def coe_known (k : Nat) : Nat := match coe_open 1 (inl (k, tt)) with | inl y => fst y | inr _ => 0 end
+FJ
+for row in 'pair|[]|[3,null]' 'next|[[[1,null],[2,null]]]|[[2,null],[3,null]]' 'own|[[4,null]]|[4,null]' 'inside|[6]|5' \
+    'lists|[[[[1,null]],[]]]|[[[1,null]],[]]' 'sums|[{"inl":[5,null]}]|{"inl":[5,null]}' 'sums|[{"inr":null}]|{"inr":null}' \
+    'functions|[5]|[7,null]' 'proofs|[5]|6' 'coe_sum|[5]|5' 'coe_list|[5]|5' 'coe_known|[5]|5'; do
+  IFS='|' read -r entry input want <<< "$row"
+  [[ "$(run_rc extract "$scratch/TwoForms.fj" --entry "TwoForms.$entry" --run "$input")" == 0 && "$(cat "$scratch/run_rc.out")" == "$want" ]] \
+    || { echo "ERROR: TwoForms.$entry on $input must be $want:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
+# The same inside loops. An earlier version held no value for a proof with an unknown n, and converted a list or a
+# function each time that it met the other form. These took 24 to 52 s then, and take under 0.1 s.
+cat > "$scratch/FormsInLoops.fj" <<'FJ'
+module FormsInLoops
+def leq (n m : Nat) : U 0 :=
+  match n with | zero => Unit | succ k => match m with | zero => Empty | succ j => leq k j end end
+def AtLeast (a : Nat) : U 0 := Sigma (x : Nat) * leq a x
+def first (a : Nat) (l : List (AtLeast a)) : Nat := match l with | nil => 0 | cons y ys => fst y end
+def fill (k : Nat) (acc : List (AtLeast 0)) : List (AtLeast 0) := match k with | zero => acc | succ j => fill j (cons (j, tt) acc) end
+def spin (k : Nat) (l : List (AtLeast 0)) (r : Nat) : Nat := match k with | zero => r | succ j => spin j l (first 0 l) end
+def read (size k : Nat) : Nat := spin k (fill size nil) 1
+def same (a : Nat) (l : List (AtLeast a)) : List (AtLeast a) := l
+def pass (k : Nat) (l : List (AtLeast 0)) : List (AtLeast 0) := match k with | zero => l | succ j => pass j (same 0 l) end
+def pass_list (size k : Nat) : Nat := succ (first 0 (pass k (fill size nil)))
+def same_fun (a : Nat) (f : AtLeast a -> Nat) : AtLeast a -> Nat := f
+def pass_f (k : Nat) (f : AtLeast 0 -> Nat) : AtLeast 0 -> Nat := match k with | zero => f | succ j => pass_f j (same_fun 0 f) end
+def call (n : Nat) (f : AtLeast 0 -> Nat) (r : Nat) : Nat := match n with | zero => r | succ j => call j f (f (j, tt)) end
+def pass_fun (n k : Nat) : Nat := call n (pass_f k (fun x => succ (fst x))) 0
+FJ
+for row in 'read|0' 'pass_list|1' 'pass_fun|1'; do
+  IFS='|' read -r entry want <<< "$row"
+  got=$(timeout 8 "$feijoa_bin" extract "$scratch/FormsInLoops.fj" --entry "FormsInLoops.$entry" --run '[100000,1000]' 2>&1) || true
+  [[ "$got" == "$want" ]] || { echo "ERROR: FormsInLoops.$entry must give $want within 8 s, got: $got" >&2; exit 1; }
+done
+# A function that takes a structure with a type in it has to be unfolded. An earlier version translated it for
+# an unknown type, and then refused the structure that it is used with.
+cat > "$scratch/Structures.fj" <<'FJ'
+module Structures
+def FMap : U 1 := Sigma (M : U 0 -> U 0) * (Pi (A : U 0) -> M A) * (Pi (A : U 0) -> Nat -> M A -> Sum A Unit) * (Pi (A : U 0) -> Nat -> A -> M A -> M A)
+def eqn (n : Nat) : Nat -> Bool :=
+  match n with
+  | zero => fun m => match m with | zero => true | succ k => false end
+  | succ k => fun m => match m with | zero => false | succ j => eqn k j end
+  end
+def empty (A : U 0) : List (Nat * A) := nil
+def find (A : U 0) (k : Nat) (l : List (Nat * A)) : Sum A Unit :=
+  match l with | nil => inr tt | cons x t => match eqn (fst x) k with | true => inl (snd x) | false => find A k t end end
+def put (A : U 0) (k : Nat) (a : A) (l : List (Nat * A)) : List (Nat * A) := cons (k, a) l
+def mk : FMap := (fun A => List (Nat * A), (empty, (find, put)))
+def distinct_from (D : FMap) (xs : List Nat) : (fst D) Unit -> List Nat :=
+  match xs with
+  | nil => fun s => nil
+  | cons x t => fun s =>
+      match (fst (snd (snd D))) Unit x s with
+      | inl u => distinct_from D t s
+      | inr u => cons x (distinct_from D t ((snd (snd (snd D))) Unit x tt s))
+      end
+  end
+def distinct (D : FMap) (xs : List Nat) : List Nat := distinct_from D xs ((fst (snd D)) Unit)
+-- A map in which each place holds a map of the kind T.
+def wrap (T : FMap) : FMap :=
+  (fun A => List ((fst T) A), (fun A => nil,
+    (fun A k m => match m with | nil => inr tt | cons c t => (fst (snd (snd T))) A k c end,
+     fun A k a m => match m with | nil => cons ((snd (snd (snd T))) A k a ((fst (snd T)) A)) nil | cons c t => cons ((snd (snd (snd T))) A k a c) t end)))
+def nested (d : Nat) : FMap := match d with | zero => mk | succ e => wrap (nested e) end
+def words : List Nat -> List Nat := distinct (nested 4)
+FJ
+[[ "$(run_rc extract "$scratch/Structures.fj" --entry Structures.words --run '[[3,1,3]]')" == 0 && "$(cat "$scratch/run_rc.out")" == "[3,1]" ]] \
+  || { echo "ERROR: Structures.words on [3,1,3] must be [3,1]:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+# A recursion that calls itself with another family of types cannot be unfolded while its number or list is unknown.
+cat > "$scratch/ChangingFamily.fj" <<'FJ'
+module ChangingFamily
+def leq (n m : Nat) : U 0 :=
+  match n with | zero => Unit | succ k => match m with | zero => Empty | succ j => leq k j end end
+def Dec (A : U 0) : U 0 := Sum A (A -> Empty)
+def dec_leq (n m : Nat) : Dec (leq n m) :=
+  match n return (x. Dec (leq x m)) with
+  | zero => inl tt
+  | succ k => match m return (y. Dec (leq (succ k) y)) with | zero => inr (fun e => e) | succ j => dec_leq k j end
+  end
+def search (k : Nat) : Pi (P : Nat -> U 0) -> (Pi (x : Nat) -> Dec (P x)) -> Sum (Sigma (x : Nat) * P x) Unit :=
+  match k with
+  | zero => fun P d => inr tt
+  | succ j => fun P d => match d 0 with
+      | inl p => inl (0, p)
+      | inr np => match search j (fun x => P (succ x)) (fun x => d (succ x)) with | inl w => inl (succ (fst w), snd w) | inr u => inr u end
+      end
+  end
+-- One more than the first number below k that is at least m, or 0.
+def first_from (k m : Nat) : Nat := match search k (leq m) (dec_leq m) with | inl w => succ (fst w) | inr u => 0 end
+def any_from (l : List Nat) : Pi (P : Nat -> U 0) -> (Pi (x : Nat) -> Dec (P x)) -> Bool :=
+  match l with
+  | nil => fun P d => false
+  | cons x t => fun P d => match d x with | inl p => true | inr np => any_from t (fun y => P (succ y)) (fun y => d (succ y)) end
+  end
+-- Whether the item at some place i is at least m - i.
+def any_large (l : List Nat) (m : Nat) : Bool := any_from l (leq m) (dec_leq m)
+def dec_nat (x : Nat) : Dec Nat := inl (succ x)
+-- Refused: the proofs in the list are left out for an unknown P, and each item would have to be converted.
+def collect (k : Nat) : Pi (P : Nat -> U 0) -> (Pi (x : Nat) -> Dec (P x)) -> List (Sigma (x : Nat) * P 0) :=
+  match k with
+  | zero => fun P d => nil
+  | succ j => fun P d => match d 0 with | inl p => cons (j, p) (collect j (fun x => P x) d) | inr np => nil end
+  end
+def list_of (k m : Nat) : Nat := match collect k (leq m) (dec_leq m) with | nil => 0 | cons w _ => succ (fst w) end
+-- Refused: a program would have to hold elements of the unknown types.
+def data (k : Nat) : Nat := match search k (fun x => Nat) dec_nat with | inl w => snd w | inr u => 0 end
+FJ
+for row in 'first_from|[1000,900]|901' 'any_large|[[1,2,3],5]|true' 'any_large|[[1,2,3],6]|false'; do
+  IFS='|' read -r entry input want <<< "$row"
+  [[ "$(run_rc extract "$scratch/ChangingFamily.fj" --entry "ChangingFamily.$entry" --run "$input")" == 0 && "$(cat "$scratch/run_rc.out")" == "$want" ]] \
+    || { echo "ERROR: ChangingFamily.$entry on $input must be $want:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
+for entry in list_of data; do
+  [[ "$(run_rc extract --json "$scratch/ChangingFamily.fj" --entry "ChangingFamily.$entry")" == 1 ]] \
+    && grep -F LIVE_CUBICAL_OP "$scratch/run_rc.err" > /dev/null \
+    || { echo "ERROR: ChangingFamily.$entry must fail with LIVE_CUBICAL_OP:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
 
 echo "  -> Testing decoded erased-input-preconditions across direct & El/code spellings (M4.7b)"
 cat > "$scratch/ReviewPrecond.fj" <<'FJ'
@@ -1838,13 +2021,17 @@ compile_native_parallel "$scratch" \
   fi
 )
 
+# A value of type `Unit` is not computed, so a program may take it from an open `Trunc`.
+got_unit=$("$feijoa_bin" extract --root lib examples/surface/Truncation.fj --entry Surface.Truncation.openTruncUnit --run '[3]' 2>&1) || true
+[[ "$got_unit" == null ]] || { echo "ERROR: Surface.Truncation.openTruncUnit on 3 must be null, got: $got_unit" >&2; exit 1; }
+
 # Negative extraction check: open `S1`, suspension, `Trunc`, `Id`, `Quot` & `Pushout` rejected with LIVE_CUBICAL_OP
 set +e
 "$feijoa_bin" extract --root lib --json examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/surface_live_s1.json" > /dev/null
 rc_live=$?
 "$feijoa_bin" extract --root lib --json examples/surface/Suspension.fj --entry Surface.Suspension.openSuspBit --output "$scratch/unused2.lean" 2> "$scratch/surface_live_susp.json" > /dev/null
 rc_live_susp=$?
-"$feijoa_bin" extract --root lib --json examples/surface/Truncation.fj --entry Surface.Truncation.openTruncUnit --output "$scratch/unused3.lean" 2> "$scratch/surface_live_trunc.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/surface/Truncation.fj --entry Surface.Truncation.openTruncBit --output "$scratch/unused3.lean" 2> "$scratch/surface_live_trunc.json" > /dev/null
 rc_live_trunc=$?
 "$feijoa_bin" extract --root lib --json examples/surface/Identity.fj --entry Surface.Identity.openIdUse --output "$scratch/unused4.lean" 2> "$scratch/surface_live_id.json" > /dev/null
 rc_live_id=$?
@@ -2912,6 +3099,27 @@ compile_native_parallel "$scratch" "${num_bins[@]}"
     fi
   done
 )
+
+echo "  -> A program can branch on the library's decision of leq (ADR-35, #648)"
+# Reads lib/.
+cat > "$scratch/LeqDec.fj" <<'FJ'
+module LeqDec
+import Foundations.Prelude
+import Foundations.Naturals
+def small (a b : Nat) : Bool := match nat_leq_dec a b with | inl _ => true | inr _ => false end
+def sub_leq (m n : Nat) : leq m n -> Nat :=
+  match m return (k. leq k n -> Nat) with
+  | zero => fun _ => n
+  | succ k => match n return (j. leq (succ k) j -> Nat) with | zero => fun q => emptyRec _ q | succ j => fun q => sub_leq k j q end
+  end
+def diff (a b : Nat) : Sum Nat Unit := match nat_leq_dec a b with | inl p => inl (sub_leq a b p) | inr _ => inr tt end
+def order (a b : Nat) : Nat * Nat := match leq_dichotomy a b with | inl _ => (a, b) | inr _ => (b, a) end
+FJ
+for row in 'small|[3,5]|true' 'small|[5,3]|false' 'diff|[3,5]|{"inl":2}' 'diff|[5,3]|{"inr":null}' 'order|[7,2]|[2,7]'; do
+  IFS='|' read -r entry input want <<< "$row"
+  got=$("$feijoa_bin" extract --root lib "$scratch/LeqDec.fj" --entry "LeqDec.$entry" --run "$input" 2>&1) || true
+  [[ "$got" == "$want" ]] || { echo "ERROR: LeqDec.$entry on $input must be $want, got $got" >&2; exit 1; }
+done
 
 echo "  -> The gcd and prime_above of examples/surface/Primes.fj, whose specifications are proved over lib/, run natively and under --run"
 # Reads lib/.

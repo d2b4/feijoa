@@ -55,18 +55,18 @@ def StepLib.closure : {A : IRTy} → StepLib A → List AnyLib
 
 /-- Whether two types are equal. It takes one step for each node that both have, with a proof (`Feijoa.Cost`),
     which the derived test for equality can't have. -/
-def IRTy.same : IRTy → IRTy → Bool
+def IRTy.eqb : IRTy → IRTy → Bool
   | .unit, .unit | .bool, .bool | .nat, .nat => true
-  | .pair A B, .pair A' B' | .sum A B, .sum A' B' | .arr A B, .arr A' B' => A.same A' && B.same B'
-  | .list A, .list A' => A.same A'
+  | .pair A B, .pair A' B' | .sum A B, .sum A' B' | .arr A B, .arr A' B' => A.eqb A' && B.eqb B'
+  | .list A, .list A' => A.eqb A'
   | _, _ => false
 
 /-- Whether two functions of `lib/` are the same. -/
 def StepLib.same {A B : IRTy} : StepLib A → StepLib B → Bool
   | .op o, .op o' => o = o'
   | .divMod, .divMod | .powRun, .powRun => true
-  | .tick A, .tick A' | .resume A, .resume A' | .stopTwice A, .stopTwice A' | .stopFold A, .stopFold A' => A.same A'
-  | .bnd A B, .bnd A' B' => A.same A' && B.same B'
+  | .tick A, .tick A' | .resume A, .resume A' | .stopTwice A, .stopTwice A' | .stopFold A, .stopFold A' => A.eqb A'
+  | .bnd A B, .bnd A' B' => A.eqb A' && B.eqb B'
   | _, _ => false
 
 def isSeen (x : AnyLib) : List AnyLib → Bool

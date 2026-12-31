@@ -57,19 +57,23 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool := 
   | some ⟨_, .opaqueDecl _, _⟩ => .error (.dependsOnOpaque [entry] entry)
   | some ⟨_, .defDecl _, _ + 1⟩ => .error .nonDataExportType
   | some ⟨A, .defDecl body, 0⟩ =>
-      match extNormTy fuel S .nil A with
+      match extEntryTy fuel S A with
       | none => .error (.fuelExhausted [entry])
-      | some A' => do
-          let sh ← eraseCoreShape A'
-          match sh.toIR with
-          | none => .error .erasedExportType
-          | some T =>
-              match irTyToExportSig T with
-              | none => .error .nonDataExportType
-              | some es => do
-                  let res ← (lowerTm liftBool fuel S { chain := [entry] } .nil body (some A')).mapError .core
-                  let ir ← expectIR es.toIRTy res
-                  .ok { sig := es, shape := sh, ir := ir.optCase.optNat.optDemand }
+      | some A' =>
+          -- Inside a program, types and proofs by recursion are left out, but callers must be able to read the type
+          -- of the program itself.
+          if !A'.isF2Skeleton then .error (.liveCubicalOp [])
+          else do
+            let sh ← eraseCoreShape A'
+            match sh.toIR with
+            | none => .error .erasedExportType
+            | some T =>
+                match irTyToExportSig T with
+                | none => .error .nonDataExportType
+                | some es => do
+                    let res ← (lowerTm liftBool fuel S { chain := [entry] } .nil body (some (.of A'))).mapError .core
+                    let ir ← expectIR es.toIRTy res
+                    .ok { sig := es, shape := sh, ir := ir.optCase.optNat.optDemand }
 
 /-- Top-level Stage 1 extractor (strict mode, `liftBool = false`). -/
 def extractToIR (fuel : Nat) (S : Sig) (entry : DeclId) : Except ExtractErr ExtractedProg :=

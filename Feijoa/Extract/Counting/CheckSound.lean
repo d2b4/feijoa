@@ -208,7 +208,7 @@ theorem StepLib.value_of_closure (hSig : SigWf S) {fuel : Nat} (N : StepNames) {
         | exact use _ (by simp [closure])
             (by simp [StepLib.def, FjExpr.Good, FjExpr.tickOf, FjExpr.bndOf, FjExpr.app2, h2, h3, h4, h5, h6])
 
-theorem IRTy.eq_of_same : ∀ A B : IRTy, A.same B = true → A = B := by
+theorem IRTy.eq_of_eqb : ∀ A B : IRTy, A.eqb B = true → A = B := by
   intro A
   induction A with
   | unit | bool | nat => intro B h; cases B <;> first | rfl | cases h
@@ -224,9 +224,9 @@ theorem StepLib.eq_of_same {A B : IRTy} (l : StepLib A) (l' : StepLib B) (h : l.
   cases l <;> cases l' <;> simp only [same, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h <;>
     first
       | rfl
-      | (obtain ⟨h1, h2⟩ := h; cases IRTy.eq_of_same _ _ h1; cases IRTy.eq_of_same _ _ h2; rfl)
+      | (obtain ⟨h1, h2⟩ := h; cases IRTy.eq_of_eqb _ _ h1; cases IRTy.eq_of_eqb _ _ h2; rfl)
       | (cases h; rfl)
-      | (cases IRTy.eq_of_same _ _ h; rfl)
+      | (cases IRTy.eq_of_eqb _ _ h; rfl)
 
 theorem mem_of_isSeen (x : AnyLib) : ∀ seen : List AnyLib, isSeen x seen = true → x ∈ seen
   | y :: seen, h => by

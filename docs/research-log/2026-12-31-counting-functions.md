@@ -7,7 +7,7 @@
   - A power inside a power was written out twice at each level, so the text doubled with each. `pow_run` in `Programs.Steps` returns the steps and the power together.
   - The pass renamed the whole rest of the program at each call, which made it cubic. It renames once now, on the way down.
   - Printing a definition counted the variables in scope again at each part. It gets their number as an argument.
-  - Lean's derived test for equal types looks at the first part of a pair twice when it is a pair itself, by the count of `count_steps`, and so doubles with depth. `IRTy.same` has a linear bound.
+  - Lean's derived test for equal types looks at the first part of a pair twice when it is a pair itself, by the count of `count_steps`, and so doubles with depth. `IRTy.eqb` has a linear bound.
 - **What running every program found:** two kinds of program were refused by `--counted-by` right after Feijoa had written their modules.
   - The elaborator writes an omitted type by the name that the type of a function gives it (since #701). `Programs.Steps` had an abbreviation for the answers of a loop that stops early, and the generated modules have the type written out. The abbreviation is gone.
   - In the first argument of `bnd` the type is not known yet, and there the elaborator writes types into functions that stand in pairs. This met every program with a hash map. The generated modules now give `bnd` its types.

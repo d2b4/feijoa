@@ -18,7 +18,7 @@ open Feijoa.Syntax
 
 count_steps FjExpr.needs IRTy.toTy IRTy.toCode FjExpr.needsType Feijoa.Syntax.Tm.withType StepNames.op
   StepNames.named StepLib.quote FjExpr.core FjExpr.decl StepLib.closure
-  NatOp.ctorIdx instDecidableEqNatOp IRTy.same StepLib.same isSeen addLibs libsOf
+  NatOp.ctorIdx instDecidableEqNatOp IRTy.eqb StepLib.same isSeen addLibs libsOf
 
 /-! ## The core terms -/
 
@@ -123,7 +123,7 @@ theorem FjExpr.needs_steps_le {Γ : List IRTy} {A : IRTy} (e : FjExpr Γ A) : �
 Each function of `lib/` is checked once. Finding the different ones among the calls is the removal of duplicates,
 here with a list of those seen so far: each call compares its types with those of every one. -/
 
-theorem IRTy.same_steps_le : ∀ A B : IRTy, same.steps A B ≤ A.nodes := by
+theorem IRTy.eqb_steps_le : ∀ A B : IRTy, eqb.steps A B ≤ A.nodes := by
   intro A
   induction A with
   | unit | bool | nat => intro B; cases B <;> exact Nat.le_refl _
@@ -141,9 +141,9 @@ theorem StepLib.same_steps_le {A B : IRTy} (l : StepLib A) (l' : StepLib B) : sa
   cases l <;> cases l' <;> first | exact Nat.succ_le_succ (Nat.zero_le _) | skip
   case op.op o o' => cases o <;> cases o' <;> decide
   case bnd.bnd A B A' B' =>
-    exact Nat.succ_le_succ (Nat.le_trans (Nat.add_le_add (A.same_steps_le A')
-      (cond_le (B.same_steps_le B') (Nat.zero_le _))) (Nat.le_add_right _ 3))
-  all_goals exact Nat.succ_le_succ (Nat.le_trans (IRTy.same_steps_le _ _) (Nat.le_add_right _ 3))
+    exact Nat.succ_le_succ (Nat.le_trans (Nat.add_le_add (A.eqb_steps_le A')
+      (cond_le (B.eqb_steps_le B') (Nat.zero_le _))) (Nat.le_add_right _ 3))
+  all_goals exact Nat.succ_le_succ (Nat.le_trans (IRTy.eqb_steps_le _ _) (Nat.le_add_right _ 3))
 
 /-- The size of the types of a function, with a constant. -/
 def AnyLib.weight (x : AnyLib) : Nat := x.2.types + 6

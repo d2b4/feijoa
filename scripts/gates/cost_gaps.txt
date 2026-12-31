@@ -69,7 +69,6 @@ Feijoa.Extract.Reduce.Defs: Feijoa.Extract.extNormTyAux
 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.ECtx.lookup
 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.EShape.hasErased
 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.EShape.hasErasedInput
-Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.EShape.toIR
 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.eraseShape
 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.instDecidableEqEShape.decEq
 Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToDataTy
