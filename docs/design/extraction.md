@@ -238,7 +238,16 @@ Between 160 and 180 levels the first chain reaches the default limit on the dept
 
 **What is proved.** `lowerTmWith_sound` keeps its statement. What is remembered can only turn an attempt into an error, and the theorems speak about successful extraction, so it needs no proof. A body that is lowered with the value in place of the variable is a case that the theorem had before, and it says nothing about lowering the value. That not too much is refused is tested: `tests/extraction.sh` has 40 levels of each of these shapes, refused and accepted, with a limit on the time. For the chains around a path argument it also compares 40 levels with 120 or 160: the time may grow at most with the cube of the depth.
 
-The cost of a lookup is proved in `Feijoa/Cost/FailedTerms.lean`, for each function that it runs: at most five steps for each node of a term to hash it, one step for each variable that the term needs wherever one of them occurs, and three steps and one comparison for each level of the tree. How often a term is tried is only tested. The theorem that would rule out repeated attempts is [#690](https://github.com/d2b4/feijoa/issues/690).
+The cost of each function that a lookup runs is proved in `Feijoa/Cost/FailedTerms.lean`. With `n` variables in scope:
+
+- **Finding the variables that the term needs** takes at most five steps for each node of the term and of the expected type, and then at most `n * (3 * w + n + 3) + 1` steps to add those in the types of these variables. Here `w` is what the largest type in scope costs to shift, at most four times its nodes and three times those of its cofibrations. So this part can grow with the square of `n`, however small the term is.
+- **Hashing** takes at most five steps for each node of the term, of the expected type and of the type of each variable that the term needs, and what it costs to look up these types. At each place where a variable occurs, it takes at most `m + 1` steps more to find the number of that variable, where `m` is the number of needed variables.
+- **Searching** takes three steps and one comparison of hashes for each level of the tree.
+- **When two hashes agree,** the same terms and types are numbered again, once for each of the two sides. That takes at most `m + 4` steps for each node. Then they are compared, which has no bound yet.
+
+A set of variables is one number with a binary digit for each variable in scope. An operation on it counts as one step, though it takes the machine one word for every 64 variables.
+
+How often a term is tried is only tested. The theorem that would rule out repeated attempts is [#690](https://github.com/d2b4/feijoa/issues/690).
 
 **What others do.** Keeping a table from each subgoal to its answers is called tabling. Lean finds typeclass instances that way, for the same reason ([Selsam, Ullrich and de Moura 2020](../bibliography.md#selsam-ullrich-and-de-moura-2020)). Feijoa keeps only the failures, because these are what such chains repeat.
 

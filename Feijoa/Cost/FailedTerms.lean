@@ -24,6 +24,9 @@ runs, counted as in `Feijoa.Cost.Steps`:
   went through, and one more;
 - `Tm.waits_steps_le`, `Tm.callee?_steps_le`, `Tm.args_steps_le`: at most `size` steps.
 
+A set of variables is one number with a binary digit for each variable in scope, and an operation on it counts
+as one step, though it takes the machine one word for every 64 variables.
+
 How many terms are looked up is not bounded here (#690).
 -/
 
