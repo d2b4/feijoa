@@ -1,6 +1,6 @@
 # How a Program Should State and Prove What It Costs
 
-**Status:** proposal, 2026-12-30. [ADR-33](../decisions/adr-33-program-cost.md) adopts it. The first two steps of [what to build](#what-to-build) are built: Feijoa counts the steps of a run, and writes the function that counts, with a [theorem](#what-ties-a-bound-to-the-program) that ties it to the program. The [first example](../../examples/program_cost/README.md) is a queue with a proved linear bound.
+**Status:** proposal, 2026-12-30. [ADR-33](../decisions/adr-33-program-cost.md) adopts it. The first two steps of [what to build](#what-to-build) are built: Feijoa counts the steps of a run, and writes the function that counts, with a [theorem](#what-ties-a-bound-to-the-program) that ties it to the program. The [first example](../../examples/program_cost/README.md) is a queue with a proved linear bound. Of the third, the library has [the parts](#what-the-library-provides) that a rate limiter needs.
 
 **The question.** How should a certified program in Feijoa state and prove what it costs to run, so that the bound still means something for the extracted program? And how should each program show which claims are proved, which are only tested, and which nobody has made?
 
@@ -231,8 +231,8 @@ Each step is useful without the next.
 
 1. **The count. Built** ([log](../research-log/2026-12-30-step-counts.md)). `IRExpr.evalSteps` in [`Steps.lean`](../../Feijoa/Extract/CoreIR/Steps.lean) counts, `extract --run --steps` prints the count, and [`tests/steps.py`](../../tests/steps.py) gates the growth of a list of programs, among them the merge above. The function takes the count so far as an argument, so that a loop whose recursive call is the last thing that a turn does needs no stack for each turn. The trial's function and the generated one return the steps of each part instead, and `stepFun_sound` says that the two give the same total.
 2. **The generated function. Built** ([log](../research-log/2026-12-31-counting-functions.md)). `extract --steps-module` writes it, with a definition for each loop, and `extract --counted-by` checks it, by the [theorem](#what-ties-a-bound-to-the-program) above. The code is in [`Feijoa/Extract/Counting/`](../../Feijoa/Extract/Counting/Defs.lean).
-3. **The library:** the loop theorems, then a queue with its operations, their correctness and their bounds, and `lib/PROGRAMS.md` with its script. The queue is the first program with a row. `tick`, `bnd`, `GrowsLike` and `pay` are there since step 2. The library waited for the theorem of step 2 before it collects bounds, and can start now.
-4. **Arithmetic.** A tactic for inequalities on natural numbers. It would shorten every one of these proofs, and others in the library.
+3. **The library:** the loop theorems, then a queue with its operations, their correctness and their bounds, and `lib/PROGRAMS.md` with its script. The queue is the first program with a row. `tick`, `bnd`, `GrowsLike` and `pay` are there since step 2. The queue with two lists, the map that is a list and the loop theorem for services have [their bounds](#what-the-library-provides) since `M12.14`. The other structures and `lib/PROGRAMS.md` are missing.
+4. **Arithmetic.** A tactic for inequalities on natural numbers. It would shorten every one of these proofs, and others in the library. `sums` in [`Programs/Sums.fj`](../../lib/Programs/Sums.fj) does the last part, adding up facts that the author names.
 
 A cell for steps says "proved" when the bound is proved and a gate runs `--counted-by` on its function. Without that check it says "tested".
 
