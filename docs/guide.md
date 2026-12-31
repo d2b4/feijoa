@@ -134,7 +134,7 @@ Declaration kinds carry strict semantic roles:
 ### Telescopes, implicits, `@f`, `let`, and `El`/`lift` coercion
 
 - **Binders & arrows:** `(x y : A)` declares explicit parameters; `{A : U u}` declares implicit parameters solved by face-monotonic Miller unification. Use `@name` to pass implicit arguments explicitly. Implicit and instance parameters are inserted wherever a call reaches them, also after its last explicit argument: with `def mk (n : Nat) {m : Nat} : m = m`, `mk zero` stands for `@mk zero _` (#408), unless the expected type is itself an implicit or instance `Pi`. An implicit that a hypothesis's type mentions inside a definition, such as `op` in `{op : Nat -> Nat -> Nat} (h : IsU op)`, is inferred from the argument written at that definition (`h : IsU add` gives `op := add`) when comparing the two unfoldings does not determine it. If the definition is not injective in that argument (two different arguments give equal unfoldings), a later argument may ask for a different value than the one inferred, and the kernel reports a type mismatch; pass the implicit with `@` in that case.
-- **Non-dependent shorthands:** `A -> B` (`Pi (_ : A) -> B`), `A * B` (`Sigma (_ : A) * B`), `Path A a b` (`PathP (_. A) a b`), `a =[A] b` (`Path A a b`), and `a = b` (inferred `Path _ a b`).
+- **Non-dependent shorthands:** `A -> B` (`Pi (_ : A) -> B`), `A * B` (`Sigma (_ : A) * B`), `Path A a b` (`PathP (_. A) a b`), `a =[A] b` (`Path A a b`), and `a = b` (inferred `Path _ a b`). The sides of `=` can be types, as in `Nat = A` and `(A -> B) = (A -> B)`; their type is then the universe that they need. This is found when both need the same one, or the left side the larger one: `U 1 = U 0` is accepted, and `U 0 = U 1` gives `NOT_UNIVERSE`. State it otherwise, as in `U 0 =[U 2] U 1`, and also where an equation between two equations of types is used as a term. When neither side has a type of its own, as in `nil = nil`, write `nil =[List Nat] nil`.
 - **Universe polymorphism (`.{u, v}`):** Declare universe parameters on any `def`/`theorem`/`opaque`/`axiom` using `.{u, v}`. Level expressions support `0`, `1`, `u`, `succ l`, and `max l1 l2`. Level arguments are inferred automatically when constrained by context, or passed explicitly as `ua.{1}`, `Equiv.{u, v}`, `Lift.{0, 1}`.
 - **Automatic `El`/`lift`/code coercion:** The elaborator automatically inserts `El`, `lift`, and universe code constructors (`cNat`, `cPi`, `cSigma`, `cPathP`, `cId`, `cTrunc`, `cQuot`, `cPushout`, etc.) when bridging between types (`Ty`) and universe codes (`U l`). Inside explicit code-level telescopes like `Equiv`, writing `cPi`/`cSigma`/`cPathP` stays explicit and unambiguous.
 - **Local bindings:** `let x := e in body` or `let x : A := e in body` computes `e` once for all its non-dependent uses, also in the extracted program, and expands cleanly when `x` appears in dependent types.
@@ -295,6 +295,27 @@ Follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--nativ
 
 `feijoa extract <file.fj> --entry <Mod.name> --run '<json-args>'` checks and extracts the entry, then evaluates it inside `feijoa` with the proved `CoreIR` evaluator and prints the result the native program would print; `--run -` reads the arguments from stdin. For example, `feijoa extract --root lib examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodePos3 --run '[]'` prints `{"inl":3}`. No Lean text is printed, elaborated or compiled, so the run does not trust the printer, Lean's elaborator, `lean -c` or `leanc` for this program ([native-tcb.md](design/native-tcb.md)). Arguments that do not decode as the entry's inputs report `INVALID_RUN_INPUT` and exit `1`, as the native program does. `--run` cannot be combined with `--output`, `--verify` or `--stats`.
 
+A long recursion that passes on a changed argument can stop with `Stack overflow detected`. How far it gets depends on where the recursive call stands:
+
+| A turn of the recursion | `--run` | `--run --steps` | Compiled |
+| --- | --- | --- | --- |
+| Passes every argument on as it is, as `succ k => sub 7 (f k a)` | constant stack | constant stack | constant stack |
+| Changes an argument, and the call is the last thing that it does, as `succ k => f k (sub 7 a)` | about 3.5 million turns ([#627](https://github.com/d2b4/feijoa/issues/627)) | constant stack | constant stack |
+| Changes an argument, and has work left after the call, as `succ k => succ (f k (sub 7 a))` | about 2.5 million | about 7 million | more than 30 million |
+
+The numbers are from these three programs over `Nat`, and other programs differ. In the last row each turn needs stack in all three.
+
+### Counting the steps of a run (`--steps`)
+
+Add `--steps` to `--run` to see how much work the program does:
+
+```sh
+feijoa extract --root lib examples/surface/StepCounts.fj --entry Surface.StepCounts.merged --run '[[1,3],[2]]' --steps
+# {"result":[1,2,3],"steps":86}   (another version of Feijoa may count fewer)
+```
+
+A step is one operation of the extracted program or one turn of a loop. The count is of the program after all of the extractor's improvements, so it can differ from what the source suggests. It is the same in every run and on every machine. To see how a program scales, run it on inputs of size `n`, `2n` and `4n`: the steps of a linear program double each time, and those of a quadratic one grow fourfold. The count leaves out the length of numbers, since adding two numbers is one step however long they are, and it is not time ([what a step is](design/program-cost.md#what-a-step-is)).
+
 **JSON wire format:** Arguments are passed as a JSON array in `argv[1]` or on stdin (`[]` for 0-arg entries): `Unit` ↔ `null`, `Bool` ↔ `true`/`false`, `Nat` ↔ strict RFC 8259 unsigned integer (no leading zeros like `03`), `Pair` ↔ `[a, b]`, `Sum` ↔ `{"inl": a}` / `{"inr": b}`, `List` ↔ `[x1, x2, ...]`.
 
 See [docs/design/extraction.md](design/extraction.md) for the exact proof coverage and native TCB boundary (`EmitLean.lean` pretty-printer, standalone prelude, `lean -c`/`leanc`, and OS runtime).
@@ -324,4 +345,4 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 | `TYPE_MISMATCH` | An expression has another type than its context expects; the error is at the expression and shows both types. For an implicit argument it shows what was found for it | Correct the expression, or pass the implicit argument or universe level that is wrong explicitly |
 | `PATH_BOUNDARY_MISMATCH` | An end of a path, or of a branch for `loop`, `glueP` or `squash`, is not the declared one. For a path `<i> t` the error shows the end that `t` has and the expected one | Compare the two at the end that the error names, or read the goal with `feijoa check --goals` |
 | `LIVE_CUBICAL_OP` | Runtime-dependent `coe`/`com`/`hcom`/`s1Rec`/`truncRec`/`idRec` reached extraction | Keep HIT/cubical operations static, or pass `--lift-bool` for finite `Bool`-indexed type paths |
-| `OUT_OF_FUEL` (exit `3`) | Kernel reduction budget exceeded | Raise `--fuel N` (default `1024`), or simplify deeply nested unfolding |
+| `OUT_OF_FUEL` (exit `3`) | The elaborator, the kernel, or the comparison of the text with its core reached the depth that `--fuel` allows | Raise `--fuel N` (default `1024`), or simplify deeply nested unfolding |

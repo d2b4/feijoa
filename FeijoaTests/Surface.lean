@@ -18,6 +18,7 @@ import FeijoaTests.Surface.InstanceMethods
 import FeijoaTests.Surface.InstanceDeclared
 import FeijoaTests.Surface.InstanceClassName
 import FeijoaTests.Surface.ErrorPositions
+import FeijoaTests.Surface.TypeEquations
 
 /-!
 # Surface Front-End Unit & Negative Test Barrel (`FeijoaTests.Surface`)

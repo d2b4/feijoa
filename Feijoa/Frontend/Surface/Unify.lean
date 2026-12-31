@@ -491,6 +491,13 @@ def unfoldHiddenGlobals (fuel : Nat) (globals : List GlobalInfo) (curMod : ModNa
 def ElabState.annotateArg (st : ElabState) (u A : ETm) : ETm :=
   if st.annotate then annotateAt u A else u
 
+/-- The motive `C` over a variable of type `T`, as the branches of an eliminator use it: with `T` written on
+    the variable when `ElabState.annotate` is set. A branch puts its constructor form there, whose type the
+    kernel can't always infer: `inl h`, or `squash x y i`. An omitted argument that is solved from the
+    branch's type then keeps the type of that form (#647). -/
+def ElabState.motiveAt (st : ElabState) (C T : ETm) : ETm :=
+  if st.annotate then (C.tshift 1 1).tsubst1 0 (.binOp .ann (.lvar 0) (T.tshift 0 1)) else C
+
 /-- Shallow weak-head reduction on `ETm` for bidirectional elaboration and Miller unification.
     Returns `.outOfFuel` when the reduction budget `fuel` runs out instead of returning an
     unreduced term (`Issue #21`).
@@ -899,7 +906,8 @@ def applyLifts : Nat → ETm → ETm
 /-- Reify an `ETm` type expression into a level-`l` Tarski code (`U l`) when structurally possible.
     Handles all `F1`–`F6b` type formers (`Empty`, `Unit`, `Bool`, `Nat`, `S1`, `U j` for `j < l`,
     `Sum`, `List`, `Trunc`, `Quot`, `Pushout`, `Pi`, `Sigma`, `PathP`, `Id`, `Glue`, and `El a`). When `l` is an
-    unsolved level meta and `T = U j`, solves `l := succ j`; when reifying a ground base type at
+    unsolved level meta and `T = U j`, solves `l := succ j`; when `j` is one that defaults to `0`,
+    a positive `l` is enough; when reifying a ground base type at
     an unsolved level meta `id`, records `id` in `reifiedBaseLvls`. -/
 def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
     ETm → BudgetRes (Option (ElabState × ETm))
@@ -934,6 +942,12 @@ def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
               let lSol := ELvl.succ j'
               .ok (some (solveLvlMeta st id lSol, .leaf (.cU lSol j')))
             else .ok none
+        -- `j'` will be `0` unless something else fixes it, and then the kernel compares the levels. It is
+        -- the level of `Nat = Nat` in `(Nat = Nat) = (Nat = Nat)` (#656).
+        | .succ _ =>
+            match j' with
+            | .lmeta id => .ok (if st.reifiedBaseLvls.contains id then some (st, .leaf (.cU l' j')) else none)
+            | _ => .ok none
         | _ => .ok none
   | .unOp .el a => .ok (some (st, a))
   | .unOp .list A => do

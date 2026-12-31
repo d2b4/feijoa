@@ -45,7 +45,7 @@ def SurjectionsSplit.{u} (O : TruncModality) (X : U u) : U (succ u) :=
   Pi (Y : U u) -> In.{u} O Y -> Pi (p : Y -> X) -> IsSurjection.{u, u} p ->
     Trunc (Sigma (s : X -> Y) * Pi (x : X) -> p (s x) = x)
 
--- The points of `C` that `g` sends to `f b`. A definition of its own because of #588.
+-- The points of `C` that `g` sends to `f b`.
 def pullback_fiber.{u, v, w} {A : U u} {B : U v} {C : U w} (f : B -> A) (g : C -> A) (b : B) : U (max u w) :=
   Sigma (c : C) * f b = g c
 

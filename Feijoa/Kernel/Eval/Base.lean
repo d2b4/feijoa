@@ -357,14 +357,18 @@ def liveTube {d n : Nat} (Φ : FaceCtx d) (φ : Cof d) (u : Tm (d + 1) n) : Tm (
 
 /-! ## 1c. Comparing the annotations of `unglue` and `glueTm` -/
 
-/-- How evaluation and conversion compare the annotations of `unglue` and `glueTm`. `checkDecl` checks
-    a declaration with the first way, and if that fails, with the second (issue #544;
+/-- How evaluation and conversion compare the annotations of `unglue` and `glueTm`, and whether conversion
+    reads the level of a function that is applied from its body. `checkDecl` checks a declaration with the
+    first way, if that fails with the second, and then with the third (issues #544 and #588;
     `docs/design/kernel.md`, "When `unglue` computes on `glue`"). -/
 inductive GlueWay where
   /-- They must be written the same way. -/
   | asWritten
   /-- They must agree after evaluation. -/
   | evaluated
+  /-- They must agree after evaluation, and `inferCodeLvl` also reads levels from bodies
+      (`inferBodyLvl`). -/
+  | bodyLevels
 
 /-- How the literal evaluator computes additions, products, powers, truncated subtractions and
     divisions of numbers. `checkDecl` uses closed forms. The other way is kept to state that nothing
@@ -387,6 +391,9 @@ class GlueCmp where
 
 /-- Compare the annotations of `unglue` and `glueTm` after evaluation. -/
 @[reducible] def GlueCmp.evaluated : GlueCmp := ⟨.evaluated, .closed⟩
+
+/-- The same, and read the level of a function that is applied from its body. -/
+@[reducible] def GlueCmp.bodyLevels : GlueCmp := ⟨.bodyLevels, .closed⟩
 
 /-- `c₁` and `c₂` compare annotations in the same way. Weak-head evaluation depends on nothing else. -/
 class GlueCmp.SameGlue (c₁ c₂ : GlueCmp) : Prop where
@@ -485,7 +492,7 @@ def ifSameGlue [cmp : GlueCmp] {α : Type}
     (yes no : Unit → CheckOutcome α) : CheckOutcome α :=
   match cmp.glue with
   | .asWritten => if φ = φ' ∧ e = e' ∧ B = B' then yes () else no ()
-  | .evaluated =>
+  | .evaluated | .bodyLevels =>
       (sameGlueWith wTy wTm fuel Φ Γ φ e B φ' e' B').bind fun ok => if ok then yes () else no ()
 
 /-! ## 2. The Rules, and the Mutual Fuel-Bounded Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
