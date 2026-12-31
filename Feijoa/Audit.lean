@@ -1029,6 +1029,16 @@ example :
 #print axioms Feijoa.Frontend.Surface.ETm.size_steps_le
 #print axioms Feijoa.Frontend.Surface.SurfaceExpr.size_steps_le
 
+-- So does the number by which the matcher finds an answer again, which has 32 binary digits.
+example : ∀ q : Feijoa.Frontend.Surface.Numbered.Ask, Feijoa.Frontend.Surface.Numbered.Ask.key.steps q ≤
+    1200 * q.text + 135 * (q.core.size + Feijoa.Frontend.Surface.Numbered.conSize q.scope) + 2 * q.scope.length + 3 :=
+  @Feijoa.Frontend.Surface.Numbered.Ask.key_steps_le
+
+example : ∀ q : Feijoa.Frontend.Surface.Numbered.Ask, q.key < 2 ^ 32 :=
+  @Feijoa.Frontend.Surface.Numbered.Ask.key_lt
+#print axioms Feijoa.Frontend.Surface.Numbered.Ask.key_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.Ask.key_lt
+
 -- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
 example :
     ∀ (fuel : Nat) (st : Feijoa.Frontend.Surface.ElabState) (t z : Feijoa.Frontend.Surface.ETm),

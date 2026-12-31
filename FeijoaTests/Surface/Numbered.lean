@@ -93,6 +93,34 @@ private def shown (text : String) : String :=
 #guard shown "def b : Bool := true\ndef f : Bool -> Path Bool b b := let y := b in fun (b : Bool) => <i> y\n" ==
   "fun (b1 : Bool) => <i> b"
 
+/-! ## The number by which an answer is found (`Ask.key`)
+
+If questions of one size share it, a definition with thousands of such parts takes quadratic time. In each family one
+part of the question varies, and the sizes do not. -/
+
+open Numbered in
+private def keysDiffer (ask : Nat → SurfaceExpr × ETm × List Entry) : Bool :=
+  let keys := (List.range 2000).map fun i => let (e, t, s) := ask i; (Ask.expr ({ scope := s }, e, t)).key
+  let sorted := keys.mergeSort
+  (sorted.zip (sorted.drop 1)).all fun (a, b) => a != b
+
+private def numText (i : Nat) : SurfaceExpr := .binOp .ann (.leaf (.natLit i)) (.leaf .nat)
+/-- Eleven applications, to `true` or `false` by the binary digits of `i`. -/
+private def bits (i : Nat) : ETm :=
+  (List.range 11).foldl (fun f k => .binOp .app f (.leaf (if i.testBit k then .true else .false))) (.lvar 0)
+private def one : ETm := .leaf (.natLit 1)
+
+#guard keysDiffer fun i => (numText i, one, [])
+#guard keysDiffer fun i => (.var s!"x{i}".toList, one, [])
+#guard keysDiffer fun i => (.lam s!"x{i}".toList none (numText 0), one, [])
+#guard keysDiffer fun i => (numText 0, .leaf (.natLit i), [])
+#guard keysDiffer fun i => (numText 0, bits i, [])
+#guard keysDiffer fun i => (numText 0, .leaf (.gvar none s!"x{i}".toList), [])
+#guard keysDiffer fun i => (numText 0, one, [.val ['y'] (numText i)])
+#guard keysDiffer fun i => (numText 0, one, [.var ['y'] i])
+-- Names count up to their 64th letter.
+#guard !keysDiffer fun i => (.var (List.replicate 64 'x' ++ s!"{i}".toList), one, [])
+
 -- Two binders of one name, both used under a third: each new name differs from the names in scope.
 private def threeAs : ETm :=
   .lam ['a'] (.leaf .nat) <| .lam ['a'] (.leaf .nat) <| .lam ['a'] (.leaf .nat) <|

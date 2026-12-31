@@ -205,6 +205,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Surface.search_steps_le",
     "Feijoa.Frontend.Surface.ETm.size_steps_le",
     "Feijoa.Frontend.Surface.SurfaceExpr.size_steps_le",
+    "Feijoa.Frontend.Surface.Numbered.Ask.key_steps_le",
+    "Feijoa.Frontend.Surface.Numbered.Ask.key_lt",
     "Feijoa.Frontend.Surface.zonk_ok_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_body_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_retTy_zonked",

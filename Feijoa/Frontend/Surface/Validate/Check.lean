@@ -1,3 +1,4 @@
+import Feijoa.Frontend.Surface.Validate.Key
 import Feijoa.Frontend.Surface.Validate.Numbered
 import Feijoa.Frontend.Surface.Validate.Same
 import Feijoa.Frontend.Surface.Validate.Search
@@ -520,20 +521,22 @@ deriving instance DecidableEq for Ctx
 deriving instance DecidableEq for At
 deriving instance DecidableEq for Ask
 
-/-- A number of 32 binary digits that differs for most pairs of scopes that differ in what a name stands for. -/
-def scopeKey : List Entry → Nat
-  | [] => 0
-  | k :: s =>
-      let n := match k with | .val .. => 1 | .con .. => 2 | .self .. => 3 | .var _ l => l + 4 | .dim _ l => l + 4
-      (scopeKey s * 31 + n) % 4294967296
+/-- `h` with what the names in scope stand for. -/
+def scopeKey : List Entry → Nat → Nat
+  | [], h => h
+  | .val _ e :: s, h => scopeKey s (e.key h)
+  | .con _ t _ :: s, h => scopeKey s (t.key h)
+  | .self .. :: s, h => scopeKey s (mix h 0)
+  | .var _ l :: s, h | .dim _ l :: s, h => scopeKey s (mix h (l + 1))
 
-def Ask.scope : Ask → List Entry
-  | .expr g => g.1.scope
-  | .body a _ _ => a.c.scope
+/-- The number by which the answer to `q` is found again (`Validate/Key.lean`). Questions can differ in the scope,
+    the text or the core alone, so all three count. -/
+def Ask.key : Ask → Nat
+  | .expr (c, e, t) => mix (t.key (e.key (scopeKey c.scope 0))) 0
+  | .body a e t => mix (t.key (e.key (scopeKey a.c.scope 0))) 1
 
-/-- The number by which the answer to `q` is found again. Questions can differ only in the scope, so the scope
-    has to count. -/
-def Ask.key (q : Ask) : Nat := q.rank + scopeKey q.scope
+theorem Ask.key_lt : ∀ q : Ask, q.key < 2 ^ 32
+  | .expr _ | .body .. => Nat.mod_lt _ (by decide)
 
 /-- Whether the answer to `q` is yes. -/
 def Ask.holds (G : Globals) (q : Ask) : Bool :=

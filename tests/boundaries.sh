@@ -3040,6 +3040,15 @@ lets = "".join(f"  let y{i + 1} := b y{i} in\n" for i in range(700))
 r = check(write("L613", f"module L613\ndef g (y0 : Nat) (b : Nat -> Nat) : Nat :=\n{lets}  y700\n"))
 assert r.returncode == 0, r.stderr[-500:]
 
+# #668: 16,384 parts of one size, each of which core can say in two ways. The matcher first found its answers by
+# the sizes, and compared each part with all others, which allocates nothing: 60 s. By their content it takes 0.5 s.
+def tree(lo, hi):
+    if hi - lo == 1: return f"(let y : Nat := {lo} in y)"
+    return f"(add {tree(lo, (lo + hi) // 2)} {tree((lo + hi) // 2, hi)})"
+r = check(write("Wide", f"module Wide\ndef add (a b : Nat) : Nat := a\ndef t : Nat := {tree(0, 16384)}\n"),
+          "--timeout-ms", "15000")
+assert r.returncode == 0, r.stderr[-500:]
+
 # 4. Negative controls. D10's blow n does 2^n work, and the counter must see it. A planted quadratic,
 # declared linear (p = 1), passes the N-vs-2N check this block ran before #365 at N = 32 but fails the
 # ladder on its 2N-to-4N ratio. blow declared with a loose bound (p = 5) stays under the ratio bound
