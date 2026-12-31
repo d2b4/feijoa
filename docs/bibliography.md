@@ -890,7 +890,7 @@ Feijoa's sibling: mechanized metatheory of Cartesian cubical type systems in Roc
 
 ### Quince
 
-Quince. Private repository. [GitHub](https://github.com/d2b4/quince)
+Quince. [GitHub](https://github.com/d2b4/quince)
 
 Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the source of most `lib/` ports ([library ledger](../lib/LEDGER.md)).
 
