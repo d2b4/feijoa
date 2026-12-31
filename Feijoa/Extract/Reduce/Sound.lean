@@ -2,7 +2,7 @@ import Feijoa.Rules.CofDec
 import Feijoa.Rules.Inversion
 import Feijoa.Syntax.FastSubst
 import Feijoa.Syntax.LvlSubst
-import Feijoa.Kernel.Eval.Sound
+import Feijoa.Kernel.Eval.HeadSound
 import Feijoa.Extract.Reduce.Defs
 
 namespace Feijoa.Extract
@@ -115,7 +115,7 @@ theorem extWhnfTm_sound {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d 
     TmEq S [] Γ t t' T ∧ HasType S [] Γ t' T := by
   unfold extWhnfTm at h
   split at h
-  · next hw => cases h; exact whnfTm_sound (cmp := .evaluated) hSig fuel true ht hw
+  · next hw => cases h; exact headTm_sound (cmp := .evaluated) hSig fuel true ht hw
   · cases h
 
 theorem extWhnfTy_sound {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d n} {A A' : Ty d n}
@@ -123,7 +123,7 @@ theorem extWhnfTy_sound {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d 
     TyEq S [] Γ A A' ∧ TyWf S [] Γ A' := by
   unfold extWhnfTy at h
   split at h
-  · next hw => cases h; exact whnfTy_sound (cmp := .evaluated) hSig fuel hA hw
+  · next hw => cases h; exact headTy_sound (cmp := .evaluated) hSig fuel hA hw
   · cases h
 
 /-- An `unglue` computes on a `glueTm` whose annotations `extSameGlue` accepts. -/
@@ -135,8 +135,8 @@ theorem extSameGlue_beta {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d
   split at h
   · next hw =>
       cases h
-      exact sameGlueWith_beta hSig (fun hA h => whnfTy_sound (cmp := .evaluated) hSig fuel hA h)
-        (fun ht h => whnfTm_sound (cmp := .evaluated) hSig fuel true ht h) hw ht
+      exact sameGlueWith_beta hSig (fun hA h => headTy_sound (cmp := .evaluated) hSig fuel hA h)
+        (fun ht h => headTm_sound (cmp := .evaluated) hSig fuel true ht h) hw ht
   · cases h
 
 theorem extNormTy_id_of_f2 (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) {A : Ty d n}

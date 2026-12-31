@@ -65,7 +65,7 @@ theorem empty_good (full : Bool) (want : Tree Unit) (τ : Nat → Tm d n) :
   ⟨⟨fun a _ _ _ _ h => (by cases a <;> cases h), fun _ _ h => nomatch h⟩, rfl⟩
 
 theorem attempt_right {ev : Nat → Table d n → Res d n} (τ : Nat → Tm d n)
-    (hev : ∀ tries want, Post S Φ Γ (tries == 0) (RootRefs (d := d) (n := n) []) (.empty want) τ (Evals S Φ Γ u t)
+    (hev : ∀ tries want, Post S Φ Γ (Nat.beq tries 0) (RootRefs (d := d) (n := n) []) (.empty want) τ (Evals S Φ Γ u t)
       (NoAns S Φ Γ f u t) (ev tries (.empty want))) :
     ∀ tries want, Right S Φ Γ f u t (attempt ev tries want) := by
   have fuel : ∀ s, NoAns S Φ Γ f u t → Right S Φ Γ f u t (.outOfFuel s) := fun s h =>
@@ -107,19 +107,9 @@ theorem attempt_right {ev : Nat → Table d n → Res d n} (τ : Nat → Tm d n)
 
 end
 
-omit cmp in
-theorem _root_.Feijoa.Kernel.OutcomeEv.pred {α : Type} {o : CheckOutcome α} {g : Nat → CheckOutcome α}
-    (h : OutcomeEv o fun F => g (F + 1)) : OutcomeEv o g :=
-  have ⟨F, h⟩ := h
-  ⟨F + 1, fun F' hF => by
-    obtain ⟨F', rfl⟩ := Nat.exists_eq_add_of_le hF
-    have := h (F + F') (Nat.le_add_right _ _)
-    rw [show F + 1 + F' = F + F' + 1 from Nat.succ_add F F']
-    exact this⟩
-
 /-- The evaluation of a term inside another one, as `evalTy` and `eval` call it. -/
 theorem nested_right {f : Nat} (hev : ∀ {d n : Nat} (cx : Cx d n),
-      EvOk cx.S cx.Φ cx.Γ (cx.tries == 0) f fun u s rs h => eval f cx u s rs h)
+      EvOk cx.S cx.Φ cx.Γ (Nat.beq cx.tries 0) f fun u s rs h => eval f cx u s rs h)
     (tries : Nat) (u : Bool) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
     Right S Φ Γ f u t (if isNormal t then .ok t
       else attempt (fun tries h => eval f ⟨tries, S, Φ, Γ⟩ u (.clo (.of (k := 0) t .nil)) [] h) tries .leaf) := by
@@ -139,7 +129,7 @@ structure Agree (f : Nat) : Prop where
     OutcomeEv (evalTy tries f S Φ Γ A) (fun F => Kernel.whnfTy F S Φ Γ A) ∧
       OutcomeLe (Kernel.whnfTy f S Φ Γ A) (evalTy tries f S Φ Γ A)
   tm : ∀ {d n : Nat} (cx : Cx d n),
-    EvOk cx.S cx.Φ cx.Γ (cx.tries == 0) f fun u s rs h => eval f cx u s rs h
+    EvOk cx.S cx.Φ cx.Γ (Nat.beq cx.tries 0) f fun u s rs h => eval f cx u s rs h
 
 theorem agree : ∀ f, Agree f
   | 0 => by
@@ -160,9 +150,9 @@ theorem agree : ∀ f, Agree f
           (fun u _ _ Φ Γ t => (nested_right ih.tm tries u S Φ Γ t).le.ev) Φ Γ A).le
     · dsimp only
       rw [eval]
-      have tidy : (h.tidy (cx.tries == 0) s rs).Ok cx.S cx.Φ cx.Γ (cx.tries == 0) τ ∧
-          Keep (RootRefs (.code s :: rs)) h τ (h.tidy (cx.tries == 0) s rs) τ ∧
-          (h.tidy (cx.tries == 0) s rs).missing = h.missing := by
+      have tidy : (h.tidy (Nat.beq cx.tries 0) s rs).Ok cx.S cx.Φ cx.Γ (Nat.beq cx.tries 0) τ ∧
+          Keep (RootRefs (.code s :: rs)) h τ (h.tidy (Nat.beq cx.tries 0) s rs) τ ∧
+          (h.tidy (Nat.beq cx.tries 0) s rs).missing = h.missing := by
         unfold Table.tidy
         split
         · exact g.ok.collect _ fun a ha => (rootRefs_cons.mp ha).elim (hsl a) (hl a)

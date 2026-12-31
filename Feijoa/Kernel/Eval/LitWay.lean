@@ -212,6 +212,14 @@ section Unrolled
 
 variable [cmp : GlueCmp]
 
+/-- What holds of every answer of `whnfTm` holds of the answers of `headTm`. -/
+theorem headTm_okOr {P : Tm d n → Prop} {t : Tm d n} {u : Bool} (h : ∀ f, OkOr P (whnfTm f u S Φ Γ t))
+    (f : Nat) : OkOr P (headTm f u S Φ Γ t) := by
+  cases e : headTm f u S Φ Γ t with
+  | ok r => have ⟨F, hF⟩ := headTm_ok e; have := h F; rw [hF] at this; exact this
+  | error s => exact headTm_noError t s e
+  | outOfFuel _ => trivial
+
 /-- A recursion that applies an operation, over a numeral. -/
 theorem litRec_op {ev : Nat → Tm d n → LitResult} (hlit : cmp.lit = .unrolled)
     (hev : LitArithOk S ev) {c : DeclId} {ls : List Lvl} {op : LitOp}
@@ -261,7 +269,7 @@ theorem litHead_arith (hlit : cmp.lit = .unrolled) (f : Nat) {ev : Nat → Tm d 
       | some (cnt, b1) => litRec S ev z s cnt b1) (fun b' _ => hk b')
   -- A function that normalizes to a λ.
   have happ : ∀ {fn y : Tm d n} {v : Nat},
-      OkOr (fun t => ∃ A b, t = .lam A b ∧ Arith S (b.tsubst1 y) v) (whnfTm f true S Φ Γ fn) →
+      OkOr (fun t => ∃ A b, t = .lam A b ∧ Arith S (b.tsubst1 y) v) (headTm f true S Φ Γ fn) →
       LitIs v b 0 (litHead f S Φ Γ ev b (.app fn y)) := by
     intro fn y v hfn
     refine OkOr.bind hfn fun t ht => ?_
@@ -271,13 +279,13 @@ theorem litHead_arith (hlit : cmp.lit = .unrolled) (f : Nat) {ev : Nat → Tm d 
     exact hev b hb
   -- Any other term: the evaluator normalizes it.
   have hnf : ∀ {t : Tm d n} {v : Nat}, Arith S t v → LitIs v b 0
-      ((whnfTm f true S Φ Γ t).bind fun
+      ((headTm f true S Φ Γ t).bind fun
         | .natLit k => .ok (some (k, b))
         | .zero => .ok (some (0, b))
         | .succ u => litAdd 1 (ev b u)
         | _ => .ok none) := by
     intro t v h
-    refine OkOr.bind (h.whnf f) fun t ht => ?_
+    refine OkOr.bind (headTm_okOr h.whnf f) fun t ht => ?_
     cases ht with
     | natLit k => exact ⟨b, rfl, Nat.le_refl b⟩
     | zero => exact ⟨b, rfl, Nat.le_refl b⟩
@@ -292,7 +300,7 @@ theorem litHead_arith (hlit : cmp.lit = .unrolled) (f : Nat) {ev : Nat → Tm d 
       simp only [litHead, hlu, hlen, ↓reduceIte, Tm.closedShiftFast_eq]
       exact hev b h
   | call2 hc hb h =>
-      refine happ ((whnfTm_const2_okOr hc hb _ f).imp fun t ht => ?_)
+      refine happ ((headTm_okOr (whnfTm_const2_okOr hc hb _) f).imp fun t ht => ?_)
       subst ht
       exact ⟨_, _, rfl, by rw [tsubst_lift_single]; exact h⟩
   | @recZero z m s r hm hz =>
@@ -325,10 +333,10 @@ theorem litHead_arith (hlit : cmp.lit = .unrolled) (f : Nat) {ev : Nat → Tm d 
         rw [Tm.tsubst2, Tm.tsubst2] at hc
         rw [ite_eq_left hc]
         exact hev b h
-  | sub hf hx hy => exact happ (whnfTm_subArg_lam hf hx hy f)
+  | sub hf hx hy => exact happ (headTm_okOr (whnfTm_subArg_lam hf hx hy) f)
   | divModFst hp hx hu hy hq => exact hnf (.divModFst hp hx hu hy hq)
   | divModSnd hp hx hu hy => exact hnf (.divModSnd hp hx hu hy)
-  | subRec hx hy => exact happ (whnfTm_subRec_lam (fun g _ _ _ h => h.whnf g) hx hy)
+  | subRec hx hy => exact happ (headTm_okOr (fun _ => whnfTm_subRec_lam (fun g _ _ _ h => h.whnf g) hx hy) f)
   | @subMatch x y xv yv hx hy =>
       refine hrec hy fun b => ?_
       unfold litRec
@@ -436,7 +444,7 @@ theorem litAll_step (hlit : c₁.lit = .unrolled) {ev₂ : Nat → Tm d n → Li
         (ev₂ b₂ a) := by
     intro b0 t hb0 hbs h
     have h0 : litAll (cmp := c₁) S Φ Γ (f + 1) b (.app (.app (.const c ls) a) (.natLit r)) =
-        (whnfTm (cmp := c₁) f true S Φ Γ (.app (.const c ls) a)).bind fun
+        (headTm (cmp := c₁) f true S Φ Γ (.app (.const c ls) a)).bind fun
           | .lam _ body => litAll (cmp := c₁) S Φ Γ f b (body.tsubst1Fast (.natLit r))
           | _ => .ok none := by
       have : (peelSucc 0 (Tm.app (.app (.const c ls) a) (.natLit r) : Tm d n)) =
@@ -444,9 +452,9 @@ theorem litAll_step (hlit : c₁.lit = .unrolled) {ev₂ : Nat → Tm d n → Li
       simp only [litAll, litStep, this, ↓reduceIte, hcall]
       rfl
     rw [h0]
-    have hw := whnfTm_const2_okOr (cmp := c₁) (Φ := Φ) (Γ := Γ) hb0 hbs a f
+    have hw := headTm_okOr (cmp := c₁) (whnfTm_const2_okOr (cmp := c₁) (Φ := Φ) (Γ := Γ) hb0 hbs a) f
     revert hw
-    cases whnfTm (cmp := c₁) f true S Φ Γ (.app (.const c ls) a) with
+    cases headTm (cmp := c₁) f true S Φ Γ (.app (.const c ls) a) with
     | outOfFuel _ => exact fun _ => trivial
     | error _ => exact False.elim
     | ok t' =>
@@ -644,7 +652,17 @@ theorem litRec_closed (h₁ : c₁.lit = .unrolled) (h₂ : c₂.lit = .closed)
                       rw [ite_eq_left hle]
                       exact ⟨b'' - op.cost av (k + 1) r0, by omega, rfl⟩
 
-private theorem litAll_closed (hg : c₁.glue = c₂.glue) (h₁ : c₁.lit = .unrolled)
+/-- Recursions and calls depend on the way of evaluating only by how they compute with numbers. -/
+private theorem litRec_way (hl : c₁.lit = c₂.lit) (ev : Nat → Tm d n → LitResult) (z : Tm d n)
+    (s : Tm d (n + 2)) (cnt b : Nat) :
+    litRec (cmp := c₁) S ev z s cnt b = litRec (cmp := c₂) S ev z s cnt b := by
+  unfold litRec; rw [hl]
+
+theorem litCall?_way (hl : c₁.lit = c₂.lit) (t : Tm d n) :
+    litCall? (cmp := c₁) S t = litCall? (cmp := c₂) S t := by
+  unfold litCall?; rw [hl]
+
+private theorem litAll_closed (hg : GlueCmp.HeadLe c₁ c₂) (h₁ : c₁.lit = .unrolled)
     (h₂ : c₂.lit = .closed) : ∀ (f g f₂ : Nat), g ≤ f → g ≤ f₂ →
       LitMono (litAll (cmp := c₁) S Φ Γ g) (litAll (cmp := c₂) S Φ Γ f₂)
   | _, 0, _, _, _ => fun _ _ => trivial
@@ -652,7 +670,7 @@ private theorem litAll_closed (hg : c₁.glue = c₂.glue) (h₁ : c₁.lit = .u
   | _, _ + 1, 0, _, h => absurd h (Nat.not_succ_le_zero _)
   | f + 1, g + 1, f₂ + 1, hf, hle => by
       have : GlueCmp.Le c₁ c₂ :=
-        { glue := hg, lit := fun h => by rw [h₁] at h; cases h }
+        { hg with lit := fun h => by rw [h₁] at h; cases h }
       have ih : ∀ g', g' ≤ g → LitMono (litAll (cmp := c₁) S Φ Γ g') (litAll (cmp := c₂) S Φ Γ f₂) :=
         fun g' hg' => litAll_closed hg h₁ h₂ f g' f₂ (by omega) (by omega)
       refine litStep_le (Nat.le_of_succ_le_succ hle) S Φ Γ (ih g (Nat.le_refl g))
@@ -669,23 +687,28 @@ private theorem litAll_closed (hg : c₁.glue = c₂.glue) (h₁ : c₁.lit = .u
 
 /-! ## 4. The evaluator -/
 
+/-- Two ways that compute with numbers alike: `litAll_mono` for them. -/
+private theorem litAll_sameLit [GlueCmp.HeadLe c₁ c₂] (hl : c₁.lit = c₂.lit) : ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+    LitMono (litAll (cmp := c₁) S Φ Γ f₁) (litAll (cmp := c₂) S Φ Γ f₂)
+  | 0, _, _ => fun _ _ => trivial
+  | _ + 1, 0, h => absurd h (Nat.not_succ_le_zero _)
+  | f₁ + 1, f₂ + 1, hle => by
+      have : GlueCmp.Le c₁ c₂ := { lit := fun h => hl ▸ h }
+      have ih : LitMono (litAll (cmp := c₁) S Φ Γ f₁) (litAll (cmp := c₂) S Φ Γ f₂) :=
+        litAll_sameLit hl (Nat.le_of_succ_le_succ hle)
+      refine litStep_le (Nat.le_of_succ_le_succ hle) S Φ Γ ih (fun z s cnt b₁ b₂ hb => ?_)
+        (fun t _ _ _ => .inl (litCall?_way hl t))
+      rw [litRec_way hl]
+      exact litRec_mono (cmp := c₂) S ih z s cnt hb
+
 /-- More fuel does not change an answer of the evaluator, and closed forms do not either. -/
 theorem litAll_le [hc : GlueCmp.Le c₁ c₂] {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) :
     LitMono (litAll (cmp := c₁) S Φ Γ f₁) (litAll (cmp := c₂) S Φ Γ f₂) := by
-  have hg := hc.glue
-  have hl := hc.lit
-  clear hc
-  cases c₁ with
-  | mk g₁ l₁ =>
-  cases c₂ with
-  | mk g₂ l₂ =>
-  cases hg
-  cases l₁ <;> cases l₂
-  · exact fun {_ _} t h => litAll_mono (cmp := ⟨g₁, .unrolled⟩) S Φ Γ hle t h
-  · exact fun {_ _} t h => litAll_closed (c₁ := ⟨g₁, .unrolled⟩) (c₂ := ⟨g₁, .closed⟩) rfl rfl rfl f₁ f₁ f₂
-      (Nat.le_refl _) hle t h
-  · cases hl rfl
-  · exact fun {_ _} t h => litAll_mono (cmp := ⟨g₁, .closed⟩) S Φ Γ hle t h
+  cases h₁ : c₁.lit <;> cases h₂ : c₂.lit
+  · exact litAll_sameLit (h₁.trans h₂.symm) hle
+  · exact litAll_closed hc.toHeadLe h₁ h₂ f₁ f₁ f₂ (Nat.le_refl _) hle
+  · cases (hc.lit h₁).symm.trans h₂
+  · exact litAll_sameLit (h₁.trans h₂.symm) hle
 
 /-- **The closed forms lose nothing:** an answer of literal evaluation without them is its answer with
     them, with the same fuel or more. -/
@@ -711,10 +734,10 @@ theorem evalNatLit_le [GlueCmp.Le c₁ c₂] {f₁ f₂ : Nat} (hle : f₁ ≤ f
 end LitWay
 
 /-- `evalNatLit_le` for the two ways of computing with numbers. -/
-theorem evalNatLit_closed (g : GlueWay) {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
+theorem evalNatLit_closed (g : GlueWay) (w : HeadWay) {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
-    OutcomeLe (evalNatLit (cmp := ⟨g, .unrolled⟩) f₁ S Φ Γ t)
-      (evalNatLit (cmp := ⟨g, .closed⟩) f₂ S Φ Γ t) :=
+    OutcomeLe (evalNatLit (cmp := ⟨g, .unrolled, w⟩) f₁ S Φ Γ t)
+      (evalNatLit (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ t) :=
   evalNatLit_le hle S Φ Γ t
 
 end Feijoa.Kernel

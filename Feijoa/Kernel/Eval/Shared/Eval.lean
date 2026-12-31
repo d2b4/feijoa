@@ -188,11 +188,15 @@ def spine (ev : Ev d n) (S : Sig) : Nat → Bool → Clo d n → List (Arg d n) 
     let go : Val d n → Table d n → Res d n := fun v h =>
       let (xs, h) := h.delayAll c.ρ xs sp.2
       apply ev S u v xs rs h
-    match fuel, headCell h sp.1 c.ρ with
-    | fuel + 1, some (a, c') =>
-        ((spine ev S fuel false c' [] (.upd a :: rs') h).bind fun v h =>
-          finish ev S true v rs' (h.setVal a v)).bind go
-    | _, _ => (run ev S true sp.1 c.ρ rs' h).bind go
+    let plain : Unit → Res d n := fun _ => (run ev S true sp.1 c.ρ rs' h).bind go
+    match fuel with
+    | 0 => plain ()
+    | fuel + 1 =>
+      match headCell h sp.1 c.ρ with
+      | some (a, c') =>
+          ((spine ev S fuel false c' [] (.upd a :: rs') h).bind fun v h =>
+            finish ev S true v rs' (h.setVal a v)).bind go
+      | none => plain ()
 
 /-- Go on with the eliminator `c` when its scrutinee has the value `v`. The scrutinee that `c` itself
     has is not looked at. `slow` applies the rule to terms. -/
@@ -297,7 +301,7 @@ def spine (ev : Ev d n) (S : Sig) : Nat → Bool → Clo d n → List (Arg d n) 
 
 /-- Free cells if none are free and the table has reached its limit. -/
 @[inline] def Table.tidy (h : Table d n) (full : Bool) (s : Code d n) (rs : List (Root d n)) : Table d n :=
-  if h.free.isEmpty && h.cells.size ≥ h.limit then h.collect full (.code s :: rs) else h
+  if h.free.isEmpty && Nat.ble h.limit h.cells.size then h.collect full (.code s :: rs) else h
 
 /-- Evaluate with an empty table and read the value back. If a source is missing, do it again and keep
     that one. After `tries` tries, keep all. `ev` gets the tries for the evaluations inside this one:
@@ -324,6 +328,9 @@ end
 
 variable [cmp : GlueCmp]
 
+-- Structural recursion, so that `rfl` can still run the checker on a small declaration. Without the hint
+-- Lean takes well-founded recursion, whose definitions it does not unfold. (`spine` looks at its fuel before
+-- anything else for the same reason.)
 mutual
   def evalTy (tries : Nat) : Nat → Sig → {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n)
     | 0, _, _, _, _, _, _ => .outOfFuel .whnf
@@ -333,6 +340,7 @@ mutual
             if isNormal t then .ok t
             else attempt (fun tries h => eval fuel ⟨tries, S, Φ, Γ⟩ u (.clo (.of (k := 0) t .nil)) [] h) tries .leaf)
           Φ Γ A
+  termination_by structural fuel => fuel
 
   /-- Evaluate `s`. The table and what the waiting steps need (`rs`) come from the caller. -/
   def eval : Nat → {d n : Nat} → Cx d n → Bool → Code d n → List (Root d n) → Table d n → Res d n
@@ -351,7 +359,8 @@ mutual
               else attempt (fun tries h => eval fuel ⟨tries, cx.S, Φ, Γ⟩ u (.clo (.of (k := 0) t .nil)) [] h)
                 cx.tries .leaf)
             u cx.S cx.Φ cx.Γ t x)
-          u s rs (h.tidy (cx.tries == 0) s rs)
+          u s rs (h.tidy (Nat.beq cx.tries 0) s rs)
+  termination_by structural fuel => fuel
 end
 
 /-- The weak-head normal form of a term. -/

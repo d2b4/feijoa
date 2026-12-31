@@ -101,7 +101,7 @@ Surface syntax, flags, exit codes and JSON change only as the [compatibility pol
 
 ### Checker efficiency
 
-The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and sets no number. Here the goal is that checking time grows in step with the input. Six mechanisms guard this:
+The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and sets no number. Here the goal is that checking time grows in step with the input. Seven mechanisms guard this:
 
 | Mechanism | What it catches | What it cannot see |
 | --- | --- | --- |
@@ -111,6 +111,7 @@ The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and s
 | Library gate budget of 600 s | A severalfold slowdown of the whole library | Anything smaller |
 | Limit of 30 s on ten numbers that come out of loops ([`ClosedNumbers.fj`](../../examples/surface/ClosedNumbers.fj), checked in `tests/boundaries.sh`) | A slowdown of about eight times in computing winding numbers, univalence included, since the check takes about 4 s | Anything smaller, and other computations with paths |
 | Limit of 20 s on products, powers, differences, quotients and a greatest common divisor of large numbers (`tests/boundaries.sh`, `[#594]`) | A return to one step for each unit of a number | Comparisons, which still take one ([#595](https://github.com/d2b4/feijoa/issues/595)), and smaller slowdowns |
+| Limit of 120 MB on a loop and on reversing, sorting and reading a list of 1,000 elements (`tests/boundaries.sh`, `[#623]`) | The evaluator keeping arguments that no step needs any more | Anything smaller. These take up to 73 MB |
 
 The step-count proofs that once covered part of the checker were retired on 2026-12-19. ADR-25 records what that gave up.
 

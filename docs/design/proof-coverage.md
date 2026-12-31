@@ -159,7 +159,7 @@ Modules: `Feijoa.Syntax`, `Feijoa.Rules`
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Syntax.Tm.tsubst_comp`, `Syntax.Tm.tsubst_dsubst_comm`, `Syntax.Tm.beqFast_eq`, `Syntax.Lvl.leDec_iff` | `FeijoaTests/Core.lean` | – |
 | Accepts | Does not apply | – | – | These functions refuse nothing |
-| Fast | Partly | `Syntax.Tm.shiftDT_steps_le`, `Syntax.Tm.tsubstFastAt_steps_le`, `Syntax.Tm.dsubstFastAt_steps_le`, `Syntax.FastTSub.applyVar_steps_le` | `tests/boundaries.sh` | Shifting and substitution are bounded. Comparison, levels and contexts are left ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Syntax.Tm.shiftDT_steps_le`, `Syntax.Tm.tsubstFastAt_steps_le`, `Syntax.Tm.dsubstFastAt_steps_le`, `Syntax.FastTSub.applyVar_steps_le`, `Syntax.Tm.used_steps_le` | `tests/boundaries.sh` | Shifting, substitution and finding the variables of a term are bounded. Comparison, levels and contexts are left ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Faces of the cube
 
@@ -177,9 +177,9 @@ Modules: `Feijoa.Kernel.Eval`, `Feijoa.Kernel.Outcome`
 
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
-| Right | Proved | `Kernel.whnfTm_sound`, `Kernel.whnfTy_sound`, `Kernel.whnfTm_mono`, `Kernel.evalNatLit_sound` | `FeijoaTests/F4.lean` | – |
-| Accepts | Partly | `Kernel.evalNatLit_complete`, `Kernel.litAll_complete` | `tests/boundaries.sh` | Complete for arithmetic on literals. Some closed terms run out of fuel ([#635](https://github.com/d2b4/feijoa/issues/635)) or stop short ([#517](https://github.com/d2b4/feijoa/issues/517)) |
-| Fast | Open | – | `tests/boundaries.sh` | It runs the user's program, so no bound in the size of the input exists. The aim is to repeat no work ([#623](https://github.com/d2b4/feijoa/issues/623), [#636](https://github.com/d2b4/feijoa/issues/636)) |
+| Right | Proved | `Kernel.whnfTm_sound`, `Kernel.whnfTy_sound`, `Kernel.Shared.whnfTm_ok`, `Kernel.Shared.whnfTy_ok`, `Kernel.Shared.whnfTm_mono`, `Kernel.evalNatLit_sound` | `FeijoaTests/F4.lean`, `FeijoaTests/SharedEval.lean` | – |
+| Accepts | Partly | `Kernel.evalNatLit_complete`, `Kernel.litAll_complete`, `Kernel.Shared.whnfTm_of_ok` | `tests/boundaries.sh` | Complete for arithmetic on literals, and the evaluator that shares answers whatever the one that substitutes does. Some closed terms run out of fuel ([#635](https://github.com/d2b4/feijoa/issues/635)) or stop short ([#517](https://github.com/d2b4/feijoa/issues/517)) |
+| Fast | Partly | `Kernel.Shared.Env.get_steps_le`, `Kernel.Shared.Tree.find_steps_le`, `Kernel.Shared.Tree.insert_steps_le` | `tests/boundaries.sh` | It runs the user's program, so no bound in the size of the input exists. The aim is to repeat no work. An argument is stored and computed once, which is tested and not proved, and neither is a bound on a collection of the stored arguments ([#669](https://github.com/d2b4/feijoa/issues/669)). Numbers still copy ([#636](https://github.com/d2b4/feijoa/issues/636)) |
 
 ### Type checker
 
