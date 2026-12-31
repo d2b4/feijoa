@@ -35,7 +35,7 @@ def checkOver (fuel : Nat) (m : SurfaceModule) (c : CoreModule) (used : List Che
     | some view => do
         let entries := entriesOf known
         -- The matcher gets the same bound as in a full check (`checkSurfaceValidatedModules`).
-        let env ← (checkSurfaceModMatches (fuel + 512) entries m c).mapError .matcher
+        let env ← (checkSurfaceModMatches entries m c).mapError .matcher
         let state ← (checkModDecls fuel c.name (c.imports.map Prod.snd) view c.decls).mapError .kernel
         let own := matchInterfaceOf m entries.length env
         .ok { checked := interfaceOf c.name view.sig.len state
@@ -50,7 +50,7 @@ structure ModuleChecked (fuel : Nat) (m : SurfaceModule) (c : CoreModule) (used 
   imports : c.imports = m.imports
   covers : coversImports (m.imports.map Prod.snd) (used.map (·.matcher)) = true
   matcher : ∃ env,
-    checkSurfaceModMatches (fuel + 512) (entriesOf (used.map (·.matcher))) m c = .ok env ∧
+    checkSurfaceModMatches (entriesOf (used.map (·.matcher))) m c = .ok env ∧
     f.matcher = matchInterfaceOf m (entriesOf (used.map (·.matcher))).length env
   kernel : ∃ view state,
     viewOf (used.reverse.map (·.checked)) = some view ∧

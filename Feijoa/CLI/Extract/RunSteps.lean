@@ -26,7 +26,7 @@ theorem runExtractedSteps_eq {α ε : Type} (progOf : α → ExtractedProg) (r :
   cases r with
   | error e => exact ⟨rfl, fun h => by cases h⟩
   | ok o =>
-      simp only [runExtractedSteps, runExtracted, evalExtracted, runExportedChars]
+      simp only [runExtractedSteps, runExtracted, evalExtracted, runExportedChars, IRExpr.run_eq]
       cases hd : decodeArgsChars (progOf o).sig.inputs input with
       | error e => exact ⟨rfl, fun h => by cases h⟩
       | ok vals =>

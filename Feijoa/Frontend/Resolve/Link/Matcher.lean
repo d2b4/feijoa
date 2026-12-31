@@ -34,18 +34,18 @@ inductive Reaches (mods : List SurfaceModule) (m : SurfaceModule) : ModName → 
 def EntriesAgree (mods : List SurfaceModule) (m : SurfaceModule) (view lib : SurfaceMetaEnv) : Prop :=
   ∀ e, e ∈ view ↔ e ∈ lib ∧ Reaches mods m e.mod
 
-/-- `MatchJoins fuel mods sources cores lib`: the matcher accepted each module of `sources` with its
+/-- `MatchJoins mods sources cores lib`: the matcher accepted each module of `sources` with its
     core in `cores`, over entries that agree with those of the modules joined before it, and `lib`
     has the entries of all of them. The last module joined comes first in each list. -/
-inductive MatchJoins (fuel : Nat) (mods : List SurfaceModule) :
+inductive MatchJoins (mods : List SurfaceModule) :
     List SurfaceModule → List CoreModule → SurfaceMetaEnv → Prop where
-  | nil : MatchJoins fuel mods [] [] []
+  | nil : MatchJoins mods [] [] []
   | cons {m : SurfaceModule} {c : CoreModule} {ms : List SurfaceModule} {cs : List CoreModule}
       {view own lib : SurfaceMetaEnv} :
-      MatchJoins fuel mods ms cs lib →
+      MatchJoins mods ms cs lib →
       EntriesAgree mods m view lib →
-      checkSurfaceModMatches fuel view m c = .ok (own ++ view) →
-      MatchJoins fuel mods (m :: ms) (c :: cs) (own ++ lib)
+      checkSurfaceModMatches view m c = .ok (own ++ view) →
+      MatchJoins mods (m :: ms) (c :: cs) (own ++ lib)
 
 theorem SurfaceDeclsMatch.own {curMod : ModName} {specs : List SurfaceImportSpec} :
     ∀ {env env' : SurfaceMetaEnv} {ds2 : List SurfaceDecl} {ds1 : List CoreDecl},
@@ -127,8 +127,8 @@ theorem ImportsFirst.reaches_mem :
     imports, then the matcher accepted every module over exactly the entries that the joined library
     has for the modules it reaches, and the library's entries for a module are the ones that this
     check gave its declarations. -/
-theorem MatchJoins.sound {fuel : Nat} {mods : List SurfaceModule} {cores : List CoreModule} {lib : SurfaceMetaEnv}
-    (hOrder : ImportsFirst mods) (h : MatchJoins fuel mods mods cores lib) :
+theorem MatchJoins.sound {mods : List SurfaceModule} {cores : List CoreModule} {lib : SurfaceMetaEnv}
+    (hOrder : ImportsFirst mods) (h : MatchJoins mods mods cores lib) :
     mods.length = cores.length ∧
     (∀ e ∈ lib, ∃ m ∈ mods, m.name = e.mod) ∧
     ∀ p ∈ mods.zip cores, ∃ view own,
@@ -136,7 +136,7 @@ theorem MatchJoins.sound {fuel : Nat} {mods : List SurfaceModule} {cores : List 
       SurfaceModMatches view p.1 p.2 (own ++ view) ∧
       (∀ e, e ∈ own ↔ e ∈ lib ∧ e.mod = p.1.name) ∧
       own.reverse.map (·.name) = p.1.decls.map (·.name) := by
-  suffices H : ∀ {ms cs lib}, MatchJoins fuel mods ms cs lib → ∀ pre, mods = pre ++ ms →
+  suffices H : ∀ {ms cs lib}, MatchJoins mods ms cs lib → ∀ pre, mods = pre ++ ms →
       ms.length = cs.length ∧ (∀ e ∈ lib, ∃ m ∈ ms, m.name = e.mod) ∧
       ∀ p ∈ ms.zip cs, ∃ view own,
         EntriesAgree mods p.1 view lib ∧ SurfaceModMatches view p.1 p.2 (own ++ view) ∧

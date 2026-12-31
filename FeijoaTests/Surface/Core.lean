@@ -80,7 +80,7 @@ private def coreTamperedStmtMod : CoreModule :=
          body := some (core (.plam (mkName "i") .zero)) }] }
 
 example :
-    checkSurfaceModMatches 64 [] surfaceStmtMod coreTamperedStmtMod =
+    checkSurfaceModMatches [] surfaceStmtMod coreTamperedStmtMod =
       .error (.stmtMismatch (mkMod "TamperStmt") (mkName "t") ⟨1, 1⟩) := rfl
 
 example :
@@ -112,7 +112,7 @@ private def coreTamperedDefMod : CoreModule :=
          body := some (core (.lam (mkName "n") .nat .zero)) }] }
 
 example :
-    checkSurfaceModMatches 64 [] surfaceDefMod coreTamperedDefMod =
+    checkSurfaceModMatches [] surfaceDefMod coreTamperedDefMod =
       .error (.bodyMismatch (mkMod "TamperDef") (mkName "inc") ⟨1, 1⟩) := rfl
 
 -- 7. Negative test: `by { ... }` in transparent `def` is rejected by BOTH elaborator AND validator
@@ -146,7 +146,7 @@ private def coreFakeTacticDefMod : CoreModule :=
          body := some (core (.lam (mkName "n") .nat (.var (mkName "n")))) }] }
 
 example :
-    checkSurfaceModMatches 64 [] surfaceTacticInDefMod coreFakeTacticDefMod =
+    checkSurfaceModMatches [] surfaceTacticInDefMod coreFakeTacticDefMod =
       .error (.tacticInTransparentDef (mkMod "BadTacticDef") (mkName "bad") ⟨2, 1⟩) := rfl
 
 -- 8. Negative test: named hole `?h` rejected by BOTH elaborator AND validator
@@ -180,7 +180,7 @@ private def coreHoleBypassMod : CoreModule :=
          body := some (core (.lam (mkName "n") .nat .zero)) }] }
 
 example :
-    checkSurfaceModMatches 64 [] surfaceHoleMod coreHoleBypassMod =
+    checkSurfaceModMatches [] surfaceHoleMod coreHoleBypassMod =
       .error (.namedHole (mkMod "BadHole") (mkName "h") ⟨2, 1⟩) := rfl
 
 /-! ## `M5.2` Tests: Implicits, `@f`, `El`/Code/`lift^k`, Dual `let`, Optional Motives & Scoped Metas -/
@@ -1031,7 +1031,7 @@ private def advForgeArityCore : CoreModule := mustParseCore
    def g.{u} : Nat := zero\n\
    def f : Nat := g.{0, 1}\n"
 
-#guard match checkSurfaceModsMatches 64 [] [advForgeAritySurface] [advForgeArityCore] with
+#guard match checkSurfaceModsMatches [] [advForgeAritySurface] [advForgeArityCore] with
   | .error (.bodyMismatch _ _ _) => true
   | _ => false
 
@@ -1060,7 +1060,7 @@ private def advLocalLvlCore : CoreModule := mustParseCore
    def g.{u} : Nat := zero\n\
    def f : Pi (g : Nat) -> Nat := fun (g : Nat) => g.{0}\n"
 
-#guard match checkSurfaceModsMatches 64 [] [advLocalLvlSurface] [advLocalLvlCore] with
+#guard match checkSurfaceModsMatches [] [advLocalLvlSurface] [advLocalLvlCore] with
   | .error (.bodyMismatch _ _ _) => true
   | _ => false
 

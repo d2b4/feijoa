@@ -31,19 +31,19 @@ def matchInterfaceOf (m : SurfaceModule) (n : Nat) (env : SurfaceMetaEnv) : Matc
   imports := m.imports.map Prod.snd
   entries := env.take (env.length - n)
 
-/-- `SeparateMatches fuel sources cores Fs`: the matcher accepted each module of `sources` with its
+/-- `SeparateMatches sources cores Fs`: the matcher accepted each module of `sources` with its
     core in `cores`, over entries that it knew only from interfaces that earlier checks wrote, and
     the checks wrote the interfaces `Fs`. The last module comes first in each list. -/
-inductive SeparateMatches (fuel : Nat) :
+inductive SeparateMatches :
     List SurfaceModule → List CoreModule → List MatchInterface → Prop where
-  | nil : SeparateMatches fuel [] [] []
+  | nil : SeparateMatches [] [] []
   | cons {m : SurfaceModule} {c : CoreModule} {ms : List SurfaceModule} {cs : List CoreModule}
       {Fs used : List MatchInterface} {env : SurfaceMetaEnv} :
-      SeparateMatches fuel ms cs Fs →
+      SeparateMatches ms cs Fs →
       (∀ F ∈ used, F ∈ Fs) →
       coversImports (m.imports.map Prod.snd) used = true →
-      checkSurfaceModMatches fuel (entriesOf used) m c = .ok env →
-      SeparateMatches fuel (m :: ms) (c :: cs)
+      checkSurfaceModMatches (entriesOf used) m c = .ok env →
+      SeparateMatches (m :: ms) (c :: cs)
         (matchInterfaceOf m (entriesOf used).length env :: Fs)
 
 theorem coversImports_mem : ∀ {Fs : List MatchInterface} {need : List ModName},
@@ -138,12 +138,12 @@ theorem ImportsFirst.distinct {l : List SurfaceModule} (hl : ImportsFirst l) :
     imports, and the matcher accepted each over the entries that earlier checks wrote for the
     modules it reaches, then the checks join, and the entries in their files are the joined
     library's. So `MatchJoins.sound` holds for them. -/
-theorem SeparateMatches.joins {fuel : Nat} {mods : List SurfaceModule} {cores : List CoreModule}
+theorem SeparateMatches.joins {mods : List SurfaceModule} {cores : List CoreModule}
     {Fs : List MatchInterface} (hOrder : ImportsFirst mods)
-    (h : SeparateMatches fuel mods cores Fs) :
-    MatchJoins fuel mods mods cores (entriesOf Fs) := by
-  suffices H : ∀ {ms cs Fs}, SeparateMatches fuel ms cs Fs → ImportsFirst ms →
-      (∀ r ∈ ms, r ∈ mods) → MatchJoins fuel mods ms cs (entriesOf Fs) ∧ Written ms Fs from
+    (h : SeparateMatches mods cores Fs) :
+    MatchJoins mods mods cores (entriesOf Fs) := by
+  suffices H : ∀ {ms cs Fs}, SeparateMatches ms cs Fs → ImportsFirst ms →
+      (∀ r ∈ ms, r ∈ mods) → MatchJoins mods ms cs (entriesOf Fs) ∧ Written ms Fs from
     (H h hOrder fun _ h => h).1
   intro ms cs Fs h
   induction h with
