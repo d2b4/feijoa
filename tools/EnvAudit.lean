@@ -143,7 +143,8 @@ def strictIrAllow : List (String × Nat) := [("Feijoa.Syntax.FastDSub.applyDim._
     `convTyWith`, `inferType` to `bidir`), so the check follows the whole closure (issue #116). -/
 def kernelCostRoots : List Name := [
   `Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut,
-  `Feijoa.Kernel.whnfTy, `Feijoa.Kernel.whnfTm, `Feijoa.Kernel.checkTyWf,
+  `Feijoa.Kernel.whnfTy, `Feijoa.Kernel.whnfTm, `Feijoa.Kernel.Shared.whnfTy, `Feijoa.Kernel.Shared.whnfTm,
+  `Feijoa.Kernel.checkTyWf,
   `Feijoa.Kernel.inferType, `Feijoa.Kernel.checkType
 ]
 
@@ -177,21 +178,30 @@ def costRatchets : List CostRatchet := [
     roots := [`Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut]
     allow := [] },
   { label := "Whnf"
-    roots := [`Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
+    roots := [`Feijoa.Kernel.Shared.whnfTm, `Feijoa.Kernel.Shared.whnfTy,
+      `Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
     allow := [] },
   -- The matcher (ADR-31). Most of its slow comparisons are of the numbers of binders, and `goParents`
   -- walks the parents of a structure to find a field. Matching takes 4% of the time of elaborating
   -- (`docs/research-log/2026-12-30-numbered-core-switch.md`), so they are pinned and not replaced.
+  -- `Placed.same` compares the parameters of two bodies, by the three `beq`s, only when both have the same numbers.
   { label := "Matcher"
     roots := [`Feijoa.Frontend.Surface.Numbered.check, `Feijoa.Frontend.Surface.Numbered.checkBody]
     allow := [
+      ("Feijoa.Frontend.Surface.Numbered.Placed.same", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.SurfaceBranches.beq._f", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.SurfaceExpr.beq._f", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.SurfaceTactic.beq._f", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.avoids", ["Decidable.decide", "instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.dimOk", ["Decidable.decide", "instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.instOk._f", ["Decidable.decide", "instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.selfCall", ["Decidable.decide", "instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.varOk", ["Decidable.decide", "instBEqOfDecidableEq"]),
-      ("Feijoa.Frontend.Surface.Numbered.ways", ["Decidable.decide", "instBEqOfDecidableEq"]),
-      ("Feijoa.Frontend.Surface.Numbered.call", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.Numbered.other", ["Decidable.decide", "instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.otherPlaced", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.Numbered.callModes", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.Numbered.projsY._f", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.Numbered.sameScope._f", ["Decidable.decide"]),
       ("Feijoa.Frontend.Surface.Numbered.projs._f", ["Decidable.decide"]),
       ("Feijoa.Frontend.Surface.Numbered.leafOk", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.projStep", ["instBEqOfDecidableEq"]),
@@ -201,6 +211,7 @@ def costRatchets : List CostRatchet := [
       ("Feijoa.Frontend.Surface.EDim.dsubst1", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.ETm.countVar._f", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.ETm.same._f", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.natToCharsAux._f", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.findStructFieldPaths.goParents._mutual", ["WellFounded.fix"])] },
   -- The extractor's calls to the kernel's evaluator, with the normalization of types around them
   -- (ADR-30).

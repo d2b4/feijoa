@@ -491,6 +491,13 @@ def unfoldHiddenGlobals (fuel : Nat) (globals : List GlobalInfo) (curMod : ModNa
 def ElabState.annotateArg (st : ElabState) (u A : ETm) : ETm :=
   if st.annotate then annotateAt u A else u
 
+/-- The motive `C` over a variable of type `T`, as the branches of an eliminator use it: with `T` written on
+    the variable when `ElabState.annotate` is set. A branch puts its constructor form there, whose type the
+    kernel can't always infer: `inl h`, or `squash x y i`. An omitted argument that is solved from the
+    branch's type then keeps the type of that form (#647). -/
+def ElabState.motiveAt (st : ElabState) (C T : ETm) : ETm :=
+  if st.annotate then (C.tshift 1 1).tsubst1 0 (.binOp .ann (.lvar 0) (T.tshift 0 1)) else C
+
 /-- Shallow weak-head reduction on `ETm` for bidirectional elaboration and Miller unification.
     Returns `.outOfFuel` when the reduction budget `fuel` runs out instead of returning an
     unreduced term (`Issue #21`).
@@ -899,7 +906,8 @@ def applyLifts : Nat → ETm → ETm
 /-- Reify an `ETm` type expression into a level-`l` Tarski code (`U l`) when structurally possible.
     Handles all `F1`–`F6b` type formers (`Empty`, `Unit`, `Bool`, `Nat`, `S1`, `U j` for `j < l`,
     `Sum`, `List`, `Trunc`, `Quot`, `Pushout`, `Pi`, `Sigma`, `PathP`, `Id`, `Glue`, and `El a`). When `l` is an
-    unsolved level meta and `T = U j`, solves `l := succ j`; when reifying a ground base type at
+    unsolved level meta and `T = U j`, solves `l := succ j`; when `j` is one that defaults to `0`,
+    a positive `l` is enough; when reifying a ground base type at
     an unsolved level meta `id`, records `id` in `reifiedBaseLvls`. -/
 def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
     ETm → BudgetRes (Option (ElabState × ETm))
@@ -934,6 +942,12 @@ def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
               let lSol := ELvl.succ j'
               .ok (some (solveLvlMeta st id lSol, .leaf (.cU lSol j')))
             else .ok none
+        -- `j'` will be `0` unless something else fixes it, and then the kernel compares the levels. It is
+        -- the level of `Nat = Nat` in `(Nat = Nat) = (Nat = Nat)` (#656).
+        | .succ _ =>
+            match j' with
+            | .lmeta id => .ok (if st.reifiedBaseLvls.contains id then some (st, .leaf (.cU l' j')) else none)
+            | _ => .ok none
         | _ => .ok none
   | .unOp .el a => .ok (some (st, a))
   | .unOp .list A => do
@@ -1316,6 +1330,23 @@ private def isElMeta : ETm → Bool
   | .unOp .el (.emeta ..) => true
   | _ => false
 
+/-- `El ?m …` and `El c`, on either side, where `c` applies a transparent global: the metavariable, its
+    spine and `c`. Not if `c` names a declaration of a module that this one doesn't import, because the
+    solution is written into this module. -/
+private def elMetaAgainstName? (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) :
+    ETm → ETm → Option (Nat × List EDim × List ETm × ETm)
+  | .unOp .el (.emeta id ds ts), .unOp .el c | .unOp .el c, .unOp .el (.emeta id ds ts) =>
+      match (eAppSpine c []).1 with
+      | .leaf (.gvar m? n _) =>
+          let hidden : ELeaf → Bool
+            | .gvar (some m) _ _ => !(modNameEq m curMod || impMods.any (modNameEq m))
+            | _ => false
+          if ((lookupGlobalInfo globals curMod impMods m? n).bind (·.body?)).isSome && !c.occursMeta id
+              && !c.anyLeaf hidden
+          then some (id, ds, ts, c) else none
+      | _ => none
+  | _, _ => none
+
 /-- **Face-monotonic Miller pattern unifier:**
     - Reports `.error (.outOfFuel ...)` when `fuel` is exhausted (`Issue #21`).
     - Rejects occurs-check violations (`metaScopeEscape`).
@@ -1413,7 +1444,32 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                 let retry := unifyWith fuel (retries - 1) true mod decl sp lparams globals curMod impMods d Φ lctx
                 unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b
               else .ok none
+            -- Solve an omitted type by the name that the other side has, `Two` or `Fin 3`, and not by what
+            -- the name unfolds to (#566). Fields and instances are found by the name, and the unfolding can
+            -- mention declarations of modules that this one doesn't import. If the name's universe isn't
+            -- the metavariable's, or the name is out of its scope, the unfolding is tried as before.
+            let named? : Except SurfaceElabErr (Option ElabState) :=
+              match elMetaAgainstName? globals curMod impMods a b with
+              | none => .ok none
+              | some (id, ds, ts, c) => do
+                  let some mTy := (lookupMeta st id).bind (·.ty?) | .ok none
+                  let some cTy ← lift (inferETmType? (fuel + 1) globals curMod impMods st lctx c) | .ok none
+                  let mTyW ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx (mTy.instSpine ds ts))
+                  let cTyW ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx cTy)
+                  let solved : Except SurfaceElabErr ElabState := do
+                    -- Two universes without a metavariable are compared here too, not left to the kernel.
+                    let st1 ← unifyWith fuel retries true mod decl sp lparams globals curMod impMods d Φ lctx st mTyW cTyW
+                    go d Φ lctx st1 (.emeta id ds ts) c
+                  match solved with
+                  | .ok s =>
+                      .ok (if s.postponed.length == st.postponed.length
+                        && s.postponedLvls.length == st.postponedLvls.length then some s else none)
+                  | .error (.outOfFuel m n sp) => .error (.outOfFuel m n sp)
+                  | .error _ => .ok none
             match ← foldedStruct? with
+            | some s => .ok s
+            | none =>
+            match ← named? with
             | some s => .ok s
             | none =>
             -- Compare the unfoldings first, exactly as before `M10.0u`.

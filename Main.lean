@@ -19,7 +19,7 @@ Thin, total IO driver for the verified `F1`–`F5c` theorem prover, extractor, a
 - `feijoa check-module --core FILE [--checked FILE]... [--write-checked FILE] [--write-record FILE] [--fuel N] [--json] <file.fj>`
 - `feijoa join [--module CHECKED RECORD]... [--json] <Module.Name>`
 - `feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]`
-- `feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->`
+- `feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|-> [--steps]`
 - `feijoa lsp [--root DIR]... [--objects DIR]... [--program-digest HEX] [--fuel N] [--max-imports N]`
 
 `elaborate`, `check --core`, `check-module`, `join` and `lsp --objects` work with object files (`docs/design/object-files.md`).
@@ -50,7 +50,7 @@ private def usageText : String :=
   "  feijoa check-module --core FILE [--checked FILE]... [--write-checked FILE] [--write-record FILE] [--fuel N] [--json] <file.fj>\n" ++
   "  feijoa join [--module CHECKED RECORD]... [--json] <Module.Name>\n" ++
   "  feijoa extract [--fuel N] [--max-imports N] [--json] [--stats] [--verify] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> [--output <path.lean>]\n" ++
-  "  feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|->\n" ++
+  "  feijoa extract [--fuel N] [--max-imports N] [--json] [--allow-erased-assumptions] [--lift-bool] [--root DIR]... <file.fj> --entry <Mod.name> --run <json-args|-> [--steps]\n" ++
   "  feijoa lsp [--root DIR]... [--objects DIR]... [--program-digest HEX] [--fuel N] [--max-imports N]\n" ++
   "  feijoa resolve [--root DIR]... [--file FILE] [--json] --module <Mod>\n" ++
   "  feijoa resolve --defaults [--root DIR]... [--file FILE] [--repo-root DIR] [--json]\n" ++
@@ -73,7 +73,9 @@ private def usageText : String :=
   "extract --stats also needs --output, since without it stdout carries the Lean source.\n" ++
   "extract --run evaluates the entry in process with the proved CoreIR evaluator and prints the\n" ++
   "JSON result, as the native program would; '-' reads the arguments from stdin. An argument that\n" ++
-  "does not decode as the entry's inputs exits 1 (INVALID_RUN_INPUT), as the native program does.\n\n" ++
+  "does not decode as the entry's inputs exits 1 (INVALID_RUN_INPUT), as the native program does.\n" ++
+  "With --steps it prints {\"result\":RESULT,\"steps\":N}, where N counts the operations and the turns\n" ++
+  "of loops that the extracted program ran. N is the same in every run and on every machine.\n\n" ++
   "Exit codes:\n" ++
   "  0  success\n" ++
   "  1  check, extraction, or extract --run argument error (or LSP exit before shutdown)\n" ++
@@ -164,11 +166,14 @@ private structure ExtractArgs where
   output : Option System.FilePath := none
   /-- `--run JSON`: evaluate the entry in process on these arguments (`-` reads stdin, #216). -/
   run : Option String := none
+  /-- `--steps`: print the steps of the run too (ADR-33). -/
+  steps : Bool := false
 
 private def parseExtractArgs (acc : ExtractArgs) : List String → Except String ExtractArgs
   | [] => .ok acc
   | "--json" :: rest => parseExtractArgs { acc with json := true } rest
   | "--stats" :: rest => parseExtractArgs { acc with stats := true } rest
+  | "--steps" :: rest => parseExtractArgs { acc with steps := true } rest
   | "--verify" :: rest => parseExtractArgs { acc with verify := true } rest
   | "--allow-erased-assumptions" :: rest =>
       parseExtractArgs { acc with allowErasedAssumptions := true } rest
@@ -424,9 +429,10 @@ private def emitExtractRootDiag (cfg : ExtractArgs) (headerKnown : Bool) (rootPa
     IO.eprintln (d'.renderJson stats)
     return d'.exitCode
 
-/-- `feijoa extract --run`: evaluate the extracted entry in process with `IRExpr.eval` through
-    `runExtracted`, whose success is described by `CLI.runExtracted_ok` (issue #216). Reading the
-    arguments and printing the result are unproved I/O, as in every command. -/
+/-- `feijoa extract --run`: evaluate the extracted entry in process with `IRExpr.run` through
+    `runExtracted`, whose success is described by `CLI.runExtracted_ok` (issue #216). With `--steps`
+    it runs `runExtractedSteps`, which `CLI.runExtractedSteps_eq` relates to it. Reading the arguments
+    and printing the result are unproved I/O, as in every command. -/
 private def runExtractEval (cfg : ExtractArgs) (file : System.FilePath) (entry input : String) :
     IO UInt32 := do
   let inputStr ← if input == "-" then
@@ -446,9 +452,13 @@ private def runExtractEval (cfg : ExtractArgs) (file : System.FilePath) (entry i
       -- hypothesis of `extractSurfaceFromFiles_sound`; the output is projected only after
       -- `runExtracted` returns.
       let res : Except (RunErr ExtractFileErr) ((Feijoa.Extract.ExtractedProg × List String) × List Char) :=
-        (runExtracted (fun o => o.prog)
-          (extractSurfaceFromFiles filesMap rootPath entry cfg.fuel false cfg.allowErasedAssumptions
-            cfg.liftBool) inputStr.toList).map fun (o, s) => ((o.prog, o.assumptions), s)
+        let r := extractSurfaceFromFiles filesMap rootPath entry cfg.fuel false cfg.allowErasedAssumptions
+          cfg.liftBool
+        if cfg.steps then
+          (runExtractedSteps (fun o => o.prog) r inputStr.toList).map fun (o, s, n) =>
+            ((o.prog, o.assumptions), "{\"result\":".toList ++ s ++ s!",\"steps\":{n}}".toList)
+        else
+          (runExtracted (fun o => o.prog) r inputStr.toList).map fun (o, s) => ((o.prog, o.assumptions), s)
       match res with
       | .error (.extract eerr) => emitRootDiag cfg.json headerKnown rootPath (diagnosticOfExtractFileErr eerr)
       | .error (.decode err) =>
@@ -479,6 +489,8 @@ private def runExtract (args : List String) : IO UInt32 := do
       if cfg.run.isSome && (cfg.output.isSome || cfg.verify || cfg.stats) then
         -- `--run` prints the entry's result on stdout and writes no Lean file.
         emitDiag cfg.json (usageDiag "--run cannot be combined with --output, --verify or --stats")
+      else if cfg.steps && cfg.run.isNone then
+        emitDiag cfg.json (usageDiag "--steps requires --run")
       else if cfg.stats && (!cfg.json || cfg.output.isNone) then
         -- Without `--output` stdout carries the Lean source, so there is no report to extend.
         emitDiag cfg.json (usageDiag "--stats requires --json and --output")

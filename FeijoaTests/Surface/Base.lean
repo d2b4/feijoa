@@ -65,7 +65,7 @@ def coreChecksOk (m : CoreModule) : Bool :=
 /-- What the matcher says about these modules, without the kernel: 0 accepted, 1 a body differs, 2 a
     statement differs, 3 anything else. -/
 def matchVerdict (texts : List SurfaceModule) (cores : List CoreModule) : Nat :=
-  match checkSurfaceModsMatches 64 [] texts cores with
+  match checkSurfaceModsMatches [] texts cores with
   | .ok _ => 0
   | .error (.bodyMismatch ..) => 1
   | .error (.stmtMismatch ..) => 2

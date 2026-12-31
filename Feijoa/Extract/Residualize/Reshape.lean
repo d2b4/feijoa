@@ -203,7 +203,7 @@ theorem extRelSh_piKeep_iff {S : Sig} (hSig : SigWf S) {A A1 : Ty 0 0} {A2 : Ty 
       ∀ u x, ExtRelSh S A1 u s1 (some T1) x → ExtRelSh S (A2.tsubst1 u) (.app t u) s2 (some T2) (v x) :=
   ⟨fun h => ⟨h.hasType, ExtRelSh.elim_piKeep hSig (ExtRelSh.conv hA h)⟩, fun h => ⟨h.1, A1, A2, hA, h.2⟩⟩
 
-private def Same (S : Sig) (s s' : EShape) : Prop :=
+private def SameRel (S : Sig) (s s' : EShape) : Prop :=
   ∀ {A : Ty 0 0}, HasShape S A s → HasShape S A s' →
     ∀ (t : Tm 0 0) (e : Option IRTy) (v : OptDenote e), ExtRelSh S A t s e v ↔ ExtRelSh S A t s' e v
 
@@ -255,7 +255,7 @@ theorem EShape.agrees_part {s s' : EShape} (h : s.agrees true s' = true) :
   cases s <;> cases s' <;> first | exact .inl h | exact .inr (.inl ⟨rfl, h⟩) | exact .inr (.inr ⟨rfl, h⟩)
 
 private theorem partRel_agrees {S : Sig} (hSig : SigWf S) {s s' : EShape} (hs : s.agrees true s' = true)
-    (ih : ∀ {s'}, s.agrees false s' = true → Same S s s')
+    (ih : ∀ {s'}, s.agrees false s' = true → SameRel S s s')
     {A : Ty 0 0} (h : HasShape S A s) (h' : HasShape S A s') (t : Tm 0 0) {T : IRTy} (v : T.denote) :
     PartRel S A t s T v ↔ PartRel S A t s' T v := by
   have unit {s : EShape} (hu : s.isUnit = true) (h : HasShape S A s) :
@@ -280,7 +280,7 @@ private theorem partRel_agrees {S : Sig} (hSig : SigWf S) {s s' : EShape} (hs : 
 theorem ExtRelSh.agrees {S : Sig} (hSig : SigWf S) : ∀ {s s' : EShape}, s.agrees false s' = true →
     ∀ {A : Ty 0 0}, HasShape S A s → HasShape S A s' →
       ∀ (t : Tm 0 0) (e : Option IRTy) (v : OptDenote e), ExtRelSh S A t s e v ↔ ExtRelSh S A t s' e v := by
-  have unit {s s' : EShape} (h : (s.isUnit && s'.isUnit) = true) : Same S s s' := by
+  have unit {s s' : EShape} (h : (s.isUnit && s'.isUnit) = true) : SameRel S s s' := by
     rw [Bool.and_eq_true] at h
     exact fun hs hs' t e v => (extRelSh_unit_iff hSig h.1 hs t e v).trans (extRelSh_unit_iff hSig h.2 hs' t e v).symm
   intro s

@@ -289,13 +289,13 @@ private def atEnds {d n : Nat} (i : Dim d) (t u : Tm d n) : Tm d n :=
 
 -- The literal side is `1` on both faces, so the composition is `1`.
 #guard
-    whnfTm 8 true .nil (d := 1) (n := 0) [] .nil
+    headTm 8 true .nil (d := 1) (n := 0) [] .nil
       (.fhcom .nat .zero .one (ends (.var 0)) (atEnds (.var 1) (.natLit 1) (.natLit 1)) (.natLit 1))
       = .ok (.succ (.fhcom .nat .zero .one (ends (.var 0)) (.natLit 0) (.natLit 0)))
 
 -- `succ x` on one face and `succ y` on the other: the arguments are joined.
 #guard
-    whnfTm 8 true .nil (d := 1) (n := 3) [] (.snoc (.snoc (.snoc .nil .nat) .nat) .nat)
+    headTm 8 true .nil (d := 1) (n := 3) [] (.snoc (.snoc (.snoc .nil .nat) .nat) .nat)
       (.fhcom .nat .zero .one (ends (.var 0)) (atEnds (.var 1) (.succ (.var 0)) (.succ (.var 1)))
         (.succ (.var 2)))
       = .ok (.succ (.fhcom .nat .zero .one (ends (.var 0)) (atEnds (.var 1) (.var 0) (.var 1))
@@ -303,12 +303,12 @@ private def atEnds {d n : Nat} (i : Dim d) (t u : Tm d n) : Tm d n :=
 
 -- A disjunct that cannot hold is skipped, on either side of the disjunction.
 #guard
-    whnfTm 8 true .nil (d := 1) (n := 1) [] (.snoc .nil .bool)
+    headTm 8 true .nil (d := 1) (n := 1) [] (.snoc .nil .bool)
       (.fhcom .bool .zero .one (.cor .cbot (ends (.var 0)))
         (.split .cbot (.var 0) (ends (.var 1)) (atEnds (.var 1) .true .true)) .true)
       = .ok .true
 #guard
-    whnfTm 8 true .nil (d := 1) (n := 1) [] (.snoc .nil .bool)
+    headTm 8 true .nil (d := 1) (n := 1) [] (.snoc .nil .bool)
       (.fhcom .bool .zero .one (.cor (ends (.var 0)) .cbot)
         (.split (ends (.var 1)) (atEnds (.var 1) .true .true) .cbot (.var 0)) .true)
       = .ok .true
@@ -316,10 +316,10 @@ private def atEnds {d n : Nat} (i : Dim d) (t u : Tm d n) : Tm d n :=
 -- The composition stays as it is when one face gives no constructor, or the faces differ.
 #guard
     let t : Tm 1 1 := .fhcom .bool .zero .one (ends (.var 0)) (atEnds (.var 1) .true (.var 0)) .true
-    whnfTm 8 true .nil [] (.snoc .nil .bool) t = .ok t
+    headTm 8 true .nil [] (.snoc .nil .bool) t = .ok t
 #guard
     let t : Tm 1 0 := .fhcom .bool .zero .one (ends (.var 0)) (atEnds (.var 1) .true .false) .true
-    whnfTm 8 true .nil [] .nil t = .ok t
+    headTm 8 true .nil [] .nil t = .ok t
 
 /-- `n` compositions, each the side of the next and each with a face of its own, around the
     stuck path application `p @ k`. No face helps, so none should be tried: trying one at each
@@ -332,7 +332,7 @@ private def stuckNest (n : Nat) : (k d : Nat) → Dim d → Tm d 1
 
 #guard
     let t := stuckNest 40 40 40 .one
-    whnfTm 100 true .nil [] (.snoc .nil (.pathP .nat (.natLit 1) (.natLit 1))) t = .ok t
+    headTm 100 true .nil [] (.snoc .nil (.pathP .nat (.natLit 1) (.natLit 1))) t = .ok t
 
 -- A face is worth trying when it decides a `split` that was undecided, and not when the `split` was
 -- decided before: that one is followed into its branch.
@@ -359,8 +359,8 @@ private def stuckNest (n : Nat) : (k d : Nat) → Dim d → Tm d 1
 private def unglueOn {d : Nat} (φ φ' : Cof d) (e e' : Tm d 0) (B B' : Ty d 0) : Tm d 0 :=
   .unglue φ e B (.glueTm φ' .unit e' B' .tt .false)
 
-private def unglues {d : Nat} (t : Tm d 0) : Bool := whnfTm 8 true .nil [] .nil t == .ok .false
-private def unglueStuck {d : Nat} (t : Tm d 0) : Bool := whnfTm 8 true .nil [] .nil t == .ok t
+private def unglues {d : Nat} (t : Tm d 0) : Bool := headTm 8 true .nil [] .nil t == .ok .false
+private def unglueStuck {d : Nat} (t : Tm d 0) : Bool := headTm 8 true .nil [] .nil t == .ok t
 
 /-- `Nat`, written as the decoding of a lifted code. -/
 private def natCode {d : Nat} : Ty d 0 := .el (.lift (.cNat 0))
@@ -397,9 +397,9 @@ private def at0 : Cof 1 := .ceq (.var 0) .zero
   (.split .cbot .true at0 (redex .zero)) .nat .nat)
 
 -- Compared as they are written, only the same annotations agree.
-#guard whnfTm (cmp := .asWritten) 8 true .nil (d := 0) [] .nil
+#guard headTm (cmp := .asWritten) 8 true .nil (d := 0) [] .nil
   (unglueOn .cbot .cbot .tt .tt .nat .nat) == .ok .false
-#guard whnfTm (cmp := .asWritten) 8 true .nil (d := 0) [] .nil
+#guard headTm (cmp := .asWritten) 8 true .nil (d := 0) [] .nil
   (unglueOn .cbot .cbot .tt .tt .nat natCode) == .ok (unglueOn .cbot .cbot .tt .tt .nat natCode)
 
 -- `checkDecl` accepts what either way accepts. If the first way runs out of fuel, it does not

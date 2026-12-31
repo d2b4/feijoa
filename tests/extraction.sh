@@ -329,7 +329,8 @@ with open(sys.argv[1]) as f:
 assert d["status"] == "error" and d["stage"] == "kernel", d
 assert d["code"] == "PATH_BOUNDARY_MISMATCH", d
 assert d["declaration"] == "Examples.BadS1Bdry.bad", d
-assert d["span"]["line"] == 2 and d["span"]["col"] == 1, d
+# The place is the branch for `loop`, and not the declaration (#646).
+assert d["span"]["line"] == 2 and d["span"]["col"] == 42, d
 PY
 
 echo "  -> Verifying negative CLI exit codes (1=error, 2=usage/IO, 3=out-of-fuel)"
@@ -1346,6 +1347,9 @@ printf '%s\nimport Hierarchy.FieldTactic\ntheorem names (_r0 _r1 _r2 : Q) (_r3 :
 # A hypothesis on `b0` cancels `inv b` under `let b := b0` (#427).
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem let_inv (b0 : Q) (h : Path Q b0 zero_Q -> Empty) : mult_Q (inv_Q b0) b0 = one_Q :=\n  let b := b0 in\n  let g : mult_Q (inv_Q b) b = one_Q := by { ring isdecfield_Q, h } in\n  g\n' "$field_hdr" > "$scratch/ring/FieldLet.fj"
 "$feijoa_bin" check --root lib "$scratch/ring/FieldLet.fj" > /dev/null
+# An operation may be a name applied to others, as `inv p` is (#658).
+printf '%s\nimport Hierarchy.FieldTactic\ntheorem applied (A P : U 0) (plus : P -> A -> A -> A) (mult : A -> A -> A) (z o : A) (neg : A -> A)\n    (inv : P -> A -> A) (F : Pi (p : P) -> @IsDecField.{0} A (plus p) mult z o neg (inv p)) (p : P)\n    (x y : A) (h : y = z -> Empty) : plus p x z = mult (mult x y) (inv p y) :=\n  by { ring (F p), h }\n' "$field_hdr" > "$scratch/ring/FieldApplied.fj"
+"$feijoa_bin" check --root lib "$scratch/ring/FieldApplied.fj" > /dev/null
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (b : Q) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring isdecfield_Q }\n' "$field_hdr" > "$scratch/ring/FieldMissing.fj"
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (d b : Q) (hb : Path Q b zero_Q -> Empty) : mult_Q (mult_Q d (inv_Q d)) b = b :=\n  by { ring isdecfield_Q, hb }\n' "$field_hdr" > "$scratch/ring/FieldWrongAtom.fj"
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (b : Q) (hb : Path Q b one_Q -> Empty) : mult_Q (inv_Q b) b = one_Q :=\n  by { ring isdecfield_Q, hb }\n' "$field_hdr" > "$scratch/ring/FieldWrongZero.fj"
@@ -3650,6 +3654,30 @@ def check(writes, n, space, wide):
 for _ in range(40):
     check(0, r.randrange(400), r.choice([5, 30, 200]), 20)
 check(100000, 100000, 10 ** 9, 10 ** 5)
+PY
+
+echo "  -> The product of two matrices in lib/Programs agrees with Python, and stays under its time limit (#691)"
+# Reads lib/.
+run_cmds_parallel "'$feijoa_bin' extract --root lib --root examples/matrices examples/matrices/Product.fj --entry MatrixExamples.Product.product --output '$scratch/product.lean'"
+compile_native_parallel "$scratch" product:product.lean
+# Two matrices of 200 by 200 take about a second. A program that looks up each entry in the lists of rows takes
+# more than 25 seconds.
+python3 - "$scratch" <<'PY'
+import json, random, subprocess, sys
+
+scratch, r = sys.argv[1], random.Random(1)
+
+def check(m, n, k, big):
+    a, b = ([[r.randrange(big) for _ in range(w)] for _ in range(h)] for h, w in ((m, n), (n, k)))
+    expected = [[sum(row[l] * b[l][j] for l in range(n)) for j in range(k)] for row in a]
+    p = subprocess.run([f"{scratch}/product"], input=json.dumps([k, a, b]), capture_output=True, text=True, timeout=20)
+    if p.returncode != 0 or json.loads(p.stdout) != expected:
+        sys.exit(f"ERROR: native product of {m} by {n} and {n} by {k} gave exit {p.returncode}, {p.stdout[:200]} {p.stderr[:200]}")
+
+for _ in range(40):
+    check(r.randrange(5), r.randrange(5), r.randrange(5), r.choice([3, 100, 2 ** 70]))
+check(10, 10, 10, 100)
+check(200, 200, 200, 100)
 PY
 
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"

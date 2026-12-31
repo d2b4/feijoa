@@ -2,7 +2,7 @@ import Feijoa.Rules.CofDec.Defs
 import Feijoa.Syntax.FastSubst.Reducts
 import Feijoa.Syntax.TermEq
 import Feijoa.Syntax.LvlSubst.Defs
-import Feijoa.Kernel.Eval.Base
+import Feijoa.Kernel.Eval.Head
 
 namespace Feijoa.Extract
 
@@ -73,17 +73,17 @@ def tryUnshiftTyVar0 {d n : Nat} (C : Ty d (n + 1)) : Option (Ty d n) :=
 
 /-! ## 3. Evaluating with the kernel's evaluator (`extWhnfTm`, `extNormTy`) -/
 
-/-- Evaluate a term to weak head normal form with the kernel's `whnfTm`, or `none` if the fuel runs
+/-- Evaluate a term to weak head normal form with the kernel's `headTm`, or `none` if the fuel runs
     out. The extractor has no evaluator of its own (ADR-30). It works under no face, and it lets an
     `unglue` compute on a `glueTm` whose annotations agree only after evaluation (`GlueCmp`). -/
 def extWhnfTm (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (t : Tm d n) : Option (Tm d n) :=
-  match whnfTm (cmp := .evaluated) fuel true S [] Γ t with
+  match headTm (cmp := .evaluated) fuel true S [] Γ t with
   | .ok t' => some t'
   | _ => none
 
-/-- Evaluate a type to weak head normal form with the kernel's `whnfTy`. -/
+/-- Evaluate a type to weak head normal form with the kernel's `headTy`. -/
 def extWhnfTy (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (A : Ty d n) : Option (Ty d n) :=
-  match whnfTy (cmp := .evaluated) fuel S [] Γ A with
+  match headTy (cmp := .evaluated) fuel S [] Γ A with
   | .ok A' => some A'
   | _ => none
 
@@ -91,7 +91,7 @@ def extWhnfTy (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (A : Ty d n) : O
     annotations `φ'`, `e'`, `B'`, as the kernel decides it (`sameGlueWith`). -/
 def extSameGlue (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (φ : Cof d) (e : Tm d n)
     (B : Ty d n) (φ' : Cof d) (e' : Tm d n) (B' : Ty d n) : Option Bool :=
-  match sameGlueWith (whnfTy (cmp := .evaluated) fuel S) (whnfTm (cmp := .evaluated) fuel true S)
+  match sameGlueWith (headTy (cmp := .evaluated) fuel S) (headTm (cmp := .evaluated) fuel true S)
       fuel [] Γ φ e B φ' e' B' with
   | .ok b => some b
   | _ => none

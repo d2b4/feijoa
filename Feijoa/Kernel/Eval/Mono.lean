@@ -164,7 +164,7 @@ theorem ifSameGlue_ev {c₁ c₂ : GlueCmp} [hc : GlueCmp.SameGlue c₁ c₂] {�
   rw [hc.glue]
   cases c₂.glue with
   | asWritten => exact .ite hYes hNo
-  | evaluated =>
+  | evaluated | bodyLevels =>
       exact (sameGlueWith_ev hTy hTm hle Φ Γ φ e B φ' e' B').bind fun _ => .ite hYes hNo
 
 /-! ### One step

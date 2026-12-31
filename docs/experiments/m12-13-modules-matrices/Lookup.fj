@@ -1,0 +1,27 @@
+module Lookup
+-- A matrix product that looks up each entry in the lists of rows, for the times of run.py: the slow way that
+-- `rows_product` of lib/ avoids.
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Lists
+import Combinatorics.ListSum
+import Hierarchy.RangeSum
+
+def entry (l : List Nat) : Nat -> Nat :=
+  match l return (_. Nat -> Nat) with
+  | nil => fun n => 0
+  | cons x t => fun n => match n with | zero => x | succ k => entry t k end
+  end
+
+def row (l : List (List Nat)) : Nat -> List Nat :=
+  match l return (_. Nat -> List Nat) with
+  | nil => fun n => nil
+  | cons x t => fun n => match n with | zero => x | succ k => row t k end
+  end
+
+def upto (n : Nat) : List Nat := match n with | zero => nil | succ k => app (upto k) (cons k nil) end
+
+def product (n : Nat) (M B : List (List Nat)) : List (List Nat) :=
+  list_map (fun (i : Nat) =>
+    list_map (fun (j : Nat) => sum_range add 0 (fun l => mul (entry (row M i) l) (entry (row B l) j)) n) (upto n))
+    (upto n)

@@ -377,17 +377,17 @@ theorem Table.Ok.getDef {h : Table d n} {τ : Nat → Tm d n} (ok : h.Ok S Φ Γ
   unfold Table.getDef at e
   split at e
   · rename_i vs hf
-    have key : ∀ (l : List (List Lvl × Val d n)), l.lookup ls = some v → (ls, v) ∈ l := by
+    have key : ∀ (l : List (List Lvl × Val d n)), valueAt ls l = some v → (ls, v) ∈ l := by
       intro l
       induction l with
       | nil => exact nofun
       | cons w l ih =>
           intro h
-          rw [List.lookup_cons] at h
+          unfold valueAt at h
           split at h
           · rename_i hb
             cases h
-            rw [eq_of_beq hb]
+            rw [hb]
             exact List.mem_cons_self ..
           · exact List.mem_cons_of_mem _ (ih h)
     exact ok.defs c vs (Tree.mem_of_find hf) _ (key vs e)

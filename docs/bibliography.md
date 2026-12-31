@@ -580,7 +580,19 @@ The Rocq development team. *Primitive objects,* in the reference manual of Rocq 
 
 The Lean developers. The kernel of Lean 4.36.0, `src/kernel/type_checker.cpp` and `instantiate.cpp`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/kernel/type_checker.cpp)
 
-Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables. The files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
+Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables, and for [the cost of the checker](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) the fields of `type_checker.h`, among them the table of comparisons that succeeded and the one of pairs whose arguments did not match, which the kernel goes on to unfold. Each node of a term holds its hash, computed from those of its parts when the node is built, so finding a term in a table does not begin by reading it: `Expr.Data`, `Expr.mkData` and `Expr.hash` in [`src/Lean/Expr.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean), read for the same section and not stored. The other files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
+
+### Rocq shared terms
+
+The Rocq development team. Hashes and sharing of terms in the kernel of Rocq 9.1.0, [`kernel/constr.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/kernel/constr.ml) and [`kernel/hConstr.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/kernel/hConstr.ml)
+
+A comment in the first file says why Rocq computes the hash of a term together with its shared form, and neither stops at a depth nor stores a hash in each term. The second makes a table of a term for the type checker, where equal parts are shared and compared by address, and each variable stands with its type. [Work beside an evaluation](design/checker-cost.md#work-beside-an-evaluation) weighs these ways. Read: the comment "hash-consing" and the function `hash` in the first file; the comments and the types in the second, without the functions that fill the table. No copy is stored.
+
+### Agda terms
+
+The Agda team. The internal syntax of Agda 2.8.0, `Agda.Syntax.Internal`. [Source](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/Syntax/Internal.hs)
+
+The type `Term` has no field for a hash or another stored result ([comparison](design/checker-cost.md#work-beside-an-evaluation)). Read: the declaration of `Term`. No copy is stored.
 
 ### Rocq lazy reduction
 
@@ -599,6 +611,12 @@ A "call-by-need environment machine with an implicit heap", used for reduction d
 The Lean developers. The type `Nat` of Lean 4.36.0, in `Init/Prelude.lean`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Init/Prelude.lean)
 
 The kernel and the compiler treat `Nat` specially and use binary numbers for it, and an attribute on each arithmetic function names the C function that replaces it ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the comment on `Nat` and the attributes on its functions; `lean_nat_pow` in [`runtime/object.cpp`](https://github.com/leanprover/lean4/blob/v4.36.0/src/runtime/object.cpp), which refuses an exponent of 2³² or more for a base above 1; `Nat.repr` and `toDigits` in `Init/Data/Repr.lean`, which divide by ten once for each digit of a large number. Stored copies: `sha256:4e328f8f9ab8c511907489e361c418d0d0ea31759d33863f166536c4f827133e`, `sha256:8191f01219b25f6e5c2d31cec7484fb2af079376f2678f1ec9382760b10df2e7` and `sha256:d61665f84f97f41c7d49a6e7746621dd6842878b127306ea67a27d706187ec15`.
+
+### Lean 4 expressions
+
+The Lean developers. `Lean.Expr` in Lean 4.36.0. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean)
+
+Each expression stores a 32-bit hash and its approximate depth, computed from those of its parts when it is built, so no comparison of hashes visits an expression ([comparison](design/extraction.md#deeply-nested-programs-617-632-661)). Read: `Expr.Data`, `Expr.mkData` and the computed field `Expr.data`, in the Lean release that this repository pins.
 
 ### Lean 4 finite numbers
 
@@ -746,6 +764,42 @@ AdaCore. *SPARK User's Guide*, the sections "Choosing an Assurance Target" and "
 
 Five levels of what is proved about a program, and a table that counts proved, justified and unproved checks. The table of claims in [ADR-33](decisions/adr-33-program-cost.md) takes up the second. Read: the first section, and the second up to the summary table. Stored copies: targets `sha256:a81f9329e574e6696adce7e935a646b51331195411d073f5263a3b330ced5173`, output `sha256:01ff9e5953cbf4873cca5d2c0cd57cf2a1c6aa86a645ba52879a6bdddb009ce1`.
 
+### Ganzinger and McAllester 2002
+
+Harald Ganzinger and David McAllester. *Logical Algorithms.* ICLP 2002, LNCS 2401, pp. 209–223. [doi:10.1007/3-540-45619-8_15](https://doi.org/10.1007/3-540-45619-8_15) · [authors' copy](https://people.mpi-inf.mpg.de/alumni/ag2/2011/hg/papers/conferences/_02ICLP.pdf)
+
+Bounds the time of an algorithm written as inference rules by the number of facts it derives and of partial matches of its rules. [What a proof of speed has to say](design/checker-cost.md#2-functions-that-search) counts the different questions of a search, and what it takes to list the ways to answer each, for the same reason. Read: the introduction and Theorem 1. Stored copy: `sha256:bfffdadeb7149b65d3bbe3dbaec2ca78dce5493f5924e7aeca9930fc8a86d6d8`.
+
+### Guéneau et al. 2018
+
+Armaël Guéneau, Arthur Charguéraud and François Pottier. *A Fistful of Dollars: Formalizing Asymptotic Complexity Claims via Deductive Program Verification.* ESOP 2018. [doi:10.1007/978-3-319-89884-1_19](https://doi.org/10.1007/978-3-319-89884-1_19) · [authors' copy](https://hal.science/hal-01926485/document)
+
+Shows how a proof with `O` can go wrong, and why a bound with exact constants makes callers' proofs break. [What a proof of speed has to say](design/checker-cost.md#what-others-do) keeps numbers and says when to change. Read: §§1 and 2. Stored copy: `sha256:090cb72e4418d7fbecfd36a278d93ce5c583fa21de1f7228cc24aade604934dc`.
+
+### Condoluci et al. 2019
+
+Andrea Condoluci, Beniamino Accattoli and Claudio Sacerdoti Coen. *Sharing Equality is Linear.* PPDP 2019. [arXiv:1907.06101](https://arxiv.org/abs/1907.06101)
+
+Decides in linear time whether two λ-terms with shared parts are equal when written out. Cited in [what others do](design/checker-cost.md#what-others-do) for how a comparison can be bounded by the size with sharing. Read: the introduction. Stored copy: `sha256:a6e3bd27a78064fad96a30dc1ae06a9d2bbd2504385a0a1bfe98829205ad1528`.
+
+### Carneiro 2019
+
+Mario Carneiro. *Metamath Zero: The Cartesian Theorem Prover.* Preprint, 2019. [arXiv:1910.10703](https://arxiv.org/abs/1910.10703)
+
+A small verifier whose proof files hold every step, also the unfolding of definitions, so that checking takes time in the length of the proof times the longest statement. The precedent for [writing choices down](design/checker-cost.md#2-functions-that-search). Read: version 2, the abstract and the section on the proof format and its verification. Stored copy: `sha256:3f7a034ca6f024d5eaaae6f99dd6591624cd3599ea443fc7f887f8bd30b12f93`.
+
+### Accattoli et al. 2021
+
+Beniamino Accattoli, Andrea Condoluci and Claudio Sacerdoti Coen. *Strong Call-by-Value is Reasonable, Implosively.* LICS 2021. [doi:10.1109/LICS52264.2021.9470630](https://doi.org/10.1109/LICS52264.2021.9470630) · [arXiv:2102.06928](https://arxiv.org/abs/2102.06928)
+
+An abstract machine that evaluates also below binders, in time bounded by the number of reductions and the size of the input. Cited with Condoluci et al. Read: the introduction. Stored copy: `sha256:cd09a81cc741b1e37128b8f842eee275d23960ee782b3de6142dfbef98ea1cee`.
+
+### Courant and Leroy 2026
+
+Nathanaëlle Courant and Xavier Leroy. *A Lazy, Concurrent Convertibility Checker.* POPL 2026. [arXiv:2510.18418](https://arxiv.org/abs/2510.18418)
+
+A comparison of λ-terms, proved correct in Rocq, that works on several ways to answer at the same time. Its §9 says why a bound in the size of the terms is useless, and gives one in the size of the smallest proof. [What a proof of speed has to say](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) rests on that section. Read: version 2, the introduction, §§6.3 and 9, the related work and the conclusion. Stored copy: `sha256:6384b268fe53f3be3b069edab81dd91c90828ab9889484ce95676bae396eb18d`.
+
 ## Programs with input and output
 
 These inform the proposal on [programs with input and output](design/programs-with-effects.md).
@@ -836,19 +890,13 @@ Advice from ordinary software: write a protocol as code that takes bytes and ret
 
 ## Proofs and the defects they leave
 
-None of these three could be opened from the machine that added them on 2026-12-31. The descriptions rest on their abstracts and on excerpts that a web search returned. No copy is stored yet.
+Neither of these two could be opened from the machine that added them on 2026-12-31. The descriptions rest on their abstracts and on excerpts that a web search returned. No copy is stored yet.
 
 ### Yang et al. 2011
 
 Xuejun Yang, Yang Chen, Eric Eide and John Regehr. *Finding and Understanding Bugs in C Compilers.* PLDI 2011, pp. 283–294. [doi:10.1145/1993316.1993532](https://doi.org/10.1145/1993316.1993532)
 
 Generates random C programs without undefined behaviour and found more than 325 unknown bugs in C compilers, among them some in the unproved parts of the verified compiler CompCert. Cited in [proof coverage](design/proof-coverage.md#how-others-do-it) for where the bugs of verified software are. Read: excerpts only.
-
-### Fonseca et al. 2017
-
-Pedro Fonseca, Kaiyuan Zhang, Xi Wang and Arvind Krishnamurthy. *An Empirical Study on the Correctness of Formally Verified Distributed Systems.* EuroSys 2017, pp. 328–343. [Author's copy](https://www.cs.purdue.edu/homes/pfonseca/papers/eurosys2017-dsbugs.pdf)
-
-Finds 16 bugs in three verified systems, at the boundary between the verified components and the others: the specification, the code around the verified part, and the tools. Cited with Yang et al. Read: excerpts only.
 
 ### Sozeau et al. 2025
 
@@ -936,7 +984,7 @@ What `.vo`, `.vos` and `.vok` files hold, the digests that tie a library to thos
 
 Andrej Bauer, Jason Gross, Peter LeFanu Lumsdaine, Michael Shulman, Matthieu Sozeau and Bas Spitters. *The HoTT library: a formalization of homotopy type theory in Coq.* CPP 2017, pp. 164–172, 2017. [doi:10.1145/3018610.3018615](https://doi.org/10.1145/3018610.3018615) · [arXiv:1610.04591](https://arxiv.org/abs/1610.04591) · [GitHub](https://github.com/HoTT/Coq-HoTT)
 
-The Rocq homotopy type theory library that Quince builds on; many `lib/` modules port Quince files that come from it ([library ledger](../lib/LEDGER.md)). Its homotopy groups are the set truncations of iterated loop spaces ([`Pi`](https://github.com/HoTT/Coq-HoTT/blob/fd312335d7949eb2b29aa33ad8552d5f49018a32/theories/Homotopy/HomotopyGroup.v#L96) and [`ppi_ptr_iterated_loops`](https://github.com/HoTT/Coq-HoTT/blob/fd312335d7949eb2b29aa33ad8552d5f49018a32/theories/Homotopy/HomotopyGroup.v#L177), read at commit `fd312335`), and `lib/` defines them in the same way.
+The Rocq homotopy type theory library that Quince builds on; many `lib/` modules port Quince files that come from it ([library ledger](../lib/LEDGER.md)). Its homotopy groups are the set truncations of iterated loop spaces ([`Pi`](https://github.com/HoTT/Coq-HoTT/blob/fd312335d7949eb2b29aa33ad8552d5f49018a32/theories/Homotopy/HomotopyGroup.v#L96) and [`ppi_ptr_iterated_loops`](https://github.com/HoTT/Coq-HoTT/blob/fd312335d7949eb2b29aa33ad8552d5f49018a32/theories/Homotopy/HomotopyGroup.v#L177), read at commit `fd312335`), and `lib/` defines them in the same way. The [comparison of matrices](design/program-library.md#matrices-are-lists-of-rows) describes its matrices from a review, and we have not read those files.
 
 ### UniMath
 
@@ -1103,6 +1151,18 @@ An interface for maps in order, with a method for each of the four nearest keys 
 The Haskell containers developers. `Data.Map.Internal`, in containers 0.7, commit `4fda06c`. [Code](https://github.com/haskell/containers/blob/4fda06c43ea14f808748aa8988158946c3ce0caf/containers/src/Data/Map/Internal.hs)
 
 Maps in order as size balanced binary trees. `takeWhileAntitone` takes any test that goes down with the keys, and leaves that condition to the user. `Programs.OrderedMap` has the same general form and asks for a proof ([comparison](experiments/m12-12-ordered-maps.md#how-others-offer-it)). Read: the comments on `lookupGE` and `takeWhileAntitone` and the note on the implementation. Stored copy: `sha256:541dd92c62307a6543edbc0269af44d95973b4de647149a75c5660697e5c2e56`.
+
+### Cohen, Dénès and Mörtberg 2013
+
+Cyril Cohen, Maxime Dénès and Anders Mörtberg. *Refinements for Free!* CPP 2013, LNCS 8307, pp. 147–162, 2013. [doi:10.1007/978-3-319-03545-1_10](https://doi.org/10.1007/978-3-319-03545-1_10)
+
+CoqEAL, a Rocq library that proves an algorithm correct on MathComp's types and carries the proof over to data that computes, matrices among them ([comparison](design/program-library.md#matrices-are-lists-of-rows)). Not read: neither the paper nor the library. What we say about its matrices comes from the review that the comparison names.
+
+### Kellison et al. 2023
+
+Ariel E. Kellison, Andrew W. Appel, Mohit Tekriwal and David Bindel. *LAProof: A Library of Formal Proofs of Accuracy and Correctness for Linear Algebra Programs.* ARITH 2023. [doi:10.1109/ARITH58626.2023.00021](https://doi.org/10.1109/ARITH58626.2023.00021) · [author copy](https://www.cs.princeton.edu/~appel/papers/LAProof.pdf)
+
+A Rocq library that holds matrices as lists of rows, over any type of entries, and proves that its operations agree with MathComp's. It says why it takes lists and not MathComp's matrices ([comparison](design/program-library.md#matrices-are-lists-of-rows)). Read: section III, on its functional models and their connection to MathComp, and the part of the conclusion on why it uses lists. Stored: `sha256:58ad59aea33338e838e955a41e67be4a8bec8c73fa72184b6087da862267d6cd`.
 
 ### Lammich 2013
 

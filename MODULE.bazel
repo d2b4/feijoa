@@ -21,6 +21,7 @@ lean.graph(
         "FjGoals": "tools",
         "FjJoin": "tools",
         "Main": ".",
+        "OldTypes": "tools",
     },
 )
 use_repo(lean, "feijoa_modules", "lean_toolchains")

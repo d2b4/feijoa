@@ -1483,7 +1483,7 @@ private def letFreeDim (ty : String) : Bool :=
 private def letDimSurface252 : SurfaceExpr :=
   .plam ['i'] (.letIn ['p'] none (.leaf (.loop (.var ['i']))) (.plam ['i'] (.var ['p'] none)))
 private def globals252 : Numbered.Globals := ⟨['d'], [], [['M']], [], []⟩
-#guard !Numbered.check globals252 32 {} letDimSurface252 (.plam ['i'] (.plam ['i'] (.loop (.var 0))))
-#guard Numbered.check globals252 32 {} letDimSurface252 (.plam ['i'] (.plam ['i'] (.loop (.var 1))))
+#guard !Numbered.check globals252 {} letDimSurface252 (.plam ['i'] (.plam ['i'] (.loop (.var 0))))
+#guard Numbered.check globals252 {} letDimSurface252 (.plam ['i'] (.plam ['i'] (.loop (.var 1))))
 
 end Feijoa.Surface.Tests

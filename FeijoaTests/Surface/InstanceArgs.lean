@@ -279,7 +279,7 @@ private def instLetCore : String :=
    def c : Pi (X : El (Box zero)) -> Pi (n : Nat) -> Nat :=\n\
      fun (X : El (Box zero)) => fun (n : Nat) => (fun (Y : El (Box zero)) => get X) (((Box_mk zero) n) n)\n\
    def d : Pi (X : El (Box zero)) -> Pi (n : Nat) -> Nat :=\n\
-     fun (X : El (Box zero)) => fun (n : Nat) => (fun (g : Nat) => (fun (X : El (Box zero)) => g) (((Box_mk zero) n) n) : Pi (_m2 : Nat) -> Nat) (get X)\n"
+     fun (X : El (Box zero)) => fun (n : Nat) => (fun (g : Nat) => (fun (X : El (Box zero)) => g) (((Box_mk zero) n) n) : Pi (_l15 : Nat) -> Nat) (get X)\n"
 
 private def instLetSurface : SurfaceModule := mustParseSurface instLetSrc
 
@@ -295,7 +295,7 @@ private def rLetStep : String := "(k _ih3. ((Box_mk zero) (succ (get X))) ((Inst
 private def blLetStep : String := "(h t _ih3. ((Box_mk zero) (succ (get X))) h)"
 private def cLetBody : String := "(fun (Y : El (Box zero)) => get X)"
 private def dLetBody : String :=
-  "(fun (g : Nat) => (fun (X : El (Box zero)) => g) (((Box_mk zero) n) n) : Pi (_m2 : Nat) -> Nat) (get X)"
+  "(fun (g : Nat) => (fun (X : El (Box zero)) => g) (((Box_mk zero) n) n) : Pi (_l15 : Nat) -> Nat) (get X)"
 
 -- The recursion hypothesis fills the slot in the expanded `let`.
 private def advLetIhFill : CoreModule := tamperLet bLetStep "(k _ih3. ((Box_mk zero) (succ (get _ih3))) zero)"
@@ -379,7 +379,7 @@ private def instLet2Core : String :=
    def bl : Pi (X : El (Box zero)) -> Pi (xs : List Nat) -> El (Box zero) :=\n\
      fun (X : El (Box zero)) => fun (xs : List Nat) => listRec (_m4. El (Box zero)) X (hd t _ih4. ((Box_mk zero) (succ (get X))) hd) xs\n\
    def e : Pi (X : El (Box zero)) -> Pi (z : Nat) -> El (Box zero) :=\n\
-     fun (X : El (Box zero)) => fun (z : Nat) => (fun (g : Nat) => ((Box_mk zero) z) ((fun (z : Nat) => g) zero) : Pi (_m2 : Nat) -> El (Box zero)) (get X)\n"
+     fun (X : El (Box zero)) => fun (z : Nat) => (fun (g : Nat) => ((Box_mk zero) z) ((fun (z : Nat) => g) zero) : Pi (_l21 : Nat) -> El (Box zero)) (get X)\n"
 
 private def instLet2Surface : SurfaceModule := mustParseSurface instLet2Src
 
@@ -417,7 +417,7 @@ private def advLet2IhListCapture : CoreModule := tamperLet2 blLet2Step "(hd t X.
     that `get`'s fill in `g` names is admitted, although a `let` named `X` stands between them. -/
 private def instLet2Expanded : CoreModule :=
   tamperLet2
-    "(fun (g : Nat) => ((Box_mk zero) z) ((fun (z : Nat) => g) zero) : Pi (_m2 : Nat) -> El (Box zero)) (get X)"
+    "(fun (g : Nat) => ((Box_mk zero) z) ((fun (z : Nat) => g) zero) : Pi (_l21 : Nat) -> El (Box zero)) (get X)"
     "((Box_mk zero) z) ((fun (z : Nat) => get X) zero)"
 #guard coreChecksOk instLet2Expanded
 #guard hygVerdict instLet2Surface instLet2Expanded == 0

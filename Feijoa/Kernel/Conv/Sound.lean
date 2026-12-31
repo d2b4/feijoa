@@ -337,7 +337,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 obtain ⟨A1, B1, hf1, hu1, hT1⟩ := ht.inv_app hSig
                 obtain ⟨A2, B2, hf2, hu2, hT2⟩ := hu.inv_app hSig
                 obtain ⟨hfEq0, hPi10, hPi20⟩ := ihNeut hf1 hf2 hr
-                obtain ⟨hWhEq, _⟩ := whnfTy_sound hSig fuel (hPi10.tyWfs hSig).1 hwh
+                obtain ⟨hWhEq, _⟩ := headTy_sound hSig fuel (hPi10.tyWfs hSig).1 hwh
                 have hfEq := TmEq.conv hfEq0 hWhEq
                 have hPi1 := hWhEq.sym.trans hPi10
                 have hPi2 := hWhEq.sym.trans hPi20
@@ -370,7 +370,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
             obtain ⟨A1, B1, hp1, hT1⟩ := ht.inv_fst hSig
             obtain ⟨A2, B2, hp2, hT2⟩ := hu.inv_fst hSig
             obtain ⟨hpEq0, hSig10, hSig20⟩ := ihNeut hp1 hp2 hr
-            obtain ⟨hWhEq, _⟩ := whnfTy_sound hSig fuel (hSig10.tyWfs hSig).1 hwh
+            obtain ⟨hWhEq, _⟩ := headTy_sound hSig fuel (hSig10.tyWfs hSig).1 hwh
             have hpEq := TmEq.conv hpEq0 hWhEq
             have hSig1 := hWhEq.sym.trans hSig10
             have hSig2 := hWhEq.sym.trans hSig20
@@ -393,7 +393,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
             obtain ⟨A1, B1, hp1, hT1⟩ := ht.inv_snd hSig
             obtain ⟨A2, B2, hp2, hT2⟩ := hu.inv_snd hSig
             obtain ⟨hpEq0, hSig10, hSig20⟩ := ihNeut hp1 hp2 hr
-            obtain ⟨hWhEq, _⟩ := whnfTy_sound hSig fuel (hSig10.tyWfs hSig).1 hwh
+            obtain ⟨hWhEq, _⟩ := headTy_sound hSig fuel (hSig10.tyWfs hSig).1 hwh
             have hpEq := TmEq.conv hpEq0 hWhEq
             have hSig1 := hWhEq.sym.trans hSig10
             have hSig2 := hWhEq.sym.trans hSig20
@@ -430,7 +430,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 obtain ⟨A1, _, _, hp1, hT1⟩ := ht.inv_papp hSig
                 obtain ⟨A2, _, _, hp2, hT2⟩ := hu.inv_papp hSig
                 obtain ⟨hpEq0, hP10, hP20⟩ := ihNeut hp1 hp2 hr
-                obtain ⟨hWhEq, _⟩ := whnfTy_sound hSig fuel (hP10.tyWfs hSig).1 hwh
+                obtain ⟨hWhEq, _⟩ := headTy_sound hSig fuel (hP10.tyWfs hSig).1 hwh
                 have hpEq := TmEq.conv hpEq0 hWhEq
                 have hP1 := hWhEq.sym.trans hP10
                 have hP2 := hWhEq.sym.trans hP20
@@ -541,7 +541,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 obtain ⟨A1, B1, hA1, hB1, hC1, hu1, hv1, ht1, hT1⟩ := ht.inv_sumRec hSig
                 obtain ⟨A2, B2, hA2, hB2, hC2, hu2, hv2, ht2, hT2⟩ := hu.inv_sumRec hSig
                 obtain ⟨htEq0, hSum10, hSum20⟩ := ihNeut ht1 ht2 hr
-                obtain ⟨hWhEq, _⟩ := whnfTy_sound hSig fuel (hSum10.tyWfs hSig).1 hwh
+                obtain ⟨hWhEq, _⟩ := headTy_sound hSig fuel (hSum10.tyWfs hSig).1 hwh
                 have htEq := TmEq.conv htEq0 hWhEq
                 have hSum1 := hWhEq.sym.trans hSum10
                 have hSum2 := hWhEq.sym.trans hSum20
@@ -619,7 +619,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 obtain ⟨A1, hA1, hC1, hz1, hc1, hxs1, hT1⟩ := ht.inv_listRec hSig
                 obtain ⟨A2, hA2, hC2, hz2, hc2, hxs2, hT2⟩ := hu.inv_listRec hSig
                 obtain ⟨hxsEq0, hList10, hList20⟩ := ihNeut hxs1 hxs2 hr
-                obtain ⟨hWhEq, _⟩ := whnfTy_sound hSig fuel (hList10.tyWfs hSig).1 hwh
+                obtain ⟨hWhEq, _⟩ := headTy_sound hSig fuel (hList10.tyWfs hSig).1 hwh
                 have hxsEq := TmEq.conv hxsEq0 hWhEq
                 have hList1 := hWhEq.sym.trans hList10
                 have hList2 := hWhEq.sym.trans hList20
@@ -716,7 +716,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 obtain ⟨A1, hA1, hC1, hf1, hsq1, hx1, hT1⟩ := ht.inv_truncRec hSig
                 obtain ⟨A2, hA2, hC2, hf2, hsq2, hx2, hT2⟩ := hu.inv_truncRec hSig
                 obtain ⟨hxEq0, hTs10, hTs20⟩ := ihNeut hx1 hx2 hr
-                obtain ⟨hWhEq, hTruncA0⟩ := whnfTy_sound hSig fuel (hTs10.tyWfs hSig).1 hwh
+                obtain ⟨hWhEq, hTruncA0⟩ := headTy_sound hSig fuel (hTs10.tyWfs hSig).1 hwh
                 have hA0 := hTruncA0.inv_trunc
                 have hxEq := TmEq.conv hxEq0 hWhEq
                 have hTrunc1 := hWhEq.sym.trans hTs10
@@ -783,7 +783,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 obtain ⟨a1_1, hA1, h01, hC1, hd1, he1, hT1⟩ := ht.inv_idRec hSig
                 obtain ⟨a1_2, hA2, h02, hC2, hd2, he2, hT2⟩ := hu.inv_idRec hSig
                 obtain ⟨heEq0, hTe10, hTe20⟩ := ihNeut he1 he2 hr
-                obtain ⟨hWhEq, hId0⟩ := whnfTy_sound hSig fuel (hTe10.tyWfs hSig).1 hwh
+                obtain ⟨hWhEq, hId0⟩ := headTy_sound hSig fuel (hTe10.tyWfs hSig).1 hwh
                 have hId1 : TyEq S Φ Γ (.id A0 a0_0 a1) (.id A1 a01 a1_1) := hWhEq.sym.trans hTe10
                 have hId2 : TyEq S Φ Γ (.id A0 a0_0 a1) (.id A2 a02 a1_2) := hWhEq.sym.trans hTe20
                 have hA01 : TyEq S Φ Γ A0 A1 := .id_inj_ty hId1
@@ -861,7 +861,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 obtain ⟨A1, R1, _, _, hC1, hf1, heq1, htr1, hx1, hT1⟩ := ht.inv_quotRec hSig
                 obtain ⟨A2, R2, _, _, hC2, hf2, heq2, htr2, hx2, hT2⟩ := hu.inv_quotRec hSig
                 obtain ⟨hxEq0, hTx10, hTx20⟩ := ihNeut hx1 hx2 hr
-                obtain ⟨hWhEq, hQuotA0⟩ := whnfTy_sound hSig fuel (hTx10.tyWfs hSig).1 hwh
+                obtain ⟨hWhEq, hQuotA0⟩ := headTy_sound hSig fuel (hTx10.tyWfs hSig).1 hwh
                 obtain ⟨hA0, hR0⟩ := hQuotA0.inv_quot
                 have hxEq := TmEq.conv hxEq0 hWhEq
                 have hQuot1 := hWhEq.sym.trans hTx10
@@ -949,7 +949,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
                 obtain ⟨A2, B2, C2, f2, g2, _, _, _, _, _, hM2, hfl2, hfr2, hfg2, _, _, hx2, hT2⟩ :=
                   hu.inv_pushoutRec hSig
                 obtain ⟨hxEq0, hTx10, hTx20⟩ := ihNeut hx1 hx2 hr
-                obtain ⟨hWhEq, hPushA0⟩ := whnfTy_sound hSig fuel (hTx10.tyWfs hSig).1 hwh
+                obtain ⟨hWhEq, hPushA0⟩ := headTy_sound hSig fuel (hTx10.tyWfs hSig).1 hwh
                 obtain ⟨hA0, hB0, hC0, hf0, hg0⟩ := hPushA0.inv_pushout
                 have hxEq := TmEq.conv hxEq0 hWhEq
                 have hPush1 := hWhEq.sym.trans hTx10
@@ -1124,7 +1124,8 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
               exact ⟨.unglue_cong (CofEq.refl Φ φ1) hU1 (.refl hB1) (.refl he1) (.conv hgEq hTg1),
                 hT1, hT2⟩
         · cases h
-      · obtain ⟨ok, hc, h⟩ := CheckOutcome.bind_ok h
+      all_goals
+        obtain ⟨ok, hc, h⟩ := CheckOutcome.bind_ok h
         cases ok with
         | false => cases h
         | true =>
@@ -1138,7 +1139,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
               obtain ⟨U2, hU2, hB2, he2, hg2, hT2⟩ := hu.inv_unglue hSig
               obtain ⟨hgEq, hTg1, _⟩ := ihNeut hg1 hg2 hr
               obtain ⟨hφ, hj⟩ := sameEquivWith_sound hSig (Γ := Γ)
-                (fun hm h => whnfTm_sound hSig fuel true hm h) hsame
+                (fun hm h => headTm_sound hSig fuel true hm h) hsame
               have hB : TyEq S Φ Γ T0 B2 := by
                 split at hBok
                 · next hs => exact hs ▸ .refl hB1

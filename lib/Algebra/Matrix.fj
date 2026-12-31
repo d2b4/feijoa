@@ -1,0 +1,143 @@
+-- Ported from Quince: theories/Algebra/Matrix.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Algebra.Rings.Matrix, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Matrices over a ring: an `m` by `n` matrix is a function of a row in `Fin m` and a column in
+-- `Fin n`. The matrices of one size form a module entrywise. The product is associative, distributes
+-- over sums on both sides, has the identity matrix as unit on both sides, and commutes with scalars
+-- on the left.
+
+module Algebra.Matrix
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Combinatorics.ListSum
+import Combinatorics.FiniteSum
+import Combinatorics.FiniteSumRing
+import Algebra.Module
+import Algebra.FreeModule
+
+-- 1. Matrices and their module structure
+
+def matrix.{u} (R : U u) (m n : Nat) : U u := Fin m -> Fin n -> R
+
+section Operations
+  universe u
+  variable {R : U u}
+
+  def plus_matrix (plus : Plus.{u} R) (m n : Nat) : Plus.{u} (matrix.{u} R m n) :=
+    plus_pointwise.{u, 0} (Fin m) (plus_fvec.{u} plus n)
+  def zero_matrix (z : Zero.{u} R) (m n : Nat) : Zero.{u} (matrix.{u} R m n) :=
+    zero_pointwise.{u, 0} (Fin m) (zero_fvec.{u} z n)
+  def neg_matrix (neg : Neg.{u} R) (m n : Nat) : Neg.{u} (matrix.{u} R m n) :=
+    neg_pointwise.{u, 0} (Fin m) (neg_fvec.{u} neg n)
+  def scalar_matrix (mult : Mult.{u} R) (m n : Nat) : Scalar.{u, u} R (matrix.{u} R m n) :=
+    scalar_pointwise.{u, u, 0} (Fin m) (scalar_fvec.{u} mult n)
+
+  theorem plus_matrix_at (plus : Plus.{u} R) (m n : Nat) (A B : matrix.{u} R m n) (i : Fin m) (j : Fin n) :
+      plus_matrix.{u} plus m n A B i j = plus (A i j) (B i j) :=
+    <t> plus (A i j) (B i j)
+
+  -- 2. Products and the identity matrix
+
+  def matrix_mult (plus : Plus.{u} R) (mult : Mult.{u} R) (z : Zero.{u} R) (m n k : Nat) (A : matrix.{u} R m n)
+      (B : matrix.{u} R n k) : matrix.{u} R m k :=
+    fun i j => sum_fin plus z n (fun l => mult (A i l) (B l j))
+
+  def identity_matrix (z : Zero.{u} R) (o : One.{u} R) (n : Nat) : matrix.{u} R n n := fun i j => kronecker z o n i j
+
+  theorem identity_matrix_at (z : Zero.{u} R) (o : One.{u} R) (n : Nat) (i j : Fin n) :
+      identity_matrix z o n i j = kronecker z o n i j :=
+    <t> kronecker z o n i j
+end Operations
+
+section Matrix
+  universe u
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (R1 : IsRing.{u} plus mult z o neg)
+  include R1
+
+  def isleftmodule_matrix (m n : Nat) :
+      IsLeftModule.{u, u} plus mult o (plus_matrix.{u} plus m n) (zero_matrix.{u} z m n) (neg_matrix.{u} neg m n)
+        (scalar_matrix.{u} mult m n) :=
+    isleftmodule_pointwise.{u, u, 0} (Fin m) (isleftmodule_fvec R1 n)
+
+  -- 3. The laws of the product
+
+  theorem matrix_mult_assoc (m n p q : Nat) (A : matrix.{u} R m n) (B : matrix.{u} R n p) (C : matrix.{u} R p q) :
+      matrix_mult plus mult z m n q A (matrix_mult plus mult z n p q B C) =
+        matrix_mult plus mult z m p q (matrix_mult plus mult z m n p A B) C :=
+    let M : IsCommutativeMonoid.{u} plus z := iscommutativemonoid_abgroup R1.ring_plus_group in
+    <t> fun i j =>
+      (trans
+        (sum_fin_ext plus z n (fun l => mult (A i l) (sum_fin plus z p (fun k => mult (B l k) (C k j))))
+          (fun l => sum_fin plus z p (fun k => mult (A i l) (mult (B l k) (C k j))))
+          (fun l => sum_fin_mult_l R1 (A i l) p (fun k => mult (B l k) (C k j))))
+        (trans (sum_fin_swap plus z {{M}} n p (fun l k => mult (A i l) (mult (B l k) (C k j))))
+          (sum_fin_ext plus z p (fun k => sum_fin plus z n (fun l => mult (A i l) (mult (B l k) (C k j))))
+            (fun k => mult (sum_fin plus z n (fun l => mult (A i l) (B l k))) (C k j))
+            (fun k =>
+              trans
+                (sum_fin_ext plus z n (fun l => mult (A i l) (mult (B l k) (C k j)))
+                  (fun l => mult (mult (A i l) (B l k)) (C k j))
+                  (fun l => R1.ring_mult_monoid.sg_assoc (A i l) (B l k) (C k j)))
+                (sym (sum_fin_mult_r R1 (C k j) n (fun l => mult (A i l) (B l k)))))))) @ t
+
+  theorem matrix_mult_plus_l (m n k : Nat) (A : matrix.{u} R m n) (B C : matrix.{u} R n k) :
+      matrix_mult plus mult z m n k A (plus_matrix.{u} plus n k B C) =
+        plus_matrix.{u} plus m k (matrix_mult plus mult z m n k A B) (matrix_mult plus mult z m n k A C) :=
+    <t> fun i j =>
+      (trans
+        (sum_fin_ext plus z n (fun l => mult (A i l) (plus (B l j) (C l j)))
+          (fun l => plus (mult (A i l) (B l j)) (mult (A i l) (C l j)))
+          (fun l => R1.ring_distr_l (A i l) (B l j) (C l j)))
+        (sum_fin_plus plus z {{iscommutativemonoid_abgroup R1.ring_plus_group}} n (fun l => mult (A i l) (B l j))
+          (fun l => mult (A i l) (C l j)))) @ t
+
+  theorem matrix_mult_plus_r (m n k : Nat) (A B : matrix.{u} R m n) (C : matrix.{u} R n k) :
+      matrix_mult plus mult z m n k (plus_matrix.{u} plus m n A B) C =
+        plus_matrix.{u} plus m k (matrix_mult plus mult z m n k A C) (matrix_mult plus mult z m n k B C) :=
+    <t> fun i j =>
+      (trans
+        (sum_fin_ext plus z n (fun l => mult (plus (A i l) (B i l)) (C l j))
+          (fun l => plus (mult (A i l) (C l j)) (mult (B i l) (C l j)))
+          (fun l => R1.ring_distr_r (A i l) (B i l) (C l j)))
+        (sum_fin_plus plus z {{iscommutativemonoid_abgroup R1.ring_plus_group}} n (fun l => mult (A i l) (C l j))
+          (fun l => mult (B i l) (C l j)))) @ t
+
+  -- A sum of a family against the delta is the family's value, with the delta on either side.
+  theorem sum_kronecker_l (n : Nat) (i : Fin n) (v : Fin n -> R) :
+      sum_fin plus z n (fun l => mult (kronecker z o n i l) (v l)) = v i :=
+    trans
+      (sum_fin_single plus z {{iscommutativemonoid_abgroup R1.ring_plus_group}} n
+        (fun l => mult (kronecker z o n i l) (v l)) i
+        (fun l q => trans (ap (fun c => mult c (v l)) (kronecker_neq z o n i l (fun p => q (sym p)))) (ring_mult_0_l R1 (v l))))
+      (trans (ap (fun c => mult c (v i)) (kronecker_refl z o n i)) (R1.ring_mult_monoid.monoid_unit_l (v i)))
+
+  theorem sum_kronecker_r (n : Nat) (j : Fin n) (v : Fin n -> R) :
+      sum_fin plus z n (fun l => mult (v l) (kronecker z o n l j)) = v j :=
+    trans
+      (sum_fin_single plus z {{iscommutativemonoid_abgroup R1.ring_plus_group}} n
+        (fun l => mult (v l) (kronecker z o n l j)) j
+        (fun l q => trans (ap (mult (v l)) (kronecker_neq z o n l j q)) (ring_mult_0_r R1 (v l))))
+      (trans (ap (mult (v j)) (kronecker_refl z o n j)) (R1.ring_mult_monoid.monoid_unit_r (v j)))
+
+  theorem matrix_mult_identity_l (m n : Nat) (A : matrix.{u} R m n) :
+      matrix_mult plus mult z m m n (identity_matrix z o m) A = A :=
+    <t> fun i j => (sum_kronecker_l R1 m i (fun l => A l j)) @ t
+
+  theorem matrix_mult_identity_r (m n : Nat) (A : matrix.{u} R m n) :
+      matrix_mult plus mult z m n n A (identity_matrix z o n) = A :=
+    <t> fun i j => (sum_kronecker_r R1 n j (A i)) @ t
+
+  theorem matrix_mult_scalar_l (m n k : Nat) (r : R) (A : matrix.{u} R m n) (B : matrix.{u} R n k) :
+      scalar_matrix.{u} mult m k r (matrix_mult plus mult z m n k A B) =
+        matrix_mult plus mult z m n k (scalar_matrix.{u} mult m n r A) B :=
+    <t> fun i j =>
+      (trans (sum_fin_mult_l R1 r n (fun l => mult (A i l) (B l j)))
+        (sum_fin_ext plus z n (fun l => mult r (mult (A i l) (B l j))) (fun l => mult (mult r (A i l)) (B l j))
+          (fun l => R1.ring_mult_monoid.sg_assoc r (A i l) (B l j)))) @ t
+end Matrix

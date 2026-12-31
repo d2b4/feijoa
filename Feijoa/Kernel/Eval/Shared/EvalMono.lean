@@ -109,9 +109,7 @@ theorem spine_le : ∀ (f : Nat) (u : Bool) (c : Clo d n) (xs : List (Arg d n)) 
       unfold spine
       dsimp only
       split
-      · rename_i hf hc
-        cases hf
-        exact ((ih _ _ _ _ _).bind fun _ _ => finish_le hev S _ _ _ _).bind
+      · exact ((ih _ _ _ _ _).bind fun _ _ => finish_le hev S _ _ _ _).bind
           fun _ _ => apply_le hev S _ _ _ _ _
       · exact (run_le hev S _ _ _ _ _).bind fun _ _ => apply_le hev S _ _ _ _ _
 
@@ -145,56 +143,71 @@ theorem step_le {slow₁ slow₂ : Tm d n → CheckOutcome (Tm d n)} (hs : ∀ t
 
 end
 
-variable [cmp : GlueCmp]
+section
+variable {c₁ c₂ : GlueCmp}
 
-/-- The evaluators with one more unit of fuel decide what they decide with `f`, in the same way. -/
-structure Mono (f : Nat) : Prop where
+/-- The evaluators with fuel `f'` decide what they decide with fuel `f`, in the same way. -/
+structure Mono (c₁ c₂ : GlueCmp) (f f' : Nat) : Prop where
   ty : ∀ (tries : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n),
-    OutcomeLe (evalTy tries f S Φ Γ A) (evalTy tries (f + 1) S Φ Γ A)
+    OutcomeLe (evalTy (cmp := c₁) tries f S Φ Γ A) (evalTy (cmp := c₂) tries f' S Φ Γ A)
   tm : ∀ {d n : Nat} (cx : Cx d n) (u : Bool) (s : Code d n) (rs : List (Root d n)) (h : Table d n),
-    ResLe (eval f cx u s rs h) (eval (f + 1) cx u s rs h)
+    ResLe (eval (cmp := c₁) f cx u s rs h) (eval (cmp := c₂) f' cx u s rs h)
 
-theorem nested_le {f : Nat} (hf : Mono f) (tries : Nat) (u : Bool) (S : Sig) {d n : Nat} (Φ : FaceCtx d)
-    (Γ : Ctx d n) (t : Tm d n) :
+theorem nested_le {f f' : Nat} (hf : Mono c₁ c₂ f f') (tries : Nat) (u : Bool) (S : Sig) {d n : Nat}
+    (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
     OutcomeLe (if isNormal t then .ok t
-        else attempt (fun tries h => eval f ⟨tries, S, Φ, Γ⟩ u (.clo (.of (k := 0) t .nil)) [] h) tries .leaf)
+        else attempt (fun tries h => eval (cmp := c₁) f ⟨tries, S, Φ, Γ⟩ u (.clo (.of (k := 0) t .nil)) [] h)
+          tries .leaf)
       (if isNormal t then .ok t
-        else attempt (fun tries h => eval (f + 1) ⟨tries, S, Φ, Γ⟩ u (.clo (.of (k := 0) t .nil)) [] h)
+        else attempt (fun tries h => eval (cmp := c₂) f' ⟨tries, S, Φ, Γ⟩ u (.clo (.of (k := 0) t .nil)) [] h)
           tries .leaf) :=
   .ite (.refl _) (attempt_le (fun _ h => hf.tm _ u _ _ h) _ _)
 
-theorem mono : ∀ f, Mono f
-  | 0 => ⟨fun _ _ _ _ _ _ _ => by rw [evalTy]; trivial, fun _ _ _ _ _ => by rw [eval]; exact .inl ⟨_, rfl⟩⟩
-  | f + 1 => by
-    have ih := mono f
+theorem mono [GlueCmp.SameGlue c₁ c₂] : ∀ {f f' : Nat}, f ≤ f' → Mono c₁ c₂ f f'
+  | 0, _, _ => ⟨fun _ _ _ _ _ _ _ => by rw [evalTy.eq_1 (cmp := c₁)]; trivial,
+      fun _ _ _ _ _ => by rw [eval.eq_1 (cmp := c₁)]; exact .inl ⟨_, rfl⟩⟩
+  | _ + 1, 0, h => absurd h (Nat.not_succ_le_zero _)
+  | f + 1, f' + 1, hf => by
+    have hf := Nat.le_of_succ_le_succ hf
+    have ih : Mono c₁ c₂ f f' := mono hf
     refine ⟨fun tries S _ _ Φ Γ A => ?_, fun cx u s rs h => ?_⟩
-    · rw [evalTy, evalTy]
+    · rw [evalTy.eq_2 (cmp := c₁), evalTy.eq_2 (cmp := c₂)]
       exact (stepTy_ev (fun Φ Γ A => (ih.ty tries S Φ Γ A).ev)
         (fun u _ _ Φ Γ t => (nested_le ih tries u S Φ Γ t).ev) Φ Γ A).le
-    · rw [eval, eval]
+    · rw [eval.eq_2 (cmp := c₁), eval.eq_2 (cmp := c₂)]
       refine step_le (fun _ _ _ _ => ih.tm cx _ _ _ _) cx.S (fun t => ?_) (fun t x => ?_) u s rs _
-      · exact (stepTm_ev (f₂ := fun _ => f + 1) ⟨0, fun _ _ => Nat.le_succ f⟩
+      · exact (stepTm_ev (c₁ := c₁) (c₂ := c₂) (f₂ := fun _ => f') ⟨0, fun _ _ => hf⟩
           (fun Φ Γ A => (ih.ty cx.tries cx.S Φ Γ A).ev)
           (fun u _ _ Φ Γ t => (nested_le ih cx.tries u cx.S Φ Γ t).ev) u cx.S cx.Φ cx.Γ t).le
       · exact (elimTm_ev (fun Φ Γ A => (ih.ty cx.tries cx.S Φ Γ A).ev)
           (fun u _ _ Φ Γ t => (nested_le ih cx.tries u cx.S Φ Γ t).ev) u cx.S cx.Φ cx.Γ t x).le
 
+end
+
 section
 variable {d n : Nat} {S : Sig} {Φ : FaceCtx d} {Γ : Ctx d n} {f f' : Nat} {u : Bool}
 
+/-- As `whnfTm_mono`, for two ways of evaluating that compare annotations alike. -/
+theorem whnfTm_le {c₁ c₂ : GlueCmp} [GlueCmp.SameGlue c₁ c₂] (hf : f ≤ f') (t : Tm d n) :
+    OutcomeLe (Shared.whnfTm (cmp := c₁) f u S Φ Γ t) (Shared.whnfTm (cmp := c₂) f' u S Φ Γ t) :=
+  nested_le (mono hf) 3 u S Φ Γ t
+
+theorem whnfTy_le {c₁ c₂ : GlueCmp} [GlueCmp.SameGlue c₁ c₂] (hf : f ≤ f') (A : Ty d n) :
+    OutcomeLe (Shared.whnfTy (cmp := c₁) f S Φ Γ A) (Shared.whnfTy (cmp := c₂) f' S Φ Γ A) :=
+  (mono hf).ty 3 S Φ Γ A
+
+end
+
+section
+variable [cmp : GlueCmp] {d n : Nat} {S : Sig} {Φ : FaceCtx d} {Γ : Ctx d n} {f f' : Nat} {u : Bool}
+
 /-- More fuel changes no answer. -/
 theorem whnfTm_mono (hf : f ≤ f') (t : Tm d n) :
-    OutcomeLe (Shared.whnfTm f u S Φ Γ t) (Shared.whnfTm f' u S Φ Γ t) := by
-  induction hf with
-  | refl => exact .refl _
-  | step _ ih => exact ih.trans (nested_le (mono _) 3 u S Φ Γ t)
+    OutcomeLe (Shared.whnfTm f u S Φ Γ t) (Shared.whnfTm f' u S Φ Γ t) := whnfTm_le hf t
 
 /-- More fuel changes no answer. -/
 theorem whnfTy_mono (hf : f ≤ f') (A : Ty d n) :
-    OutcomeLe (Shared.whnfTy f S Φ Γ A) (Shared.whnfTy f' S Φ Γ A) := by
-  induction hf with
-  | refl => exact .refl _
-  | step _ ih => exact ih.trans ((mono _).ty 3 S Φ Γ A)
+    OutcomeLe (Shared.whnfTy f S Φ Γ A) (Shared.whnfTy f' S Φ Γ A) := whnfTy_le hf A
 
 end
 
