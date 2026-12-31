@@ -191,6 +191,7 @@ import Programs.AssocList
 import Programs.FiniteMap
 import Programs.ListMap
 import Programs.HashMap
+import Programs.KeyOrder
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean

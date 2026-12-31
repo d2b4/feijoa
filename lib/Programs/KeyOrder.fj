@@ -1,0 +1,259 @@
+-- Origin: written for Feijoa. The order of the keys that an ordered map takes, for common keys.
+--
+-- A program branches on `leqb`, so it is a Boolean and not a decision that carries a proof. The three
+-- laws make it a total order: two keys that are below each other are equal.
+
+module Programs.KeyOrder
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Programs.BoolTest
+import Programs.KeyEq
+
+structure KeyOrder (K : U 0) : U 0 where
+  leqb : K -> K -> Bool;                                    -- `leqb j k` tests whether `j` is `k` or below it
+  leqb_total : Pi (j k : K) -> leqb j k = false -> leqb k j = true;
+  leqb_trans : Pi (j k l : K) -> leqb j k = true -> leqb k l = true -> leqb j l = true;
+  leqb_path : Pi (j k : K) -> leqb j k = true -> leqb k j = true -> j = k
+end
+
+section Facts
+variable {K : U 0} (O : KeyOrder K)
+include O
+
+theorem leqb_refl (k : K) : O.leqb k k = true :=
+  true_of_not (fun e => true_ne_false (trans (sym (O.leqb_total k k e)) e))
+
+-- `j` is below `k` and not equal to it.
+def ltb (j k : K) : Bool := notBool (O.leqb k j)
+
+theorem ltb_not_leqb (j k : K) (e : ltb O j k = true) : O.leqb k j = false :=
+  trans (sym (notInvol (O.leqb k j))) (<i> notBool (e @ i))
+
+theorem ltb_leqb (j k : K) (e : ltb O j k = true) : O.leqb j k = true :=
+  O.leqb_total k j (ltb_not_leqb O j k e)
+
+theorem not_leqb_ltb (j k : K) (e : O.leqb k j = false) : ltb O j k = true := <i> notBool (e @ i)
+
+theorem leqb_ltb_trans (j k l : K) (p : O.leqb j k = true) (q : ltb O k l = true) : ltb O j l = true :=
+  not_leqb_ltb O j l (false_of_not (fun r =>
+    true_ne_false (trans (sym (O.leqb_trans l j k r p)) (ltb_not_leqb O k l q))))
+
+theorem ltb_leqb_trans (j k l : K) (p : ltb O j k = true) (q : O.leqb k l = true) : ltb O j l = true :=
+  not_leqb_ltb O j l (false_of_not (fun r =>
+    true_ne_false (trans (sym (O.leqb_trans k l j q r)) (ltb_not_leqb O j k p))))
+
+theorem ltb_trans (j k l : K) (p : ltb O j k = true) (q : ltb O k l = true) : ltb O j l = true :=
+  ltb_leqb_trans O j k l p (ltb_leqb O k l q)
+
+theorem ltb_irrefl (k : K) (e : ltb O k k = true) : Empty :=
+  true_ne_false (trans (sym (leqb_refl O k)) (ltb_not_leqb O k k e))
+
+-- The test for equal keys that the order gives.
+def same_key (j k : K) : Bool := andb (O.leqb j k) (O.leqb k j)
+
+theorem same_key_refl (k : K) : same_key O k k = true :=
+  andb_intro (O.leqb k k) (O.leqb k k) (leqb_refl O k) (leqb_refl O k)
+
+theorem same_key_path (j k : K) (e : same_key O j k = true) : j = k :=
+  O.leqb_path j k (andb_left (O.leqb j k) (O.leqb k j) e) (andb_right (O.leqb j k) (O.leqb k j) e)
+
+def order_keys : KeyEq K := KeyEq_mk (same_key O) (same_key_refl O) (same_key_path O)
+
+-- From the largest key to the smallest.
+def down_order : KeyOrder K := KeyOrder_mk
+  (fun j k => O.leqb k j)
+  (fun j k e => O.leqb_total k j e)
+  (fun j k l p q => O.leqb_trans l k j q p)
+  (fun j k p q => O.leqb_path j k q p)
+
+-- A test that goes on passing above a key that passes, and one that goes on passing below it.
+def goes_up (p : K -> Bool) : U 0 := Pi (j k : K) -> O.leqb j k = true -> p j = true -> p k = true
+
+def goes_down (p : K -> Bool) : U 0 := Pi (j k : K) -> O.leqb j k = true -> p k = true -> p j = true
+
+theorem up_all : goes_up O (fun _ => true) := fun _ _ _ e => e
+
+theorem down_all : goes_down O (fun _ => true) := fun _ _ _ e => e
+
+theorem up_leqb (k : K) : goes_up O (O.leqb k) := fun i j e p => O.leqb_trans k i j p e
+
+theorem up_ltb (k : K) : goes_up O (ltb O k) := fun i j e p => ltb_leqb_trans O k i j p e
+
+theorem down_leqb (k : K) : goes_down O (fun j => O.leqb j k) := fun i j e p => O.leqb_trans i j k e p
+
+theorem down_ltb (k : K) : goes_down O (fun j => ltb O j k) := fun i j e p => leqb_ltb_trans O i j k e p
+end Facts
+
+-- 1. Numbers
+
+theorem nat_leqb_total (m : Nat) : Pi (n : Nat) -> nat_leqb m n = false -> nat_leqb n m = true :=
+  match m with
+  | zero => fun n e => emptyRec _ (true_ne_false e)
+  | succ m0 => fun n =>
+      match n return (n0. nat_leqb (succ m0) n0 = false -> nat_leqb n0 (succ m0) = true) with
+      | zero => fun _ => <i> true
+      | succ n0 => fun e => nat_leqb_total m0 n0 e
+      end
+  end
+
+theorem nat_leqb_trans (l m n : Nat) (p : nat_leqb l m = true) (q : nat_leqb m n = true) : nat_leqb l n = true :=
+  leq_nat_leqb l n (leq_trans l m n (nat_leqb_leq l m p) (nat_leqb_leq m n q))
+
+theorem nat_leqb_path (m : Nat) : Pi (n : Nat) -> nat_leqb m n = true -> nat_leqb n m = true -> m = n :=
+  match m with
+  | zero => fun n =>
+      match n return (n0. nat_leqb zero n0 = true -> nat_leqb n0 zero = true -> zero = n0) with
+      | zero => fun _ _ => <i> zero
+      | succ _ => fun _ e => emptyRec _ (false_ne_true e)
+      end
+  | succ m0 => fun n =>
+      match n return (n0. nat_leqb (succ m0) n0 = true -> nat_leqb n0 (succ m0) = true -> succ m0 = n0) with
+      | zero => fun e _ => emptyRec _ (false_ne_true e)
+      | succ n0 => fun p q => <i> succ ((nat_leqb_path m0 n0 p q) @ i)
+      end
+  end
+
+def nat_order : KeyOrder Nat := KeyOrder_mk nat_leqb nat_leqb_total nat_leqb_trans nat_leqb_path
+
+-- 2. Pairs and lists, in the order of a dictionary
+
+-- The first parts `a` and `b` decide, and `r` decides if they are equal.
+section Lex
+variable {K : U 0} (O : KeyOrder K)
+include O
+
+def lex (a b : K) (r : Bool) : Bool :=
+  match O.leqb a b with
+  | true => match O.leqb b a with | true => r | false => true end
+  | false => false
+  end
+
+theorem lex_first (a b : K) (r : Bool) : lex O a b r = true -> O.leqb a b = true :=
+  match O.leqb a b return (c.
+      (match c with | true => match O.leqb b a with | true => r | false => true end | false => false end) = true
+        -> c = true) with
+  | true => fun _ => <i> true
+  | false => fun e => e
+  end
+
+theorem lex_rest (a b : K) (r : Bool) (e : lex O a b r = true) (q : O.leqb b a = true) : r = true :=
+  let p : O.leqb a b = true := lex_first O a b r e in
+  trans (<i> match (sym p) @ i with
+             | true => match (sym q) @ i with | true => r | false => true end
+             | false => false
+             end) e
+
+theorem lex_intro (a b : K) (r : Bool) (p : O.leqb a b = true) (h : O.leqb b a = true -> r = true) :
+    lex O a b r = true :=
+  trans (<i> match p @ i with
+             | true => match O.leqb b a with | true => r | false => true end
+             | false => false
+             end)
+    ((match O.leqb b a return (c. (c = true -> r = true) ->
+         (match c with | true => r | false => true end) = true) with
+      | true => fun g => g (<i> true)
+      | false => fun _ => <i> true
+      end) h)
+
+theorem lex_total (a b : K) (r s : Bool) (h : r = false -> s = true) (e : lex O a b r = false) :
+    lex O b a s = true :=
+  let no : (lex O a b r = true) -> Empty := fun q => true_ne_false (trans (sym q) e) in
+  let p : O.leqb b a = true := true_of_not (fun n => no (lex_intro O a b r (O.leqb_total b a n)
+    (fun q => emptyRec _ (true_ne_false (trans (sym q) n))))) in
+  lex_intro O b a s p (fun q => h (false_of_not (fun t => no (lex_intro O a b r q (fun _ => t)))))
+
+theorem lex_trans (a b c : K) (r s t : Bool) (h : r = true -> s = true -> t = true)
+    (p : lex O a b r = true) (q : lex O b c s = true) : lex O a c t = true :=
+  let ab : O.leqb a b = true := lex_first O a b r p in
+  let bc : O.leqb b c = true := lex_first O b c s q in
+  lex_intro O a c t (O.leqb_trans a b c ab bc) (fun ca =>
+    h (lex_rest O a b r p (O.leqb_trans b c a bc ca)) (lex_rest O b c s q (O.leqb_trans c a b ca ab)))
+end Lex
+
+section Pairs
+variable {K L : U 0} (O : KeyOrder K) (P : KeyOrder L)
+include O P
+
+def pair_leqb (x y : K * L) : Bool := lex O (fst x) (fst y) (P.leqb (snd x) (snd y))
+
+theorem pair_leqb_path (x y : K * L) (p : pair_leqb O P x y = true) (q : pair_leqb O P y x = true) : x = y :=
+  let a : O.leqb (fst x) (fst y) = true := lex_first O (fst x) (fst y) (P.leqb (snd x) (snd y)) p in
+  let b : O.leqb (fst y) (fst x) = true := lex_first O (fst y) (fst x) (P.leqb (snd y) (snd x)) q in
+  let c : P.leqb (snd x) (snd y) = true := lex_rest O (fst x) (fst y) (P.leqb (snd x) (snd y)) p b in
+  let d : P.leqb (snd y) (snd x) = true := lex_rest O (fst y) (fst x) (P.leqb (snd y) (snd x)) q a in
+  <i> ((O.leqb_path (fst x) (fst y) a b) @ i, (P.leqb_path (snd x) (snd y) c d) @ i)
+
+def pair_order : KeyOrder (K * L) := KeyOrder_mk
+  (pair_leqb O P)
+  (fun x y => lex_total O (fst x) (fst y) (P.leqb (snd x) (snd y)) (P.leqb (snd y) (snd x))
+    (P.leqb_total (snd x) (snd y)))
+  (fun x y z => lex_trans O (fst x) (fst y) (fst z) (P.leqb (snd x) (snd y)) (P.leqb (snd y) (snd z))
+    (P.leqb (snd x) (snd z)) (P.leqb_trans (snd x) (snd y) (snd z)))
+  (pair_leqb_path O P)
+end Pairs
+
+section Lists
+variable {K : U 0} (O : KeyOrder K)
+include O
+
+-- A list comes before the lists that it begins.
+def list_leqb (l : List K) : List K -> Bool :=
+  match l with
+  | nil => fun _ => true
+  | cons x s => fun m => match m with | nil => false | cons y t => lex O x y (list_leqb O s t) end
+  end
+
+theorem list_leqb_total (l : List K) : Pi (m : List K) -> list_leqb O l m = false -> list_leqb O m l = true :=
+  match l with
+  | nil => fun _ e => emptyRec _ (true_ne_false e)
+  | cons x s => fun m =>
+      match m return (m0. list_leqb O (cons x s) m0 = false -> list_leqb O m0 (cons x s) = true) with
+      | nil => fun _ => <i> true
+      | cons y t => lex_total O x y (list_leqb O s t) (list_leqb O t s) (list_leqb_total O s t)
+      end
+  end
+
+theorem list_leqb_trans (l : List K) : Pi (m n : List K) ->
+    list_leqb O l m = true -> list_leqb O m n = true -> list_leqb O l n = true :=
+  match l with
+  | nil => fun _ _ _ _ => <i> true
+  | cons x s => fun m =>
+      match m return (m0. Pi (n : List K) -> list_leqb O (cons x s) m0 = true -> list_leqb O m0 n = true ->
+          list_leqb O (cons x s) n = true) with
+      | nil => fun _ e _ => emptyRec _ (false_ne_true e)
+      | cons y t => fun n =>
+          match n return (n0. list_leqb O (cons x s) (cons y t) = true -> list_leqb O (cons y t) n0 = true ->
+              list_leqb O (cons x s) n0 = true) with
+          | nil => fun _ e => emptyRec _ (false_ne_true e)
+          | cons z u => lex_trans O x y z (list_leqb O s t) (list_leqb O t u) (list_leqb O s u)
+              (list_leqb_trans O s t u)
+          end
+      end
+  end
+
+theorem list_leqb_path (l : List K) : Pi (m : List K) ->
+    list_leqb O l m = true -> list_leqb O m l = true -> l = m :=
+  match l with
+  | nil => fun m =>
+      match m return (m0. list_leqb O nil m0 = true -> list_leqb O m0 nil = true -> nil = m0) with
+      | nil => fun _ _ => <i> nil
+      | cons _ _ => fun _ e => emptyRec _ (false_ne_true e)
+      end
+  | cons x s => fun m =>
+      match m return (m0. list_leqb O (cons x s) m0 = true -> list_leqb O m0 (cons x s) = true ->
+          cons x s = m0) with
+      | nil => fun e _ => emptyRec _ (false_ne_true e)
+      | cons y t => fun p q =>
+          let a : O.leqb x y = true := lex_first O x y (list_leqb O s t) p in
+          let b : O.leqb y x = true := lex_first O y x (list_leqb O t s) q in
+          let c : s = t := list_leqb_path O s t (lex_rest O x y (list_leqb O s t) p b)
+            (lex_rest O y x (list_leqb O t s) q a) in
+          <i> cons ((O.leqb_path x y a b) @ i) (c @ i)
+      end
+  end
+
+def list_order : KeyOrder (List K) :=
+  KeyOrder_mk (list_leqb O) (list_leqb_total O) (list_leqb_trans O) (list_leqb_path O)
+end Lists
