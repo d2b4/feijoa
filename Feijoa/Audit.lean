@@ -2465,7 +2465,8 @@ example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {lib : Feijoa.Fronte
               assumptions := cd.assumptions.map f } :: lib.revDecls
           syms := ⟨cd.mod, cd.source.name, lib.sig.len, cd.source.kind⟩ :: lib.syms
           sig := lib.sig.snoc (cd.core.cmap f)
-          ledger := (lib.sig.len, cd.assumptions.map f) :: lib.ledger } cds :=
+          ledger := (lib.sig.len, cd.assumptions.map f) :: lib.ledger
+          tables := lib.tables.push _ _ } cds :=
   rfl
 
 example {view : Feijoa.Frontend.CheckState} :
@@ -2567,7 +2568,8 @@ example (F : Feijoa.Frontend.CheckedInterface) (view : Feijoa.Frontend.CheckStat
        else
         let place := fun c => (place? c).getD 0
         some (⟨view.revDecls, syms, view.sig.snoc (d.core.cmap place),
-          (view.sig.len, d.axioms.map place) :: view.ledger⟩ : Feijoa.Frontend.CheckState)).bind
+          (view.sig.len, d.axioms.map place) :: view.ledger,
+          view.tables.push _ _⟩ : Feijoa.Frontend.CheckState)).bind
           fun view' => Feijoa.Frontend.addIfaceDecls F view' ds :=
   ⟨rfl, rfl⟩
 

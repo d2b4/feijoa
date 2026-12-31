@@ -2803,6 +2803,10 @@ def w97(n):   # once-used let chain with implicits (#97: exponential zeta substi
     body = "".join(f"  let a{i} := trans {'p' if i == 1 else f'a{i-1}'} p in\n" for i in range(1, n + 1))
     return (f"module R97x{n}\n{TRANS}theorem t (x : Nat) (p : x = x) : x = x :=\n{body}  a{n}\n", [], 0)
 
+def w603(n):  # n unused lets with implicits (#603: each step read every let value's metavariables again, cubic)
+    body = "".join(f"  let q{i} : x = x := trans p p in\n" for i in range(n))
+    return (f"module R603x{n}\n{TRANS}theorem t (x : Nat) (p : x = x) : x = x :=\n{body}  p\n", [], 0)
+
 def w98(n):   # twice-used let chain (#98: a zeta-expanded let copied per use)
     body = "".join(f"  let a{i} := trans {'p' if i == 1 else f'a{i-1}'} {'p' if i == 1 else f'a{i-1}'} in\n"
                    for i in range(1, n + 1))
@@ -2975,7 +2979,7 @@ def allocations(name, wl, n):
 def ladder(name, wl, n, p):
     return ladder_failure(name, [(n * k, allocations(name, wl, n * k)) for k in (1, 2, 4)], p)
 
-CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#249", w249, 10, 1), ("D17", wD17, 4096, 0),
+CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#603", w603, 60, 2), ("#249", w249, 10, 1), ("D17", wD17, 4096, 0),
          ("D18", wD18, 15, 2), ("#301h", w301h, 8, 2), ("#301s/#152", w301s, 16, 2),
          ("#258", w258, 10, 1), ("#412t", w412t, 5, 2), ("#412q", w412q, 5, 2)]
 for name, wl, n, p in CASES:
@@ -3510,6 +3514,18 @@ r = subprocess.run([sys.argv[1], "check", str(path)], capture_output=True, text=
 t = resource.getrusage(resource.RUSAGE_CHILDREN)
 assert r.returncode == 0, (r.returncode, r.stdout[-300:], r.stderr[-500:])
 assert t.ru_utime + t.ru_stime < 1.5, f"{t.ru_utime + t.ru_stime:.1f} s of processor time; expected about 0.1 s"
+PY
+
+echo "  -> [#620] A module of 16,000 declarations checks in under 1.5 s of processor time (11.6 s when each looked through all names)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#620 declaration time bound failed"
+import pathlib, resource, subprocess, sys
+
+path = pathlib.Path(sys.argv[2]) / "R620.fj"
+path.write_text("module R620\n\n" + "".join(f"def d{i} : Nat := zero\n" for i in range(16_000)))
+r = subprocess.run([sys.argv[1], "check", str(path)], capture_output=True, text=True, timeout=60)
+t = resource.getrusage(resource.RUSAGE_CHILDREN)
+assert r.returncode == 0, (r.returncode, r.stdout[-300:], r.stderr[-500:])
+assert t.ru_utime + t.ru_stime < 1.5, f"{t.ru_utime + t.ru_stime:.1f} s of processor time; expected about 0.15 s"
 PY
 
 echo "  -> [#494] A composition at Bool, Nat, Sum or List computes when its sides do on each face, and stays stuck when one does not"

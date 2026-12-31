@@ -2299,7 +2299,10 @@ mutual
                   let (stV, v0, _) ← elabSurfaceTerm fuel env dctx Φ lctx stT eVal (some A0)
                   .ok (stV, v0, A0)
               | none => elabSurfaceTerm fuel env dctx Φ lctx st eVal none
-            let lctx' : List LocalEntry := { name := x, ty := A', val? := some eVal' } :: lctx
+            -- Unification and evaluation read the value and its type again below this binder. Each solved
+            -- metavariable in them has a spine as long as the context, so it is replaced here (issue #603).
+            let zk1 (t : ETm) : ETm := match zonk env.fuel st1 t with | .ok z => z | .outOfFuel => t
+            let lctx' : List LocalEntry := { name := x, ty := zk1 A', val? := some (zk1 eVal') } :: lctx
             let expShift := expected?.map (·.tshift 0 1)
             -- Preserve root recursion across top-level `let` bindings that do not shadow `decl` or
             -- any parameter (issue #35); record the RHS so `checkCanActivateRec` can reject any
@@ -2321,7 +2324,7 @@ mutual
             let (tm, retTy) :=
               if surfaceVarFree x body then
                 finishLetIn env.fuel st1 st2 dctx lctx env.globals env.decl x ty?.isSome
-                  (zk A') (zk eVal') (zk body') (zk bodyTy) expected?
+                  A' eVal' body' bodyTy expected?
               else
                 unusedLetRedex lctx env.globals env.decl x (zk A') (zk eVal') (zk body') (zk bodyTy)
                   expected?

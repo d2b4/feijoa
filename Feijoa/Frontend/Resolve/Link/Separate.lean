@@ -53,8 +53,7 @@ theorem checkOneDecl_faithful {f : DeclId → DeclId} {modsAll : List CoreModule
     (hLib' : StateInv modsAll (linkDecl f lib cd)) :
     Exact view' ∧ Exact (linkDecl f lib cd) ∧ Faithful f view' (linkDecl f lib cd) ∧
       (∃ e, view'.syms = e :: view.syms ∧ e.mod = m.name) ∧ cd.mod = m.name := by
-  unfold checkOneDecl at h
-  rw [elabDecl_visibleSyms] at h
+  rw [checkOneDecl_eq] at h
   split at h
   · cases h
   rename_i hdup
