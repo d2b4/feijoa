@@ -19,7 +19,7 @@
   | 400 of them | 3.16 s | 0.87 s |
   | 200 of them, all used in the last line | 3.5 s | 1.1 s |
   | 128 `let`s, each used twice by the next | 0.22 s | 0.10 s |
-  | The example of #660, the proof of `R_complete` in `Analysis.CauchyComplete` as it was before that issue, with two `linarith` calls below 15 `let`s | 2.96 s | 0.44 s |
+  | The example of #660, the proof of `R_complete` in `Analysis.CauchyComplete` as it was before that issue, with two `linarith` calls below 15 `let`s | 2.96 s | 0.56 s |
 
 - **The library:** its 242 modules check from source in 70 s, and in 92 s before (one run of each, side by side). The proof terms that `linarith` writes changed in 115 theorems (#660). No type and no body of a `def` changed.
 - **What tests cover:** `tests/boundaries.sh` limits the time for the numeral and for 16,000 declarations, and counts the allocations of the chain of `let`s at three sizes. `Feijoa/Cost/Tables.lean` bounds the steps of the tree's lookups, of reading the digits, and of collecting the names of an expression. The chain of `let`s and `linarith` have no bound yet.
