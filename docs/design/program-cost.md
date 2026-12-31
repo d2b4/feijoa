@@ -73,7 +73,16 @@ What this promises, and what it does not:
 
 ### What the library provides
 
-**The statement and the method.** [`Programs/StepBounds.fj`](../../lib/Programs/StepBounds.fj) has `GrowsLike`, and `pay`, which is one turn of a proof by the potential method: what the turn takes and what it saves for later stay within its budget and what was saved before. The queue's proof uses it for each of its four cases. The rest of this section is from the trial and not in the library yet.
+**The statement and the method.** [`Programs/StepBounds.fj`](../../lib/Programs/StepBounds.fj) has `GrowsLike`, and `pay`, which is one turn of a proof by the potential method: what the turn takes and what it saves for later stay within its budget and what was saved before. The queue's proof uses it for each of its four cases.
+
+**For a program made of library parts,** the library has these since `M12.14`:
+
+- [`Programs/Credits.fj`](../../lib/Programs/Credits.fj): `Costs m p Q`, the same method with credits. It has a rule for `tick`, for `bnd` and for a result, so a proof follows the generated function.
+- [`Programs/QueueCost.fj`](../../lib/Programs/QueueCost.fj) and [`Programs/AssocListCost.fj`](../../lib/Programs/AssocListCost.fj): the counted versions of the operations of `two_list_queue` and of the map that is a list, with their bounds.
+- [`Programs/ServiceCost.fj`](../../lib/Programs/ServiceCost.fj): `run_costs`, the loop theorem for services.
+- [`Programs/Sums.fj`](../../lib/Programs/Sums.fj): `sums` proves inequalities between sums of natural numbers by computation, from facts that the author names.
+
+[`examples/services/LimiterCost.fj`](../../examples/services/LimiterCost.fj) uses all of them for a rate limiter with a map and a queue. The two paragraphs below say how such parts fit together, with the examples of the trial.
 
 **Loop theorems.** The potential method says: if each command's steps and the change in some stored credit come to at most `k`, a run of `n` commands takes about `k` times `n`. We proved this once for any type of command and state (`potential` in [`Steps.fj`](../experiments/program-cost/Steps.fj)). An author supplies the credit function and the inequality for one command.
 

@@ -107,7 +107,7 @@ python3 tests/steps.py .bazel/bin/bin/feijoa
 python3 tests/counted.py .bazel/bin/bin/feijoa
 ```
 
-`//:queue_counted_test` is an `fj_counted_test` ([`bazel/feijoa.bzl`](../bazel/feijoa.bzl)). It checks that the function with a proved bound in `examples/program_cost/` counts the steps of its program. Add one for each program whose cost is proved.
+`//:queue_counted_test` and `//:limiter_counted_test` are `fj_counted_test`s ([`bazel/feijoa.bzl`](../bazel/feijoa.bzl)). They check that the functions with a proved bound in `examples/program_cost/` and `examples/services/` count the steps of their programs. Add one for each program whose cost is proved.
 
 `FeijoaTests/Steps.lean` compares the count of each kind of expression with one made by hand. A new kind of `CoreIR` expression or loop in `Runtime.lean` needs a case in `Feijoa/Extract/CoreIR/Steps.lean` and a line there.
 
