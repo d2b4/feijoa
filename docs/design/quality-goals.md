@@ -133,7 +133,7 @@ The goal is that extracting a program takes about as long as checking it. What g
 | Mechanism | What it catches | What it cannot see |
 | --- | --- | --- |
 | A proved bound on how many terms the extractor tries to translate, and on looking up one that failed before ([statement](extraction-search.md#what-is-proved), ADR-42) | Work that is repeated at each level of a nested program | Evaluating the program's types and calls, the passes over the translated program, and the size of the result |
-| An end after 1,000 failures on terms that are too large to remember, each over 65,536 nodes (`EXTRACT_GAVE_UP`) | A search that would not end | – |
+| An end after 1,000 failures that could not be remembered: terms of 65,536 nodes or more, and terms that already failed inside their own attempt (`EXTRACT_GAVE_UP`) | A search that would not end | – |
 | Limits on time for 40 to 160 nested functions and `let`s, extracted or refused (`tests/extraction.sh`, the sections for #661 and for #617 and #632) | Exponential growth in these shapes, and growth beyond the cube of the depth for the chains around a path | Other shapes |
 | Limits on allocations, and on time compared with checking (`tests/boundaries.sh`, `[#697]`) | Slow lookups in a search over `Fin 100`, in a program with shared parts and in a chain of 20,000 successors, and doubling where each level needs a second attempt | Smaller slowdowns |
 

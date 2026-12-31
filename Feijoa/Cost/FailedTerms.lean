@@ -136,22 +136,24 @@ count_steps Ctx.lookupFastAux Ctx.lookupFast Ctx.room
 /-- Looking up a type takes at most the steps of one shift, and one for each entry of the context passed. -/
 theorem Ctx.lookupFastAux_steps_le {d n m : Nat} (Γ : Ctx d m) :
     ∀ (shift : Nat) (hm : m + shift = n) (k : Nat) (hk : k < m),
-      lookupFastAux.steps shift hm Γ k hk ≤ 4 * (lookupFastAux shift hm Γ k hk).weight + k + 1 := by
+      lookupFastAux.steps shift hm Γ k hk ≤
+        4 * (lookupFastAux shift hm Γ k hk).size + 3 * (lookupFastAux shift hm Γ k hk).cofSize + k + 1 := by
   induction Γ with
   | nil => intro _ _ _ hk; omega
   | snoc Γ A ih =>
       intro shift hm k hk
       cases k with
       | zero =>
-          unfold_steps; simp only [lookupFastAux, Ty.weight_shiftDT]
-          have := A.size_le_weight; use_bounds [Ty.shiftDT_steps_le]; omega
+          unfold_steps; simp only [lookupFastAux, Ty.shiftDT_size_eq, Ty.shiftDT_cofSize_eq]
+          use_bounds [Ty.shiftDT_steps_le]; omega
       | succ k => unfold_steps; simp only [lookupFastAux]; use_bounds [ih]; omega
 
 theorem Ctx.lookupFast_steps_le {d n : Nat} (Γ : Ctx d n) (x : Fin n) :
     lookupFast.steps Γ x ≤ 4 * (Γ.lookupFast x).weight + n + 1 := by
   have := Γ.lookupFastAux_steps_le 0 (Nat.add_zero n) x.val x.isLt
   have := x.isLt
-  unfold lookupFast.steps lookupFast; omega
+  unfold lookupFast.steps lookupFast
+  have := (lookupFastAux 0 (Nat.add_zero n) Γ x.val x.isLt).size_le_weight; omega
 
 /-- Counting the nodes of the type of a variable, up to `r`. -/
 theorem Ctx.room_le {d n m : Nat} (Γ : Ctx d m) : ∀ (shift : Nat) (hm : m + shift = n) (k : Nat) (hk : k < m) (r : Nat),

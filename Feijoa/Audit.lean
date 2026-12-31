@@ -1068,7 +1068,8 @@ example : ∀ {p : Feijoa.Extract.FailedTerm → Bool} {p_steps : Feijoa.Extract
   @Feijoa.Extract.FailedTerms.find?_steps_le
 
 example : ∀ {d n m : Nat} (Γ : Ctx d m) (shift : Nat) (hm : m + shift = n) (k : Nat) (hk : k < m),
-    Ctx.lookupFastAux.steps shift hm Γ k hk ≤ 4 * (Ctx.lookupFastAux shift hm Γ k hk).weight + k + 1 :=
+    Ctx.lookupFastAux.steps shift hm Γ k hk ≤
+      4 * (Ctx.lookupFastAux shift hm Γ k hk).size + 3 * (Ctx.lookupFastAux shift hm Γ k hk).cofSize + k + 1 :=
   @Feijoa.Syntax.Ctx.lookupFastAux_steps_le
 
 example : ∀ {n : Nat} (Γ : Ctx 0 n) (k x used room : Nat),

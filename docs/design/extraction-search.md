@@ -37,7 +37,7 @@ Two things differ here from parsing. The questions are not given in advance, bec
 
 **Only failures are in the table.** An answer that worked is part of the result, and the bound below charges it there.
 
-**A lookup reads at most `Problem.room` = 65,536 nodes.** `t.room r` counts the nodes of `t` and stops at `r`. A term that is larger, written out together with the types of its variables, is not remembered. The largest term that failed in `lib/` and `examples/` has 1,874 nodes. This is the first of the three ways that ADR-41 allows for [work beside an evaluation](checker-cost.md#work-beside-an-evaluation), and that section says why the other two do not fit here.
+**A lookup reads fewer than `Problem.room` = 65,536 nodes.** `t.room r` counts the nodes of `t` and stops at `r`. A term with that many nodes or more, written out together with the types of its variables, is not remembered. The largest term that failed in `lib/` and `examples/` has 1,874 nodes. This is the first of the three ways that ADR-41 allows for [work beside an evaluation](checker-cost.md#work-beside-an-evaluation), and that section says why the other two do not fit here.
 
 **The search gives up** after `Search.maxMissed` = 1,000 failures that added nothing to the table (`EXTRACT_GAVE_UP`). There are two kinds: a term that was too large to remember, and a term that came up inside its own attempt and failed there too. Only these can come back again and again, so only these could still double the work. No program in `lib/` or `examples/` has even one. The limit is a constant and not a setting, because no known program comes near it.
 
@@ -123,6 +123,6 @@ Times vary by about a fifth from run to run.
 
 ## What would change this
 
-- A program that is refused with `EXTRACT_GAVE_UP`. Then terms over 65,536 nodes do fail in practice, and the limit has to grow or give way to the comparison by address.
+- A program that is refused with `EXTRACT_GAVE_UP`. Then failures that the table cannot hold do happen in practice. If the terms were too large, the limit has to grow or give way to the comparison by address.
 - A program whose time goes into parts that are thrown away. Then the answers that worked belong in the table too.
 - A failure that depends on something that the `Problem` leaves out. We know of one: how much of the limit on the depth was left. A term that ran out of it is not tried again where more is left, so a program close to the limit can be refused although one way through it fits. A higher `--fuel` helps.

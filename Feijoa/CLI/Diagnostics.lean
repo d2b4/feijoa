@@ -856,7 +856,7 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
   | .gaveUp chain =>
       { severity := .error, stage := .extract, code := "EXTRACT_GAVE_UP",
         declaration := some entryLabel,
-        message := s!"cannot extract '{entryLabel}': {Extract.Search.maxMissed} attempts failed on terms that were too large to remember, via {renderChain report.decls chain}",
+        message := s!"cannot extract '{entryLabel}': {Extract.Search.maxMissed} attempts failed and could not be remembered (terms that were too large, or that had already failed inside their own attempt), via {renderChain report.decls chain}",
         kind := .resource }
   | .cannotInfer =>
       { severity := .error, stage := .extract, code := "EXTRACT_CANNOT_INFER",

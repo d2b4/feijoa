@@ -25,7 +25,7 @@ inductive ExtractErr where
   | expectedSum
   | expectedList
   | irTypeMismatch
-  /-- Too many terms failed that were too large to remember. -/
+  /-- Too many failures could not be remembered (`Failed.missed`). -/
   | gaveUp (chain : List DeclId)
   deriving DecidableEq
 

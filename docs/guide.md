@@ -55,7 +55,7 @@ mkdir -p /tmp/fj-objects
 
 To extract a checked definition as a self-certifying `--verify` file and check it in Lean, or to compile it to a standalone native program, follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe).
 
-**Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error, `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `IMPORT_LIMIT_EXCEEDED` or `TIMEOUT`).
+**Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error, `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `IMPORT_LIMIT_EXCEEDED`, `TIMEOUT` or `EXTRACT_GAVE_UP`).
 
 ---
 
@@ -346,4 +346,4 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 | `PATH_BOUNDARY_MISMATCH` | An end of a path, or of a branch for `loop`, `glueP` or `squash`, is not the declared one. For a path `<i> t` the error shows the end that `t` has and the expected one | Compare the two at the end that the error names, or read the goal with `feijoa check --goals` |
 | `LIVE_CUBICAL_OP` | Runtime-dependent `coe`/`com`/`hcom`/`s1Rec`/`truncRec`/`idRec` reached extraction | Keep HIT/cubical operations static, or pass `--lift-bool` for finite `Bool`-indexed type paths |
 | `OUT_OF_FUEL` (exit `3`) | The elaborator, the kernel, or the comparison of the text with its core reached the depth that `--fuel` allows | Raise `--fuel N` (default `1024`), or simplify deeply nested unfolding |
-| `EXTRACT_GAVE_UP` (exit `3`) | 1,000 attempts to translate a term failed, on terms with over 65,536 nodes, so extraction would take very long or not end | Look for a part that cannot run, such as a path, inside a deeply nested program, and extract the inner functions first. Please report the program: none is known |
+| `EXTRACT_GAVE_UP` (exit `3`) | 1,000 attempts to translate a term failed and could not be remembered, so extraction could take very long. An attempt is not remembered if its term has 65,536 nodes or more, or if the same term already failed inside that attempt | Look for a part that cannot run, such as a path, inside a deeply nested program, and extract the inner functions first. Please report the program: none is known |
