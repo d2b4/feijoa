@@ -52,7 +52,7 @@ theorem Tm.shiftDT_steps_le … (t : Tm d n) :
 
 One tactic proves every case: `unfold_steps`, then `use_bounds` for the hypotheses, then `omega`. The product code stays as it is.
 
-**What the bound rests on.** The command is trusted to count what the definition does. It has about 300 lines, and [its tests](../../FeijoaTests/CountSteps.lean) compare counts on small functions with the ones worked out by hand. A call that it can't count is an error, never a zero. One count is written by hand, `FastDSub.applyDim.steps`, because the substitution carries a function. The gate lists every such count, in any module of the program. It looks only at the form of a bound: that the bound says something, as `f.steps x * 0 ≤ 0` would not, is for the reviewer to see.
+**What the bound rests on.** The command is trusted to count what the definition does. It has about 300 lines, and [its tests](../../FeijoaTests/CountSteps.lean) compare counts on small functions with the ones worked out by hand. A call that it can't count is an error, never a zero. Four counts are written by hand, `FastDSub.applyDim.steps` and those of the three fields of `Extract.Fold`, because the substitution and the `Fold` carry functions. The gate lists every such count, in any module of the program. It looks only at the form of a bound: that the bound says something, as `f.steps x * 0 ≤ 0` would not, is for the reviewer to see.
 
 **What a bound leaves out.**
 
@@ -209,7 +209,7 @@ Modules: `Feijoa.Extract.CoreIR`, `Feijoa.Extract.Reduce`, `Feijoa.Extract.Resid
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Extract.extract_sound`, `CLI.extractSurfaceFromFiles_sound`, `Bridge.extractSurfaceFromFiles_semantic_adequacy` | `FeijoaTests/Extract.lean`, `tests/extraction.sh` | – |
 | Accepts | Tested | – | `tests/extraction.sh` | No class of programs is stated that always extracts ([#648](https://github.com/d2b4/feijoa/issues/648), [#555](https://github.com/d2b4/feijoa/issues/555), [#508](https://github.com/d2b4/feijoa/issues/508)) |
-| Fast | Open | – | `tests/extraction.sh` | Several known slowdowns ([#616](https://github.com/d2b4/feijoa/issues/616), [#632](https://github.com/d2b4/feijoa/issues/632), [#661](https://github.com/d2b4/feijoa/issues/661), [#664](https://github.com/d2b4/feijoa/issues/664)) |
+| Fast | Partly | `Syntax.Tm.fold_steps_le`, `Extract.usedFrom_steps_le`, `Extract.FailedTerms.find?_steps_le`, `Extract.FailedTerms.add_steps_le`, `Syntax.Tm.renumber_steps_le` | `tests/extraction.sh` | Looking up a term that failed before is bounded. How often a term is tried is not ([#690](https://github.com/d2b4/feijoa/issues/690)), nor are the other passes ([#669](https://github.com/d2b4/feijoa/issues/669)). Known slowdowns: [#616](https://github.com/d2b4/feijoa/issues/616), [#636](https://github.com/d2b4/feijoa/issues/636), [#664](https://github.com/d2b4/feijoa/issues/664), [#679](https://github.com/d2b4/feijoa/issues/679) |
 
 ### Running and printing programs
 

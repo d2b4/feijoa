@@ -77,7 +77,7 @@ end
 
 These follow from how extraction works at `1322fb8`, and each can go when its cause does.
 
-- Pass a slow value to a function instead of naming it with `let`, if you use it under `snd` or in the first part of a pair. The elaborator [calls these uses dependent](elaborator.md), and the value is [computed again](https://github.com/d2b4/feijoa/issues/593) at each use, and at each call if the use is in a `fun`. So a pair of which you need both parts is computed twice. The same happens when `fst` or `snd` reads a pair that a `let` builds, also if another definition builds it. There, pass the pair to a function that takes the part.
+- Name a slow value with `let` when you use it more than once. It is then [computed once](extraction.md#arguments-computed-once-593).
 - Do not call a recursive result in a branch that may not need it without delaying it, by making it a function of a dummy argument.
 - Do not use a recursive result under a condition inside another expression, such as `match (match b with | true => rec t | false => none end) with …` or `f (cond b (rec t) x)`. The compiled recursion then [visits the whole list](https://github.com/d2b4/feijoa/issues/684), also where the source stops early. Put the condition on the outside, or write a loop that carries its answer along. Time each operation on a large structure, because no proof shows this.
 - Do not transport between implementations in a program. The extractor refuses most of these.
@@ -211,5 +211,5 @@ Maps that keep their keys in order are the second data structure ([`M12.12`](../
 - **Does the order hold?** If authors of three real programs name other obstacles, follow them. A second reader who sorts the 43 modules differently would also change it.
 - **Does a program with several interfaces stay readable?** The first service that uses a queue, a map and a format together will show it. If its statements cannot be read, try instance arguments ([ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower)) before modules.
 - **Should maps be built in?** An array or a map in the extractor would be faster and would add to what has to be proved. Take it up when a real program is too slow with the maps above, which give the baseline. For maps in order an array would gain more: at a million entries they take 9 times as long as Lean's, and most of that is [reading memory](../experiments/m12-12-ordered-maps.md#where-the-factor-comes-from).
-- **Should extraction name types and share `let`?** Both would remove limits reported here, and change no promise. [Issue 593](https://github.com/d2b4/feijoa/issues/593) covers the second.
+- **Should extraction name types?** It would remove a limit reported here, and change no promise.
 - **What would undo the design:** an entry whose client needs to know the implementation. Then its interface is wrong, or this way of writing interfaces is.

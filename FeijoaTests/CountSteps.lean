@@ -107,8 +107,9 @@ count_steps funLet
 example : funLet.steps [1, 2, 3] false = 5 := rfl
 example : funLet.steps [1, 2, 3] true = 6 := rfl
 
-/-- error: count_steps: Nat.div has no count. Give it one first -/
-#guard_msgs in count_steps halvings
+count_steps halvings
+
+example : halvings.steps 8 = 5 := by simp [halvings.steps]
 
 def countdown (n : Nat) : Nat := if n = 0 then 0 else countdown (n - 1)
 termination_by n
