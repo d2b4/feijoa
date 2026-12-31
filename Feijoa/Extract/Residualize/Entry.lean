@@ -283,8 +283,6 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
       split at hExt
       · cases hExt
       next hF2 =>
-      split at hExt
-      · cases hExt
       replace hF2 : A'.isF2Skeleton = true := by simpa using hF2
       obtain ⟨sh, hSh, h1⟩ := except_ok_bind hExt
       have hShEq := (eraseCoreShape_ok_eq hSh).1
@@ -732,8 +730,6 @@ theorem extractWith_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclI
     unfold extractToIRWith at hExt
     rw [hEntry] at hExt; dsimp only at hExt
     rw [hNormId] at hExt; dsimp only at hExt
-    split at hExt
-    · cases hExt
     split at hExt
     · cases hExt
     obtain ⟨sh, hSh, h1⟩ := except_ok_bind hExt

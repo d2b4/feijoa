@@ -343,11 +343,11 @@ set_option maxRecDepth 8192 in
      | .error .nonDataExportType => true
      | _ => false) = true
 
--- Reject an entry with an input of type `Empty`, which nobody can call.
+-- Reject a value taken from an element of `Empty` in a file with an axiom, which could give `Empty` one.
 set_option maxRecDepth 8192 in
 #guard
     (match checkAndExtract (modN ["EmptyOut"])
-        "module EmptyOut\ndef exfalso : Pi (e : Empty) -> Nat := fun (e : Empty) => emptyRec (_. Nat) e" 0 with
+        "module EmptyOut\naxiom ax : Empty\ndef exfalso : Pi (e : Empty) -> Nat := fun (e : Empty) => emptyRec (_. Nat) e" 1 with
      | .error .unsupportedEmptyType => true
      | _ => false) = true
 

@@ -881,7 +881,8 @@ FJ
   || { echo "ERROR: --run --allow-erased-assumptions on Conditional.clean must print nothing on stderr" >&2; exit 1; }
 
 echo "  -> Empty erases like PathP (#410): an Empty or refutation entry is ERASED_EXPORT_TYPE, a refutation input is an erased precondition, a live emptyRec is UNSUPPORTED_EMPTY_TYPE"
-# Before #410 all four entries failed with UNSUPPORTED_EMPTY_TYPE because their types mention Empty. Nobody can call exfalso.
+# Before #410 all four entries failed with UNSUPPORTED_EMPTY_TYPE because their types mention Empty. exfalso still does, because
+# of the axioms.
 cat > "$scratch/EmptyExport.fj" <<'FJ'
 module EmptyExport
 axiom ax0 : Empty
@@ -909,6 +910,8 @@ echo "  -> Types, elements of Empty and proofs by recursion are left out of a pr
 cat > "$scratch/LeftOut.fj" <<'FJ'
 module LeftOut
 def left (x : Sum Nat Empty) : Nat := match x with | inl n => n | inr e => emptyRec _ e end
+def same (e : Empty) (b : Bool) : Bool := b
+def exfalso (e : Empty) : Nat := emptyRec _ e
 def leq (n m : Nat) : U 0 :=
   match n with | zero => Unit | succ k => match m with | zero => Empty | succ j => leq k j end end
 def leq_refl (n : Nat) : leq n n := match n with | zero => tt | succ k => leq_refl k end
@@ -925,15 +928,25 @@ def walk_top (k n : Nat) : Nat := walk k n (n, leq_refl n)
 def twice (A : U 0) (k : Nat) : A -> A * A := match k with | zero => fun x => (x, x) | succ j => fun x => (fst (twice A j x), x) end
 def twice_top (k n : Nat) : Nat := fst (snd (twice (Below n) k (n, leq_refl n)))
 FJ
-for row in 'left|[{"inl":4}]|4' 'pred_self|[3]|2' 'walk_top|[2,7]|9' 'twice_top|[2,7]|7'; do
+for row in 'left|[{"inl":4}]|4' 'same|[true]|true' 'pred_self|[3]|2' 'walk_top|[2,7]|9' 'twice_top|[2,7]|7'; do
   IFS='|' read -r entry input want <<< "$row"
   [[ "$(run_rc extract "$scratch/LeftOut.fj" --entry "LeftOut.$entry" --run "$input")" == 0 && "$(cat "$scratch/run_rc.out")" == "$want" ]] \
     || { echo "ERROR: LeftOut.$entry on $input must be $want:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
 done
+# Nobody has an element of Empty, so an input of type Empty is a precondition like any other proof.
+for entry in same exfalso; do
+  [[ "$(run_rc extract "$scratch/LeftOut.fj" --entry "LeftOut.$entry")" == 0 ]] \
+    && grep -F "erased-input-preconditions: yes" "$scratch/run_rc.out" > /dev/null \
+    || { echo "ERROR: LeftOut.$entry must extract with an erased input precondition:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
 sed 's/^module LeftOut$/module LeftOutAx\naxiom ax : Empty/' "$scratch/LeftOut.fj" > "$scratch/LeftOutAx.fj"
-[[ "$(run_rc extract --json "$scratch/LeftOutAx.fj" --entry LeftOutAx.left)" == 1 ]] \
-  && grep -F UNSUPPORTED_EMPTY_TYPE "$scratch/run_rc.err" > /dev/null \
-  || { echo "ERROR: with an axiom in the file, LeftOutAx.left must fail with UNSUPPORTED_EMPTY_TYPE:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+for entry in left exfalso; do
+  [[ "$(run_rc extract --json "$scratch/LeftOutAx.fj" --entry "LeftOutAx.$entry")" == 1 ]] \
+    && grep -F UNSUPPORTED_EMPTY_TYPE "$scratch/run_rc.err" > /dev/null \
+    || { echo "ERROR: with an axiom in the file, LeftOutAx.$entry must fail with UNSUPPORTED_EMPTY_TYPE:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
+[[ "$(run_rc extract "$scratch/LeftOutAx.fj" --entry LeftOutAx.same --run '[true]')" == 0 && "$(cat "$scratch/run_rc.out")" == true ]] \
+  || { echo "ERROR: with an axiom in the file, LeftOutAx.same must still run:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
 # A number with a proof about it. The proof's type is a case split on an unknown n in one place, and Unit in another. A
 # program holds the unit value for it in both. Two earlier versions refused some of these programs.
 cat > "$scratch/TwoForms.fj" <<'FJ'

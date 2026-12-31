@@ -85,7 +85,7 @@ This is [built](extraction.md#deeply-nested-programs-617-632-661). The trial com
 
 ### What does not change
 
-- **What an entry may be.** The type of the extracted definition itself follows today's rules. A definition whose own type is `Fin n` with `n` an input stays refused. One with `Fin 3` in its own type keeps its JSON form, so callers see no change. A definition with an input of type `Empty` is refused, because nobody can call it.
+- **What an entry may be.** The type of the extracted definition itself follows today's rules. A definition whose own type is `Fin n` with `n` an input stays refused. One with `Fin 3` in its own type keeps its JSON form, so callers see no change. A definition with an input of type `Empty` is extracted, and the program warns that nobody can supply that input, as for any other proof. An earlier version of this page wanted it refused. But today such a definition is refused only if it takes a value from the element, so that rule would have refused definitions that extract today.
 - **Programs with assumptions.** If the file, or one that it imports, declares an `axiom`, an element of `Fin n` gets no number, and a value taken from an element of `Empty` is refused as today. The number, and the default value that a program gets in place of such an element, are right only if `Empty` has no elements, and an axiom could give it one. Leaving out types and proofs does not need that, so it happens in every file. Nothing in the library declares an axiom. The trial does not have this check yet.
 - **Other stuck types.** A type computed by recursion that is neither `Fin i` nor a proof stays refused.
 
@@ -138,7 +138,7 @@ Lean itself, given the same recursive type and the same sum, takes 0.51 s at 10,
 
 **Other programs keep their results.** We gave 1,382 definitions of the library and the examples to both versions. Both refuse 1,131. They give the same program for 136 of the others, and another one for 107. Of those 107, 98 gave equal values on every input that we tried, and 9 were not run, because no input of the script fits them. Eight definitions change sides:
 
-- Seven are newly accepted. Six are functions about divisors, such as `nat_divides_l_gcd`. The seventh is `NatClient.exfalso`, whose input has type `Empty`. The final version refuses it, as said above.
+- Seven are newly accepted. Six are functions about divisors, such as `nat_divides_l_gcd`. The seventh is `NatClient.exfalso`, whose input has type `Empty`. The final version accepts it too.
 - One is newly refused, `Hierarchy.Fin.contr_fin1`, because its own type mentions `Fin 1`. The trial does not yet keep the JSON form of such types, and the final version must.
 
 Left out were 689 definitions that are only reachable through files that take over 0.6 s to check.

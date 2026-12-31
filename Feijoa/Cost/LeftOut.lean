@@ -11,7 +11,7 @@ counted as in `Feijoa.Cost.Steps`:
 - `isShaped_steps_le`: at most `10 * size` steps for the whole question, with the functions that it asks about a
   code (`isVarHeaded_steps_le`, `isRecHeaded_steps_le`, `proofForm_steps_le`, `isProofCode_steps_le`);
 - `isFixedLine_steps_le`: at most `10 * size` steps to see that a transport along a type line keeps the value;
-- `isTypeVar_steps_le`, `holdsType_steps_le`, `hasEmptyInput_steps_le`: at most `size` steps;
+- `isTypeVar_steps_le`, `holdsType_steps_le`: at most `size` steps;
 - `EShape.isUnit_steps_le`, `EShape.hasProof_steps_le`: at most as many steps as the shape has nodes, to see that its
   values are the unit value, or that it has a part `proof`;
 - `EShape.agrees_steps_le`: comparing two shapes takes at most one step more than they have nodes together;
@@ -23,7 +23,7 @@ namespace Feijoa.Extract
 open Feijoa.Syntax
 
 count_steps isVarHeaded ProofForm.and ProofForm.pair proofForm isDroppedCode isKeptCode isProofCode isRecHeaded isShaped
-  isTypeVar isFixedLine holdsType hasEmptyInput EShape.isUnit EShape.hasProof EShape.agrees dflt
+  isTypeVar isFixedLine holdsType EShape.isUnit EShape.hasProof EShape.agrees dflt
 
 /-- Takes both branches of each `&&` and `||`, then `omega`. -/
 local macro "both_branches" : tactic => `(tactic|
@@ -84,14 +84,6 @@ theorem isFixedLine_steps_le {d n : Nat} (A : Ty d n) : isFixedLine.steps A ≤ 
 theorem holdsType_steps_le {d n : Nat} (A : Ty d n) : holdsType.steps A ≤ A.size := by
   induction A using Ty.rec (motive_2 := fun {_ _} _ => True)
   each_node first | exact True.intro | (unfold_steps; simp only [Ty.size]; use_bounds []; both_branches)
-
-theorem hasEmptyInput_steps_le {d n : Nat} (A : Ty d n) : hasEmptyInput.steps A ≤ A.size := by
-  induction A using Ty.rec (motive_2 := fun {_ _} _ => True)
-  case binder k A B _ hB =>
-    -- Whether the function looks at `B` depends on `A`.
-    cases k <;> cases A <;> try (rename TyLeaf => o; cases o)
-    all_goals (unfold_steps; simp only [Ty.size] at *; omega)
-  each_node first | exact True.intro | (unfold_steps; simp only [Ty.size]; omega)
 
 theorem EShape.isUnit_steps_le (s : EShape) : isUnit.steps s ≤ s.size := by
   induction s <;> unfold_steps <;> simp only [size] <;> use_bounds [] <;> omega

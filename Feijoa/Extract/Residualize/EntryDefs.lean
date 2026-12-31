@@ -45,12 +45,6 @@ structure ExtractedProg where
 def ExtractedProg.hasErasedInputPreconds (p : ExtractedProg) : Bool :=
   p.shape.hasErasedInput
 
-/-- Whether the function has an input of type `Empty`, so that nobody can call it. -/
-def hasEmptyInput {d n : Nat} : Ty d n → Bool
-  | .pi .empty _ => true
-  | .pi _ B => hasEmptyInput B
-  | _ => false
-
 /-- Parameterized Stage 1 extractor: checks entry admissibility (`defDecl`, zero reachable
     `axiomDecl` or `opaqueDecl`, monomorphic `levelParams = 0`), normalizes `F3` entry types
     (`El`/static `Glue`), erases `PathP` proofs, verifies observable `ExportSig`, and lowers
@@ -67,9 +61,8 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool := 
       | none => .error (.fuelExhausted [entry])
       | some A' =>
           -- Inside a program, types and proofs by recursion are left out, but callers must be able to read the type
-          -- of the program itself, and to call it.
+          -- of the program itself.
           if !A'.isF2Skeleton then .error (.liveCubicalOp [])
-          else if hasEmptyInput A' then .error .unsupportedEmptyType
           else do
             let sh ← eraseCoreShape A'
             match sh.toIR with
