@@ -13,7 +13,7 @@
 -- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
 -- `Rmult x (Rinv lem y)`. Every ported declaration but `derivable_pt_lim` is a `Qed` proof or an
 -- `Example` in Quince, so a `theorem` here. Not in Quince: `diff_quot`, a name for the difference
--- quotient, which only the proofs use; `diff_quot_eq`, its extensionality; and `Rdiv_mult_cancel`,
+-- quotient, which no ported statement uses; `diff_quot_eq`, its extensionality; and `Rdiv_mult_cancel`,
 -- `(u / d) d = u`.
 
 module Analysis.Derivatives
