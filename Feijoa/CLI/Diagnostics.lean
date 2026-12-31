@@ -877,6 +877,7 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
       { severity := .error, stage := .extract, code := "EXTRACT_IR_TYPE_MISMATCH",
         declaration := some entryLabel,
         message := s!"internal extraction error: CoreIR type mismatch in '{entryLabel}'" }
+  | .after _ err => diagnosticOfExtractErr report entryLabel err
 
 /-! ## 4. Rendering Diagnostics & Check Reports (Human & JSON) -/
 

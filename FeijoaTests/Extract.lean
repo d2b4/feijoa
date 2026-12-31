@@ -579,6 +579,17 @@ private def pick3 (e : IRExpr G1 .nat) : IRExpr G1 .nat :=
 #guard [0, 1, 5].all fun n => [true, false].all fun b =>
   (pick3 slow).optDemand.eval (n, b, (· * 7), ()) == (pick3 slow).eval (n, b, (· * 7), ())
 
+-- A part of a pair is taken in the branches that build the pair, and a `let` that only the other part used goes
+-- (#593). A pair that is not in sight stays whole.
+private def pairUp (c : IRExpr [.nat, .bool, .arr .nat .nat] (.pair .nat .nat)) :
+    IRExpr [.nat, .bool, .arr .nat .nat] (.pair .nat .nat) :=
+  .letIn slow (.ite (.var (.there (.there .here))) (.pair (.var (.there .here)) (.var .here)) c.weaken1)
+#guard (IRExpr.fst (pairUp (.pair (.nLit 1) (.nLit 2)))).optDemand =
+  .ite (.var (.there .here)) (.var .here) (.nLit 1)
+#guard (IRExpr.snd (pairUp (.pair (.nLit 1) (.nLit 2)))).optDemand =
+  .ite (.var (.there .here)) (.letIn slow (.var .here)) (.nLit 2)
+#guard (IRExpr.fst (IRExpr.var (Γ := [.pair .nat .nat]) .here)).optDemand = .fst (.var .here)
+
 /-! ### Structural equality and the evaluator (issue #124, row 2)
 
 The evaluator compares the annotations of `unglue` and `glueTm` with `{Ty,Tm}.beqFast`. Each positive guard has a negative twin that differs in one field the

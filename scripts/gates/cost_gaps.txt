@@ -2,8 +2,12 @@
 # with its module, and first the counts that somebody wrote by hand. //:cost_coverage_test compares it
 # with the compiled code. A line may stay only while the reason in docs/design/proof-coverage.md holds.
 # bash scripts/gates/cost_coverage.sh --write writes the lines again.
+by hand: Feijoa.Extract.Fold.add.steps
+by hand: Feijoa.Extract.Fold.tag.steps
+by hand: Feijoa.Extract.Fold.var.steps
 by hand: Feijoa.Syntax.FastDSub.applyDim.steps
 Feijoa.CLI.CheckModule: Feijoa.CLI.parseCheckModuleArgs
+Feijoa.CLI.Diagnostics: Feijoa.CLI.diagnosticOfExtractErr
 Feijoa.CLI.Diagnostics: Feijoa.CLI.diagnosticOfFrontErr
 Feijoa.CLI.Import.Defs: Feijoa.CLI.dedupOffersByRealPathAux
 Feijoa.CLI.Import.Defs: Feijoa.CLI.dropSeenImportsBy
@@ -36,6 +40,7 @@ Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRMem.idx
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.instDecidableEqIRExpr.decEq
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.instDecidableEqIRMem.decEq
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.asks
+Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.atEnds
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.betaAt
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.early
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.optDemand
@@ -59,6 +64,12 @@ Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.instDecidableEqEShape.decEq
 Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToDataTy
 Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToExportSig
 Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.lowerTm
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callHead
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callTy
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.headStep
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.isCheap
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.spineTy
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.timesUsed
 Feijoa.Extract.Runtime: Feijoa.Extract.DataTy.toIR
 Feijoa.Extract.Runtime: Feijoa.Extract.HostArgs
 Feijoa.Extract.Runtime: Feijoa.Extract.IRTy.denote
@@ -518,7 +529,6 @@ Feijoa.Syntax.Cof: Feijoa.Syntax.Cof.dsubst
 Feijoa.Syntax.Cof: Feijoa.Syntax.instDecidableEqCof.decEq
 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Ctx.dshiftFast
 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Ctx.dsubstFast
-Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Ctx.lookupFastAux
 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.FaceCtx.dshiftFast
 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.betaSpineStep
 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.mkApps
