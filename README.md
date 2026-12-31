@@ -92,7 +92,13 @@ Fragments `F1`–`F6b`, the surface front end, agent tooling, and Phase 8 harden
 
 *Untrusted input:* `--fuel` bounds recursion depth, not time. Use `--timeout-ms N` when checking files you did not write.
 
-*Distribution note:* Feijoa is currently a source-built research repository, verified by `bash scripts/verify.sh` locally or on GitHub Actions ([docs/testing.md §4](docs/testing.md#4-full-integration-gate--benchmarks)); binary release packaging and a repository license file are not yet configured.
+*Distribution note:* Feijoa is currently a source-built research repository, verified by `bash scripts/verify.sh` locally or on GitHub Actions ([docs/testing.md §4](docs/testing.md#4-full-integration-gate--benchmarks)); binary release packaging is not yet configured.
+
+## License
+
+Feijoa is under the [MIT license](LICENSE). Much of `lib/` is ported from Quince, which adapts parts of Coq-HoTT, UniMath and agda-unimath. Those files keep the license of their source, and [NOTICE](NOTICE) says which files they are and where the license texts are.
+
+A program that `feijoa extract` writes contains Feijoa's runtime code, so include the text of `LICENSE` when you pass such a program on.
 
 ## Documentation map
 

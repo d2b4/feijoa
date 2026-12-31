@@ -1,0 +1,31 @@
+Feijoa
+Copyright (c) 2026 Dan Blick
+
+Feijoa is under the MIT license (see LICENSE), except for the files that
+adapt another project's work. Each of those keeps the license of its
+source, which its header names. The license texts are kept verbatim in
+lib/licenses/. lib/LEDGER.md gives the source of every library file, with
+the modules and commit that it comes from.
+
+- Quince (https://github.com/d2b4/quince), MIT:
+  lib/licenses/Quince-MIT.md. The source of the files whose headers say
+  "Ported from Quince". Quince wrote some of them itself and adapted the
+  others from the projects below.
+- Coq-HoTT (https://github.com/HoTT/Coq-HoTT), BSD 2-clause:
+  lib/licenses/Coq-HoTT.md. The source of the files whose headers name a
+  Coq-HoTT module. Some files written for Feijoa also take names,
+  definitions or statements from it, mostly in lib/Foundations/, and
+  their rows in lib/LEDGER.md say so.
+- UniMath (https://github.com/UniMath/UniMath), UniMath license:
+  lib/licenses/UniMath.md. The source of the files whose headers name a
+  UniMath module.
+- agda-unimath (https://github.com/UniMath/agda-unimath), MIT:
+  lib/licenses/agda-unimath.md. The source of the files whose headers
+  name an agda-unimath module.
+
+tests/instance-args/ holds copies of some ported files, with the same
+headers.
+
+A program that `feijoa extract` writes contains the text of
+Feijoa/Extract/Runtime.lean, which is part of Feijoa. Whoever passes such
+a program on has to include the text of LICENSE with it.
