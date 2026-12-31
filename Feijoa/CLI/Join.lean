@@ -208,7 +208,7 @@ private theorem separate {files : ModName → Option (List Char)} {core : ModNam
       sources.map (·.name) = l.map (·.name) ∧
       (∀ modsAll, (∀ c ∈ cores, c ∈ modsAll) →
         SeparateChecks fuel modsAll [] cores.reverse (l.map (·.file.checked))) ∧
-      SeparateMatches (fuel + 512) sources cores (l.map (·.file.matcher)) ∧
+      SeparateMatches sources cores (l.map (·.file.matcher)) ∧
       SurfaceRevTopoOk files sources ∧
       ∀ c ∈ cores, ∃ f, core c.name = some f ∧ f.module = c ∧ CoreCurrent files core c.name f := by
   induction h with

@@ -53,13 +53,13 @@ theorem elabSurfaceDecls_append_split {fuel : Nat} {curMod : ModName} {impSpecs 
       refine ⟨sd :: s1, s2, gMid, ?_, h2', rfl, by simp [hLen]⟩
       simp [elabSurfaceDecls, hD, h1', bind, Except.bind]
 
-theorem checkSurfaceDeclsMatches_append_split {fuel : Nat} {curMod : ModName}
+theorem checkSurfaceDeclsMatches_append_split {curMod : ModName}
     {impSpecs : List SurfaceImportSpec} :
     ∀ {env envEnd : SurfaceMetaEnv} {ds1 ds2 : List SurfaceDecl} {s1 s2 : List CoreDecl},
       ds1.length = s1.length →
-      checkSurfaceDeclsMatches fuel curMod impSpecs env (ds1 ++ ds2) (s1 ++ s2) = .ok envEnd →
-      ∃ envMid, checkSurfaceDeclsMatches fuel curMod impSpecs env ds1 s1 = .ok envMid ∧
-        checkSurfaceDeclsMatches fuel curMod impSpecs envMid ds2 s2 = .ok envEnd
+      checkSurfaceDeclsMatches curMod impSpecs env (ds1 ++ ds2) (s1 ++ s2) = .ok envEnd →
+      ∃ envMid, checkSurfaceDeclsMatches curMod impSpecs env ds1 s1 = .ok envMid ∧
+        checkSurfaceDeclsMatches curMod impSpecs envMid ds2 s2 = .ok envEnd
   | env, _, [], _, [], _, _, h => ⟨env, rfl, h⟩
   | _, _, [], _, _ :: _, _, hLen, _ => by
       simp only [List.length_nil, List.length_cons] at hLen; exact absurd hLen.symm (Nat.succ_ne_zero _)
@@ -119,7 +119,7 @@ theorem checkDeclsIncremental_warm_complete {fuel : Nat} {curMod : ModName}
     (hCE : CheckpointsElab fuel curMod ss globalsDeps (pre ++ rest) globalsCk)
     (hSpecs : ss.map SurfaceImportSpec.eraseSpan = impSpecs.map SurfaceImportSpec.eraseSpan)
     (hElab : elabSurfaceDecls fuel curMod impSpecs globalsDeps ds = .ok (sds, globalsEnd))
-    (hVal : checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps ds sds = .ok metaEnvEnd)
+    (hVal : checkSurfaceDeclsMatches curMod impSpecs metaEnvDeps ds sds = .ok metaEnvEnd)
     (hChk : checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps sds = .ok stEnd)
     (hSame : pre.map (·.surfaceDecl.eraseSpan) = (ds.take pre.length).map SurfaceDecl.eraseSpan) :
     ∃ cks stEnd', checkDeclsIncremental fuel curMod impSpecs

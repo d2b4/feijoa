@@ -1,4 +1,5 @@
 import Feijoa.Frontend.Surface.Tactic
+import Feijoa.Frontend.Surface.Validate.Size
 
 /-!
 # Surface Bidirectional Type-Directed Elaborator (`Feijoa.Frontend.Surface.Elab`)
@@ -882,16 +883,17 @@ def ETm.isWorkFree : ETm → Bool
     then either keep the binding as a β-redex, sharing the value, or substitute the zonked value
     into the zonked body. Substituting is for a dependent use, and for a single use that runs at most
     once or costs nothing (issue #593). Returns the term and its type. `st1` is the state before the body was
-    elaborated and `st2` the state after; `annotated` is whether the `let` had a type annotation. -/
+    elaborated and `st2` the state after; `annotated` is whether the `let` had a type annotation, and `size` is
+    the size of the `let` in the text. -/
 def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : List LocalEntry)
-    (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
+    (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) : ETm × ETm :=
   -- Zonk before inspecting or substituting, into the body and into its type alike (issues #97, #98).
   -- Every metavariable allocated under this binder has it in its spine; zonking first removes solved
   -- metavariable spines so `scanVarUsage` judges actual uses of `x` in the elaborated term rather
-  -- than raw metavariable allocation (`st1` and `dctx` stay in the signature because pinned theorems (#100)
+  -- than raw metavariable allocation (`st1`, `dctx` and `decl` stay in the signature because pinned theorems (#100)
   -- name them).
-  let _ := (st1, dctx)
+  let _ := (st1, dctx, decl)
   let zk (t : ETm) : ETm := match zonk fuel st2 t with | .ok z => z | .outOfFuel => t
   let AZ := zk A'
   let eValZ := zk eVal'
@@ -907,20 +909,17 @@ def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : Li
     !AZ.hasAnyMeta && !bodyTyZ.hasAnyMeta &&
     usesInTy == 0 && !uBody.depUse && synthTyClean
   if (uses != 1 || (bodyZ.runsAgain 0 && !eValZ.isWorkFree)) && canBeta then
-    let piNm := pickFreshGenName freshMotiveName lctx globals [decl]
-    (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit piNm A' bodyTy)) eVal', retTy)
+    (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit (letName size) A' bodyTy)) eVal', retTy)
   else
     let substVal := if annotated then .binOp .ann eValZ AZ else eValZ
     (bodyZ.tsubst1 0 substVal, retTy)
 
 /-- The tail of a `.letIn` whose source body never names `x` (issue #395): the annotated β-redex
-    `((fun (x : A') => body') : Pi (piNm : A') -> bodyTy) eVal'` and the type `finishLetIn` would
+    `((fun (x : A') => body') : Pi (_ln : A') -> bodyTy) eVal'` and the type `finishLetIn` would
     return. Substituting instead would drop the value, and the validator would then find no rule
     for the `let`: its zeta rule needs a use of `x`. The kernel still checks the value at `A'`. -/
-def unusedLetRedex (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name)
-    (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) : ETm × ETm :=
-  let piNm := pickFreshGenName freshMotiveName lctx globals [decl]
-  (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit piNm A' bodyTy)) eVal',
+def unusedLetRedex (x : Name) (size : Nat) (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) : ETm × ETm :=
+  (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit (letName size) A' bodyTy)) eVal',
     expected?.getD (bodyTy.tsubst1 0 eVal'))
 
 /-- The state for elaborating an expression marked with the position `sp`, under the dimensions `dctx`. -/
@@ -2320,10 +2319,10 @@ mutual
             -- not asked here (issue #395).
             let (tm, retTy) :=
               if surfaceVarFree x body then
-                finishLetIn env.fuel st1 st2 dctx lctx env.globals env.decl x ty?.isSome
+                finishLetIn env.fuel st1 st2 dctx lctx env.globals env.decl x ty?.isSome e.size
                   (zk A') (zk eVal') (zk body') (zk bodyTy) expected?
               else
-                unusedLetRedex lctx env.globals env.decl x (zk A') (zk eVal') (zk body') (zk bodyTy)
+                unusedLetRedex x e.size (zk A') (zk eVal') (zk body') (zk bodyTy)
                   expected?
             .ok (st2, tm, retTy)
         -- Surface `match ... (return (x. C))? with ... end` across all 6 inductive/HIT types (M5.3)

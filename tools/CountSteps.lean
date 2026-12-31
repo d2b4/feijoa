@@ -19,7 +19,7 @@ says how the bounds are used, and what they leave out.
 
 **What counts.** One step for each call of `f`, plus the steps of every call in its body, as if each
 argument and each `let` were evaluated before it is used. Only the branch that `if`, `match`, `&&` or `||` takes counts.
-Building or taking apart a constructor and the operations in `freeOps` take no step of their own.
+Building or taking apart a constructor and the operations in `freeOps` take no step of their own, and nor does the number of a constructor (`ctorIdx`).
 Proofs and types take none, since they do not run.
 
 **Functions as arguments.** If `f` takes a function `g`, then `f.steps` takes `g_steps` after it, the
@@ -49,7 +49,12 @@ def freeOps : NameSet := .ofList [
   ``Nat.pred, ``Nat.beq, ``Nat.ble, ``Nat.max, ``Nat.min,
   ``Nat.decEq, ``Nat.decLt, ``Nat.decLe, ``instDecidableEqNat, ``instDecidableEqBool, ``Bool.decEq,
   ``Bool.not, ``not, ``Fin.val, ``HEq, ``Eq.refl, ``Array.size, ``Array.getInternal, ``Array.get!Internal,
-  ``instDecidableNot, ``instDecidableEqFin]
+  ``instDecidableNot, ``instDecidableEqFin, ``Char.toNat]
+
+/-- `n` gives the number of the constructor of a value, which takes no step either. -/
+def isCtorIdx (env : Environment) : Name → Bool
+  | .str ind s => s == "ctorIdx" && env.contains (.str ind "casesOn")
+  | _ => false
 
 def stepsName (n : Name) : Name := n ++ `steps
 
@@ -169,7 +174,7 @@ partial def callOf (e : Expr) (n : Name) (args : Array Expr) : CountM Expr := do
     let lvls := e.getAppFn.constLevels!
     let as ← countedArgs (.ofConstName n) (info.type.instantiateLevelParams info.levelParams lvls) args
     return plus (← costArgs args) (mkAppN (.const (stepsName n) lvls) as)
-  if env.isConstructor n || freeOps.contains n || (← isTypeFormer n) then return ← costArgs args
+  if env.isConstructor n || freeOps.contains n || isCtorIdx env n || (← isTypeFormer n) then return ← costArgs args
   if let some p ← getProjectionFnInfo? n then
     if p.fromClass then
       if let some e' ← withDefault <| unfoldProj? e then return ← cost e'
