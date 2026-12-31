@@ -203,3 +203,4 @@ import Analysis.AbsoluteSeries
 import Analysis.Derivatives
 import Analysis.ChainRule
 import Analysis.Rolle
+import Analysis.MonotoneInverse
