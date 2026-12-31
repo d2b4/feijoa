@@ -1,5 +1,6 @@
 import Feijoa
 import Feijoa.Cost.Size
+import Feijoa.Cost.CountedRun
 import Feijoa.Cost.FailedTerms
 import Feijoa.Cost.Steps
 import Feijoa.Cost.ElabLet
@@ -1021,6 +1022,9 @@ example : ∀ {ρ ρ_steps : Nat → Nat} {w : Nat}, (∀ x, ρ_steps x ≤ w) �
     Tm.renumber.steps ρ ρ_steps k (m := m) t ≤ (w + 3) * t.size :=
   @Feijoa.Syntax.Tm.renumber_steps_le
 
+example : ∀ (k : Nat) {d n : Nat} (t : Tm d n), Tm.shape.steps k t ≤ 3 * k + 2 :=
+  @Feijoa.Syntax.Tm.shape_steps_le
+
 example : ∀ {d n : Nat} (t : Tm d n), Tm.waits.steps t ≤ t.size :=
   @Feijoa.Syntax.Tm.waits_steps_le
 
@@ -1052,6 +1056,49 @@ example : ∀ {n : Nat} (Γ : Ctx 0 n) (k x used : Nat),
 
 example : ∀ (e : Feijoa.Extract.ExtractErr), Feijoa.Extract.ExtractErr.reason.steps e ≤ e.depth + 1 :=
   @Feijoa.Extract.ExtractErr.reason_steps_le
+
+-- and for the functions around the one that counts a program's steps (ADR-33).
+example : ∀ (A : Feijoa.Extract.IRTy), Feijoa.Extract.IRTy.counted.steps A ≤ sizeOf A :=
+  @Feijoa.Extract.IRTy.counted_steps_le
+
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (m : Feijoa.Extract.IRMem Γ A)
+    (ρ : Feijoa.Extract.EnvC Γ), Feijoa.Extract.EnvC.get.steps m ρ ≤ Γ.length :=
+  @Feijoa.Extract.EnvC.get_steps_le
+
+example : ∀ (fuel a n c : Nat), Feijoa.Extract.natPowLoopC.steps fuel a n c ≤ Nat.log2 n + 2 :=
+  @Feijoa.Extract.natPowLoopC_steps_le
+
+example : ∀ {α : Type} {s : Nat → α → Feijoa.Extract.Counted α} {s_steps : Nat → α → Nat → Nat} {w : Nat},
+    (∀ i acc c, s_steps i acc c ≤ w) → ∀ (rem k : Nat) (acc : α) (c : Nat),
+    Feijoa.Extract.natFoldLoopC.steps s s_steps rem k acc c ≤ rem * (w + 1) + 1 :=
+  @Feijoa.Extract.natFoldLoopC_steps_le
+
+example : ∀ {α β : Type} {f : α → List α → β → Feijoa.Extract.Counted β}
+    {f_steps : α → List α → β → Nat → Nat} {w : Nat}, (∀ h t acc c, f_steps h t acc c ≤ w) →
+    ∀ (l : List (α × List α)) (acc : β) (c : Nat),
+    Feijoa.Extract.listFoldLoopC.steps f f_steps l acc c ≤ l.length * (w + 1) + 1 :=
+  @Feijoa.Extract.listFoldLoopC_steps_le
+
+example : ∀ (D : Feijoa.Extract.DataTy) (v : Feijoa.Extract.HostTy D),
+    Feijoa.Extract.DataTy.toCounted.steps D v ≤ 2 * D.valueSize v :=
+  @Feijoa.Extract.DataTy.toCounted_steps_le
+
+example : ∀ (D : Feijoa.Extract.DataTy) (v : D.toIR.denoteC),
+    Feijoa.Extract.DataTy.ofCounted.steps D v ≤ 2 * D.valueSize (D.ofCounted v) :=
+  @Feijoa.Extract.DataTy.ofCounted_steps_le
+
+-- Issue #697: the two numbers that are compared first never hide a term that failed before.
+example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
+    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Ty 0 m)),
+    Feijoa.Extract.problem Γ t e = Feijoa.Extract.problem Δ u e' →
+    (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
+  @Feijoa.Extract.Failed.why?_inTerm
+
+example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
+    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Ty 0 m)),
+    ((err.failed tr).why? Δ u e').isSome = true →
+    (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
+  @Feijoa.Extract.Failed.why?_inTerm_of_isSome
 
 end
 
@@ -1338,6 +1385,7 @@ example :
 #print axioms Feijoa.Syntax.Tm.fold_steps_le
 #print axioms Feijoa.Syntax.Ty.renumber_steps_le
 #print axioms Feijoa.Syntax.Tm.renumber_steps_le
+#print axioms Feijoa.Syntax.Tm.shape_steps_le
 #print axioms Feijoa.Syntax.Tm.waits_steps_le
 #print axioms Feijoa.Syntax.Tm.callee?_steps_le
 #print axioms Feijoa.Syntax.Tm.args_steps_le
@@ -1347,6 +1395,15 @@ example :
 #print axioms Feijoa.Syntax.Ctx.lookupFastAux_steps_le
 #print axioms Feijoa.Extract.usedFrom_steps_le
 #print axioms Feijoa.Extract.ExtractErr.reason_steps_le
+#print axioms Feijoa.Extract.IRTy.counted_steps_le
+#print axioms Feijoa.Extract.EnvC.get_steps_le
+#print axioms Feijoa.Extract.natPowLoopC_steps_le
+#print axioms Feijoa.Extract.natFoldLoopC_steps_le
+#print axioms Feijoa.Extract.listFoldLoopC_steps_le
+#print axioms Feijoa.Extract.DataTy.toCounted_steps_le
+#print axioms Feijoa.Extract.DataTy.ofCounted_steps_le
+#print axioms Feijoa.Extract.Failed.why?_inTerm
+#print axioms Feijoa.Extract.Failed.why?_inTerm_of_isSome
 #print axioms Feijoa.Frontend.Surface.zonk_ok_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked
@@ -3342,6 +3399,21 @@ example :
   @Feijoa.CLI.runExtracted_ok
 
 #print axioms Feijoa.CLI.runExtracted_ok
+
+-- ADR-33: `feijoa extract --run --steps` succeeds and fails as `--run` does and has the same result,
+-- and the count beside it is that of `IRExpr.runSteps` on the decoded arguments.
+example :
+    ∀ {α ε : Type} (progOf : α → Feijoa.Extract.ExtractedProg) (r : Except ε α) (input : List Char),
+      (Feijoa.CLI.runExtractedSteps progOf r input).map (fun o => (o.1, o.2.1)) =
+        Feijoa.CLI.runExtracted progOf r input ∧
+      ∀ {out : α} {s : List Char} {n : Nat},
+        Feijoa.CLI.runExtractedSteps progOf r input = .ok (out, s, n) →
+        ∃ vals : Feijoa.Extract.HostArgs (progOf out).sig.inputs,
+          Feijoa.Extract.decodeArgsChars (progOf out).sig.inputs input = .ok vals ∧
+          n = ((progOf out).ir.runSteps (progOf out).sig vals).1 :=
+  @Feijoa.CLI.runExtractedSteps_eq
+
+#print axioms Feijoa.CLI.runExtractedSteps_eq
 
 -- Issue #411: the pure part of every extracted program's `main`. The emitted `main` is one call to
 -- `exportedMain` (`Runtime.lean`, embedded verbatim), which runs `runExportedChars` on `exportSig`

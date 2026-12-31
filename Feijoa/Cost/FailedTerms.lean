@@ -9,11 +9,12 @@ The extractor remembers the terms that it could not translate, and looks up each
 runs, counted as in `Feijoa.Cost.Steps`:
 
 - `{Ty,Tm}.fold_steps_le`: a hash or a set of free variables takes at most `5 * size` steps, where
-  what the `Fold` does at one node counts as one step. A hash looks up the number of a variable there
-  (`placeIn_steps_le`);
+  what the `Fold` does at one node counts as one step;
+- `Tm.shape_steps_le`: the number that is compared before the hash takes at most `3 * k + 2` steps, where `k`
+  is the most nodes that it may read. `shapeDigit` uses 64, so this does not grow with the term;
 - `{Ty,Tm}.renumber_steps_le`: numbering the variables again takes at most `(w + 3) * size` steps, where
   `w` bounds the steps for one variable;
-- `placeIn_steps_le`: finding a variable takes at most one step for each entry of the list, and one more;
+- `placeIn_steps_le`: finding the new number of a variable takes at most one step for each entry of the list, and one more;
 - `FailedTerms.add_steps_le`, `FailedTerms.find?_steps_le`: adding or finding a term follows one path in
   the tree, so its steps are bounded by the height of the tree, however many terms it has;
 - `Ctx.lookupFastAux_steps_le`: looking up the type of a variable takes one shift and at most one step for
@@ -26,6 +27,9 @@ runs, counted as in `Feijoa.Cost.Steps`:
 
 A set of variables is one number with a binary digit for each variable in scope, and an operation on it counts
 as one step, though it takes the machine one word for every 64 variables.
+
+The size of a term counts a part that the term shares once for each place where it is used. So these bounds
+do not rule out a lookup that is slow for a term that is small in memory (#698).
 
 How many terms are looked up is not bounded here (#690).
 -/
@@ -91,10 +95,23 @@ theorem Tm.renumber_steps_le {ρ ρ_steps : Nat → Nat} {w : Nat} (hw : ∀ x, 
 
 /-! ## The function and the arguments of a call -/
 
-count_steps Tm.waits Tm.callee? Tm.args
+count_steps Tm.ctorIdx Tm.shape Tm.waits Tm.callee? Tm.args
 
 local macro "head_node" : tactic => `(tactic|
   first | exact True.intro | (unfold_steps; simp only [Tm.size]; use_bounds []; omega))
+
+/-- The number for the head of a call and the kinds of its arguments is found in at most `3 * k + 2` steps, however large
+    the term is. -/
+theorem Tm.shape_steps_le : ∀ (k : Nat) {d n : Nat} (t : Tm d n), shape.steps k t ≤ 3 * k + 2 := by
+  have hc : ∀ {d n : Nat} (t : Tm d n), ctorIdx.steps t ≤ 1 := by intro d n t; cases t <;> exact Nat.le_refl _
+  intro k
+  induction k with
+  | zero => intro d n t; cases t <;> (try rename_i op _ _; cases op) <;> (unfold_steps; use_bounds [hc]; omega)
+  | succ k ih =>
+      intro d n t
+      cases t
+      case binOp op _ _ => cases op <;> (unfold_steps; use_bounds [hc, ih]; omega)
+      all_goals (unfold_steps; (try simp only [TmUnOp.ctorIdx.steps]); use_bounds [hc, ih]; omega)
 
 /-- Whether a term waits for a variable is found in at most one step for each node. -/
 theorem Tm.waits_steps_le {d n : Nat} (t : Tm d n) : waits.steps t ≤ t.size := by

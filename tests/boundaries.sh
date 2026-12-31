@@ -2770,7 +2770,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity, Q and #503"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, D17, D18, #409 (with a ceiling a slot), extract --stats ladders for arity, Q and #503"
 # Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
@@ -2946,7 +2946,8 @@ assert stats_of(missing, expect=1)["code"] == "MISSING_MODULE"
 
 # 3. Ladders. Each workload runs at N, 2N and 4N (issue #365). It fails if either doubling ratio
 # exceeds 1.25 * 2^p, or if the exponent rises: log2 of the second ratio exceeds log2 of the first by
-# more than RISE. A polynomial's ratio climbs towards 2^degree from below as lower-order terms fade
+# more than RISE (tests/growth.py). A polynomial's ratio climbs towards 2^degree from below as lower-order
+# terms fade
 # (by at most 0.40 in log2 on these workloads at the pinned N), while a 2^n term doubles its log2 at
 # every doubling, so a point at 4N exposes growth that a ratio bound at N alone hides. The bounds are
 # empirical ceilings at the pinned N, not the workloads' degrees: #97 and #98 grow at least cubically
@@ -2959,10 +2960,10 @@ assert stats_of(missing, expect=1)["code"] == "MISSING_MODULE"
 # motive's type alone does (each Path Nat n n looks n up through the context); while the checker built
 # truncSqTy, quotEqTy and quotSetTy with closures, n = 10 to 20 went 31,314 -> 2,169,758 (truncRec)
 # and 75,405 -> 8,551,956 (quotRec).
-import math
 from concurrent.futures import ThreadPoolExecutor
 
-RISE = 0.5
+sys.path.insert(0, "tests")
+from growth import ladder_failure
 
 def allocations(name, wl, n):
     src, args, expect = wl(n)
@@ -2970,19 +2971,6 @@ def allocations(name, wl, n):
     if expect == 1:
         assert out["code"] == "TYPE_MISMATCH", out
     return out["stats"]["allocations"]
-
-def ladder_failure(name, counts, p):
-    """Why the counts at N, 2N, 4N break the case's bound 1.25 * 2^p or rise in exponent, or None."""
-    (n, a1), (_, a2), (_, a4) = counts
-    bound = 1.25 * 2 ** p
-    for lo, hi, x, y in ((f"N={n}", "2N", a1, a2), ("2N", "4N", a2, a4)):
-        if y > bound * x:
-            return f"{name}: ratio {y / x:.2f} from {lo} to {hi} exceeds the bound {bound} ({x} -> {y})"
-    rise = math.log2(a4 / a2) - math.log2(a2 / a1)
-    if rise > RISE:
-        return (f"{name}: rising exponent, log2 of the ratio grew by {rise:.2f} > {RISE} "
-                f"({a2 / a1:.2f} then {a4 / a2:.2f}; {a1} -> {a2} -> {a4})")
-    return None
 
 def ladder(name, wl, n, p):
     return ladder_failure(name, [(n * k, allocations(name, wl, n * k)) for k in (1, 2, 4)], p)
@@ -3118,6 +3106,78 @@ assert why is None, why
 per_slot = (inst[3] - inst[1]) / 48
 assert per_slot <= INST_SLOT_CEILING, \
     f"instance slots (#409): {per_slot:.0f} allocations a slot from 16 to 64 slots exceeds {INST_SLOT_CEILING} ({inst})"
+PY
+
+echo "  -> [#697] Looking up failed terms costs little: two searches over finite types, and a long chain of successors"
+# Reads lib/.
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import json, pathlib, resource, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2]) / "u697"
+scratch.mkdir()
+
+def run(command, name, src, *args):
+    """The report of `feijoa`, and its processor time."""
+    path = scratch / f"{name}.fj"
+    path.write_text(f"module {name}\n{src}")
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    r = subprocess.run([feijoa, command, "--json", "--stats", "--root", "lib", "--fuel", "1000000000", str(path), *args],
+                       capture_output=True, text=True, timeout=240)
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    assert r.returncode == 0, (command, name, r.returncode, r.stderr[-500:])
+    return json.loads(r.stdout), after.ru_utime - before.ru_utime
+
+def extract(name, src):
+    return run("extract", name, src, "--entry", f"{name}.e", "--output", str(scratch / f"{name}.lean"))
+
+ANY = """import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+def anyFin (n : Nat) : (Fin n -> Bool) -> Bool :=
+  match n return (k. (Fin k -> Bool) -> Bool) with
+  | zero => fun p => false
+  | succ m => fun p => match p (inr tt) with | true => true | false => anyFin m (fun x => p (inl x)) end
+  end
+"""
+
+# Once a term has failed, the extractor looks up every term before it tries it. The lookup read the types of
+# all variables that the term needs, so a search over all pairs of `Fin 100` cost 30.4M allocations. It costs
+# 21.9M now, and cost 21.5M before failed terms were remembered.
+SEARCH = ANY + """def around (n : Nat) : (Fin n -> Fin n -> Bool) -> Nat :=
+  match n return (k. (Fin k -> Fin k -> Bool) -> Nat) with
+  | zero => fun r => 0
+  | succ m => fun r => add (match anyFin m (fun x => r (inl x) (inr tt)) with | true => 0 | false => 1 end)
+      (around m (fun x y => r (inl x) (inl y)))
+  end
+def e : Nat := around 100 (fun x y => true)
+"""
+report, _ = extract("XSearch", SEARCH)
+assert report["stats"]["allocations"] <= 25_000_000, ("search", report["stats"])
+
+# The lookup also visited a part that a term shares once for each way to reach it. That allocates nothing, so
+# this compares the processor time with the time to check the file. Here the first 21 values of a sequence in
+# `Fin 20` are searched for one that repeats. That took 26 times as long as the check, and takes 3 times now.
+REPEATS = """import Hierarchy.Fin
+import Hierarchy.FinSegments
+import Combinatorics.FiniteType
+import Combinatorics.FiniteInjSurj
+def repeated_in (n : Nat) : Nat :=
+  fst (@finite_enumeration_repeats.{0} (Fin (succ n)) finite_fin (fun k => @fin_nat n k))
+def e : Nat := repeated_in 19
+"""
+checked, extracted = run("check", "XRepeats", REPEATS)[1], extract("XRepeats", REPEATS)[1]
+assert extracted <= 12 * checked, ("repeats", checked, extracted)
+
+# Every part of a term is looked up, so a lookup must not visit the whole term. The first repair did for a
+# chain of successors, and then 20,000 of them took 10 to 40 times as long as the check. They take as long as
+# the check now. `anyFin` makes a term fail in the second program, and none fails in the first.
+N = 20000
+chain = "succ (" * N + "x" + ")" * N
+for name, src in (("XChain", f"def e (x : Nat) : Nat := {chain}\n"),
+                  ("XChainAfter", ANY + "def e (x : Nat) : Nat := add (match anyFin 3 (fun y => true) with "
+                                        f"| true => x | false => 0 end) ({chain})\n")):
+    checked, extracted = run("check", name, src)[1], extract(name, src)[1]
+    assert extracted <= 5 * checked, (name, checked, extracted)
 PY
 
 echo "  -> Object files in the agent server: they spare elaboration if this program made them"

@@ -14,3 +14,4 @@ import FeijoaTests.LSP
 import FeijoaTests.Sha256
 import FeijoaTests.AuditFixtures
 import FeijoaTests.CountSteps
+import FeijoaTests.Steps

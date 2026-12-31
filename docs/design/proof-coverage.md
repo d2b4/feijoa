@@ -209,17 +209,17 @@ Modules: `Feijoa.Extract.CoreIR`, `Feijoa.Extract.Reduce`, `Feijoa.Extract.Resid
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Extract.extract_sound`, `CLI.extractSurfaceFromFiles_sound`, `Bridge.extractSurfaceFromFiles_semantic_adequacy` | `FeijoaTests/Extract.lean`, `tests/extraction.sh` | – |
 | Accepts | Tested | – | `tests/extraction.sh` | No class of programs is stated that always extracts ([#648](https://github.com/d2b4/feijoa/issues/648), [#555](https://github.com/d2b4/feijoa/issues/555), [#508](https://github.com/d2b4/feijoa/issues/508)) |
-| Fast | Partly | `Syntax.Tm.fold_steps_le`, `Extract.usedFrom_steps_le`, `Extract.FailedTerms.find?_steps_le`, `Extract.FailedTerms.add_steps_le`, `Syntax.Tm.renumber_steps_le` | `tests/extraction.sh` | Looking up a term that failed before is bounded. How often a term is tried is not ([#690](https://github.com/d2b4/feijoa/issues/690)), nor are the other passes ([#669](https://github.com/d2b4/feijoa/issues/669)). Known slowdowns: [#616](https://github.com/d2b4/feijoa/issues/616), [#636](https://github.com/d2b4/feijoa/issues/636), [#664](https://github.com/d2b4/feijoa/issues/664), [#679](https://github.com/d2b4/feijoa/issues/679) |
+| Fast | Partly | `Syntax.Tm.fold_steps_le`, `Extract.usedFrom_steps_le`, `Extract.FailedTerms.find?_steps_le`, `Extract.FailedTerms.add_steps_le`, `Syntax.Tm.renumber_steps_le`, `Syntax.Tm.shape_steps_le` | `tests/extraction.sh`, `tests/boundaries.sh` | Looking up a term that failed before is bounded in the size of the term, which counts shared parts each time, so a lookup can still take exponential time ([#698](https://github.com/d2b4/feijoa/issues/698)). How often a term is tried is not ([#690](https://github.com/d2b4/feijoa/issues/690)), nor are the other passes ([#669](https://github.com/d2b4/feijoa/issues/669)). Known slowdowns: [#616](https://github.com/d2b4/feijoa/issues/616), [#636](https://github.com/d2b4/feijoa/issues/636), [#664](https://github.com/d2b4/feijoa/issues/664), [#679](https://github.com/d2b4/feijoa/issues/679) |
 
 ### Running and printing programs
 
-Modules: `Feijoa.Extract.Runtime`, `Feijoa.Extract.RunExported`, `Feijoa.Extract.EmitLean`
+Modules: `Feijoa.Extract.Runtime`, `Feijoa.Extract.RunExported`, `Feijoa.Extract.EmitLean`, `Feijoa.Extract.CoreIR.Steps`
 
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
-| Right | Partly | `CLI.runExtracted_extractSurfaceFromFiles_sound`, `Extract.decodeArgsChars_encodeArgsChars`, `Extract.emitIRExpr_eq_spec` | `tests/extraction.sh` | Accepted: `--run` is proved, and the printed Lean and its compiler are only tested, and [another document](native-tcb.md) weighs the ways to trust less. Printed Lean has failed to compile twice (#562, #591) |
-| Accepts | Partly | `Extract.runExportedChars_ok`, `Extract.runExportedChars_error` | `tests/extraction.sh` | A long loop runs out of stack ([#627](https://github.com/d2b4/feijoa/issues/627)) |
-| Fast | Open | – | `tests/extraction.sh` | No bound yet for the printer and the JSON reader ([#669](https://github.com/d2b4/feijoa/issues/669)). The cost of the programs themselves is [another matter](program-cost.md) |
+| Right | Partly | `CLI.runExtracted_extractSurfaceFromFiles_sound`, `Extract.decodeArgsChars_encodeArgsChars`, `Extract.emitIRExpr_eq_spec`, `CLI.runExtractedSteps_eq` | `tests/extraction.sh`, `FeijoaTests/Steps.lean` | Accepted: `--run` is proved, and the printed Lean and its compiler are only tested, and [another document](native-tcb.md) weighs the ways to trust less. Printed Lean has failed to compile twice (#562, #591). What counts as a step under `--steps` is a definition, compared with counts made by hand |
+| Accepts | Partly | `Extract.runExportedChars_ok`, `Extract.runExportedChars_error` | `tests/extraction.sh`, `tests/steps.py` | A long recursion can run out of stack ([which ones](../guide.md#running-an-entry-without-compiling-it---run), [#627](https://github.com/d2b4/feijoa/issues/627)) |
+| Fast | Partly | `Extract.natFoldLoopC_steps_le`, `Extract.DataTy.toCounted_steps_le` | `tests/extraction.sh`, `tests/steps.py` | The simple loops of `--steps` and its passing of arguments are bounded. No bound yet for the printer and the JSON reader ([#669](https://github.com/d2b4/feijoa/issues/669)). The cost of the programs themselves is [another matter](program-cost.md) |
 
 ### Reports and messages
 

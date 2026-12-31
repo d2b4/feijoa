@@ -1,0 +1,13 @@
+module MatrixExamples.Product
+-- The product of two matrices of natural numbers as a program. A matrix is the list of its rows, and `k` is
+-- the length of the second matrix's rows. `product_correct` ties it to `matrix_mult` of lib/.
+import Foundations.Prelude
+import Foundations.Naturals
+import Algebra.Matrix
+import Programs.MatrixProduct
+
+def product (k : Nat) (M B : List (List Nat)) : List (List Nat) := rows_product add mul 0 k M B
+
+theorem product_correct (m n k : Nat) (M : matrix.{0} Nat m n) (B : matrix.{0} Nat n k) :
+    product k (rows m n M) (rows n k B) = rows m k (matrix_mult add mul 0 m n k M B) :=
+  rows_product_correct add mul 0 m n k M B

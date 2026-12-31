@@ -1,6 +1,6 @@
 # ADR-33: A program's cost is the steps of its extracted form
 
-- **Status:** Working decision, 2026-12-30. The project's agents decided it on the merits, in the pull request that adds the [proposal](../design/program-cost.md). The owner had asked on 2026-12-30 for a way to prove the efficiency of programs, as a facility that applies to users' own programs. The owner has not reviewed the decision itself. Nothing is built yet.
+- **Status:** Working decision, 2026-12-30. The project's agents decided it on the merits, in the pull request that adds the [proposal](../design/program-cost.md). The owner had asked on 2026-12-30 for a way to prove the efficiency of programs, as a facility that applies to users' own programs. The owner has not reviewed the decision itself. The count of point 1 is built (`feijoa extract --run --steps`), and the rest is not.
 - **Decision:**
   1. **The unit.** The cost of a program is the number of steps of the `CoreIR` program that the extractor prints: one for each operation that runs and one for each turn of a loop. The size of numbers is a separate claim. An operation counts as one step only if its result has at most one digit more than its inputs together.
   2. **The proof.** Feijoa generates, from that `CoreIR` program, a Feijoa function that returns the steps with the result. The author proves a bound on it, in terms of the size of the input. Authors write no counting into their programs.

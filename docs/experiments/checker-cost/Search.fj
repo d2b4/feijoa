@@ -1,0 +1,18 @@
+module Search
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+def anyFin (n : Nat) : (Fin n -> Bool) -> Bool :=
+  match n return (k. (Fin k -> Bool) -> Bool) with
+  | zero => fun p => false
+  | succ m => fun p => match p (inr tt) with | true => true | false => anyFin m (fun x => p (inl x)) end
+  end
+def around (n : Nat) : (Fin n -> Fin n -> Bool) -> Nat :=
+  match n return (k. (Fin k -> Fin k -> Bool) -> Nat) with
+  | zero => fun r => 0
+  | succ m => fun r => add (match anyFin m (fun x => r (inl x) (inr tt)) with | true => 0 | false => 1 end)
+      (around m (fun x y => r (inl x) (inl y)))
+  end
+def s_50 : Nat := around 50 (fun x y => true)
+def s_100 : Nat := around 100 (fun x y => true)
+def s_200 : Nat := around 200 (fun x y => true)

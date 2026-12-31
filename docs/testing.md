@@ -75,16 +75,31 @@ bash scripts/bench.sh              # reproducible CLI check, native C, and hot-l
 
 The cases are the check workloads of #97, #98, #152, #249, #258, #301, #412, #493, D17, D18 and #409, and three extraction workloads: #18's type family of arity `n`, an entry that compares a sum of `n` rationals, and the winding number of `n` loops (#503). Checking the arity file is about 98% of its extraction count, so that ladder counts `extract` minus `check` on the same file; a planted quadratic extractor cost on top of it must fail. The rational entry's imports cost about 19.5 million allocations at any `n`, so its ladder counts the allocations above `n = 0`. The ladder for the winding number does the same. Three negative controls make sure the rule fails for its stated reason: D10's `blow n` must grow more than fiftyfold from `n = 8` to `16`; a planted quadratic declared linear (`p = 1`) passes the old `N`-vs-`2N` check at `N = 32` and must fail on its `2N`-to-`4N` ratio; and `blow` at `n = 3, 6, 12` declared with `p = 5` stays under that bound and must fail for its rising exponent. #409's workload, one declaration with `n` instance slots, grows linearly before and after its fix, so besides its ladder it has a ceiling on the allocations a slot costs, which the search before the fix exceeds about threefold ([research log](research-log/2026-12-20-instance-search-profile.md)).
 
+The `[#697]` block beside it guards the lookup of terms that could not be translated. One of its programs has a ceiling on allocations. The other three compare the processor time of `feijoa extract` with that of `feijoa check` on the same file, because visiting a term again allocates nothing. Those times vary from run to run, so the limits are 2 to 5 times what the programs take.
+
 To add a case, write a generator `n -> (source, flags, exit code)` beside the others, measure it at `N`, `2N` and `4N`, and pick `p` so that both ratios sit under `1.25 · 2^p` with room left. Choose `N` large enough that a fixed cost such as library imports does not hide the growth, or subtract the count at size `0` as the rational case does. Run the block alone while editing:
 
 ```sh
 bash tests/boundaries.sh --filter '#125'
+bash tests/boundaries.sh --filter '[#697]'            # what a lookup of failed terms costs
 bash tests/extraction.sh --filter 'extract --stats'   # the extract --stats schema test
 ```
 
 These run under Bazel, which exits with `3` for any failed test, also for a `--filter` that matches no section.
 
 On 2026-12-17 the block took about 3 s, up from 0.5 s with two points per case. Most of the difference is the four rational extractions, which run in parallel. Measurements: [research log](research-log/2026-12-17-allocation-ladders.md).
+
+### Step ladders (ADR-33)
+
+`//:steps_test` runs [`tests/steps.py`](../tests/steps.py), which counts the steps of fourteen extracted programs with `feijoa extract --run --steps`, each at `N`, `2N` and `4N`. A program fails by the rule for the allocation ladders above, or when it takes more steps for each unit of `N^p` than its ceiling, about a quarter above the count when the ceiling was set. The ceiling is there because twice the steps at every size passes the first rule. Negative controls: a list reversed in quadratic time and declared linear, and a program with twice its steps.
+
+When a change to the extractor breaks a ceiling, find out why the program takes more steps before you raise it. When a change makes a program take much less, lower its ceiling. To add a program, put it in `examples/surface/StepCounts.fj` or use one from another example, and add a line to `CASES`. It takes about 5 s:
+
+```sh
+python3 tests/steps.py .bazel/bin/bin/feijoa
+```
+
+`FeijoaTests/Steps.lean` compares the count of each kind of expression with one made by hand. A new kind of `CoreIR` expression or loop in `Runtime.lean` needs a case in `Feijoa/Extract/CoreIR/Steps.lean` and a line there.
 
 ### On GitHub Actions
 
