@@ -1,0 +1,97 @@
+-- Origin: written for Feijoa in milestone M12.13. Induction on the integers by steps of one, and the
+-- iteration of an equivalence an integer number of times, which Quince's `Algebra/IntPower.v` takes
+-- from Coq-HoTT's `Spaces.Int` (`Int_ind`, `int_iter`, `int_iter_succ_l`, `int_iter_pred_l` and
+-- `int_iter_add`). Coq-HoTT iterates a map with an `IsEquiv` instance; here the equivalence is one
+-- argument.
+
+module Foundations.IntIteration
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Naturals
+import Foundations.Integers
+
+-- 1. Induction by steps of one, up from zero and down from zero
+
+def int_ind_pos.{u} (P : Int -> U u) (h0 : P int_zero)
+    (hs : Pi (n : Nat) -> P (int_of_nat n) -> P (int_succ (int_of_nat n))) (n : Nat) : P (posS n) :=
+  match n return (k. P (posS k)) with
+  | zero => hs 0 h0
+  | succ k => hs (succ k) (int_ind_pos.{u} P h0 hs k)
+  end
+
+def int_ind_neg.{u} (P : Int -> U u) (h0 : P int_zero)
+    (hp : Pi (n : Nat) -> P (int_neg (int_of_nat n)) -> P (int_pred (int_neg (int_of_nat n)))) (n : Nat) :
+    P (negS n) :=
+  match n return (k. P (negS k)) with
+  | zero => hp 0 h0
+  | succ k => hp (succ k) (int_ind_neg.{u} P h0 hp k)
+  end
+
+def Int_ind.{u} (P : Int -> U u) (h0 : P int_zero)
+    (hs : Pi (n : Nat) -> P (int_of_nat n) -> P (int_succ (int_of_nat n)))
+    (hp : Pi (n : Nat) -> P (int_neg (int_of_nat n)) -> P (int_pred (int_neg (int_of_nat n)))) (z : Int) : P z :=
+  match z return (w. P w) with
+  | inl n => int_ind_neg.{u} P h0 hp n
+  | inr u =>
+      match u return (w. P (inr w)) with
+      | inl t => h0
+      | inr n => int_ind_pos.{u} P h0 hs n
+      end
+  end
+
+-- 2. Iterating an equivalence
+
+def int_iter.{u} {A : U u} (e : Equiv.{u, u} A A) (z : Int) (x : A) : A :=
+  match z with
+  | inl n => nat_iter.{u} (succ n) (equivInv e) x
+  | inr u =>
+      match u with
+      | inl t => x
+      | inr n => nat_iter.{u} (succ n) (equivFun e) x
+      end
+  end
+
+theorem int_iter_succ_l.{u} {A : U u} (e : Equiv.{u, u} A A) (z : Int) (x : A) :
+    int_iter e (int_succ z) x = equivFun e (int_iter e z x) :=
+  match z with
+  | inl n =>
+      match n with
+      | zero => sym (equivSec e x)
+      | succ k => sym (equivSec e (nat_iter.{u} (succ k) (equivInv e) x))
+      end
+  | inr u =>
+      match u with
+      | inl t => <i> equivFun e x
+      | inr n => <i> nat_iter.{u} (succ (succ n)) (equivFun e) x
+      end
+  end
+
+theorem int_iter_pred_l.{u} {A : U u} (e : Equiv.{u, u} A A) (z : Int) (x : A) :
+    int_iter e (int_pred z) x = equivInv e (int_iter e z x) :=
+  match z with
+  | inl n => <i> nat_iter.{u} (succ (succ n)) (equivInv e) x
+  | inr u =>
+      match u with
+      | inl t => <i> equivInv e x
+      | inr n =>
+          match n with
+          | zero => sym (equivRet e x)
+          | succ k => sym (equivRet e (nat_iter.{u} (succ k) (equivFun e) x))
+          end
+      end
+  end
+
+theorem int_iter_add.{u} {A : U u} (e : Equiv.{u, u} A A) (m n : Int) (x : A) :
+    int_iter e (int_add m n) x = int_iter e m (int_iter e n x) :=
+  Int_ind.{u} (fun w => int_iter e (int_add w n) x = int_iter e w (int_iter e n x))
+    (<i> int_iter e n x)
+    (fun k IH =>
+      trans (ap (fun w => int_iter e w x) (int_add_succ_l (int_of_nat k) n))
+        (trans (int_iter_succ_l e (int_add (int_of_nat k) n) x)
+          (trans (ap (equivFun e) IH) (sym (int_iter_succ_l e (int_of_nat k) (int_iter e n x))))))
+    (fun k IH =>
+      trans (ap (fun w => int_iter e w x) (int_add_pred_l (int_neg (int_of_nat k)) n))
+        (trans (int_iter_pred_l e (int_add (int_neg (int_of_nat k)) n) x)
+          (trans (ap (equivInv e) IH) (sym (int_iter_pred_l e (int_neg (int_of_nat k)) (int_iter e n x))))))
+    m
