@@ -229,3 +229,4 @@ import Algebra.IntPower
 import Algebra.Subgroup
 import Algebra.KernelImage
 import Algebra.Module
+import Algebra.ModuleHom
