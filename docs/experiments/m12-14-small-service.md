@@ -48,11 +48,11 @@ The operations are standard, and so are their costs:
 - **The rate limiter** keeps the times of each client in a queue. Each time enters once and leaves once, so all requests together do a constant number of queue operations each on average, whatever the limit is.
 - **Reading and writing** should take time in proportion to the number of bytes.
 
-So over the tree a request of bounded length should take a constant number of steps on average, up to about a million jobs or clients, and beyond that a few more for every 117,649 of them. Step 2 is to prove a bound for a whole run, over the simplest map first, with [the counting function](../decisions/adr-33-program-cost.md) that is being built. Until then the numbers here are tests.
+So over the tree a request of bounded length should take a constant number of steps on average, up to about a million jobs or clients, and beyond that a few more for every 117,649 of them. Step 2 is to prove a bound for a whole run, over the simplest map first, with [the counting function](../decisions/adr-33-program-cost.md) that `feijoa extract --steps-module` writes. Until then the numbers here are tests.
 
 | Program | Steps for n = 10 | 100 | 1,000 |
 | --- | ---: | ---: | ---: |
-| `day_tree`: n jobs come in, and each is taken, looked at and finished, on bytes | 128,995 | 1,539,085 | 18,302,732 |
+| `day_tree`: n jobs come in, and each is taken, looked at and finished, on bytes | 128,985 | 1,538,985 | 18,301,732 |
 | `day_tree_only`: the same without the bytes | 48,059 | 624,266 | 8,488,681 |
 | `ticks_tree`: n requests of one client to the rate limiter, on bytes, with a limit of n | 23,013 | 238,473 | 2,646,909 |
 
