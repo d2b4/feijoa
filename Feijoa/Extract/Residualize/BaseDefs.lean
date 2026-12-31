@@ -204,18 +204,18 @@ def problem {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) :
 def problemKey {n : Nat} (t : Tm 0 n) (expected : Option (Ty 0 n)) : Nat :=
   hash.add (t.fold hash 0) ((expected.map fun A => A.fold hash 0 + 1).getD 0)
 
-/-- A number for the head of a call and the kinds of its arguments. It reads one path of the term, and is the same for
-    equal `Problem`s. -/
-def _root_.Feijoa.Syntax.Tm.shape {d n : Nat} : Tm d n → Nat
-  | .const c _ => 64 * c + 63
-  | .app f u => (f.shape * 1000003 + u.ctorIdx + 1) % 2147483647
-  | .unOp op t => (t.shape * 1000003 + op.ctorIdx + 64) % 2147483647
-  | .ann t _ => (t.shape * 1000003 + 128) % 2147483647
-  | t => t.ctorIdx
+/-- A number for the head of a call and the kinds of its arguments. It reads at most `k` nodes, on one path of the term,
+    and is the same for equal `Problem`s. -/
+def _root_.Feijoa.Syntax.Tm.shape {d n : Nat} : (k : Nat) → Tm d n → Nat
+  | k + 1, .app f u => (f.shape k * 1000003 + u.ctorIdx + 1) % 2147483647
+  | k + 1, .unOp op t => (t.shape k * 1000003 + op.ctorIdx + 64) % 2147483647
+  | k + 1, .ann t _ => (t.shape k * 1000003 + 128) % 2147483647
+  | _, .const c _ => 64 * c + 63
+  | _, t => t.ctorIdx
 
 /-- The binary digit for a term in `Failed.shapes`. -/
 def shapeDigit {n : Nat} (t : Tm 0 n) (expected : Option (Ty 0 n)) : Nat :=
-  (2 * t.shape + (if expected.isSome then 1 else 0)) % 1021
+  (2 * t.shape 64 + (if expected.isSome then 1 else 0)) % 1021
 
 /-- A term that could not be translated, and where. It is found by its `problemKey`. The `Problem` itself is computed only
     when the keys agree, because it has a copy of each part that the term shares. -/

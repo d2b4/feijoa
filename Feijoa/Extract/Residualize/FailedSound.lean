@@ -57,19 +57,22 @@ theorem Tm.fold_renumber {F : Extract.Fold} {ρ : Nat → Nat} {r : Nat}
   induction a using Tm.rec (motive_1 := fun {d n} b =>
     ∀ k m : Nat, k + r ≤ m → (b.renumber ρ k (m := m)).fold F k = b.fold F k) <;> fold_renumber hF r
 
-theorem Tm.shape_renumber (ρ : Nat → Nat) {d n : Nat} (t : Tm d n) (k m : Nat) :
-    (t.renumber ρ k (m := m)).shape = t.shape := by
+theorem Tm.shape_renumber (ρ : Nat → Nat) (j : Nat) : ∀ {d n : Nat} (t : Tm d n) (k m : Nat),
+    (t.renumber ρ k (m := m)).shape j = t.shape j := by
   have hc : ∀ {d n : Nat} (t : Tm d n) (k m : Nat), (t.renumber ρ k (m := m)).ctorIdx = t.ctorIdx := by
     intro d n t k m; cases t <;> simp only [Tm.renumber] <;> rfl
-  induction t using Tm.rec (motive_1 := fun {_ _} _ => True) generalizing k m
-  case binOp op a b iha _ =>
-    cases op
-    case app => simp only [Tm.renumber, Tm.shape, hc, iha]
-    all_goals rfl
-  all_goals first
-    | exact True.intro
-    | (simp only [Tm.renumber, Tm.shape, *]; done)
-    | (simp only [Tm.renumber]; rfl)
+  induction j with
+  | zero => intro d n t k m; cases t <;> first | rfl | exact hc _ k m
+  | succ j ih =>
+      intro d n t k m
+      cases t
+      case binOp op a b =>
+        cases op
+        case app => simp only [Tm.renumber, Tm.shape, hc, ih]
+        all_goals rfl
+      all_goals
+        simp only [Tm.renumber, Tm.shape, ih]
+        try rfl
 end Feijoa.Syntax
 
 namespace Feijoa.Extract

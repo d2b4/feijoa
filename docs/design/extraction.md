@@ -213,7 +213,7 @@ A fold where only the last step has no recursive result (`match t with | nil => 
 **What the extractor does.** It carries a `Trail` through `lowerTm`: the functions it went into, and what failed.
 
 - **A term that failed is not tried again** (`Failed.why?`). What fails does not depend on variables that the term does not use, or on their place in the context. So two terms count as the same if they have the same `Problem`: the term, the type that is asked for, and the types of the variables that these use, with the variables numbered again in order. Without that, a chain that passes `succ n` on failed again in each new context, and its time was still exponential or a high power of the depth. To find such a term, three things are compared, and each only if the one before agrees:
-  1. a number for the function that is called and the kinds of its arguments (`shapeDigit`). It reads one path of the term, and most lookups end here;
+  1. a number for the function that is called and the kinds of its arguments (`shapeDigit`). It reads at most 64 nodes, on one path of the term, and most lookups end here;
   2. a hash of the term and the expected type, in which all free variables count as the same (`problemKey`). The failed terms are in a tree (`FailedTerms`) that is searched by it;
   3. the `Problem` itself, which has a copy of each part that the term shares.
 - **Each error carries all that failed before it** (`ExtractErr.after`), and a second attempt starts with it (`ExtractErr.retry`). Every kind of failure counts (`Reason`). When only those counted that evaluating can repair, a chain of 40 `let`s that ends in an unsupported `emptyRec` still took over 8 s.
@@ -223,14 +223,16 @@ A fold where only the last step has no recursive result (`match t with | nil => 
 
 There is no limit on the number of attempts, so no program is refused because of a count.
 
-**What it costs.** Most lookups read one path of the term. Where a failed term has the same shape, a lookup visits the whole term and the expected type once. Neither depends on how many terms failed before.
+**What it costs.** Most lookups read at most 64 nodes of the term and one binary digit (`Failed.shapes`). Where that digit is set, because a failed term has the same shape or happens to share the digit, the lookup also visits the whole term and the expected type once, for the hash. Neither number depends on how many terms failed before. The search with the hash then follows one path of the tree, and computes the `Problem` once for each term on it that has the same hash.
+
+The extractor looks up every part of a term. So the first step needs a limit that does not depend on the term: when it followed its path to the end, a chain of 20,000 successors took 2.1 s to extract instead of 0.1 s.
 
 The first version of the lookup computed a hash of the whole `Problem` each time, and that made some programs up to ten times slower to extract ([#697](https://github.com/d2b4/feijoa/issues/697)). It read the types of all needed variables, which are hundreds in a search over `Fin 200`. And it visited a part that a term shares once for each way to reach it. Processor time, once each:
 
 | Program | Failed terms not remembered | Hash of the `Problem` | Now |
 | --- | --- | --- | --- |
 | a search over all pairs of `Fin 200` | 3.2 s | 6.2 s | 3.3 s |
-| the first repeated value among 40 in `Fin 20` (`repeated_in 19`) | 5.4 s | 52.5 s | 5.4 s |
+| the first repeated value among 21 in `Fin 20` (`repeated_in 19`) | 5.4 s | 52.5 s | 5.4 s |
 
 The third step still visits shared parts once for each way to reach them, and so does the second, also for each term that fails. So a program can exist whose lookups take exponential time ([#698](https://github.com/d2b4/feijoa/issues/698)). We know none.
 
@@ -254,7 +256,7 @@ Between 160 and 180 levels the first chain reaches the default limit on the dept
 
 The cost of each function that a lookup runs is proved in `Feijoa/Cost/FailedTerms.lean`. The size of a term counts a shared part once for each place where it is used. With `n` variables in scope:
 
-- **Comparing the shape** takes at most three steps for each node of the term.
+- **Computing the number for the shape** takes at most 194 steps for every term (`Tm.shape_steps_le`: three for each node that it may read, and two).
 - **Hashing** takes at most five steps for each node of the term and of the expected type.
 - **Searching** takes three steps and one comparison of hashes for each level of the tree.
 

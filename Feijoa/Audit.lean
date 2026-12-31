@@ -1021,7 +1021,7 @@ example : ∀ {ρ ρ_steps : Nat → Nat} {w : Nat}, (∀ x, ρ_steps x ≤ w) �
     Tm.renumber.steps ρ ρ_steps k (m := m) t ≤ (w + 3) * t.size :=
   @Feijoa.Syntax.Tm.renumber_steps_le
 
-example : ∀ {d n : Nat} (t : Tm d n), Tm.shape.steps t ≤ 3 * t.size :=
+example : ∀ (k : Nat) {d n : Nat} (t : Tm d n), Tm.shape.steps k t ≤ 3 * k + 2 :=
   @Feijoa.Syntax.Tm.shape_steps_le
 
 example : ∀ {d n : Nat} (t : Tm d n), Tm.waits.steps t ≤ t.size :=

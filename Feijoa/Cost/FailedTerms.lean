@@ -10,8 +10,8 @@ runs, counted as in `Feijoa.Cost.Steps`:
 
 - `{Ty,Tm}.fold_steps_le`: a hash or a set of free variables takes at most `5 * size` steps, where
   what the `Fold` does at one node counts as one step;
-- `Tm.shape_steps_le`: the number that is compared before the hash takes at most `3 * size` steps. It reads
-  one path of the term;
+- `Tm.shape_steps_le`: the number that is compared before the hash takes at most `3 * k + 2` steps, where `k`
+  is the most nodes that it may read. `shapeDigit` uses 64, so this does not grow with the term;
 - `{Ty,Tm}.renumber_steps_le`: numbering the variables again takes at most `(w + 3) * size` steps, where
   `w` bounds the steps for one variable;
 - `placeIn_steps_le`: finding the new number of a variable takes at most one step for each entry of the list, and one more;
@@ -100,14 +100,18 @@ count_steps Tm.ctorIdx Tm.shape Tm.waits Tm.callee? Tm.args
 local macro "head_node" : tactic => `(tactic|
   first | exact True.intro | (unfold_steps; simp only [Tm.size]; use_bounds []; omega))
 
-/-- The number for the head of a call and the kinds of its arguments is found in at most `3 * size` steps. -/
-theorem Tm.shape_steps_le {d n : Nat} (t : Tm d n) : shape.steps t ≤ 3 * t.size := by
+/-- The number for the head of a call and the kinds of its arguments is found in at most `3 * k + 2` steps, however large
+    the term is. -/
+theorem Tm.shape_steps_le : ∀ (k : Nat) {d n : Nat} (t : Tm d n), shape.steps k t ≤ 3 * k + 2 := by
   have hc : ∀ {d n : Nat} (t : Tm d n), ctorIdx.steps t ≤ 1 := by intro d n t; cases t <;> exact Nat.le_refl _
-  induction t using Tm.rec (motive_1 := fun {_ _} _ => True)
-  case binOp op _ _ _ _ => cases op <;> (unfold_steps; simp only [size]; use_bounds [hc]; omega)
-  all_goals first
-    | exact True.intro
-    | (unfold_steps; simp only [size, TmUnOp.ctorIdx.steps]; use_bounds [hc]; omega)
+  intro k
+  induction k with
+  | zero => intro d n t; cases t <;> (try rename_i op _ _; cases op) <;> (unfold_steps; use_bounds [hc]; omega)
+  | succ k ih =>
+      intro d n t
+      cases t
+      case binOp op _ _ => cases op <;> (unfold_steps; use_bounds [hc, ih]; omega)
+      all_goals (unfold_steps; (try simp only [TmUnOp.ctorIdx.steps]); use_bounds [hc, ih]; omega)
 
 /-- Whether a term waits for a variable is found in at most one step for each node. -/
 theorem Tm.waits_steps_le {d n : Nat} (t : Tm d n) : waits.steps t ≤ t.size := by
