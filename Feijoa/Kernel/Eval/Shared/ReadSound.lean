@@ -308,39 +308,39 @@ theorem reader_read {N : Nat} : ∀ fuel, Reader S Φ Γ full τ
       have small : ∀ b, h.Live b → (τ b).size < (τ a).size →
           full = true → below (fun b => (τ b).size) (τ b).size N < fuel := fun b l hs f =>
         Nat.lt_of_lt_of_le (below_lt (fun b => (τ b).size) hs (hN ▸ l.lt)) (Nat.le_of_lt_succ (hb f))
-      simp only [Table.read, e]
-      split
-      · rename_i t _ e'
-        cases e'
-        exact .pure ok (hc.tm _ rfl)
-      · rename_i s _ _ e'
-        cases e'
-        have ⟨st, hd, l⟩ := hc.code _ rfl
-        refine Reads.setTm (((reader_read fuel).code s h ok hN fun b hb => ⟨l b hb, small b (l b hb) ?_⟩).imp
-          fun t ht => ht.trans hd)
-        exact hd ▸ st.size_lt hb
-      · rename_i v _ e'
-        cases e'
-        have ⟨w, hw, hd, _⟩ := hc.same rfl
-        cases hw
-        have ⟨hv, _, l⟩ := hc.val _ rfl
-        refine Reads.setTm (((reader_read fuel).val v h ok hN fun b hb => ⟨l b hb, small b (l b hb) ?_⟩).imp
-          fun t ht => ht.trans hd)
-        exact hd ▸ hv.size_lt hb
-      · rename_i h1 h2 e'
-        cases e'
-        refine .miss ok _ fun f => ?_
-        cases src with
-        | code s => exact h1 _ rfl
-        | same =>
-            have ⟨w, hw, _⟩ := hc.same rfl
-            subst hw
-            exact h2 _ rfl rfl
-        | gone => rw [(hc.gone rfl).1] at f; cases f
-      · rename_i h1 _ _ h4
-        cases tm with
-        | some => exact (h1 _ _ _ _ rfl).elim
-        | none => exact (h4 _ _ _ rfl).elim
+      have miss := fun (hf : full = true → False) =>
+        Reads.miss (S := S) (Φ := Φ) (Γ := Γ) (t := .tt) (Q := (· = τ a)) ok id hf
+      cases tm with
+      | some t =>
+          have : Table.read (fuel + 1) h (.ref a) = (t, h) := by unfold Table.read; rw [e]
+          rw [this]
+          exact .pure ok (hc.tm _ rfl)
+      | none =>
+          cases src with
+          | code s =>
+              have : Table.read (fuel + 1) h (.ref a) = ((readCode (Table.read fuel) h s).1,
+                  (readCode (Table.read fuel) h s).2.setTm a (readCode (Table.read fuel) h s).1) := by
+                rw [Table.read, e]
+              rw [this]
+              have ⟨st, hd, l⟩ := hc.code _ rfl
+              refine Reads.setTm (((reader_read fuel).code s h ok hN fun b hb =>
+                ⟨l b hb, small b (l b hb) ?_⟩).imp fun t ht => ht.trans hd)
+              exact hd ▸ st.size_lt hb
+          | same =>
+              have ⟨v, hv, hd, _⟩ := hc.same rfl
+              subst hv
+              have : Table.read (fuel + 1) h (.ref a) = ((readVal (Table.read fuel) h v).1,
+                  (readVal (Table.read fuel) h v).2.setTm a (readVal (Table.read fuel) h v).1) := by
+                rw [Table.read, e]
+              rw [this]
+              have ⟨hv, _, l⟩ := hc.val _ rfl
+              refine Reads.setTm (((reader_read fuel).val v h ok hN fun b hb =>
+                ⟨l b hb, small b (l b hb) ?_⟩).imp fun t ht => ht.trans hd)
+              exact hd ▸ hv.size_lt hb
+          | gone =>
+              have : Table.read (fuel + 1) h (.ref a) = (.tt, h.miss id) := by rw [Table.read, e]
+              rw [this]
+              exact miss fun f => by rw [(hc.gone rfl).1] at f; cases f
 
 theorem reader_table (N : Nat) : Reader S Φ Γ full τ (fun _ => True) N (Table.read (N + 1)) :=
   fun h x ok hN hl => reader_read (N + 1) h x ok hN fun a ha =>

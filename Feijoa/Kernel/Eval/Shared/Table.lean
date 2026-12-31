@@ -71,6 +71,13 @@ def isCon2 : TmBinOp → Bool
   | .pair | .cons => true
   | _ => false
 
+/-- Terms that are weak-head normal as they stand, whatever their parts are. -/
+def isNormal {d n : Nat} : Tm d n → Bool
+  | .leaf _ | .lam _ _ | .plam _ | .idIn _ _ | .cBinder _ _ _ | .cPathP _ _ _ => true
+  | .unOp op _ => isCon1 op || op = .cList
+  | .binOp op _ _ => isCon2 op || op = .cSum
+  | _ => false
+
 /-- A weak-head normal form. The parts of a constructor are arguments, and a function keeps its
     environment. -/
 inductive Val (d n : Nat) : Type where

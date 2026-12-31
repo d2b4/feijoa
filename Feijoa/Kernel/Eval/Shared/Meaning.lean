@@ -224,8 +224,8 @@ theorem size_setScrut {t : Tm d n} (h : scrut? t = some .tt) (p : Tm d n) :
     t.size ≤ (setScrut p t).size ∧ p.size < (setScrut p t).size := by
   have h1 : 1 ≤ p.size := Tm.one_le_size p
   cases t <;> first
-    | (cases h; simp only [setScrut, Tm.size]; omega)
-    | (rename_i op _; cases op <;> first | (cases h; simp only [setScrut, Tm.size]; omega) | cases h)
+    | (cases h; simp only [setScrut, Tm.size]; exact ⟨by omega, by omega⟩)
+    | (rename_i op _; cases op <;> first | (cases h; simp only [setScrut, Tm.size]; exact ⟨by omega, by omega⟩) | cases h)
     | cases h
 
 theorem Code.Stored.size_lt {τ : Nat → Tm d n} {a : Nat} : ∀ {s : Code d n}, s.Stored → s.Refs a →
@@ -262,7 +262,7 @@ theorem size_le_mkApps : ∀ (t : Tm d n) (us : List (Tm d n)), t.size ≤ (mkAp
   | t, u :: us => by
       have ⟨h1, _, h3⟩ := size_le_mkApps (.app t u) us
       have : t.size < (Tm.app t u).size ∧ u.size < (Tm.app t u).size := by
-        simp only [Tm.size]; omega
+        simp only [Tm.size]; exact ⟨by omega, by omega⟩
       refine ⟨Nat.le_of_lt (Nat.lt_of_lt_of_le this.1 h1), fun _ => Nat.lt_of_lt_of_le this.1 h1, ?_⟩
       intro w hw
       rcases List.mem_cons.mp hw with rfl | hw

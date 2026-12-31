@@ -320,13 +320,6 @@ def attempt (ev : Nat → Table d n → Res d n) : Nat → Tree Unit → CheckOu
     | .retry l => again l
     | .outOfFuel s => .outOfFuel s
 
-/-- Terms that are weak-head normal as they stand, whatever their parts are. -/
-def isNormal : Tm d n → Bool
-  | .leaf _ | .lam _ _ | .plam _ | .idIn _ _ | .cBinder _ _ _ | .cPathP _ _ _ => true
-  | .unOp op _ => isCon1 op || op = .cList
-  | .binOp op _ _ => isCon2 op || op = .cSum
-  | _ => false
-
 end
 
 variable [cmp : GlueCmp]
