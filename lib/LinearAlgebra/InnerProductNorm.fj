@@ -1,0 +1,170 @@
+-- Ported from Quince: theories/LinearAlgebra/InnerProductNorm.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The norm of an inner product over an ordered field, given a square root on the non-negative elements:
+-- `ip_norm sqrt ip v` is `sqrt (ip v v)`, the one non-negative element whose square is `ip v v`. It
+-- vanishes only at zero, ignores signs, scales by non-negative scalars, bounds the inner product
+-- (Cauchy-Schwarz with norms), and satisfies the triangle inequality, also for finite sums. The square
+-- root is a hypothesis of each theorem that needs it, not an axiom.
+
+module LinearAlgebra.InnerProductNorm
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.OrderedSquares
+import Hierarchy.RingTactic
+import Combinatorics.ListSum
+import Algebra.Module
+import LinearAlgebra.InnerProduct
+
+-- 1. The norm
+
+def ip_norm.{u, v} {F : U u} {V : U v} (sqrt : F -> F) (ip : V -> V -> F) (v : V) : F := sqrt (ip v v)
+
+section NormIdentities
+  universe u
+  variable {F : U u} {plus : Plus.{u} F} {mult : Mult.{u} F} {z : Zero.{u} F} {o : One.{u} F} {neg : Neg.{u} F}
+    (C : IsCommutativeRing.{u} plus mult z o neg)
+  include C
+
+  theorem mult_square_square (a b : F) : mult (mult a a) (mult b b) = mult (mult a b) (mult a b) := by { ring C }
+
+  theorem plus_square (a b : F) :
+      plus (plus (mult a a) (mult a b)) (plus (mult a b) (mult b b)) = mult (plus a b) (plus a b) := by { ring C }
+end NormIdentities
+
+theorem ip_norm_nonneg.{u, v, x} {F : U u} {V : U x} {z : Zero.{u} F} {le : Le.{u, v} F} (sqrt : F -> F)
+    (sqrt_nonneg : Pi (y : F) -> le z (sqrt y)) (ip : V -> V -> F) (v : V) : le z (ip_norm sqrt ip v) :=
+  sqrt_nonneg (ip v v)
+
+section Norm
+  universe u v w x
+  variable {F : U u} {plus : Plus.{u} F} {mult : Mult.{u} F} {z : Zero.{u} F} {o : One.{u} F} {neg : Neg.{u} F}
+    {inv : Inv.{u} F} {le : Le.{u, v} F} {lt : Lt.{u, w} F} (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt)
+    (sqrt : F -> F) (sqrt_nonneg : Pi (y : F) -> le z (sqrt y))
+    (sqrt_square : Pi (y : F) -> le z y -> mult (sqrt y) (sqrt y) = y)
+    {V : U x} {plusV : Plus.{x} V} {zV : Zero.{x} V} {negV : Neg.{x} V} {scalar : Scalar.{u, x} F V}
+    {ip : V -> V -> F} (I : IsInnerProduct.{u, v, x} plus mult z o le plusV zV negV scalar ip)
+  include OF sqrt_square I
+
+  theorem ip_norm_square (v : V) : mult (ip_norm sqrt ip v) (ip_norm sqrt ip v) = ip v v :=
+    sqrt_square (ip v v) (I.inner_self_nonneg v)
+
+  theorem ip_norm_zero_eq (v : V) (e : ip_norm sqrt ip v = z) : v = zV :=
+    I.inner_self_zero v
+      (trans (sym (ip_norm_square OF sqrt sqrt_square I v))
+        (trans (ap (fun y => mult y y) e) (ring_mult_0_l OF.ordered_field_decfield.toIsCommutativeRing.toIsRing z)))
+
+  include sqrt_nonneg
+
+  -- The norm of `v` is the one non-negative `r` whose square is `ip v v`.
+  theorem ip_norm_unique (v : V) (r : F) (hr : le z r) (e : mult r r = ip v v) : ip_norm sqrt ip v = r :=
+    square_inj_nonneg {{OF}} (ip_norm sqrt ip v) r (ip_norm_nonneg.{u, v, x} sqrt sqrt_nonneg ip v) hr
+      (trans (ip_norm_square OF sqrt sqrt_square I v) (sym e))
+
+  theorem ip_norm_zero : ip_norm sqrt ip zV = z :=
+    ip_norm_unique OF sqrt sqrt_nonneg sqrt_square I zV z
+      (OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_partial_order.preorder_reflexive z)
+      (trans (ring_mult_0_l OF.ordered_field_decfield.toIsCommutativeRing.toIsRing z) (sym (inner_zero_l OF I zV)))
+
+  -- 2. Signs, scalars and the inner product
+
+  theorem ip_norm_scalar_nonneg (c : F) (hc : le z c) (v : V) :
+      ip_norm sqrt ip (scalar c v) = mult c (ip_norm sqrt ip v) :=
+    let n1 : F := ip_norm sqrt ip v in
+    let C := OF.ordered_field_decfield.toIsCommutativeRing in
+    ip_norm_unique OF sqrt sqrt_nonneg sqrt_square I (scalar c v) (mult c n1)
+      (OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_mult_nonneg c n1 hc
+        (ip_norm_nonneg.{u, v, x} sqrt sqrt_nonneg ip v))
+      (trans (sym (mult_square_square C c n1))
+        (trans (ap (mult (mult c c)) (ip_norm_square OF sqrt sqrt_square I v))
+          (trans (sym (C.ring_mult_monoid.sg_assoc c c (ip v v)))
+            (sym (trans (I.inner_scalar_l c v (scalar c v)) (ap (mult c) (inner_scalar_r OF I c v v)))))))
+
+  theorem inner_le_ip_norm (u v : V) : le (ip u v) (mult (ip_norm sqrt ip u) (ip_norm sqrt ip v)) :=
+    let a : F := ip_norm sqrt ip u in
+    let b : F := ip_norm sqrt ip v in
+    le_of_square_le {{OF}} (ip u v) (mult a b)
+      (OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_mult_nonneg a b
+        (ip_norm_nonneg.{u, v, x} sqrt sqrt_nonneg ip u) (ip_norm_nonneg.{u, v, x} sqrt sqrt_nonneg ip v))
+      (transport (fun y => le (mult (ip u v) (ip u v)) y)
+        (trans
+          (sym (ap011 mult (ip_norm_square OF sqrt sqrt_square I u) (ip_norm_square OF sqrt sqrt_square I v)))
+          (mult_square_square OF.ordered_field_decfield.toIsCommutativeRing a b))
+        (inner_cauchy_schwarz OF I u v))
+
+  -- 3. The triangle inequality
+
+  theorem ip_norm_triangle (u v : V) :
+      le (ip_norm sqrt ip (plusV u v)) (plus (ip_norm sqrt ip u) (ip_norm sqrt ip v)) :=
+    let a : F := ip_norm sqrt ip u in
+    let b : F := ip_norm sqrt ip v in
+    let p : F := ip u v in
+    let OR := OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring in
+    let h : le p (mult a b) := inner_le_ip_norm OF sqrt sqrt_nonneg sqrt_square I u v in
+    let e : plus (plus (ip u u) p) (plus p (ip v v)) =
+        mult (ip_norm sqrt ip (plusV u v)) (ip_norm sqrt ip (plusV u v)) :=
+      sym
+        (trans (ip_norm_square OF sqrt sqrt_square I (plusV u v))
+          (trans (I.inner_plus_l u v (plusV u v))
+            (ap011 plus (inner_plus_r OF I u u v)
+              (trans (inner_plus_r OF I v u v) (ap (fun y => plus y (ip v v)) (I.inner_sym v u)))))) in
+    let e2 : plus (plus (ip u u) (mult a b)) (plus (mult a b) (ip v v)) = mult (plus a b) (plus a b) :=
+      trans
+        (sym
+          (ap011 (fun x1 y1 => plus (plus x1 (mult a b)) (plus (mult a b) y1))
+            (ip_norm_square OF sqrt sqrt_square I u) (ip_norm_square OF sqrt sqrt_square I v)))
+        (plus_square OF.ordered_field_decfield.toIsCommutativeRing a b) in
+    le_of_square_le {{OF}} (ip_norm sqrt ip (plusV u v)) (plus a b)
+      (ordered_ring_plus_nonneg OR a b (ip_norm_nonneg.{u, v, x} sqrt sqrt_nonneg ip u) (ip_norm_nonneg.{u, v, x} sqrt sqrt_nonneg ip v))
+      (transport (fun y => le y (mult (plus a b) (plus a b))) e
+        (transport (fun y => le (plus (plus (ip u u) p) (plus p (ip v v))) y) e2
+          (ordered_ring_plus_le OR (plus (ip u u) p) (plus (ip u u) (mult a b)) (plus p (ip v v))
+            (plus (mult a b) (ip v v))
+            (OR.ordered_ring_plus_le_l (ip u u) p (mult a b) h)
+            (ordered_ring_plus_le_r OR p (mult a b) (ip v v) h))))
+
+  theorem ip_norm_sum_fin (k : Nat) :
+      Pi (f : Fin k -> V) -> le (ip_norm sqrt ip (sum_fin plusV zV k f)) (sum_fin plus z k (fun j => ip_norm sqrt ip (f j))) :=
+    let OR := OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring in
+    let PO := OR.ordered_ring_partial_order in
+    match k return (n. Pi (f : Fin n -> V) ->
+        le (ip_norm sqrt ip (sum_fin plusV zV n f)) (sum_fin plus z n (fun j => ip_norm sqrt ip (f j)))) with
+    | zero => fun f =>
+        transport (fun y => le y z) (sym (ip_norm_zero OF sqrt sqrt_nonneg sqrt_square I)) (PO.preorder_reflexive z)
+    | succ n => fun f =>
+        let s : V := sum_fin plusV zV n (fun j => f (inl j)) in
+        let t1 : V := f (inr tt) in
+        PO.preorder_transitive (ip_norm sqrt ip (plusV s t1)) (plus (ip_norm sqrt ip s) (ip_norm sqrt ip t1))
+          (plus (sum_fin plus z n (fun j => ip_norm sqrt ip (f (inl j)))) (ip_norm sqrt ip t1))
+          (ip_norm_triangle OF sqrt sqrt_nonneg sqrt_square I s t1)
+          (ordered_ring_plus_le_r OR (ip_norm sqrt ip s) (sum_fin plus z n (fun j => ip_norm sqrt ip (f (inl j))))
+            (ip_norm sqrt ip t1) (ip_norm_sum_fin OF sqrt sqrt_nonneg sqrt_square I n (fun j => f (inl j))))
+    end
+end Norm
+
+-- The norm ignores signs. This needs no property of `sqrt`.
+theorem ip_norm_neg.{u, v, w, x} {F : U u} {plus : Plus.{u} F} {mult : Mult.{u} F} {z : Zero.{u} F} {o : One.{u} F}
+    {neg : Neg.{u} F} {inv : Inv.{u} F} {le : Le.{u, v} F} {lt : Lt.{u, w} F}
+    (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt) (sqrt : F -> F)
+    {V : U x} {plusV : Plus.{x} V} {zV : Zero.{x} V} {negV : Neg.{x} V} {scalar : Scalar.{u, x} F V}
+    {ip : V -> V -> F} (I : IsInnerProduct.{u, v, x} plus mult z o le plusV zV negV scalar ip) (v : V) :
+    ip_norm sqrt ip (negV v) = ip_norm sqrt ip v :=
+  ap sqrt
+    (trans (inner_neg_l OF I v (negV v))
+      (trans (ap neg (inner_neg_r OF I v v))
+        (group_inv_inv OF.ordered_field_decfield.toIsCommutativeRing.toIsRing.ring_plus_group.toIsGroup (ip v v))))
+
+-- A field is an inner product space over itself, so the norm of `x` is the square root of `x x`.
+theorem ip_norm_self.{u} {F : U u} (mult : Mult.{u} F) (sqrt : F -> F) (x : F) :
+    ip_norm sqrt mult x = sqrt (mult x x) :=
+  <t> sqrt (mult x x)

@@ -242,3 +242,4 @@ import LinearAlgebra.VectorSpace
 import LinearAlgebra.LinearMap
 import LinearAlgebra.DotProduct
 import LinearAlgebra.InnerProduct
+import LinearAlgebra.InnerProductNorm
