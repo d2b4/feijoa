@@ -145,4 +145,4 @@ None. `Programs.BoolTest`, `Programs.AssocList`, `Programs.KeyEq` and `Programs.
 
 ## What comes next
 
-Step 2 of this stage: a theorem that bounds the steps of a whole run by the number of requests. It waits for the function that counts the steps of an extracted program. After it, stages alternate, so a port from Quince is next.
+Step 2 of this stage: a theorem that bounds the steps of a whole run by the number of requests, about the counting function that Feijoa writes. After it, stages alternate, so a port from Quince is next.
