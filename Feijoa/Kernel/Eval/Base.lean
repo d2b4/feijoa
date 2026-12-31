@@ -532,7 +532,10 @@ variable [cmp : GlueCmp]
 
 /-- How the eliminator `t` goes on when its scrutinee has the weak-head normal form `x'`. The
     scrutinee that `t` itself holds is not looked at. `stepTm` uses this, and a second evaluator that
-    computes scrutinees in its own way can too (ADR-36). -/
+    computes scrutinees in its own way can too (ADR-36).
+
+    It passes `fun A => wTy Φ Γ A` on, not `wTy Φ Γ`: compiled code that is given `wTy` computes the
+    second one first, also where it is not used (`//:cbv_probe_test`). -/
 @[inline] def elimTm
     (wTy : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n))
     (wTm : Bool → {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n))
@@ -552,16 +555,16 @@ variable [cmp : GlueCmp]
       | .plam body => wTm unfoldConst Φ Γ (body.dsubst1Fast r)
       | _ =>
           if entailsDec d Φ (.ceq r .zero) then
-            (synthNeutralTyWith (wTy Φ Γ) S Γ x').bind fun
+            (synthNeutralTyWith (fun A => wTy Φ Γ A) S Γ x').bind fun
               | some Tp =>
-                  (decodeIfF3Ty (wTy Φ Γ) Tp).bind fun
+                  (decodeIfF3Ty (fun A => wTy Φ Γ A) Tp).bind fun
                     | .pathP _ a0 _ => wTm unfoldConst Φ Γ a0
                     | _ => .ok (.papp x' r)
               | none => .ok (.papp x' r)
           else if entailsDec d Φ (.ceq r .one) then
-            (synthNeutralTyWith (wTy Φ Γ) S Γ x').bind fun
+            (synthNeutralTyWith (fun A => wTy Φ Γ A) S Γ x').bind fun
               | some Tp =>
-                  (decodeIfF3Ty (wTy Φ Γ) Tp).bind fun
+                  (decodeIfF3Ty (fun A => wTy Φ Γ A) Tp).bind fun
                     | .pathP _ _ a1 => wTm unfoldConst Φ Γ a1
                     | _ => .ok (.papp x' r)
               | none => .ok (.papp x' r)

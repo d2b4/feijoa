@@ -1,7 +1,7 @@
 module
 
-public import Feijoa.Syntax.FastSubst
-public import Feijoa.Syntax.Uses
+public import Feijoa.Syntax.FastSubst.Reducts
+public import Feijoa.Syntax.Uses.Defs
 
 @[expose] public section
 
@@ -12,8 +12,8 @@ The evaluator of `Eval/Shared/Eval.lean` runs a term in an environment instead o
 argument is a cell of a table, which the evaluator passes along. A cell is evaluated when its value is
 first needed, and later uses find the value there. So each argument is evaluated at most once.
 
-This file has the table, reading a term back from it, and the collection that frees cells.
-`Eval/Shared/TableSound.lean` proves these three right.
+This file has the table, reading a term back from it, and the collection that frees cells. The proofs
+that they are right are in `TableSound.lean`, `ReadSound.lean` and `CollectSound.lean`.
 -/
 
 namespace Feijoa.Kernel.Shared

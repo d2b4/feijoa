@@ -4,15 +4,14 @@ import Feijoa.Syntax.Size
 /-!
 # Size measure on core terms (`Feijoa.Cost.Measure`, issue #100)
 
-`Ty.size` and `Tm.size` count the `Ty` and `Tm` nodes of a core term. A variable is one node
-whatever its index, and dimensions and cofibrations count nothing. Lean's derived `sizeOf` cannot
-be used: it counts a variable's index, which a shift changes.
+`Ty.size` and `Tm.size`, which count the `Ty` and `Tm` nodes of a core term, are in
+`Feijoa/Syntax/Size.lean`, because the proofs about the shared evaluator use them too (ADR-36).
 
 `Cof.size` counts a cofibration's nodes, and `Ty.cofSize` and `Tm.cofSize` add up the sizes of the
 cofibrations a type or term contains (issue #124); the shift's step count is `size + cofSize`.
 
-This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it, so the
-measure and the proofs about it never reach `Feijoa` or the `feijoa` binary.
+This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it, so
+this measure and the proofs about it never reach `Feijoa` or the `feijoa` binary.
 -/
 
 namespace Feijoa.Syntax

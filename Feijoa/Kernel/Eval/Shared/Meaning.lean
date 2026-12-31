@@ -1,5 +1,6 @@
 import Feijoa.Kernel.Eval.Spine
 import Feijoa.Kernel.Eval.Shared.Table
+import Feijoa.Syntax.Uses
 
 /-!
 # What the parts of the table stand for

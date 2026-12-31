@@ -4,10 +4,9 @@ import Feijoa.Cost.Measure
 # Size facts about substitution and shifting (`Feijoa.Cost.Size`, issue #100)
 
 These are proved about the production functions themselves, not about a cost model beside them:
-- `size_dsubst`, `size_tren`: a dimension substitution and a variable renaming preserve the node
-  count of any type or term;
-- `Ty.shiftDT_size_eq`, `Tm.shiftDT_size_eq`: so does the fused `FastSubst` shift, for every cut
-  and offset, through `shiftDT_eq`;
+- `Ty.shiftDT_size_eq`, `Tm.shiftDT_size_eq`: the fused `FastSubst` shift preserves the node count of
+  any type or term, for every cut and offset, through `shiftDT_eq`. `size_dsubst` and `size_tren`
+  (`Feijoa/Syntax/Size.lean`) say so for a dimension substitution and a variable renaming;
 - `Cof.size_dsubst`, `cofSize_dsubst`, `cofSize_tren`, `shiftDT_cofSize_eq`: the same for the
   cofibration node count, and the `FastSubst` shorthands keep both counts (`tshiftFast_size`, …);
 - `size_tsubst_le`: a term substitution whose every image has at most `K ≥ 1` nodes yields at most

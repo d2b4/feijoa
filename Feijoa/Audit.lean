@@ -1890,6 +1890,61 @@ example :
 #print axioms Feijoa.Kernel.convTm_cPi_codeRed_complete
 #print axioms Feijoa.Kernel.convTy_el_cPi_codeRed_complete
 
+/-! ## The Evaluator That Computes Each Argument Once (ADR-36)
+
+`Feijoa.Kernel.Shared.whnfTy` and `whnfTm` against `Feijoa.Kernel.whnfTy` and `whnfTm`: every answer is an
+answer of those with enough fuel, every answer of those is found with the same fuel, and more fuel
+changes no answer. The checker and the extractor do not use it yet. -/
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f : Nat} {A B : Feijoa.Syntax.Ty d n},
+      Feijoa.Kernel.Shared.whnfTy f S Φ Γ A = .ok B →
+        ∃ F, Feijoa.Kernel.whnfTy F S Φ Γ A = .ok B :=
+  @Feijoa.Kernel.Shared.whnfTy_ok
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f : Nat} {u : Bool} {t r : Feijoa.Syntax.Tm d n},
+      Feijoa.Kernel.Shared.whnfTm f u S Φ Γ t = .ok r →
+        ∃ F, Feijoa.Kernel.whnfTm F u S Φ Γ t = .ok r :=
+  @Feijoa.Kernel.Shared.whnfTm_ok
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f : Nat} {A B : Feijoa.Syntax.Ty d n},
+      Feijoa.Kernel.whnfTy f S Φ Γ A = .ok B →
+        Feijoa.Kernel.Shared.whnfTy f S Φ Γ A = .ok B :=
+  @Feijoa.Kernel.Shared.whnfTy_of_ok
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f : Nat} {u : Bool} {t r : Feijoa.Syntax.Tm d n},
+      Feijoa.Kernel.whnfTm f u S Φ Γ t = .ok r →
+        Feijoa.Kernel.Shared.whnfTm f u S Φ Γ t = .ok r :=
+  @Feijoa.Kernel.Shared.whnfTm_of_ok
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f f' : Nat}, f ≤ f' → ∀ (A : Feijoa.Syntax.Ty d n),
+      Feijoa.Kernel.OutcomeLe (Feijoa.Kernel.Shared.whnfTy f S Φ Γ A)
+        (Feijoa.Kernel.Shared.whnfTy f' S Φ Γ A) :=
+  @Feijoa.Kernel.Shared.whnfTy_mono
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f f' : Nat} {u : Bool}, f ≤ f' → ∀ (t : Feijoa.Syntax.Tm d n),
+      Feijoa.Kernel.OutcomeLe (Feijoa.Kernel.Shared.whnfTm f u S Φ Γ t)
+        (Feijoa.Kernel.Shared.whnfTm f' u S Φ Γ t) :=
+  @Feijoa.Kernel.Shared.whnfTm_mono
+
+#print axioms Feijoa.Kernel.Shared.whnfTy_ok
+#print axioms Feijoa.Kernel.Shared.whnfTm_ok
+#print axioms Feijoa.Kernel.Shared.whnfTy_of_ok
+#print axioms Feijoa.Kernel.Shared.whnfTm_of_ok
+#print axioms Feijoa.Kernel.Shared.whnfTy_mono
+#print axioms Feijoa.Kernel.Shared.whnfTm_mono
+
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 4: Mathlib-Free Stratified Cubical PER Model, Consistency & Adequacy -/
 
 example :

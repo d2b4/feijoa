@@ -7,6 +7,15 @@ import Feijoa.Kernel.Eval.Shared.StepSound
 Every answer of `Shared.whnfTm` is the answer of `Kernel.whnfTm` for enough fuel
 (`Shared.whnfTm_ok`), and every answer of `Kernel.whnfTm` is the answer of `Shared.whnfTm` with the same
 fuel (`Shared.whnfTm_of_ok`). The same holds for types (ADR-36).
+
+The files before this one, in the order in which they build on each other:
+
+* `Meaning.lean`: which term each part of the table stands for.
+* `TableSound.lean`: when a table is right (`Table.Ok`), and that adding cells and values keeps it right.
+* `ReadSound.lean`: reading back gives the term that a part stands for.
+* `CollectSound.lean`: a collection keeps the table right and the cells that waiting steps need.
+* `ForceSound.lean`, `CallSound.lean`, `ElimSound.lean`, `StepSound.lean`: arguments and definitions,
+  calls, eliminators, and one whole step.
 -/
 
 namespace Feijoa.Kernel.Shared
