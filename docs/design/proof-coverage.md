@@ -24,12 +24,12 @@ So the missing proofs are mostly of two kinds: that a part **accepts** what it s
 
 ## How others do it
 
-- **Verified software fails where its theorems stop.** [Fonseca et al.](../bibliography.md#fonseca-et-al-2017) studied three verified distributed systems and found 16 bugs, in the specifications, the unverified code around the verified part, and the tools. [Yang et al.](../bibliography.md#yang-et-al-2011) tested C compilers with random programs and found the bugs of the verified CompCert in its unproved parts. So a map of what no theorem covers is worth having.
-- **A verified type checker can be proved to accept enough.** [Sozeau et al.](../bibliography.md#sozeau-et-al-2025) prove a checker for Coq sound and complete against its specification, and found on the way a source of incompleteness in Coq's own checker. Our kernel has a completeness theorem for annotated terms. The comparison of types inside it has only partial ones ([#671](https://github.com/d2b4/feijoa/issues/671)).
+- **Verified software fails where its theorems stop.** [Fonseca et al.](../bibliography.md#fonseca-et-al-2017) tested three verified distributed systems and found 16 bugs: eleven in the unverified code around the verified part, three in the tools and two in the specifications. None was in a proved protocol. [Yang et al.](../bibliography.md#yang-et-al-2011) tested C compilers with random programs. In the verified CompCert, six bugs were in the unproved front end, and two came from a limit on the size of a number that its model of the processor left out. They found none in its optimizer, where every other compiler had some. So a map of what no theorem covers is worth having.
+- **Limits on resources are easy to leave out.** Three of the eleven bugs around the verified part came from the size of a buffer, a packet or the stack. The last was a recursive function, extracted from a verified program, that ran out of stack on a long list. The authors' own tests catch the other ten and miss this one. Our programs can fail in the same way ([which ones](../guide.md#running-an-entry-without-compiling-it---run)), and it is why the rule below keeps tests for the stack.
+- **A gap in a specification shows when code is taken out.** Fonseca et al. switched off the part of one system that drops repeated requests, by changing seven lines, and every proof still checked. We did this [for the cost bounds](../research-log/2026-12-31-proof-coverage.md#the-counts), and the proofs failed as they should. We found no record of a trial like it for the theorems about acceptance ([open question](#open-questions)).
+- **A type checker can be proved to accept enough.** [Sozeau et al.](../bibliography.md#metarocq) prove a checker for a large part of Coq sound and complete against its specification. The proof uncovered a fault in Coq's own checker, which refused some correct terms from version 8.11 until 8.14. Three things limit what we can take over. That the checker ends rests on an axiom, that evaluation always ends (§5.5). Their comparison of types leaves out η (§8), which [our rules have](rule-sheet.md). And they prove nothing about speed: on the one file they timed, their checker took 11.2 times as long as Coq's (§6.4.1). Our kernel has a completeness theorem for annotated terms, and the comparison of types inside it has only partial ones ([#671](https://github.com/d2b4/feijoa/issues/671)).
 - **A cost can be counted by a generated function.** Isabelle's [`time_fun`](../bibliography.md#isabelle-time-functions) writes a function that counts the calls of another, and the author proves a bound on it. Isabelle trusts the command that writes it. We do the same ([below](#how-a-cost-is-proved)).
 - **A table of what is proved, with no silent gap,** comes from [SPARK](../bibliography.md#spark-users-guide), as in [program cost](program-cost.md), which [compares eight systems](program-cost.md#what-other-systems-do) in which a cost can be proved.
-
-We could not open the three papers named in the first two points from the machine that wrote this, so those sentences rest on their abstracts ([what was read](../bibliography.md#proofs-and-the-defects-they-leave)).
 
 ## The rule
 
@@ -259,10 +259,11 @@ By how many defects each would have ruled out, for its cost:
 
 1. **The matcher:** a search that compares each pair of terms once, with a bound that holds for refused bodies ([#668](https://github.com/d2b4/feijoa/issues/668)).
 2. **The passes over `CoreIR`,** once the open work on them has landed, and the other functions that walk a tree once ([#669](https://github.com/d2b4/feijoa/issues/669)).
-3. **The comparison of types:** which equal types it finds equal ([#671](https://github.com/d2b4/feijoa/issues/671)).
+3. **The comparison of types:** which equal types it finds equal ([#671](https://github.com/d2b4/feijoa/issues/671)). Our checker has fuel, so the theorem can do without the axiom of Sozeau et al.: for two types of a stated class, if the comparison ends and says no, the rules do not make them equal. That it ends is a separate question.
 4. **The elaborator:** first the tests with rewrites that keep the meaning, then theorems for the pieces that fail ([#670](https://github.com/d2b4/feijoa/issues/670)).
 
 ## Open questions
 
+- Which parts of the program could refuse more, or be taken out, with every pinned theorem still proved. A trial would make one case of the comparison of types, the matcher or the resolver refuse, on a copy, and build the proofs. Each change that passes is a gap that the map should name.
 - Whether `count_steps` can be tied to the compiled code by a proof, as [ADR-33](../decisions/adr-33-program-cost.md) does for extracted programs. Lean's compiler has no formal semantics to prove it against, so we trust the command and test it.
 - Whether the bounds should replace the equations of ADR-25. The bounds say more and are fewer. Removing pinned theorems is a separate decision.
