@@ -200,6 +200,14 @@ import Programs.BTreeRight
 import Programs.BTreeShape
 import Programs.BTree
 import Programs.BTreeCost
+import Programs.Queue
+import Programs.Format
+import Programs.NumberFormat
+import Programs.LimitFormat
+import Programs.Service
+import Programs.Wire
+import Programs.Steps
+import Programs.StepBounds
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean

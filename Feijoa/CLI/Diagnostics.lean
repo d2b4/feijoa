@@ -853,6 +853,11 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
         declaration := some entryLabel,
         message := s!"extraction fuel exhausted via {renderChain report.decls chain}",
         kind := .resource }
+  | .gaveUp chain =>
+      { severity := .error, stage := .extract, code := "EXTRACT_GAVE_UP",
+        declaration := some entryLabel,
+        message := s!"cannot extract '{entryLabel}': {Extract.Search.maxMissed} attempts failed and could not be remembered (terms that were too large, or that had already failed inside their own attempt), via {renderChain report.decls chain}",
+        kind := .resource }
   | .cannotInfer =>
       { severity := .error, stage := .extract, code := "EXTRACT_CANNOT_INFER",
         declaration := some entryLabel,
@@ -877,7 +882,6 @@ def diagnosticOfExtractErr (report : CheckCharReport) (entryLabel : String) :
       { severity := .error, stage := .extract, code := "EXTRACT_IR_TYPE_MISMATCH",
         declaration := some entryLabel,
         message := s!"internal extraction error: CoreIR type mismatch in '{entryLabel}'" }
-  | .after _ err => diagnosticOfExtractErr report entryLabel err
 
 /-! ## 4. Rendering Diagnostics & Check Reports (Human & JSON) -/
 

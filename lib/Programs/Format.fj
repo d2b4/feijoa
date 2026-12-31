@@ -1,0 +1,272 @@
+-- Origin: written for Feijoa. Message formats: how a value is written as bytes and read back.
+--
+-- A `Format A` writes a value of type `A` as a list of bytes and reads it from the front of a list. Its laws
+-- say that reading undoes writing, whatever follows the message, and that nothing else is accepted: a value
+-- has one encoding. So a proof about a program can speak of values and leave the bytes to this module.
+--
+-- Formats are built from their parts, and a compound format needs no proof of its own. Feijoa has no types
+-- that authors define, so a message with several forms is a `Sum`, written with `either`.
+
+module Programs.Format
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Foundations.Equiv
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Combinatorics.NatDivMod
+import Programs.BoolTest
+import Programs.KeyOrder
+import Programs.AssocList
+
+-- 1. Bytes
+
+def is_byte (n : Nat) : Bool := nat_leqb n 255
+
+def Byte : U 0 := Sigma (n : Nat) * (is_byte n = true)
+
+def are_bytes (l : List Nat) : Bool := match l with | nil => true | cons b t => andb (is_byte b) (are_bytes t) end
+
+theorem are_bytes_app (l m : List Nat) (q : are_bytes m = true) : are_bytes l = true -> are_bytes (app l m) = true :=
+  match l with
+  | nil => fun _ => q
+  | cons b t => fun p => andb_intro (is_byte b) (are_bytes (app t m)) (andb_left (is_byte b) (are_bytes t) p)
+      (are_bytes_app t m q (andb_right (is_byte b) (are_bytes t) p))
+  end
+
+theorem byte_path (a b : Byte) (p : fst a = fst b) : a = b :=
+  @path_sigma_hprop.{0, 0} Nat (fun (n : Nat) => is_byte n = true) (fun (n : Nat) => isSetBool (is_byte n) true) a b p
+
+-- 2. Formats
+
+-- What reading gives: the value and the bytes that follow it, or nothing if the list does not start with one.
+def Read (A : U 0) : U 0 := Option (A * List Nat)
+
+structure Format (A : U 0) : U 0 where
+  enc : A -> List Nat;
+  dec : List Nat -> Read A;
+  enc_bytes : Pi (a : A) -> are_bytes (enc a) = true;
+  dec_enc : Pi (a : A) -> Pi (rest : List Nat) -> dec (app (enc a) rest) = some (a, rest);
+  enc_dec : Pi (l : List Nat) -> Pi (p : A * List Nat) -> dec l = some p -> l = app (enc (fst p)) (snd p)
+end
+
+-- Go on with what was read.
+def after {A B : U 0} (r : Read A) (k : A -> List Nat -> Read B) : Read B :=
+  match r with | inl p => k (fst p) (snd p) | inr _ => none end
+
+-- If the whole succeeds, both steps did.
+theorem after_some {A B : U 0} (r : Read A) (k : A -> List Nat -> Read B) (p : B * List Nat) (e : after r k = some p) :
+    Sigma (q : A * List Nat) * ((r = some q) * (k (fst q) (snd q) = some p)) :=
+  (match r return (r0. after r0 k = some p -> Sigma (q : A * List Nat) * ((r0 = some q) * (k (fst q) (snd q) = some p))) with
+   | inl q => fun e0 => (q, (<i> some q, e0))
+   | inr _ => fun e0 => emptyRec _ (some_ne_none (sym e0))
+   end) e
+
+theorem after_eq {A B : U 0} (r : Read A) (k : A -> List Nat -> Read B) (a : A) (rest : List Nat) (e : r = some (a, rest)) :
+    after r k = k a rest := <i> after (e @ i) k
+
+-- What `decode` does with what was read.
+def whole {A : U 0} (r : Read A) : Option A :=
+  match r with | inl p => match snd p with | nil => some (fst p) | cons _ _ => none end | inr _ => none end
+
+theorem whole_some {A : U 0} (r : Read A) (a : A) : whole r = some a -> r = some (a, nil) :=
+  match r return (r0. whole r0 = some a -> r0 = some (a, nil)) with
+  | inl p =>
+      match snd p return (t. whole (some (fst p, t)) = some a -> some (fst p, t) = some (a, nil)) with
+      | nil => fun e => <i> some (isinj_some e @ i, nil)
+      | cons _ _ => fun e => emptyRec _ (some_ne_none (sym e))
+      end
+  | inr _ => fun e => emptyRec _ (some_ne_none (sym e))
+  end
+
+-- The whole message is one value, and nothing follows.
+def decode {A : U 0} (F : Format A) (l : List Nat) : Option A := whole (F.dec l)
+
+theorem decode_enc {A : U 0} (F : Format A) (a : A) : decode F (F.enc a) = some a :=
+  let e : F.dec (F.enc a) = some (a, nil) := trans (<i> F.dec ((sym (app_nil (F.enc a))) @ i)) (F.dec_enc a nil) in
+  <i> whole (e @ i)
+
+theorem decode_only {A : U 0} (F : Format A) (l : List Nat) (a : A) (e : decode F l = some a) : l = F.enc a :=
+  trans (F.enc_dec l (a, nil) (whole_some (F.dec l) a e)) (app_nil (F.enc a))
+
+-- 3. The empty message, and one byte
+
+def nothing : Format Unit := Format_mk
+  (fun _ => nil)
+  (fun l => some (tt, l))
+  (fun _ => <i> true)
+  (fun a rest => <i> some (a, rest))
+  (fun l p e => <i> snd (isinj_some e @ i))
+
+def to_byte (b : Nat) : Option Byte :=
+  (match is_byte b return (c. is_byte b = c -> Option Byte) with
+   | true => fun e => some (b, e)
+   | false => fun _ => none
+   end) (<i> is_byte b)
+
+theorem to_byte_fst (b : Byte) : to_byte (fst b) = some b :=
+  let g : Pi (c : Bool) -> Pi (h : is_byte (fst b) = c) -> c = true ->
+      (match c return (c0. is_byte (fst b) = c0 -> Option Byte) with
+       | true => fun e => some (fst b, e) | false => fun _ => none end) h = some b := fun c =>
+    match c return (c1. Pi (h : is_byte (fst b) = c1) -> c1 = true ->
+      (match c1 return (c0. is_byte (fst b) = c0 -> Option Byte) with
+       | true => fun e => some (fst b, e) | false => fun _ => none end) h = some b) with
+    | true => fun h _ => <i> some ((byte_path (fst b, h) b (<j> fst b)) @ i)
+    | false => fun _ e => emptyRec _ (false_ne_true e)
+    end in
+  g (is_byte (fst b)) (<i> is_byte (fst b)) (snd b)
+
+theorem to_byte_some (n : Nat) (b : Byte) : to_byte n = some b -> n = fst b :=
+  let g : Pi (c : Bool) -> Pi (h : is_byte n = c) ->
+      (match c return (c0. is_byte n = c0 -> Option Byte) with
+       | true => fun e => some (n, e) | false => fun _ => none end) h = some b -> n = fst b := fun c =>
+    match c return (c1. Pi (h : is_byte n = c1) ->
+      (match c1 return (c0. is_byte n = c0 -> Option Byte) with
+       | true => fun e => some (n, e) | false => fun _ => none end) h = some b -> n = fst b) with
+    | true => fun h e => <i> fst (isinj_some e @ i)
+    | false => fun _ e => emptyRec _ (some_ne_none (sym e))
+    end in
+  g (is_byte n) (<i> is_byte n)
+
+def take_byte (l : List Nat) : Read Byte :=
+  match l with
+  | nil => none
+  | cons b t => match to_byte b with | inl c => some (c, t) | inr _ => none end
+  end
+
+theorem take_byte_only (l : List Nat) (p : Byte * List Nat) : take_byte l = some p -> l = cons (fst (fst p)) (snd p) :=
+  match l return (l0. take_byte l0 = some p -> l0 = cons (fst (fst p)) (snd p)) with
+  | nil => fun e => emptyRec _ (some_ne_none (sym e))
+  | cons b t => fun e =>
+      by_option (to_byte b)
+        (fun c h =>
+          let f : some (c, t) = some p := trans (<i> match (sym h) @ i with | inl c0 => some (c0, t) | inr _ => none end) e in
+          let g : fst c = fst (fst p) := <i> fst (fst (isinj_some f @ i)) in
+          <i> cons ((trans (to_byte_some b c h) g) @ i) (snd (isinj_some f @ i)))
+        (fun h =>
+          let f : @none (Byte * List Nat) = some p :=
+            trans (<i> match (sym h) @ i with | inl c0 => some (c0, t) | inr _ => none end) e in
+          emptyRec _ (some_ne_none (sym f)))
+  end
+
+def byte : Format Byte := Format_mk
+  (fun b => cons (fst b) nil)
+  take_byte
+  (fun b => andb_intro (is_byte (fst b)) true (snd b) (<i> true))
+  (fun b rest => <i> match (to_byte_fst b) @ i with | inl c => some (c, rest) | inr _ => none end)
+  take_byte_only
+
+-- 4. One after another, and one of two
+
+section Two
+variable {A B : U 0} (F : Format A) (G : Format B)
+include F G
+
+def pair_enc (x : A * B) : List Nat := app (F.enc (fst x)) (G.enc (snd x))
+
+def pair_dec (l : List Nat) : Read (A * B) :=
+  after (F.dec l) (fun a t => after (G.dec t) (fun b r => some ((a, b), r)))
+
+theorem pair_dec_enc (x : A * B) (rest : List Nat) : pair_dec F G (app (pair_enc F G x) rest) = some (x, rest) :=
+  let a : A := fst x in
+  let b : B := snd x in
+  let k : A -> List Nat -> Read (A * B) := fun a0 t => after (G.dec t) (fun b0 r => some ((a0, b0), r)) in
+  let t : List Nat := app (G.enc b) rest in
+  let p1 : pair_dec F G (app (pair_enc F G x) rest) = pair_dec F G (app (F.enc a) t) :=
+    <i> pair_dec F G ((sym (app_assoc (F.enc a) (G.enc b) rest)) @ i) in
+  let p2 : pair_dec F G (app (F.enc a) t) = k a t := after_eq (F.dec (app (F.enc a) t)) k a t (F.dec_enc a t) in
+  let p3 : k a t = some (x, rest) := after_eq (G.dec t) (fun b0 r => some ((a, b0), r)) b rest (G.dec_enc b rest) in
+  trans p1 (trans p2 p3)
+
+theorem pair_enc_dec (l : List Nat) (p : (A * B) * List Nat) (e : pair_dec F G l = some p) :
+    l = app (pair_enc F G (fst p)) (snd p) :=
+  let s := after_some (F.dec l) (fun a t => after (G.dec t) (fun b r => some ((a, b), r))) p e in
+  let q : A * List Nat := fst s in
+  let s2 := after_some (G.dec (snd q)) (fun b r => some ((fst q, b), r)) p (snd (snd s)) in
+  let q2 : B * List Nat := fst s2 in
+  let e0 : ((fst q, fst q2), snd q2) = p := isinj_some (snd (snd s2)) in
+  let e1 : l = app (F.enc (fst q)) (snd q) := F.enc_dec l q (fst (snd s)) in
+  let e2 : snd q = app (G.enc (fst q2)) (snd q2) := G.enc_dec (snd q) q2 (fst (snd s2)) in
+  let e3 : l = app (F.enc (fst q)) (app (G.enc (fst q2)) (snd q2)) := trans e1 (<i> app (F.enc (fst q)) (e2 @ i)) in
+  let e4 : l = app (pair_enc F G (fst q, fst q2)) (snd q2) :=
+    trans e3 (app_assoc (F.enc (fst q)) (G.enc (fst q2)) (snd q2)) in
+  trans e4 (<i> app (pair_enc F G (fst (e0 @ i))) (snd (e0 @ i)))
+
+def pair_of : Format (A * B) := Format_mk
+  (pair_enc F G) (pair_dec F G)
+  (fun x => are_bytes_app (F.enc (fst x)) (G.enc (snd x)) (G.enc_bytes (snd x)) (F.enc_bytes (fst x)))
+  (pair_dec_enc F G) (pair_enc_dec F G)
+
+-- The byte 0 or 1 says which of the two follows.
+def either_enc (x : Sum A B) : List Nat :=
+  match x with | inl a => cons 0 (F.enc a) | inr b => cons 1 (G.enc b) end
+
+def either_dec (l : List Nat) : Read (Sum A B) :=
+  match l with
+  | nil => none
+  | cons n t =>
+      match n with
+      | zero => after (F.dec t) (fun a r => some (inl a, r))
+      | succ m => match m with | zero => after (G.dec t) (fun b r => some (inr b, r)) | succ _ => none end
+      end
+  end
+
+theorem either_dec_enc (x : Sum A B) (rest : List Nat) : either_dec F G (app (either_enc F G x) rest) = some (x, rest) :=
+  match x return (x0. either_dec F G (app (either_enc F G x0) rest) = some (x0, rest)) with
+  | inl a => after_eq (F.dec (app (F.enc a) rest)) (fun a0 r => some ((inl a0 : Sum A B), r)) a rest (F.dec_enc a rest)
+  | inr b => after_eq (G.dec (app (G.enc b) rest)) (fun b0 r => some ((inr b0 : Sum A B), r)) b rest (G.dec_enc b rest)
+  end
+
+theorem either_enc_dec (l : List Nat) (p : Sum A B * List Nat) :
+    either_dec F G l = some p -> l = app (either_enc F G (fst p)) (snd p) :=
+  match l return (l0. either_dec F G l0 = some p -> l0 = app (either_enc F G (fst p)) (snd p)) with
+  | nil => fun e => emptyRec _ (some_ne_none (sym e))
+  | cons n t =>
+      match n return (n0. either_dec F G (cons n0 t) = some p -> cons n0 t = app (either_enc F G (fst p)) (snd p)) with
+      | zero => fun e =>
+          let s := after_some (F.dec t) (fun a r => some ((inl a : Sum A B), r)) p e in
+          let q : A * List Nat := fst s in
+          let e0 : (inl (fst q), snd q) = p := isinj_some (snd (snd s)) in
+          let e1 : cons 0 t = cons 0 (app (F.enc (fst q)) (snd q)) := <i> cons 0 ((F.enc_dec t q (fst (snd s))) @ i) in
+          trans e1 (<i> app (either_enc F G (fst (e0 @ i))) (snd (e0 @ i)))
+      | succ m =>
+          match m return (m0. either_dec F G (cons (succ m0) t) = some p ->
+              cons (succ m0) t = app (either_enc F G (fst p)) (snd p)) with
+          | zero => fun e =>
+              let s := after_some (G.dec t) (fun b r => some ((inr b : Sum A B), r)) p e in
+              let q : B * List Nat := fst s in
+              let e0 : (inr (fst q), snd q) = p := isinj_some (snd (snd s)) in
+              let e1 : cons 1 t = cons 1 (app (G.enc (fst q)) (snd q)) := <i> cons 1 ((G.enc_dec t q (fst (snd s))) @ i) in
+              trans e1 (<i> app (either_enc F G (fst (e0 @ i))) (snd (e0 @ i)))
+          | succ _ => fun e => emptyRec _ (some_ne_none (sym e))
+          end
+      end
+  end
+
+def either : Format (Sum A B) := Format_mk
+  (either_enc F G) (either_dec F G)
+  (fun x => match x return (x0. are_bytes (either_enc F G x0) = true) with
+     | inl a => F.enc_bytes a | inr b => G.enc_bytes b end)
+  (either_dec_enc F G) (either_enc_dec F G)
+end Two
+
+-- 5. The same bytes for another type
+
+-- `f` and `g` undo each other, so a record or a type of commands can have the format of the pairs and sums
+-- that it is made of.
+def as_type {A B : U 0} (F : Format A) (f : A -> B) (g : B -> A) (gf : Pi (a : A) -> g (f a) = a)
+    (fg : Pi (b : B) -> f (g b) = b) : Format B := Format_mk
+  (fun b => F.enc (g b))
+  (fun l => after (F.dec l) (fun a r => some (f a, r)))
+  (fun b => F.enc_bytes (g b))
+  (fun b rest => trans (after_eq (F.dec (app (F.enc (g b)) rest)) (fun a r => some (f a, r)) (g b) rest (F.dec_enc (g b) rest))
+    (<i> some (fg b @ i, rest)))
+  (fun l p e =>
+    let s := after_some (F.dec l) (fun a r => some (f a, r)) p e in
+    let q : A * List Nat := fst s in
+    let e0 : (f (fst q), snd q) = p := isinj_some (snd (snd s)) in
+    let e1 : l = app (F.enc (g (f (fst q)))) (snd q) :=
+      trans (F.enc_dec l q (fst (snd s))) (<i> app (F.enc ((sym (gf (fst q))) @ i)) (snd q)) in
+    trans e1 (<i> app (F.enc (g (fst (e0 @ i)))) (snd (e0 @ i))))

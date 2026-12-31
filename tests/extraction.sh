@@ -3782,6 +3782,17 @@ for _ in range(40):
 check(100000, 100000, 10 ** 9, 10 ** 5)
 PY
 
+echo "  -> The services of examples/services agree with Python on bytes, also on bytes that no client sends (#715)"
+# Reads lib/.
+service_roots="--root lib --root examples/services"
+service_cmds=()
+for entry in jobs_tree limits_tree; do
+  service_cmds+=("'$feijoa_bin' extract $service_roots examples/services/Runs.fj --entry ServiceExamples.Runs.$entry --output '$scratch/$entry.lean'")
+done
+run_cmds_parallel "${service_cmds[@]}"
+compile_native_parallel "$scratch" jobs_tree:jobs_tree.lean limits_tree:limits_tree.lean
+python3 tests/services.py "$scratch"
+
 echo "  -> The product of two matrices in lib/Programs agrees with Python, and stays under its time limit (#691)"
 # Reads lib/.
 run_cmds_parallel "'$feijoa_bin' extract --root lib --root examples/matrices examples/matrices/Product.fj --entry MatrixExamples.Product.product --output '$scratch/product.lean'"

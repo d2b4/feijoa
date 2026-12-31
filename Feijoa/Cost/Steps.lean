@@ -1,4 +1,4 @@
-import CountSteps
+import Feijoa.Cost.Lists
 import Feijoa.Cost.Size
 
 /-!

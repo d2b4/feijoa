@@ -34,7 +34,7 @@ Use this guide to route any change in Feijoa to the **narrowest discriminating c
   - `feijoa extract --run <json-args|->`: the entry's encoded result on stdout, as the native program prints it ([compatibility.md §4.10](design/compatibility.md#410-feijoa-extract---run-json-args--issue-216)); an argument that does not decode exits `1` (`INVALID_RUN_INPUT`).
 - **`1` (object-level or goal failure):** lex, parse, import (`MISSING_MODULE`, `AMBIGUOUS_MODULE` when two `--root` directories offer one module, cycles), resolution, elaboration, validation (`SURFACE_STMT_MISMATCH`, `SURFACE_BODY_MISMATCH`, and `UNSOLVED_HOLE` for a named hole, #155), kernel, open holes/goals (`--goals` prints goals to stdout with `status: "goals"` and exits `1`), or extraction rejection (`ENTRY_HAS_ASSUMPTIONS`, `LIVE_CUBICAL_OP`, etc.). Diagnostics write to stderr.
 - **`2` (CLI usage or OS I/O error):** unknown command/option, conflicting flags (`--emit-core` + `--json`, `--emit-core` + `--goals`), missing required arguments, unreadable root/imported/output file, or a module that `--emit-core` cannot print faithfully (`USAGE_ERROR` / `IO_ERROR` / `EMIT_CORE_FAILED` on stderr; formatted as JSON whenever `--json` is present).
-- **`3` (resource budget exhaustion):** kernel `--fuel` exhaustion (`OUT_OF_FUEL`), import-loader `--max-imports` exhaustion (`IMPORT_LIMIT_EXCEEDED`), or wall-clock `--timeout-ms` expiry (`TIMEOUT`). Never silently truncated or conflated with exit `1`.
+- **`3` (resource budget exhaustion):** kernel `--fuel` exhaustion (`OUT_OF_FUEL`), import-loader `--max-imports` exhaustion (`IMPORT_LIMIT_EXCEEDED`), wall-clock `--timeout-ms` expiry (`TIMEOUT`), or an extraction that gave up (`EXTRACT_GAVE_UP`, [why](design/extraction-search.md#the-design)). Never silently truncated or conflated with exit `1`.
 
 ## 3. Standalone Compilation & Native Verification Recipe
 
@@ -75,7 +75,7 @@ bash scripts/bench.sh              # reproducible CLI check, native C, and hot-l
 
 The cases are the check workloads of #97, #98, #152, #249, #258, #301, #412, #493, #623, D17, D18 and #409, and three extraction workloads: #18's type family of arity `n`, an entry that compares a sum of `n` rationals, and the winding number of `n` loops (#503). Checking the arity file is about 98% of its extraction count, so that ladder counts `extract` minus `check` on the same file; a planted quadratic extractor cost on top of it must fail. The rational entry's imports cost about 19.5 million allocations at any `n`, so its ladder counts the allocations above `n = 0`. The ladder for the winding number does the same, and so does the one for #623's search in a finite type. Section `[#623]` holds the memory of a loop and of three programs that take a list of 1,000 elements apart below 120 MB, because the evaluator keeps each argument until no step needs it. Three negative controls make sure the rule fails for its stated reason: `blow n`, which calls itself on two different arguments, must grow more than fiftyfold from `n = 8` to `16`; a planted quadratic declared linear (`p = 1`) passes the old `N`-vs-`2N` check at `N = 16` and must fail on its `2N`-to-`4N` ratio; and `blow` at `n = 3, 6, 12` declared with `p = 6` stays under that bound and must fail for its rising exponent. #409's workload, one declaration with `n` instance slots, grows linearly before and after its fix, so besides its ladder it has a ceiling on the allocations a slot costs, which the search before the fix exceeds about threefold ([research log](research-log/2026-12-20-instance-search-profile.md)).
 
-The `[#697]` block beside it guards the lookup of terms that could not be translated. One of its programs has a ceiling on allocations. The other three compare the processor time of `feijoa extract` with that of `feijoa check` on the same file, because visiting a term again allocates nothing. Those times vary from run to run, so the limits are 2 to 5 times what the programs take.
+The `[#697]` block beside it guards the lookup of terms that could not be translated. One of its programs has a ceiling on allocations. The programs whose levels each need a second attempt (#703) are measured in allocations at four depths, which may grow at most with the square of the depth. The other three compare the processor time of `feijoa extract` with that of `feijoa check` on the same file, because visiting a term again allocates nothing. Those times vary from run to run, so the limits are 2 to 5 times what the programs take.
 
 To add a case, write a generator `n -> (source, flags, exit code)` beside the others, measure it at `N`, `2N` and `4N`, and pick `p` so that both ratios sit under `1.25 · 2^p` with room left. Choose `N` large enough that a fixed cost such as library imports does not hide the growth, or subtract the count at size `0` as the rational case does. Run the block alone while editing:
 
@@ -98,6 +98,16 @@ When a change to the extractor breaks a ceiling, find out why the program takes 
 ```sh
 python3 tests/steps.py .bazel/bin/bin/feijoa
 ```
+
+### Counting functions (ADR-33)
+
+`//:counted_test` runs [`tests/counted.py`](../tests/counted.py) on the functions that `feijoa extract --steps-module` writes. That an accepted function counts right is a theorem, so the test is about the rest: for a program with each kind of loop, the module is accepted, and its function, extracted and run, gives the numbers of `--run --steps`. Seven functions that are wrong are refused, among them one that uses a changed `tick`. The text grows in proportion to the program for long chains of calls and for powers inside powers. It takes about 10 s:
+
+```sh
+python3 tests/counted.py .bazel/bin/bin/feijoa
+```
+
+`//:queue_counted_test` is an `fj_counted_test` ([`bazel/feijoa.bzl`](../bazel/feijoa.bzl)). It checks that the function with a proved bound in `examples/program_cost/` counts the steps of its program. Add one for each program whose cost is proved.
 
 `FeijoaTests/Steps.lean` compares the count of each kind of expression with one made by hand. A new kind of `CoreIR` expression or loop in `Runtime.lean` needs a case in `Feijoa/Extract/CoreIR/Steps.lean` and a line there.
 

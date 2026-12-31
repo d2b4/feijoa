@@ -5,7 +5,7 @@
 load("@feijoa_modules//:modules.bzl", "MODULES")
 load("@fj_modules//:modules.bzl", FJ_MODULES = "MODULES")
 load("//bazel:buildifier.bzl", "buildifier_fix", "buildifier_test", "package_files")
-load("//bazel:feijoa.bzl", "env_audit_test", "feijoa_binary", "output_test")
+load("//bazel:feijoa.bzl", "env_audit_test", "feijoa_binary", "fj_counted_test", "output_test")
 load("//bazel:gate_test.bzl", "env_audit_gate", "gate_test")
 load("//bazel/lean:defs.bzl", "lean_binary", "lean_build_test", "lean_env", "lean_library", "lean_modules", "lean_proof_dependency_test", "lean_warnings_test")
 
@@ -400,12 +400,39 @@ gate_test(
     feijoa = ":feijoa",
     fj_modules = [
         "//examples:MatrixExamples.Product",
+        "//examples:ServiceExamples.Runs",
         "//examples:Surface.LetSharing",
         "//examples:Surface.ListRecursion",
         "//examples:Surface.Primes",
         "//examples:Surface.StepCounts",
     ],
     script = "tests/steps.py",
+)
+
+# The bound in QueueCost.fj is one on the steps of the extracted program.
+fj_counted_test(
+    name = "queue_counted_test",
+    size = "small",
+    counter = "CostExamples.QueueSteps.answers_nat_steps",
+    entry = "CostExamples.Queue.answers_nat",
+    module = "//examples:CostExamples.QueueCost",
+)
+
+# The counting functions that `feijoa extract --steps-module` writes, and which ones `--counted-by` refuses.
+gate_test(
+    name = "counted_test",
+    size = "medium",
+    args = [".bazel/bin/bin/feijoa"],
+    feijoa = ":feijoa",
+    fj_modules = [
+        "//examples:CostExamples.QueueCost",
+        "//examples:MapExamples.Distinct",
+        "//examples:Surface.LetSharing",
+        "//examples:Surface.ListRecursion",
+        "//examples:Surface.Primes",
+        "//examples:Surface.StepCounts",
+    ],
+    script = "tests/counted.py",
 )
 
 # Gates [1/7], [4/7], [5/7] and [7/7] test themselves: each planted fault must be reported.

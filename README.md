@@ -86,7 +86,7 @@ If a transport or composition still depends on run-time input after that evaluat
 
 The largest part is number systems and analysis. The Dedekind reals are constructed without excluded middle and shown to be an Archimedean ordered field with limits of Cauchy approximations ([report](docs/experiments/m12-7-constructive-reals.md)). The classical results include the extreme value and mean value theorems, convergence of power series, and the derivative of the exponential function ([report](docs/experiments/m12-11-series-derivatives-exponential.md)). There is also algebra from monoids to ordered fields, with modules, matrices and inner products ([report](docs/experiments/m12-13-modules-matrices.md)), order theory with fixed points, finite types and sums, primes, and homotopy groups with `π₁(S¹) ≅ ℤ`.
 
-The part for certified programs is newer and has two data structures so far, finite maps and maps that keep their keys in order. Among the examples, [`SqrtTwo.fj`](examples/surface/SqrtTwo.fj) computes digits of √2 from its Dedekind cut, with a proved error bound. The [review protocol](examples/review_protocol/README.md) is a model of the rules by which changes to this repository are approved. It proves that every change eventually lands, under stated assumptions, and it found a deadlock in an earlier version of the rules.
+The part for certified programs is newer and has finite maps, maps that keep their keys in order, queues, message formats, and services that answer requests on bytes ([report](docs/experiments/m12-14-small-service.md)). Among the examples, [`SqrtTwo.fj`](examples/surface/SqrtTwo.fj) computes digits of √2 from its Dedekind cut, with a proved error bound. The [review protocol](examples/review_protocol/README.md) is a model of the rules by which changes to this repository are approved. It proves that every change eventually lands, under stated assumptions, and it found a deadlock in an earlier version of the rules.
 
 ## Related systems
 
@@ -97,7 +97,7 @@ We know of no other system that has computing univalence, a verified checker and
 ## Limitations
 
 - You cannot declare your own inductive or higher inductive types. Truncation is propositional, and set truncation can be defined from quotients, but there is no general n-truncation.
-- Extracted programs are pure functions on first-order data. Nothing is proved about their running time yet ([design](docs/design/program-cost.md)).
+- Extracted programs are pure functions on first-order data. A bound on the steps that a program takes can be [stated and proved](docs/guide.md#proving-what-a-program-costs), and so far one example has one. How long a step takes is not proved.
 - The kernel, elaborator and extractor refuse some correct input, and compositions through nested `Glue` types can be slow to check ([open defects](docs/capability-map.md#4-open-defects)).
 - `feijoa check` checks every import again from source. That takes under a second for most files in `examples/`, and about 90 seconds for all of `lib/`.
 - `--fuel` bounds the depth of recursion and not the total work. Set `--timeout-ms` when you check files that you do not trust.

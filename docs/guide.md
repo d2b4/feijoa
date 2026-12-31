@@ -55,7 +55,7 @@ mkdir -p /tmp/fj-objects
 
 To extract a checked definition as a self-certifying `--verify` file and check it in Lean, or to compile it to a standalone native program, follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe).
 
-**Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error, `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `IMPORT_LIMIT_EXCEEDED` or `TIMEOUT`).
+**Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error, `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `IMPORT_LIMIT_EXCEEDED`, `TIMEOUT` or `EXTRACT_GAVE_UP`).
 
 ---
 
@@ -316,6 +316,37 @@ feijoa extract --root lib examples/surface/StepCounts.fj --entry Surface.StepCou
 
 A step is one operation of the extracted program or one turn of a loop. The count is of the program after all of the extractor's improvements, so it can differ from what the source suggests. It is the same in every run and on every machine. To see how a program scales, run it on inputs of size `n`, `2n` and `4n`: the steps of a linear program double each time, and those of a quadratic one grow fourfold. The count leaves out the length of numbers, since adding two numbers is one step however long they are, and it is not time ([what a step is](design/program-cost.md#what-a-step-is)).
 
+### Proving what a program costs
+
+Feijoa can write a function that returns the steps of a program for each input, and you prove a bound on that function. [`examples/program_cost/`](../examples/program_cost/README.md) does this for a queue made of two lists:
+
+1. **Write the counting module.** It goes into your project beside your proof, and nobody edits it:
+
+   ```sh
+   feijoa extract --root lib examples/program_cost/Queue.fj --entry CostExamples.Queue.answers_nat \
+     --steps-module CostExamples.QueueSteps --output examples/program_cost/QueueSteps.fj
+   # ok: wrote 'CostExamples.QueueSteps.answers_nat_steps', which counts the steps of 'CostExamples.Queue.answers_nat' -> ...
+   ```
+
+   The function returns the steps and the result. Each loop of the program is a definition before it, `answers_nat_steps_loop1` and so on.
+2. **Decide what to prove,** from what is known about the algorithm. A queue made of two lists serves `n` requests in O(`n`) steps, although one request can take many. `Programs.StepBounds` has the statement, `GrowsLike`, where `fun n => n` stands for O(`n`) and `length` for the size of the input:
+
+   ```text
+   theorem answers_linear : GrowsLike (fun n => n) length (fun cs => fst (answers_nat_steps cs))
+   ```
+3. **Prove it,** with one lemma for each loop, by induction as for the program itself. For a loop with a few expensive turns, `pay` in the same module is one turn of a proof by the potential method. [QueueCost.fj](../examples/program_cost/QueueCost.fj) uses it.
+4. **Check that the bound is about your program:**
+
+   ```sh
+   feijoa extract --root lib examples/program_cost/QueueCost.fj --entry CostExamples.Queue.answers_nat \
+     --counted-by CostExamples.QueueSteps.answers_nat_steps
+   # ok: 'CostExamples.QueueSteps.answers_nat_steps' counts the steps of 'CostExamples.Queue.answers_nat'
+   ```
+
+   A success is [proved to mean](design/program-cost.md#what-ties-a-bound-to-the-program) that the function returns the steps of the extracted program for every input. Without this step your theorem is one about some function. After a change of the program, or of Feijoa, it says `NOT_COUNTED`: write the module again and look at the proof. In a Bazel build, `fj_counted_test` in [`bazel/feijoa.bzl`](../bazel/feijoa.bzl) runs it as a test.
+
+Run the program at growing sizes with `--steps` first. That takes a second, and shows whether the bound that you have in mind is true.
+
 **JSON wire format:** Arguments are passed as a JSON array in `argv[1]` or on stdin (`[]` for 0-arg entries): `Unit` ↔ `null`, `Bool` ↔ `true`/`false`, `Nat` ↔ strict RFC 8259 unsigned integer (no leading zeros like `03`), `Pair` ↔ `[a, b]`, `Sum` ↔ `{"inl": a}` / `{"inr": b}`, `List` ↔ `[x1, x2, ...]`.
 
 See [docs/design/extraction.md](design/extraction.md) for the exact proof coverage and native TCB boundary (`EmitLean.lean` pretty-printer, standalone prelude, `lean -c`/`leanc`, and OS runtime).
@@ -333,6 +364,7 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 | `INSTANCE_NOT_HYPOTHESIS` | Unification fixed an instance slot to a term that is neither a hypothesis in scope nor a parent projection of one (`wit` in `get {{Box_mk ...}} = ... := wit`) | Pass the instance with `f {{e}}` |
 | `METHOD_AMBIGUOUS` | An unqualified name that no binder or global claims is a field of several structures in scope, so it names no one method | Project it from an instance: `e.f` |
 | `INSTANCE_BINDER_NOT_CLASS` / `MISPLACED_INSTANCE_ARG` | `[x : T]` where `T` is not a structure; `{{e}}` where the next binder is not an instance binder, or after `@f` | Use `(x : T)` / `{x : T}`; drop the braces or move `{{e}}` to the instance position; under `@f` pass the instance plainly |
+| `NOT_COUNTED` | The function given to `--counted-by` is not the one that this version of Feijoa writes for the entry | Write its module again with `--steps-module`, and import `Programs.Steps` from the library of the same version |
 | `UNSOLVED_LEVEL_META` | Polymorphic `.{u}` level argument not fixed by context (e.g. `ap` into a raw `Ty` path) | Supply explicit level arguments such as `ap.{0, 0}` or `ua.{1}` |
 | `META_SCOPE_ESCAPE` / `META_FACE_ESCAPE` | Metavariable would depend on a later local variable or face hypothesis | Move the placeholder inside the binder/face or annotate the outer type explicitly |
 | `REWRITE_MOTIVE_ILL_TYPED` | `rewrite p` attempted a UIP-dependent substitution | Reformulate using `PathP`/dependent transport or `J` (`Surface.Identity`) |
@@ -346,3 +378,4 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 | `PATH_BOUNDARY_MISMATCH` | An end of a path, or of a branch for `loop`, `glueP` or `squash`, is not the declared one. For a path `<i> t` the error shows the end that `t` has and the expected one | Compare the two at the end that the error names, or read the goal with `feijoa check --goals` |
 | `LIVE_CUBICAL_OP` | Runtime-dependent `coe`/`com`/`hcom`/`s1Rec`/`truncRec`/`idRec` reached extraction | Keep HIT/cubical operations static, or pass `--lift-bool` for finite `Bool`-indexed type paths |
 | `OUT_OF_FUEL` (exit `3`) | The elaborator, the kernel, or the comparison of the text with its core reached the depth that `--fuel` allows | Raise `--fuel N` (default `1024`), or simplify deeply nested unfolding |
+| `EXTRACT_GAVE_UP` (exit `3`) | 1,000 attempts to translate a term failed and could not be remembered, so extraction could take very long. An attempt is not remembered if its term has 65,536 nodes or more, or if the same term already failed inside that attempt | Look for a part that cannot run, such as a path, inside a deeply nested program, and extract the inner functions first. Please report the program: none is known |

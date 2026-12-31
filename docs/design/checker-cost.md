@@ -127,7 +127,7 @@ A Lean function on an ordinary term cannot read each shared part once, since it 
 
 **What the limit costs:** a term above it is not remembered. So it is tried again at each level, and a chain around such a term takes exponential time as it did before #655. The limit has to be far above the terms of the chains that #655 repaired, and nobody has measured where that is. If a program has failed terms above any limit that is fast enough, the third way is the one to take. It has no such gap. The evaluator of ADR-36 already keeps its values in a table, but it gives them back as ordinary terms, so the extractor would have to work on that table. The second way loses nothing either, but it changes the type that all our theorems are about, to speed up one lookup.
 
-The repair of the slowdown ([#702](https://github.com/d2b4/feijoa/pull/702), open when this was written) makes the full reading rare, and leaves the theorem open.
+The repair of the slowdown ([#702](https://github.com/d2b4/feijoa/pull/702), open when this was written) makes the full reading rare, and leaves the theorem open. Since then the lookup stops after 65,536 nodes, and the theorem is proved ([The search for a translation](extraction-search.md)). The largest failed term in `lib/` and `examples/` has 1,874 nodes.
 
 **Substitution and shifting** have bounds in the size of the term too, and the evaluator runs them at its steps. For most of these the cure is the evaluator of ADR-36, which runs terms in an environment instead of substituting. It does not meet the rule in full: it reads the term of a waiting step to find its variables (`Tm.used`, with a bound in the size), [at most once for each step](shared-evaluation.md#the-design), where substitution copies the term.
 
@@ -146,9 +146,9 @@ The count is read off the Lean definition. Three things are outside it, and keep
 | --- | --- | --- |
 | What is counted | Calls, in the Lean definition | Operations of the extracted `CoreIR` program |
 | Why there | Lean has no smaller form that we can reason about | The extractor can change the cost, and did (#592) |
-| Who writes the count | `count_steps` | `feijoa extract` ([planned](program-cost.md#what-to-build)) |
+| Who writes the count | `count_steps` | `feijoa extract --steps-module` |
 | Where the bound is proved | In Lean | In Feijoa, with the library's facts about the user's own data |
-| What ties the count to what runs | Trust in `count_steps`, and tests | Two of three statements are proved |
+| What ties the count to what runs | Trust in `count_steps`, and tests | A theorem: `--counted-by` accepts a function only if it returns the steps of the extracted program ([what it says](program-cost.md#what-ties-a-bound-to-the-program)) |
 | What is claimed | A bound in the size of the input, a bound in the number of different questions, or no repeated work, by the kind of function | A bound in the size of the input, and one on the size of numbers |
 | What is not | The compiled code: Lean's compiler is the last step of both | The same |
 
@@ -204,7 +204,7 @@ We found no proof assistant with a machine-checked bound on the time of its own 
 ## What to build
 
 1. **Generated growth tests** ([#521](https://github.com/d2b4/feijoa/issues/521)) for each pass, on accepted and on refused files, and on terms that share their parts. The four new defects were found in this way by hand in one evening.
-2. **A lookup that stops** (#698), the first use of the rule for work beside an evaluation. First measure how large the failed terms of the known chains are, to choose the limit.
+2. **A lookup that stops** (#698), the first use of the rule for work beside an evaluation. Built ([ADR-42](../decisions/adr-42-extraction-search.md)).
 3. **The matcher** (#668 and #673). It is the test of this design, because it is on every path. #689 builds the table and the marks. The bound on the number of questions is left (#685).
 4. **The elaborator's second attempt** (#681), which needs no design.
 5. **The copied `let`** (#680): a design proposal, because the repair may change core. Then the theorem on the size of core.

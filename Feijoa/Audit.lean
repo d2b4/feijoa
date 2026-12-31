@@ -1,7 +1,9 @@
 import Feijoa
 import Feijoa.Cost.Size
 import Feijoa.Cost.CountedRun
+import Feijoa.Cost.CountingPrint
 import Feijoa.Cost.FailedTerms
+import Feijoa.Cost.ExtractSearch
 import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Recast
 import Feijoa.Cost.Steps
@@ -1071,15 +1073,43 @@ example : ∀ {p : Feijoa.Extract.FailedTerm → Bool} {p_steps : Feijoa.Extract
   @Feijoa.Extract.FailedTerms.find?_steps_le
 
 example : ∀ {d n m : Nat} (Γ : Ctx d m) (shift : Nat) (hm : m + shift = n) (k : Nat) (hk : k < m),
-    Ctx.lookupFastAux.steps shift hm Γ k hk ≤ Γ.widest + m :=
+    Ctx.lookupFastAux.steps shift hm Γ k hk ≤
+      4 * (Ctx.lookupFastAux shift hm Γ k hk).size + 3 * (Ctx.lookupFastAux shift hm Γ k hk).cofSize + k + 1 :=
   @Feijoa.Syntax.Ctx.lookupFastAux_steps_le
 
-example : ∀ {n : Nat} (Γ : Ctx 0 n) (k x used : Nat),
-    Feijoa.Extract.usedFrom.steps Γ k x used ≤ k * (3 * Γ.widest + n + 3) + 1 :=
+example : ∀ {n : Nat} (Γ : Ctx 0 n) (k x used room : Nat),
+    Feijoa.Extract.usedFrom.steps Γ k x used room ≤ k * (2 * n + 7) + 15 * room + 1 :=
   @Feijoa.Extract.usedFrom_steps_le
 
-example : ∀ (e : Feijoa.Extract.ExtractErr), Feijoa.Extract.ExtractErr.reason.steps e ≤ e.depth + 1 :=
-  @Feijoa.Extract.ExtractErr.reason_steps_le
+-- Issue #698: these read a term up to a limit, or compare it with another. `weight` counts the nodes written out.
+example : ∀ {d n : Nat} (t : Tm d n) (r : Nat), t.room r ≤ r ∧ (t.room r = 0 ∨ t.weight + t.room r ≤ r) ∧
+    Tm.room.steps t r + 6 * t.room r ≤ 6 * r + 1 :=
+  @Feijoa.Syntax.Tm.room_le
+
+example : ∀ {d n : Nat} (t u : Tm d n), Tm.beqFast.steps t u ≤ 4 * u.weight :=
+  @Feijoa.Syntax.Tm.beqFast_steps_le
+
+-- Looking up a term and remembering it take a number of steps that does not depend on the size of the term.
+example : ∀ (failed : Feijoa.Extract.Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Feijoa.Extract.Expected n)),
+    Feijoa.Extract.Failed.why?.steps failed Γ t A ≤
+      (n + 45) * Feijoa.Extract.Problem.room + n * (4 * n + 13) +
+        (4 * Feijoa.Extract.Problem.room + n + 10) * failed.terms.height + 261 :=
+  @Feijoa.Extract.Failed.why?_steps_le
+
+example : ∀ (failed : Feijoa.Extract.Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Feijoa.Extract.Expected n))
+    (why : Feijoa.Extract.ExtractErr),
+    Feijoa.Extract.Failed.add.steps failed Γ t A why ≤
+      (n + 45) * Feijoa.Extract.Problem.room + n * (4 * n + 13) +
+        (4 * Feijoa.Extract.Problem.room + n + 10) * failed.terms.height + 261 :=
+  @Feijoa.Extract.Failed.add_steps_le
+
+-- Issues #690 and #703: the whole search. It asks for so many terms, and no problem is in a table twice.
+example : ∀ (liftBool fin : Bool) (fuel : Nat) (S : Sig) (tr : Feijoa.Extract.Trail) {n : Nat} {Γ : Ctx 0 n}
+    {irΓ : List Feijoa.Extract.IRTy} (ec : Feijoa.Extract.ECtx n Γ irΓ) (t : Tm 0 n) (A : Option (Feijoa.Extract.Expected n)),
+    let s := (Feijoa.Extract.lowerTm liftBool fin fuel S tr ec t A {}).2
+    s.asked ≤ 3 * s.parts + (9 * s.largest + 3) * s.failures + 1 ∧ s.Distinct ∧
+      s.missed ≤ Feijoa.Extract.Search.maxMissed + 2 * fuel :=
+  @Feijoa.Extract.lowerTm_asked_le
 
 example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isVarHeaded.steps t ≤ t.size :=
   @Feijoa.Extract.isVarHeaded_steps_le
@@ -1159,18 +1189,42 @@ example : ∀ (D : Feijoa.Extract.DataTy) (v : D.toIR.denoteC),
     Feijoa.Extract.DataTy.ofCounted.steps D v ≤ 2 * D.valueSize (D.ofCounted v) :=
   @Feijoa.Extract.DataTy.ofCounted_steps_le
 
--- Issue #697: the two numbers that are compared first never hide a term that failed before.
-example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
-    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Feijoa.Extract.Expected n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Feijoa.Extract.Expected m)),
-    Feijoa.Extract.problem Γ t e = Feijoa.Extract.problem Δ u e' →
-    (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
-  @Feijoa.Extract.Failed.why?_inTerm
+-- and for the way from an extracted program to the function that counts its steps. `M` is in proportion to the
+-- number of nodes of the program and the size of its largest type.
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A) {M : Nat}
+    {Δ : List Feijoa.Extract.IRTy} (r : Feijoa.Extract.Ren Δ Γ), r.nodes + 8 * e.nodes + 100 ≤ M →
+      Feijoa.Extract.IRExpr.flat.steps e r + 4 * (e.flat r).runs.nodes ≤ e.nodes * M :=
+  @Feijoa.Extract.IRExpr.flat_steps_le
 
-example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
-    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Feijoa.Extract.Expected n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Feijoa.Extract.Expected m)),
-    ((err.failed tr).why? Δ u e').isSome = true →
-    (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
-  @Feijoa.Extract.Failed.why?_inTerm_of_isSome
+example : ∀ (p : Feijoa.Extract.ExtractedProg) {M : Nat}, 25 * (p.ir.nodes + p.ir.widest + 2) ≤ M →
+    Feijoa.Extract.ExtractedProg.stepTerm.steps p ≤ 110 * (M * (M * M)) ∧
+      (Feijoa.Extract.FjExpr.named (Γ := []) p.stepTerm.2 p.stepTerm.1).total ≤ 110 * (M * (M * M)) :=
+  @Feijoa.Extract.ExtractedProg.stepTerm_steps_le
+
+example : ∀ (p : Feijoa.Extract.ExtractedProg) {M : Nat}, 25 * (p.ir.nodes + p.ir.widest + 2) ≤ M →
+    let e := Feijoa.Extract.FjExpr.named (Γ := []) p.stepTerm.2 p.stepTerm.1
+    ∀ N, Feijoa.Extract.ExtractedProg.stepTerm.steps p + Feijoa.Extract.FjExpr.needs.steps e [] +
+        Feijoa.Extract.coreSteps N (e.needs []) + Feijoa.Extract.libsOf.steps (e.needs []) [] ≤
+      16000 * (M * (M * M)) * ((Feijoa.Extract.libsOf (e.needs []) []).length + 1) :=
+  @Feijoa.Extract.ExtractedProg.checkSteps_work
+
+example : ∀ (p : Feijoa.Extract.ExtractedProg) {M : Nat}, 25 * (p.ir.nodes + p.ir.widest + 2) ≤ M →
+    let e := Feijoa.Extract.FjExpr.named (Γ := []) p.stepTerm.2 p.stepTerm.1
+    Feijoa.Extract.ExtractedProg.stepTerm.steps p + Feijoa.Extract.FjExpr.needs.steps e [] +
+      Feijoa.Extract.showDefs.steps (e.needs []) ≤ 4000 * (M * (M * M)) :=
+  @Feijoa.Extract.ExtractedProg.showSteps_steps_le
+
+-- A term is found exactly if its problem is in the table, and it is there after the term failed.
+example : ∀ {T : Feijoa.Extract.Failed} {log : List Feijoa.Extract.Problem}, T.Holds log →
+    ∀ {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Feijoa.Extract.Expected n)),
+    (T.why? Γ t A).isSome = true ↔ ∃ p ∈ log, Feijoa.Extract.problem? Γ t A = some p :=
+  @Feijoa.Extract.Failed.Holds.why?_iff
+
+example : ∀ {T : Feijoa.Extract.Failed} {log : List Feijoa.Extract.Problem}, T.Holds log →
+    ∀ {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Feijoa.Extract.Expected n)) (why : Feijoa.Extract.ExtractErr),
+    ∃ log', (T.add Γ t A why).Holds log' ∧ (∀ p ∈ log, p ∈ log') ∧
+      ∀ p, Feijoa.Extract.problem? Γ t A = some p → p ∈ log' :=
+  @Feijoa.Extract.Failed.Holds.add
 
 end
 
@@ -1526,7 +1580,11 @@ example :
 #print axioms Feijoa.Extract.FailedTerms.find?_steps_le
 #print axioms Feijoa.Syntax.Ctx.lookupFastAux_steps_le
 #print axioms Feijoa.Extract.usedFrom_steps_le
-#print axioms Feijoa.Extract.ExtractErr.reason_steps_le
+#print axioms Feijoa.Syntax.Tm.room_le
+#print axioms Feijoa.Syntax.Tm.beqFast_steps_le
+#print axioms Feijoa.Extract.Failed.why?_steps_le
+#print axioms Feijoa.Extract.Failed.add_steps_le
+#print axioms Feijoa.Extract.lowerTm_asked_le
 #print axioms Feijoa.Extract.isVarHeaded_steps_le
 #print axioms Feijoa.Extract.isRecHeaded_steps_le
 #print axioms Feijoa.Extract.proofForm_steps_le
@@ -1549,8 +1607,12 @@ example :
 #print axioms Feijoa.Extract.listFoldLoopC_steps_le
 #print axioms Feijoa.Extract.DataTy.toCounted_steps_le
 #print axioms Feijoa.Extract.DataTy.ofCounted_steps_le
-#print axioms Feijoa.Extract.Failed.why?_inTerm
-#print axioms Feijoa.Extract.Failed.why?_inTerm_of_isSome
+#print axioms Feijoa.Extract.IRExpr.flat_steps_le
+#print axioms Feijoa.Extract.ExtractedProg.stepTerm_steps_le
+#print axioms Feijoa.Extract.ExtractedProg.checkSteps_work
+#print axioms Feijoa.Extract.ExtractedProg.showSteps_steps_le
+#print axioms Feijoa.Extract.Failed.Holds.why?_iff
+#print axioms Feijoa.Extract.Failed.Holds.add
 #print axioms Feijoa.Frontend.Surface.zonk_ok_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked
@@ -3600,6 +3662,56 @@ example :
   @Feijoa.CLI.runExtractedSteps_eq
 
 #print axioms Feijoa.CLI.runExtractedSteps_eq
+
+-- ADR-33: the pass that writes a counting program keeps the steps and the result of each run, and so do the
+-- definitions of the module that `feijoa extract --steps-module` writes.
+example :
+    ∀ (p : Feijoa.Extract.ExtractedProg) (vals : Feijoa.Extract.HostArgs p.sig.inputs),
+      p.ir.runSteps p.sig vals =
+        ((p.stepFun.eval () (Feijoa.Extract.argsSteps _ vals)).1,
+          p.sig.output.ofSteps (p.stepFun.eval () (Feijoa.Extract.argsSteps _ vals)).2) :=
+  @Feijoa.Extract.ExtractedProg.stepFun_sound
+
+example :
+    ∀ (p : Feijoa.Extract.ExtractedProg)
+      (args : Feijoa.Extract.EnvS (p.sig.inputs.map Feijoa.Extract.DataTy.toIR)),
+      Feijoa.Extract.runStepFun _ (p.stepTerm.1.eval ()) args = p.stepFun.eval () args :=
+  @Feijoa.Extract.ExtractedProg.stepTerm_eval
+
+#print axioms Feijoa.Extract.ExtractedProg.stepFun_sound
+#print axioms Feijoa.Extract.ExtractedProg.stepTerm_eval
+
+-- ADR-33: when `feijoa extract --counted-by` succeeds, the function `counter` of the project, applied to any
+-- arguments, equals the pair of the steps that `--run --steps` prints for them and the result of the program.
+-- So a theorem that bounds `fst (counter x)` bounds the steps of the extracted program.
+example :
+    ∀ {files : Feijoa.CLI.ModulePath → Option String} {root : Feijoa.CLI.ModulePath} {entry counter : String}
+      {fuel : Nat} {allowErasedAssumptions liftBool : Bool} {out : Feijoa.CLI.ExtractSurfaceFileOutput},
+      Feijoa.CLI.countedByFromFiles files root entry counter fuel allowErasedAssumptions liftBool = .ok out →
+      Feijoa.CLI.extractSurfaceFromFiles files root entry fuel false allowErasedAssumptions liftBool = .ok out ∧
+      ∃ mod name sym, Feijoa.CLI.parseQualifiedEntry counter = some (mod, name) ∧
+        Feijoa.CLI.lookupEntrySym out.surfaceReport.coreReport.syms mod name = some sym ∧
+        ∀ (xs : Feijoa.Extract.SrcArgs out.prog.sig.inputs) (vals : Feijoa.Extract.HostArgs out.prog.sig.inputs),
+          Feijoa.Extract.RepArgs xs vals →
+          Feijoa.Rules.TmEq out.surfaceReport.coreReport.sig [] .nil (Feijoa.Extract.applyArgs (.const sym.declId) xs)
+            ((Feijoa.Extract.DataTy.pair .nat out.prog.sig.output).reify (out.prog.ir.runSteps out.prog.sig vals))
+            (Feijoa.Extract.DataTy.pair .nat out.prog.sig.output).toTy :=
+  @Feijoa.CLI.countedByFromFiles_sound
+
+-- The check itself, on a signature and with no names in it. It uses no choice; the theorem above does, because
+-- Lean's own `String` functions do.
+example :
+    ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+      ∀ {fuel : Nat} {N : Feijoa.Extract.StepNames} {p : Feijoa.Extract.ExtractedProg}, p.checkSteps fuel S N = .ok () →
+      ∀ (xs : Feijoa.Extract.SrcArgs p.sig.inputs) (vals : Feijoa.Extract.HostArgs p.sig.inputs),
+        Feijoa.Extract.RepArgs xs vals →
+        Feijoa.Rules.TmEq S [] .nil (Feijoa.Extract.applyArgs (.const (N.named p.stepTerm.2)) xs)
+          ((Feijoa.Extract.DataTy.pair .nat p.sig.output).reify (p.ir.runSteps p.sig vals))
+          (Feijoa.Extract.DataTy.pair .nat p.sig.output).toTy :=
+  @Feijoa.Extract.ExtractedProg.checkSteps_sound
+
+#print axioms Feijoa.CLI.countedByFromFiles_sound
+#print axioms Feijoa.Extract.ExtractedProg.checkSteps_sound
 
 -- Issue #411: the pure part of every extracted program's `main`. The emitted `main` is one call to
 -- `exportedMain` (`Runtime.lean`, embedded verbatim), which runs `runExportedChars` on `exportSig`

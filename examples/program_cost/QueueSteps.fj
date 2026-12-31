@@ -1,0 +1,55 @@
+module CostExamples.QueueSteps
+
+import Foundations.Naturals
+import Programs.Steps
+
+-- The steps of `CostExamples.Queue.answers_nat` and its result. `feijoa extract --steps-module` wrote this file: do not edit it.
+
+def answers_nat_steps_loop1 (x0 : List Nat) : (List Nat) -> (Nat * (List Nat)) :=
+  listRec (_. (List Nat) -> (Nat * (List Nat)))
+    (fun (x1 : List Nat) =>
+    (1, x1))
+    (x1 x2 x3. (fun (x4 : List Nat) =>
+    @tick (List Nat) 6 (x3 (cons x1 x4))))
+    x0
+
+def answers_nat_steps_loop2 (x0 : List (Sum Nat Unit)) : (((List Nat) * (List Nat)) * (List (Sum Nat Unit))) -> (Nat * (((List Nat) * (List Nat)) * (List (Sum Nat Unit)))) :=
+  listRec (_. (((List Nat) * (List Nat)) * (List (Sum Nat Unit))) -> (Nat * (((List Nat) * (List Nat)) * (List (Sum Nat Unit)))))
+    (fun (x1 : ((List Nat) * (List Nat)) * (List (Sum Nat Unit))) =>
+    (1, x1))
+    (x1 x2 x3. (fun (x4 : ((List Nat) * (List Nat)) * (List (Sum Nat Unit))) =>
+    @tick (((List Nat) * (List Nat)) * (List (Sum Nat Unit))) 5 (@bnd (((List Nat) * (List Nat)) * (List (Sum Nat Unit))) (((List Nat) * (List Nat)) * (List (Sum Nat Unit))) (@tick (((List Nat) * (List Nat)) * (List (Sum Nat Unit))) 4 (sumRec (_. Nat * (((List Nat) * (List Nat)) * (List (Sum Nat Unit))))
+      (x5. @tick (((List Nat) * (List Nat)) * (List (Sum Nat Unit))) 5 (@bnd ((List Nat) * (List Nat)) (((List Nat) * (List Nat)) * (List (Sum Nat Unit))) (@tick ((List Nat) * (List Nat)) 3 (((fun (x6 : (List Nat) * (List Nat)) =>
+      (7, (fst x6, cons x5 (snd x6)))) : ((List Nat) * (List Nat)) -> (Nat * ((List Nat) * (List Nat)))) (fst x4))) (fun (x6 : (List Nat) * (List Nat)) =>
+      (0, (x6, snd x4)))))
+      (x5. @tick (((List Nat) * (List Nat)) * (List (Sum Nat Unit))) 4 (@bnd ((Sum Nat Unit) * ((List Nat) * (List Nat))) (((List Nat) * (List Nat)) * (List (Sum Nat Unit))) (((fun (x6 : (List Nat) * (List Nat)) =>
+      @tick ((Sum Nat Unit) * ((List Nat) * (List Nat))) 3 (listRec (_. Nat * ((Sum Nat Unit) * ((List Nat) * (List Nat))))
+        (@tick ((Sum Nat Unit) * ((List Nat) * (List Nat))) 4 (@bnd (List Nat) ((Sum Nat Unit) * ((List Nat) * (List Nat))) (((fun (x7 : List Nat) =>
+        @tick (List Nat) 2 (((fun (x8 : List Nat) =>
+        @tick (List Nat) 9 (answers_nat_steps_loop1 x7 x8)) : (List Nat) -> (Nat * (List Nat))) (nil : List Nat))) : (List Nat) -> (Nat * (List Nat))) (snd x6)) (fun (x7 : List Nat) =>
+        @tick ((Sum Nat Unit) * ((List Nat) * (List Nat))) 2 (listRec (_. Nat * ((Sum Nat Unit) * ((List Nat) * (List Nat))))
+          (6, ((inr tt : Sum Nat Unit), ((nil : List Nat), (nil : List Nat))))
+          (x8 x9 x10. @tick ((Sum Nat Unit) * ((List Nat) * (List Nat))) 6 (@bnd (Sum Nat Unit) ((Sum Nat Unit) * ((List Nat) * (List Nat))) (2, (inl x8 : Sum Nat Unit)) (fun (x11 : Sum Nat Unit) =>
+          (0, (x11, (x9, (nil : List Nat)))))))
+          x7))))
+        (x7 x8 x9. @tick ((Sum Nat Unit) * ((List Nat) * (List Nat))) 7 (@bnd (Sum Nat Unit) ((Sum Nat Unit) * ((List Nat) * (List Nat))) (2, (inl x7 : Sum Nat Unit)) (fun (x10 : Sum Nat Unit) =>
+        (0, (x10, (x8, snd x6))))))
+        (fst x6))) : ((List Nat) * (List Nat)) -> (Nat * ((Sum Nat Unit) * ((List Nat) * (List Nat))))) (fst x4)) (fun (x6 : (Sum Nat Unit) * ((List Nat) * (List Nat))) =>
+      (8, (snd x6, cons (fst x6) (snd x4))))))
+      x1)) (fun (x5 : ((List Nat) * (List Nat)) * (List (Sum Nat Unit))) =>
+    x3 x5))))
+    x0
+
+def answers_nat_steps_loop3 (x0 : List (Sum Nat Unit)) : (List (Sum Nat Unit)) -> (Nat * (List (Sum Nat Unit))) :=
+  listRec (_. (List (Sum Nat Unit)) -> (Nat * (List (Sum Nat Unit))))
+    (fun (x1 : List (Sum Nat Unit)) =>
+    (1, x1))
+    (x1 x2 x3. (fun (x4 : List (Sum Nat Unit)) =>
+    @tick (List (Sum Nat Unit)) 6 (x3 (cons x1 x4))))
+    x0
+
+def answers_nat_steps (x0 : List (Sum Nat Unit)) : Nat * (List (Sum Nat Unit)) :=
+  @tick (List (Sum Nat Unit)) 7 (@bnd (List (Sum Nat Unit)) (List (Sum Nat Unit)) (@tick (List (Sum Nat Unit)) 10 (@bnd (((List Nat) * (List Nat)) * (List (Sum Nat Unit))) (List (Sum Nat Unit)) (answers_nat_steps_loop2 x0 (((nil : List Nat), (nil : List Nat)), (nil : List (Sum Nat Unit)))) (fun (x1 : ((List Nat) * (List Nat)) * (List (Sum Nat Unit))) =>
+  (0, snd x1)))) (fun (x1 : List (Sum Nat Unit)) =>
+  @tick (List (Sum Nat Unit)) 2 (((fun (x2 : List (Sum Nat Unit)) =>
+  @tick (List (Sum Nat Unit)) 9 (answers_nat_steps_loop3 x1 x2)) : (List (Sum Nat Unit)) -> (Nat * (List (Sum Nat Unit)))) (nil : List (Sum Nat Unit)))))
