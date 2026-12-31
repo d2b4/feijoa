@@ -221,6 +221,16 @@ Modules: `Feijoa.Extract.Runtime`, `Feijoa.Extract.RunExported`, `Feijoa.Extract
 | Accepts | Partly | `Extract.runExportedChars_ok`, `Extract.runExportedChars_error` | `tests/extraction.sh`, `tests/steps.py` | Accepted: a long recursion with work left after each call runs out of stack ([how long](../guide.md#running-an-entry-without-compiling-it---run)), as it does in the compiled program. That other recursions do not is tested, since Lean's logic does not speak of the stack (#627) |
 | Fast | Partly | `Extract.natFoldLoopC_steps_le`, `Extract.DataTy.toCounted_steps_le` | `tests/extraction.sh`, `tests/steps.py` | The simple loops of `--steps` and its passing of arguments are bounded. No bound yet for the printer and the JSON reader ([#669](https://github.com/d2b4/feijoa/issues/669)). The cost of the programs themselves is [another matter](program-cost.md) |
 
+### Counting functions
+
+Modules: `Feijoa.Extract.Counting`, `Feijoa.CLI.Extract.CountedDefs`
+
+| Question | Answer | Theorems | Tests | What is left |
+| --- | --- | --- | --- | --- |
+| Right | Proved | `CLI.countedByFromFiles_sound`, `Extract.ExtractedProg.stepFun_sound`, `Extract.ExtractedProg.stepTerm_eval` | `tests/counted.py` | – |
+| Accepts | Tested | – | `tests/counted.py` | Nothing says that the module that Feijoa writes elaborates to what it checks, since that is about the elaborator. A run over the library and the examples [found two ways](../research-log/2026-12-31-counting-functions.md) in which it did not ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Fast | Partly | `Extract.IRExpr.flat_steps_le`, `Extract.ExtractedProg.stepTerm_steps_le`, `Extract.ExtractedProg.checkSteps_work`, `Extract.ExtractedProg.showSteps_steps_le` | `tests/counted.py` | Writing the module is bounded. So is what the check does before it compares two core terms and asks the kernel about the functions of `lib/` that it uses. These two are not, and neither is elaborating the module, which [takes the most time](program-cost.md#the-cost-of-counting) ([#669](https://github.com/d2b4/feijoa/issues/669)). It was cubic in a chain of calls while the module left types out ([#603](https://github.com/d2b4/feijoa/issues/603)) |
+
 ### Reports and messages
 
 Modules: `Feijoa.Frontend.Surface.PrettyCore`, `Feijoa.CLI.Json`, `Feijoa.CLI.Diagnostics`, `Feijoa.CLI.Check`, `Feijoa.CLI.Defs`

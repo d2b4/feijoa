@@ -35,7 +35,6 @@ Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.optCase
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.optNat
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.prename
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.rename
-Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRMem.idx
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.instDecidableEqIRExpr.decEq
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.instDecidableEqIRMem.decEq
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.asks
@@ -81,7 +80,6 @@ Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.headStep
 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.isCheap
 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.spineTy
 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.timesUsed
-Feijoa.Extract.Runtime: Feijoa.Extract.DataTy.toIR
 Feijoa.Extract.Runtime: Feijoa.Extract.HostArgs
 Feijoa.Extract.Runtime: Feijoa.Extract.IRTy.denote
 Feijoa.Extract.Runtime: Feijoa.Extract.decodeArgsInnerAux
