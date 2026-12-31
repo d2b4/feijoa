@@ -194,6 +194,7 @@ env_audit_gate(
         "feijoa-audit",
         "fj-join",
         "fj-goals",
+        "old-types",
         "wind_pos3",
     ],
     script = "scripts/gates/env_audit.sh",
