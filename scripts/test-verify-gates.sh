@@ -346,7 +346,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/Kernel/BadCostDag.lean", "import Feijoa.Cost.Size\n"),
         (troot / "Feijoa/Cost/BadDag.lean", "import Feijoa.Model.Interp\n"),
         (troot / "Feijoa/Cost/BadCliDag.lean", "import Feijoa.CLI.Main\n"),
-        (troot / "Feijoa/Cost/BadExtractDag.lean", "import Feijoa.Extract.Runtime\n"),
+        (troot / "Feijoa/Cost/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
     ]
     # Issue #332: imports a line regex missed, read by Lean's header parser instead. A second import
     # on the same line, and the `public`, `meta` and `all` forms of a Lean 4.36.0 `module` file.
