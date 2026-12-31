@@ -168,8 +168,8 @@ end DotOrder
 -- 6. Over the two-element field
 
 theorem dot_bool :
-    dot plus_bool_xor mult_bool_and zero_bool 2 (fun _ => true) (fbasis zero_bool one_bool 2 (inr tt)) = true :=
+    dot plus_bool_xor mult_bool_and_prime zero_bool 2 (fun _ => true) (fbasis zero_bool one_bool 2 (inr tt)) = true :=
   <i> true
 
-theorem dot_bool_ones : dot plus_bool_xor mult_bool_and zero_bool 2 (fun _ => true) (fun _ => true) = false :=
+theorem dot_bool_ones : dot plus_bool_xor mult_bool_and_prime zero_bool 2 (fun _ => true) (fun _ => true) = false :=
   <i> false

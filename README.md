@@ -82,7 +82,7 @@ If a transport or composition still depends on run-time input after that evaluat
 
 ## The library
 
-[`lib/`](lib/README.md) has about 200 modules, most of them ported from [Quince](https://github.com/d2b4/quince), a Rocq library built on Coq-HoTT. No declaration uses an axiom. Results that need excluded middle take it as an explicit hypothesis.
+[`lib/`](lib/README.md) has more than 200 modules, most of them ported from [Quince](https://github.com/d2b4/quince), a Rocq library built on Coq-HoTT. No declaration uses an axiom. Results that need excluded middle take it as an explicit hypothesis.
 
 The largest part is number systems and analysis. The Dedekind reals are constructed without excluded middle and shown to be an Archimedean ordered field with limits of Cauchy approximations ([report](docs/experiments/m12-7-constructive-reals.md)). The classical results include the extreme value and mean value theorems, convergence of power series, and the derivative of the exponential function ([report](docs/experiments/m12-11-series-derivatives-exponential.md)). There is also algebra from monoids to ordered fields, with modules, matrices and inner products ([report](docs/experiments/m12-13-modules-matrices.md)), order theory with fixed points, finite types and sums, primes, and homotopy groups with `π₁(S¹) ≅ ℤ`.
 

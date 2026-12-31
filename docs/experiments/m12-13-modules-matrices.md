@@ -66,7 +66,7 @@ No module takes more than 0.2 s to check over its checked imports.
 
 The plan asked whether the ported product, `matrix_mult`, runs at sizes 10 and 100. It runs only for sizes written in the source. There a matrix is a function on `Fin n`, and the extractor refuses a program that recurses over `n` when `n` is an input (#589).
 
-So the stage adds [lib/Programs/MatrixProduct.fj](../../lib/Programs/MatrixProduct.fj). A matrix is the list of its rows there, and `rows_product` builds each row of the answer by adding multiples of whole rows of the second matrix. It never looks up an entry by its position, which would walk along a list each time. [Matrices are lists of rows](../design/program-library.md#matrices-are-lists-of-rows) says why this is the form in programs, what other libraries do, and how the product by columns compares.
+So the stage adds [lib/Programs/MatrixProduct.fj](../../lib/Programs/MatrixProduct.fj). A matrix is the list of its rows there, and `rows_product` builds each row of the answer by adding multiples of whole rows of the second matrix. It never looks up an entry by its position, which would walk along a list each time. [Matrices are lists of rows](../design/program-library.md#matrices-are-lists-of-rows) says why this is the form in programs, what other libraries do, and how the product by columns compares. The table there is another run of the same script, so its numbers differ a little from the ones below.
 
 - **It is correct for all sizes.** `rows_product_correct` says that its answer has the rows of `matrix_mult`. The proof uses no law of the sum or the product, so it holds for any type with the two operations.
 - **Its cost is not proved.** [ADR-33](../decisions/adr-33-program-cost.md) says how a program will state and prove how many steps it takes, and only the count of a run is built. A first draft had a theorem that ran the program on counts. The review showed that it followed from correctness alone and held for a slow program too, so it was taken out.
@@ -82,7 +82,7 @@ The program runs as native code compiled with `leanc -O3`, on a cloud machine wi
 | 400 by 400 | 0.435 s | 0.049 s | 0.512 s | 0.339 s | 0.428 s | 0.563 s | 2.157 s |
 | 800 by 800 | 3.23 s | | 4.90 s | | | | |
 
-So proving the program costs little speed against the same program without a proof. The version with look-ups takes 0.37 s at 100 by 100 and 5.7 s at 200 by 200, which is 86 times as long. In the test, which compiles without `-O3`, it takes more than 25 s. The tests run on natural numbers of any size, and also on matrices that are not square or have no rows.
+So proving the program costs little speed against the same program without a proof. The version with look-ups takes 0.37 s at 100 by 100 and 5.7 s at 200 by 200, which is 85 times as long. In the test, which compiles without `-O3`, it takes more than 25 s. The tests run on natural numbers of any size, and also on matrices that are not square or have no rows.
 
 `matrix_mult` itself runs through `extract --run` when the sizes are in the source: a whole product of 10 by 10 took 5.4 s, and one entry of a product of 100 by 100 took 5.8 s. About 5 s of each is loading the library.
 
