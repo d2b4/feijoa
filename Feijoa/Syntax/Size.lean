@@ -174,4 +174,7 @@ mutual
     | _, .cPushout _ _ _ _ _ => by simp only [Tm.tren, Tm.size, Tm.size_tren]
 end
 
+theorem Tm.one_le_size {d n : Nat} (t : Tm d n) : 1 ≤ t.size := by
+  cases t <;> simp only [Tm.size] <;> omega
+
 end Feijoa.Syntax

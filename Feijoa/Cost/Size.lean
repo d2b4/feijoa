@@ -185,9 +185,6 @@ theorem Tm.shiftDT_cofSize_eq {d d' n n' : Nat} (dcut ddelta : Nat) (hd : d + dd
 
 /-! ## Term substitution grows a term at most linearly -/
 
-theorem Tm.one_le_size {d n : Nat} (t : Tm d n) : 1 ≤ t.size := by
-  cases t <;> simp only [Tm.size] <;> omega
-
 /-- Every term `γ` puts in place of a variable has at most `K` nodes. -/
 def TSub.SizeLe {d m n : Nat} (γ : TSub d m n) (K : Nat) : Prop := ∀ x, (γ x).size ≤ K
 
