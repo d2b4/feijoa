@@ -1,0 +1,146 @@
+import CountSteps
+
+/-! `count_steps` counts what a definition does, and refuses what it can't count. -/
+
+namespace FeijoaTests.CountSteps
+
+def len : List Nat → Nat
+  | [] => 0
+  | _ :: xs => len xs + 1
+
+count_steps len
+
+example (x : Nat) (xs : List Nat) : len.steps (x :: xs) = len.steps xs + 1 := rfl
+
+theorem len_steps_eq (xs : List Nat) : len.steps xs = xs.length + 1 := by
+  induction xs with
+  | nil => rfl
+  | cons _ _ _ => unfold_steps; use_bounds []; simp only [List.length]; omega
+
+/-! Two calls on the same argument double at each step. -/
+
+def twice : List Nat → Nat
+  | [] => 1
+  | _ :: xs => twice xs + twice xs
+
+count_steps twice
+
+example : (List.range 11).map (fun n => twice.steps (List.replicate n 0)) =
+    [1, 3, 7, 15, 31, 63, 127, 255, 511, 1023, 2047] := by decide
+
+/-! A `let` is counted once, however often it is used. -/
+
+def shared : List Nat → Nat
+  | [] => 1
+  | _ :: xs => let n := shared xs; n + n
+
+count_steps shared
+
+example (x : Nat) (xs : List Nat) : shared.steps (x :: xs) = shared.steps xs + 1 := rfl
+
+/-! Only the branch that is taken counts, but the arguments of a call count even if it ignores them. -/
+
+def find (p : Nat → Bool) : List Nat → Bool
+  | [] => false
+  | x :: xs => p x || find p xs
+
+def ignore (_ _ : Nat) : Nat := 0
+
+def wasteful (xs : List Nat) : Nat := ignore (len xs) (len xs)
+
+count_steps find ignore wasteful
+
+example : find.steps (fun _ => true) (fun _ => 5) [1, 2, 3] = 6 := rfl
+example : find.steps (fun _ => false) (fun _ => 5) [1, 2, 3] = 19 := rfl
+example : wasteful.steps [1, 2, 3] = 10 := rfl
+
+/-! A function argument comes with its own count. -/
+
+count_steps List.map
+
+def lens (xss : List (List Nat)) : List Nat := xss.map fun xs => len xs
+
+count_steps lens
+
+example : lens.steps [[1, 2], [], [3]] = 11 := rfl
+
+/-! Mutual and well-founded recursion. -/
+
+mutual
+def evens : List Nat → List Nat
+  | [] => []
+  | x :: xs => x :: odds xs
+def odds : List Nat → List Nat
+  | [] => []
+  | _ :: xs => evens xs
+end
+
+count_steps evens
+
+example : evens.steps [1, 2, 3] = 4 := rfl
+
+def halvings (n : Nat) : Nat := if n = 0 then 0 else halvings (n / 2) + 1
+termination_by n
+
+/-! A `let` of function type is counted at its calls, so its value must be a `fun`. Otherwise the work of
+making it, here `len xs`, would be missing where no branch calls it. -/
+
+def add3 (a b c : Nat) : Nat := a + b + c
+
+def partialLet (xs : List Nat) (b : Bool) : Nat := let h := add3 (len xs) 1; if b then h 2 else 0
+
+count_steps add3
+
+/--
+error: count_steps: this `let` works out a function, and a count at its calls would leave that work out. Write its value as a `fun`:
+  add3 (len xs) 1
+-/
+#guard_msgs in count_steps partialLet
+
+def funLet (xs : List Nat) (b : Bool) : Nat :=
+  let n := len xs
+  let h := fun c => add3 n 1 c
+  if b then h 2 else 0
+
+count_steps funLet
+
+example : funLet.steps [1, 2, 3] false = 5 := rfl
+example : funLet.steps [1, 2, 3] true = 6 := rfl
+
+/-- error: count_steps: Nat.div has no count. Give it one first -/
+#guard_msgs in count_steps halvings
+
+def countdown (n : Nat) : Nat := if n = 0 then 0 else countdown (n - 1)
+termination_by n
+
+count_steps countdown
+
+example : countdown.steps 3 = 4 := by simp [countdown.steps]
+
+/-! What can't be counted is an error. -/
+
+def callsLen (xs : List Nat) : Nat := (find (fun _ => true) xs).toNat
+
+/-- error: count_steps: Bool.toNat has no count. Give it one first -/
+#guard_msgs in count_steps callsLen
+
+structure Box where
+  run : Nat → Nat
+
+def runBox (b : Box) : Nat := b.run 0
+
+/--
+error: count_steps: the steps of a function that data carries are not known:
+  b.run 0
+-/
+#guard_msgs in count_steps runBox
+
+def twoTimes [Add α] (x : α) : α := x + x
+
+/--
+error: count_steps: cannot count
+  inst✝.1 x x
+-/
+#guard_msgs in count_steps twoTimes
+
+end FeijoaTests.CountSteps

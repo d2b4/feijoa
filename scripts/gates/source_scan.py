@@ -258,7 +258,8 @@ for root in sorted(NO_COST_ROOTS):
             continue
         seen.add(f)
         for imp in imports_of(f):
-            if imp == "Feijoa.Cost" or imp.startswith("Feijoa.Cost."):
+            # CountSteps makes the counts, and imports Lean's elaborator.
+            if imp in ("Feijoa.Cost", "CountSteps") or imp.startswith("Feijoa.Cost."):
                 errors.append(f"{root}: imports {imp} (via {' -> '.join(path)}); the cost proofs are for Feijoa/Audit.lean only")
             elif imp.startswith("Feijoa") or imp == "Main":
                 nf = module_file(imp)
