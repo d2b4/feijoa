@@ -1,0 +1,131 @@
+-- Ported from Quince: theories/Algebra/FreeModule.v at b351c18
+-- Upstream source: Coq-HoTT modules HoTT.Algebra.Rings.Vector and HoTT.Algebra.Rings.KroneckerDelta, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The free module of rank `n`: the functions from `Fin n` into a ring, as the pointwise module of
+-- `Algebra.Module`. The Kronecker delta is one when its two places are equal and zero otherwise, and
+-- the basis vector `fbasis j` is `kronecker i j` at `i`. Every vector is the sum of its entries times
+-- the basis vectors.
+
+module Algebra.FreeModule
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Naturals
+import Foundations.Logic
+import Foundations.Sums
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Combinatorics.ListSum
+import Combinatorics.FiniteSum
+import Algebra.GroupHom
+import Algebra.Module
+
+-- 1. Sums with one nonzero term
+
+theorem sum_fin_vanish.{u} {M : U u} {plusM : Plus.{u} M} {zM : Zero.{u} M} {negM : Neg.{u} M}
+    (GM : IsAbGroup.{u} plusM zM negM) (n : Nat) (g : Fin n -> M) (h : Pi (i : Fin n) -> g i = zM) :
+    sum_fin plusM zM n g = zM :=
+  trans (sum_fin_ext plusM zM n g (fun _ => zM) h)
+    (sum_fin_zero plusM zM {{iscommutativemonoid_abgroup GM}} n)
+
+-- 2. The module of vectors
+
+def fvec.{u} (R : U u) (n : Nat) : U u := Fin n -> R
+
+section FreeModule
+  universe u
+  variable {R : U u}
+
+  def plus_fvec (plus : Plus.{u} R) (n : Nat) : Plus.{u} (fvec.{u} R n) := plus_pointwise.{u, 0} (Fin n) plus
+  def zero_fvec (z : Zero.{u} R) (n : Nat) : Zero.{u} (fvec.{u} R n) := zero_pointwise.{u, 0} (Fin n) z
+  def neg_fvec (neg : Neg.{u} R) (n : Nat) : Neg.{u} (fvec.{u} R n) := neg_pointwise.{u, 0} (Fin n) neg
+  def scalar_fvec (mult : Mult.{u} R) (n : Nat) : Scalar.{u, u} R (fvec.{u} R n) :=
+    scalar_pointwise.{u, u, 0} (Fin n) (scalar_self.{u} mult)
+
+  theorem scalar_fvec_at (mult : Mult.{u} R) (n : Nat) (r : R) (v : fvec.{u} R n) (i : Fin n) :
+      scalar_fvec.{u} mult n r v i = mult r (v i) :=
+    <i> mult r (v i)
+
+  def isgrouphom_fvec_eval (plus : Plus.{u} R) (n : Nat) (i : Fin n) :
+      IsGroupHom.{u, u} (plus_fvec.{u} plus n) plus (fun (v : fvec.{u} R n) => v i) :=
+    IsGroupHom_mk (fun v w => <t> plus (v i) (w i))
+end FreeModule
+
+-- 3. The Kronecker delta and the basis
+
+section Kronecker
+  universe u
+  variable {R : U u} (z : Zero.{u} R) (o : One.{u} R)
+  include z o
+
+  def kronecker (n : Nat) (i j : Fin n) : R :=
+    match decidablepaths_fin n i j with | inl _ => o | inr _ => z end
+
+  -- The delta as a function of the decision, to name in a motive (d2b4/feijoa#647).
+  def kronecker_dec (n : Nat) (i j : Fin n) (d : Decidable.{0} (i = j)) : R :=
+    match d with | inl _ => o | inr _ => z end
+
+  theorem kronecker_refl (n : Nat) (i : Fin n) : kronecker z o n i i = o :=
+    match decidablepaths_fin n i i return (d. kronecker_dec z o n i i d = o) with
+    | inl p => <t> o
+    | inr q => emptyRec _ (q (<t> i))
+    end
+
+  theorem kronecker_neq (n : Nat) (i j : Fin n) (q : i = j -> Empty) : kronecker z o n i j = z :=
+    match decidablepaths_fin n i j return (d. kronecker_dec z o n i j d = z) with
+    | inl p => emptyRec _ (q p)
+    | inr q_prime => <t> z
+    end
+
+  def fbasis (n : Nat) (j : Fin n) : fvec.{u} R n := fun i => kronecker z o n i j
+
+  theorem fbasis_at (n : Nat) (i j : Fin n) : fbasis z o n j i = kronecker z o n i j := <t> kronecker z o n i j
+
+  -- The delta on `Fin (succ n)`, read off the last element.
+
+  theorem kronecker_inl_inl (n : Nat) (i j : Fin n) : kronecker z o (succ n) (inl i) (inl j) = kronecker z o n i j :=
+    match decidablepaths_fin n i j with
+    | inl p =>
+        transport (fun k => kronecker z o (succ n) (inl i) (inl k) = kronecker z o n i k) p
+          (trans (kronecker_refl z o (succ n) (inl i)) (sym (kronecker_refl z o n i)))
+    | inr d =>
+        trans (kronecker_neq z o (succ n) (inl i) (inl j) (fun q => d (path_sum_inl q)))
+          (sym (kronecker_neq z o n i j d))
+    end
+
+  theorem kronecker_inl_inr (n : Nat) (j : Fin n) : kronecker z o (succ n) (inl j) (inr tt) = z :=
+    kronecker_neq z o (succ n) (inl j) (inr tt) (inl_ne_inr j tt)
+
+  theorem kronecker_inr_inl (n : Nat) (j : Fin n) : kronecker z o (succ n) (inr tt) (inl j) = z :=
+    kronecker_neq z o (succ n) (inr tt) (inl j) (inr_ne_inl j tt)
+end Kronecker
+
+section Decomposition
+  universe u
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (R1 : IsRing.{u} plus mult z o neg)
+  include R1
+
+  def isleftmodule_fvec (n : Nat) :
+      IsLeftModule.{u, u} plus mult o (plus_fvec.{u} plus n) (zero_fvec.{u} z n) (neg_fvec.{u} neg n)
+        (scalar_fvec.{u} mult n) :=
+    isleftmodule_pointwise.{u, u, 0} (Fin n) (isleftmodule_self R1)
+
+  theorem sum_kronecker (n : Nat) (v : Fin n -> R) (k : Fin n) :
+      sum_fin plus z n (fun i => mult (v i) (kronecker z o n k i)) = v k :=
+    trans
+      (sum_fin_single plus z {{iscommutativemonoid_abgroup R1.ring_plus_group}} n
+        (fun i => mult (v i) (kronecker z o n k i)) k
+        (fun i q => trans (ap (mult (v i)) (kronecker_neq z o n k i (fun p => q (sym p)))) (ring_mult_0_r R1 (v i))))
+      (trans (ap (mult (v k)) (kronecker_refl z o n k)) (R1.ring_mult_monoid.monoid_unit_r (v k)))
+
+  theorem fvec_decompose (n : Nat) (v : fvec.{u} R n) :
+      v = sum_fin (plus_fvec.{u} plus n) (zero_fvec.{u} z n) n (fun i => scalar_fvec.{u} mult n (v i) (fbasis z o n i)) :=
+    <t> fun k =>
+      (trans (sym (sum_kronecker R1 n v k))
+        (sym (sum_fin_hom.{u, u} (plus_fvec.{u} plus n) (zero_fvec.{u} z n) plus z (fun (w : fvec.{u} R n) => w k)
+          (<i> z) (fun x y => <i> plus (x k) (y k)) n
+          (fun i => scalar_fvec.{u} mult n (v i) (fbasis z o n i))))) @ t
+end Decomposition
