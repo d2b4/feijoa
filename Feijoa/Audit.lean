@@ -4181,6 +4181,13 @@ example :
       Feijoa.LSP.ServerStateInv objects (Feijoa.LSP.startServerState fuel objects) :=
   @Feijoa.LSP.startServerState_inv
 
+/-! Its loop keeps a `Session`, which holds a state together with the proof that the server reaches it. -/
+
+example :
+    ∀ {objects : List Feijoa.LSP.ElabMemo} (s : Feijoa.LSP.Session objects),
+      Feijoa.LSP.ServerStateInv objects s.st :=
+  @Feijoa.LSP.Session.inv
+
 example : Feijoa.LSP.ObjectsFaithful = fun objects =>
     ∀ e ∈ objects, Feijoa.LSP.ElabMemoInv [] e := rfl
 
@@ -4289,6 +4296,7 @@ example :
 #print axioms Feijoa.LSP.analyzeDocument_checkedOk_sound
 #print axioms Feijoa.LSP.handleMessage_checkedOk_sound
 #print axioms Feijoa.LSP.handleRawMessage_checkedOk_sound
+#print axioms Feijoa.LSP.Session.inv
 #print axioms Feijoa.LSP.checkDeclsIncremental_complete
 #print axioms Feijoa.LSP.checkSurfaceCharModules_coldPath
 #print axioms Feijoa.LSP.analyzeDocument_checkedOk_complete_cold

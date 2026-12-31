@@ -1,0 +1,161 @@
+-- Ported from Quince: theories/Analysis/ExpModel.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The exponential series is a model of the laws of `Analysis.Exp`, which defines `exp` as `exps`.
+-- `exps (x + y) = exps x * exps y`: by Mertens' theorem the Cauchy product of the two absolutely
+-- convergent series sums to the product, and by `Analysis.ExpBinomial` its terms are those of the
+-- series at `x + y`. `exps x` is a square, so non-negative. `1 + x <= exps x`: for `x >= -1` the
+-- partial sums of an even number of terms are sums of pairs `x^(2j) / (2j)! * (1 + x / (2j + 1))`,
+-- each non-negative and the first equal to `1 + x`; for `x < -1`, `1 + x` is negative. The structure
+-- `ExpModel` lists the laws field by field, and `exp_series_model` inhabits it.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x / y` is `Rmult x (Rinv lem y)`, `2` is
+-- `Rplus R1 R1` and `neg 1` is `Ropp R1`. `Definition` is `def`; every `Qed` proof and the `Example`
+-- are `theorem`.
+
+module Analysis.ExpModel
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Analysis.Sequences
+import Hierarchy.DecField
+import Reals.Pow
+import Reals.PartSum
+import Analysis.LimitOrder
+import Analysis.Series
+import Analysis.TaylorPoly
+import Analysis.CauchyProduct
+import Analysis.ExpBinomial
+import Analysis.ExpSeries
+import Analysis.RatioTest
+
+-- ============================================================================
+-- 1. The functional equation
+-- ============================================================================
+
+theorem exps_plus (lem : ExcludedMiddle.{1}) (x y : R) :
+    exps lem (Rplus x y) = Rmult (exps lem x) (exps lem y) :=
+  let f : Nat -> R := exp_term lem x in
+  let g : Nat -> R := exp_term lem y in
+  let t : Nat -> R := exp_term lem (Rplus x y) in
+  let l : R := Rmult (exps lem x) (exps lem y) in
+  let w : Sigma (s : R) * infinite_sum lem (fun k => Rabs lem (exp_term lem x k)) s := exps_abs lem x in
+  infinite_sum_unique lem t (exps lem (Rplus x y)) l (exps_sum lem (Rplus x y))
+    (infinite_sum_ext lem (cauchy_coef f g) t l (exp_cauchy_coef lem x y)
+      (cauchy_product lem f g (fst w) (exps lem x) (exps lem y) (snd w) (exps_sum lem x) (exps_sum lem y)))
+
+-- ============================================================================
+-- 2. Non-negativity
+-- ============================================================================
+
+theorem exps_square (lem : ExcludedMiddle.{1}) (x : R) :
+    exps lem x
+      = Rmult (exps lem (Rmult x (Rinv lem (Rplus R1 R1)))) (exps lem (Rmult x (Rinv lem (Rplus R1 R1)))) :=
+  let y : R := Rmult x (Rinv lem (Rplus R1 R1)) in
+  trans.{1} (ap.{1, 1} (exps lem) (sym.{1} (Rhalf_sum lem x))) (exps_plus lem y y)
+
+theorem exps_nonneg (lem : ExcludedMiddle.{1}) (x : R) : Rle R0 (exps lem x) :=
+  Rle_rewrite_r (sym.{1} (exps_square lem x)) (Rle_0_sqr lem (exps lem (Rmult x (Rinv lem (Rplus R1 R1)))))
+
+-- ============================================================================
+-- 3. The inequality `1 + x <= exps x`
+-- ============================================================================
+
+def exp_pair (lem : ExcludedMiddle.{1}) (x : R) (j : Nat) : R :=
+  Rplus (exp_term lem x (add j j)) (exp_term lem x (succ (add j j)))
+
+theorem exp_partial_pairs (lem : ExcludedMiddle.{1}) (x : R) (m : Nat) :
+    sum_f_R0 (exp_term lem x) (succ (add m m)) = sum_f_R0 (exp_pair lem x) m :=
+  let t : Nat -> R := exp_term lem x in
+  match m return (m. sum_f_R0 (exp_term lem x) (succ (add m m)) = sum_f_R0 (exp_pair lem x) m) with
+  | zero => sym.{1} (Rplus_assoc R0 (t 0) (t 1))
+  | succ k =>
+      let d : Nat := add k (succ k) in
+      let s : R := sum_f_R0 (exp_pair lem x) k in
+      let a : R := t (succ d) in
+      let b : R := t (succ (succ d)) in
+      let e : sum_f_R0 t d = s := trans.{1} (ap.{0, 1} (sum_f_R0 t) (nat_add_succ_r k k)) (exp_partial_pairs lem x k) in
+      trans.{1} (ap.{1, 1} (fun (w : R) => Rplus (Rplus w a) b) e) (sym.{1} (Rplus_assoc s a b))
+  end
+
+theorem exp_pair_0 (lem : ExcludedMiddle.{1}) (x : R) : exp_pair lem x 0 = Rplus R1 x :=
+  let one : Rinv lem R1 = R1 := decfield_inv_one.{1} (R_decfield lem) in
+  let c : exp_coef lem 0 = R1 := trans.{1} (ap.{1, 1} (Rinv lem) Rfact_O) one in
+  let i : Rinv lem (INR 1) = R1 := trans.{1} (ap.{1, 1} (Rinv lem) (Rplus_0_r R1)) one in
+  let p : Rplus (Rmult R1 R1) (Rmult (Rmult R1 R1) (Rmult x R1)) = Rplus R1 x := by { ring R_cring } in
+  trans.{1} (ap.{1, 1} (Rplus (exp_term lem x 0)) (exp_term_S lem x 0))
+    (trans.{1}
+      (ap011.{1, 1, 1} (fun (u v : R) => Rplus (Rmult u R1) (Rmult (Rmult u R1) (Rmult x v))) c i) p)
+
+theorem exp_pair_nonneg (lem : ExcludedMiddle.{1}) (x : R) (hx : Rle (Ropp R1) x) (j : Nat) :
+    Rle R0 (exp_pair lem x j) :=
+  let n : Nat := add j j in
+  let t : R := exp_term lem x n in
+  let N : R := INR (succ n) in
+  let m : R := Rinv lem N in
+  let N0 : Rlt R0 N := INR_S_pos n in
+  let P : R := pow x j in
+  let t0 : Rle R0 t :=
+    Rmult_le_pos (exp_coef lem n) (pow x n) (Rlt_le_incl R0 (exp_coef lem n) (exp_coef_pos lem n))
+      (Rle_rewrite_r (sym.{1} (pow_plus x j j)) (Rle_0_sqr lem P)) in
+  let Nx : Rle R0 (Rplus N x) :=
+    Rle_rewrite_l (Rplus_opp_r R1)
+      (Rplus_le_compat R1 N (Ropp R1) x (Rle_plus_nonneg R1 (INR n) (INR_nonneg n)) hx) in
+  let p : Rmult t (Rmult (Rplus N x) m) = Rplus (Rmult t (Rmult N m)) (Rmult t (Rmult x m)) := by { ring R_cring } in
+  let e : Rmult t (Rmult (Rplus N x) m) = exp_pair lem x j :=
+    trans.{1} p
+      (ap011.{1, 1, 1} Rplus (trans.{1} (ap.{1, 1} (Rmult t) (Rinv_l lem N (Rlt_neq N N0))) (Rmult_1_r t))
+        (sym.{1} (exp_term_S lem x n))) in
+  Rle_rewrite_r e
+    (Rmult_le_pos t (Rmult (Rplus N x) m) t0
+      (Rmult_le_pos (Rplus N x) m Nx (Rlt_le_incl R0 m (Rinv_pos lem N N0))))
+
+theorem exps_ineq1_le (lem : ExcludedMiddle.{1}) (x : R) : Rle (Rplus R1 x) (exps lem x) :=
+  let t : Nat -> R := exp_term lem x in
+  let phi : Nat -> Nat := fun (m : Nat) => succ (add m m) in
+  match Rle_lt_dec lem (Ropp R1) x return (_. Rle (Rplus R1 x) (exps lem x)) with
+  | inl hx =>
+      Un_cv_ge_const lem (fun (m : Nat) => sum_f_R0 t (phi m)) (exps lem x) (Rplus R1 x)
+        (Un_cv_subseq lem (fun (n : Nat) => sum_f_R0 t n) (exps lem x) phi
+          (fun (m : Nat) => leq_succ_r m (add m m) (leq_add_r m m)) (exps_sum lem x))
+        (fun (m : Nat) =>
+          Rle_rewrite_l (exp_pair_0 lem x)
+            (Rle_rewrite_r (sym.{1} (exp_partial_pairs lem x m))
+              (sum_term_le (exp_pair lem x) (exp_pair_nonneg lem x hx) m 0 tt)))
+  | inr hx =>
+      Rle_trans (Rplus R1 x) R0 (exps lem x)
+        (Rlt_le_incl (Rplus R1 x) R0 (Rlt_rewrite_r (Rplus_opp_r R1) (Rplus_lt_compat_l R1 x (Ropp R1) hx)))
+        (exps_nonneg lem x)
+  end
+
+-- ============================================================================
+-- 4. The model
+-- ============================================================================
+
+structure ExpModel : U 1 where
+  em_exp : R -> R;
+  em_exp_0 : em_exp R0 = R1;
+  em_exp_plus : Pi (x y : R) -> em_exp (Rplus x y) = Rmult (em_exp x) (em_exp y);
+  em_exp_ineq1_le : Pi (x : R) -> Rle (Rplus R1 x) (em_exp x)
+end
+
+def exp_series_model (lem : ExcludedMiddle.{1}) : ExpModel :=
+  ExpModel_mk (exps lem) (exps_0 lem) (exps_plus lem) (exps_ineq1_le lem)
+
+theorem exp_series_model_exp (lem : ExcludedMiddle.{1}) : (exp_series_model lem).em_exp = exps lem :=
+  <i> exps lem

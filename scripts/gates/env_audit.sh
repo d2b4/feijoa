@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # The audit of the compiled environment, and the check that it covers every mainline module:
 #   env_audit.sh PROGRAM_MAIN[,PROGRAM_MAIN...] [FEIJOA_AUDIT_ARGS...]
-# //:env_audit_test runs it. To also replay every compiled declaration in Lean's kernel (#28):
-#   bazel test //:env_audit_test --test_arg=--replay
-# The replay fails now: https://github.com/d2b4/feijoa/issues/607
+# //:env_audit_test runs it. //:kernel_replay_test replays the same declarations in Lean's kernel (#28).
 set -euo pipefail
 
 programs=$1

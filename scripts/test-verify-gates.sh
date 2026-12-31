@@ -144,6 +144,22 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate4(troot, make_audit_out()), "handleMessageFast", "unpinned IO.lean LSP entry point")
     (troot / "Feijoa/LSP/IO.lean").write_text(orig_io)
 
+    # Issues #612, #667: the server's loop goes round `Session`, or the theorem about it is dropped.
+    # That Lean refuses a session in another state is tested in FeijoaTests/LSP.lean.
+    session = "let mut session : Session objects := .start cfg.fuel objects"
+    direct = "session.message emptyDiskMap j"
+    assert session in orig_io and direct in orig_io
+    for old, new, needle in [
+        (session, "let mut session : ServerState := { useDiskResolution := true }", "must keep `let mut session : Session objects`"),
+        (direct, "handleMessage emptyDiskMap session.st j", "uses 'handleMessage' directly"),
+    ]:
+        (troot / "Feijoa/LSP/IO.lean").write_text(orig_io.replace(old, new, 1))
+        expect_fail(run_gate4(troot, make_audit_out()), needle, f"the server's loop has {new}")
+    (troot / "Feijoa/LSP/IO.lean").write_text(orig_io)
+    r = run_gate4(troot, make_audit_out(drop=["Feijoa.LSP.Session.inv"]))
+    expect_fail(r, "required headline theorem missing from #print axioms: Feijoa.LSP.Session.inv",
+                "dropped theorem about the server's states")
+
     # 2c. Gate [4/7] negative: the pin for a production or LSP entry point is removed from the audit file
     orig_audit0 = (troot / "Feijoa/Audit.lean").read_text()
     assert "Feijoa.CLI.checkSurfaceFiles files" in orig_audit0
@@ -330,6 +346,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/Kernel/BadCostDag.lean", "import Feijoa.Cost.Size\n"),
         (troot / "Feijoa/Cost/BadDag.lean", "import Feijoa.Model.Interp\n"),
         (troot / "Feijoa/Cost/BadCliDag.lean", "import Feijoa.CLI.Main\n"),
+        (troot / "Feijoa/Cost/BadExtractDag.lean", "import Feijoa.Extract.Runtime\n"),
     ]
     # Issue #332: imports a line regex missed, read by Lean's header parser instead. A second import
     # on the same line, and the `public`, `meta` and `all` forms of a Lean 4.36.0 `module` file.
@@ -434,6 +451,16 @@ with tempfile.TemporaryDirectory() as tmp:
             extra_args=["--replay"],
         ),
         "feijoa-audit positive compiled probe + replay",
+    )
+    # Issue #607: the replay starts from what the audited modules import, not only from `Init`
+    expect_ok(
+        compile_and_audit(
+            "ProbeStd",
+            "import Std.Data.HashMap\n"
+            "def tally (m : Std.HashMap Nat Nat) (n : Nat) : Std.HashMap Nat Nat := m.insert n (m.getD n 0 + 1)\n",
+            extra_args=["--replay"],
+        ),
+        "feijoa-audit replay of a module that uses Std",
     )
 
     # Negative compiled probe: every escape hatch (incl. private partial, _-prefixed partial,
