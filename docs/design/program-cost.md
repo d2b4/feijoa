@@ -203,4 +203,4 @@ The trial found three defects in extraction. #591 and #592 are repaired, and [#5
 - **How often will a change to the extractor break proofs?** The first change after the trial did (#586, #592). It added three kinds of fold and three operations, so the Lean files of the trial, which name each kind, do not compile any more, and the trial [reruns only on the commit before it](../experiments/program-cost/run.py). The proofs about the three programs were not tried again. If most changes do, bounds should be stated up to a constant factor that the author does not choose.
 - **Memory that is live at once, and the depth of the stack.** Neither is covered. The count could return the stack depth as well as the steps, in the same way.
 - **Bounds that depend on more than size,** such as the number of repeated items, are possible and untried. So are lower bounds.
-- **Effects.** This is about pure programs. [The vision](../vision.md#open-questions) leaves effects open.
+- **Effects.** This is about pure programs. [ADR-39](../decisions/adr-39-programs-with-effects.md) says how programs do input and output, and leaves open what that costs.
