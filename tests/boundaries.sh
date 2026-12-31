@@ -19,7 +19,7 @@
 #          grow with --fuel (32 vs 8192), and still rejects a corrupted higher-path proof
 #   #125   `check --stats --json` allocation counts repeat exactly, leave verdicts unchanged, and grow
 #          by bounded, non-rising ratios over N, 2N and 4N on the workloads of #97, #98, #152, #249,
-#          #258, #301, #493, #623, #668, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
+#          #258, #301, #493, #623, #668, #700, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
 #          `extract --stats` counts do the same for #18's arity, a Q sum and #503
 #   #623   the evaluator frees the arguments that it no longer needs: the memory of a loop and of programs
 #          that take lists apart has a ceiling
@@ -2772,7 +2772,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, #623, #668, D17, D18, #409 (with a ceiling a slot), extract --stats ladders for arity, Q and #503"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, #623, #668, #700, D17, D18, #409 (with a ceiling a slot), extract --stats ladders for arity, Q and #503"
 # Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
@@ -2973,7 +2973,7 @@ def allocations(name, wl, n):
     src, args, expect = wl(n)
     out = stats_of(write(f"{name.strip('#').replace('/#', '_')}_{n}", src), *args, expect=expect)
     if expect == 1:
-        assert out["code"] == "TYPE_MISMATCH", out
+        assert out["code"] == ("PATH_BOUNDARY_MISMATCH" if name.startswith("#700") else "TYPE_MISMATCH"), out
     return out["stats"]["allocations"]
 
 def ladder(name, wl, n, p):
@@ -3051,6 +3051,50 @@ lets, uses = "".join(f"  let y{i} := {big(i)} in\n" for i in range(50)), "0"
 for i in range(50):
     uses = f"(add y{i} {uses})"
 in_time("Scope", f"{lets}  add {tree(0, 8192, '({} : Nat)')} {uses}")
+
+# #700: a coercion or a composition at a sum or list type that is stuck is evaluated once. While it was
+# evaluated again as an fhcom, each level evaluated the one below it twice. Nesting the coercion of an identity
+# function took 1.8 million allocations at 6 levels and 28 million at 8. Nesting compositions in each
+# other's sides took 26 times as many at 10 levels as at 5, and now 5 times. The type of that program
+# repeats the term, so its source grows faster than n and its exponent still rises at these sizes:
+# it has a bound on one ratio instead of a ladder. Both programs are refused, since a composition or
+# coercion of a variable in a sum type is stuck. The time limit stops a regression.
+SUMID = "fun x => match x with | inl y => inl y | inr z => inr z end"
+def w700c(n):
+    t = SUMID
+    for _ in range(n):
+        t = f"coe (_. Sum A A -> Sum A A) 0 1 ({t})"
+    return (f"module R700c{n}\ntheorem t (A : U 0) : Path (Sum A A -> Sum A A) ({t}) ({SUMID}) := <i> {SUMID}\n",
+            ["--timeout-ms", "20000"], 1)
+def w700s(n):
+    side = "p @ i0"
+    for m in range(1, n + 1):
+        side = f"com (_. Sum A A) 0 {'1' if m == n else f'i{m}'} [k{m} = 0 -> i{m-1}. {side}] (inl a)"
+    binders = ["".join(f"<k{j}> " for j in range(m, n + 1)) for m in range(1, n + 2)]
+    ty = f"Path (Sum A A) ({side}) (same A ({side}))"
+    for m in range(n, 0, -1):
+        ends = [f"({binders[m]}<_> {side.replace(f'k{m} ', f'{e} ')})" for e in (0, 1)]
+        ty = f"PathP (k{m}. {ty}) {ends[0]} {ends[1]}"
+    return (f"module R700s{n}\ndef same (A : U 0) (x : Sum A A) : Sum A A := match x with"
+            " | inl y => inl y | inr z => inr z end\n"
+            f"theorem t (A : U 0) (a : A) (x : Sum A A) (p : Path (Sum A A) (inl a) x) : {ty} := {binders[0]}<_> {side}\n",
+            ["--timeout-ms", "20000"], 1)
+why = ladder("#700 coercions", w700c, 5, 2)
+assert why is None, why
+s5, s10 = allocations("#700 sides", w700s, 5), allocations("#700 sides", w700s, 10)
+assert s10 < 8 * s5, f"#700 sides: {s5} allocations at 5 levels, {s10} at 10"
+# Accepted: a composition in the side of another, where the outer face `i = 0` decides the first `split`. A
+# stuck composition whose side has been evaluated on `j = 0` alone has lost that `split`, and was refused.
+def w700split(ty, value):
+    return lambda n: (f"""module R700split{ty}
+theorem t : Path (Path (Path {ty} {value} {value}) (<_> {value}) (<_> {value}))
+    (<j> <i> hcom {ty} 0 1 [i = 0 \\/ i = 1 -> k. hcom {ty} 0 1 [j = 0 -> l.
+        split [i = 0 \\/ j = 0 -> split [i = 0 /\\ j = 0 -> {value} | i = 1 /\\ j = 0 -> {value}]
+              | i = 1 -> {value}]] {value}] {value})
+    (<j> <i> {value}) := <_> <j> <i> {value}
+""", [], 0)
+for ty, value in (("Nat", "1"), ("Bool", "true")):
+    allocations(f"#700 split {ty}", w700split(ty, value), 1)
 
 # #623: a recursive result, or an argument, that is used twice is computed once. While the evaluator
 # computed it again at each use, every program here took 2^n steps and stopped only at the time limit.
