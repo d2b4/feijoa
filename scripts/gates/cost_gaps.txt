@@ -32,7 +32,6 @@ Feijoa.CLI.Sha256: Feijoa.CLI.compressBlocks
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.EnvIR
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.EnvIR.get
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.cheap
-Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.eval
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.optCase
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.optNat
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.prename
@@ -47,6 +46,9 @@ Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.early
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.optDemand
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.sink
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.small
+Feijoa.Extract.CoreIR.Run: Feijoa.Extract.IRExpr.run
+Feijoa.Extract.CoreIR.Run: Feijoa.Extract.listFoldFunRun
+Feijoa.Extract.CoreIR.Run: Feijoa.Extract.natFoldFunRun
 Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.EnvC
 Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.IRExpr.evalSteps
 Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.evalArgsC
@@ -100,10 +102,8 @@ Feijoa.Extract.Runtime: Feijoa.Extract.evalArgs
 Feijoa.Extract.Runtime: Feijoa.Extract.expectChars
 Feijoa.Extract.Runtime: Feijoa.Extract.instDecidableEqIRTy.decEq
 Feijoa.Extract.Runtime: Feijoa.Extract.joinPairs
-Feijoa.Extract.Runtime: Feijoa.Extract.listFoldFunHost
 Feijoa.Extract.Runtime: Feijoa.Extract.listFoldLoop
 Feijoa.Extract.Runtime: Feijoa.Extract.listFoldStopLoop
-Feijoa.Extract.Runtime: Feijoa.Extract.natFoldFunHost
 Feijoa.Extract.Runtime: Feijoa.Extract.natFoldLoop
 Feijoa.Extract.Runtime: Feijoa.Extract.natFoldStopLoop
 Feijoa.Extract.Runtime: Feijoa.Extract.natFoldStopTwice
