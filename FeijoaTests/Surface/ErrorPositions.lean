@@ -153,13 +153,12 @@ conversion test finds the first that is false. -/
     theorem use0 (h : Trunc Idx) : Trunc Nat :=\n  \
     truncRecProp.{0, 0} isPropTrunc.{0} (fun (w : Idx) => inTrunc (fst w)) h\n" ==
   "11:3 TYPE_MISMATCH the implicit argument 'A' of 'truncRecProp' is \
-    'Sigma (N : Nat) * Pi (A : U 0) -> A -> A' here, and has type 'U 1', where 'U 0' is expected"
+    'Idx' here, and has type 'U 1', where 'U 0' is expected"
 -- The same for a `_`.
 #guard errorAt "def rec.{u} (A : U u) (f : Trunc A -> Nat) (t : Trunc A) : Nat := f t\n\
     def T : U 1 := Sigma (n : Nat) * (Pi (A : U 0) -> A -> A)\n\
     def a (h : Trunc T) : Nat :=\n  rec.{0} _ (fun (x : Trunc T) => zero) h\n" ==
-  "5:11 TYPE_MISMATCH the placeholder '_' is \
-    'Sigma (n : Nat) * Pi (A : U 0) -> A -> A' here, and has type 'U 1', where 'U 0' is expected"
+  "5:11 TYPE_MISMATCH the placeholder '_' is 'T' here, and has type 'U 1', where 'U 0' is expected"
 -- Under a face, which decides the equation too.
 #guard codeAt "def a (n : Nat) : n = n :=\n  <i> hcom Nat 0 1 [(i = 0) \\/ (i = 1) -> j. n] true\n" ==
   "3:49 TYPE_MISMATCH"
