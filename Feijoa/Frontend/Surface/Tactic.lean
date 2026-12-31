@@ -773,6 +773,16 @@ def linHypLctx (ops : Ring.ROps) (carrier ltZ leZ : ETm) (n : Nat) :
         | .eq => .pathP ['_'] ((carrier.tshift 0 S).dshift 0 1) a b
       linHypLctx ops carrier ltZ leZ n (q + 1) rest ({ name := h, ty } :: acc)
 
+/-- `pf`, whose locals are `entries` above the goal's context, the innermost first, applied to their
+    values, which live in the goal's context. A local marked `true` stays bound, by a beta-redex;
+    any other is replaced by its value. -/
+def bindCertificate (pf : ETm) (entries : List (LocalEntry × ETm × Bool)) : ETm :=
+  let rec go (body : ETm) (args : List ETm) : List (LocalEntry × ETm × Bool) → ETm
+    | [] => args.foldl (fun f a => .binOp .app f a) body
+    | (e, v, true) :: outer => go (.lam e.name e.ty body) (v :: args) outer
+    | (_, v, false) :: outer => go (body.tsubst1 0 (v.tshift 0 outer.length)) args outer
+  go pf [] entries
+
 /-- The goal of `linarith`: one of the certificate goals, or an equation (two of them). -/
 inductive LinGoal where
   | one (g : Linarith.Goal)
@@ -1458,9 +1468,13 @@ def runOneTactic
               let hVals := used.map fun i => (rawHyps.getD i (.leaf .unit, .lt, .leaf .unit, .leaf .unit, false)).1
               let ofZ ← ctx.zonk st4 ofTm
               let ringZ ← ctx.zonk st4 ringTm
-              -- The ring structure stays bound once, as a beta-redex: the proof names it at every
-              -- `ring` step, and substituting its value there repeats it hundreds of times.
-              let out := .binOp .app (.lam cNm ringTy (ringSubstAtoms pfZ 0 ([ofZ] ++ atoms ++ hVals))) ringZ
+              -- The two structures, the atoms and the hypotheses stay bound once each. The proof names
+              -- an atom at every step, so substituting it would repeat it hundreds of times, and each
+              -- `let` around the tactic reads the whole term again. The inverse of a numeral is
+              -- substituted, because its field fact holds of the value and not of a variable.
+              let vals := (atoms.zip (List.range n)).map fun (t, i) => (t, !invs.any (·.atom == i))
+              let args := [(ringZ, true), (ofZ, true)] ++ vals ++ hVals.map (·, true)
+              let out := bindCertificate pfZ (lctx'.zip args.reverse)
               .ok (solveMetaEntry st4 g.metaId out, [])
           | _, _, _, _, _ => .error (linFail st2 .opsUnsupported)
 
