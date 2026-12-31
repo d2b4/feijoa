@@ -541,10 +541,21 @@ def ringTypeShape : ETm → Option Nat
   | .unOp .trunc _ => some 15
   | _ => none
 
-/-- The surface name of a ring operation in the goal's context: a global, or a local that its
-    name still reaches. Other operations (a lambda, a partial application) are refused. -/
-def ringOpExpr (lctx : List LocalEntry) : ETm → Option SurfaceExpr
-  | .leaf (.gvar (some m) nm _) => some (.qvar m nm)
+/-- A level without metavariables, as an author writes it. -/
+def levelToSurface? : ELvl → Option SLvl
+  | .zero => some (.nat 0)
+  | .succ l => (levelToSurface? l).map .succ
+  | .lmax a b => do some (.lmax (← levelToSurface? a) (← levelToSurface? b))
+  | .lparam x => some (.var x)
+  | .lmeta _ => none
+
+/-- A ring operation as an expression in the goal's context: a global, a local that its name still
+    reaches, or one of these applied to such arguments, as in `Rinv lem` (#658). Other operations (a
+    lambda) are refused. An applied global is written with `@`, because `t` has its implicit arguments,
+    and with its levels, which its type need not determine. -/
+def ringOpExpr (lctx : List LocalEntry) (t : ETm) (applied : Bool := false) : Option SurfaceExpr :=
+  match t with
+  | .leaf (.gvar (some m) nm ls) => some (if applied then .noImpQVar m nm (ls.mapM levelToSurface?) else .qvar m nm)
   | .lvar k =>
       match lctx[k]? with
       | some le =>
@@ -552,6 +563,10 @@ def ringOpExpr (lctx : List LocalEntry) : ETm → Option SurfaceExpr
           | some (k', _) => if k' == k then some (.var le.name) else none
           | none => none
       | none => none
+  | .binOp .app f a =>
+      match ringOpExpr lctx f true, ringOpExpr lctx a with
+      | some f', some a' => some (.app f' a')
+      | _, _ => none
   | _ => none
 
 /-- `n` fresh local names `_r<k>` for the atoms, avoiding `avoid`. -/
@@ -943,6 +958,7 @@ def runOneTactic
           let g := { g with target := ← ctx.zonk st g.target }
           let C := g.target.abstractVar 0 idx
           let mVar := pickFreshGenName freshMotiveName g.lctx ctx.globals (ctx.decl :: g.dctx ++ etmBinderNames C)
+          let Cb := st.motiveAt C scTyW
           match scTyW with
           | .leaf .empty =>
               .ok (solveMetaEntry st g.metaId (.emptyRec mVar C (.lvar idx)), [])
@@ -961,21 +977,21 @@ def runOneTactic
               let aNm := pickReadableTermBinder ['a'] ctx g
               let bNm := pickReadableTermBinder ['b'] ctx g
               let lctxA := { name := aNm, ty := A } :: g.lctx
-              let tyA := (C.tshift 1 1).tsubst1 0 (.unOp .inl (.lvar 0))
+              let tyA := (Cb.tshift 1 1).tsubst1 0 (.unOp .inl (.lvar 0))
               let lctxB := { name := bNm, ty := B } :: g.lctx
-              let tyB := (C.tshift 1 1).tsubst1 0 (.unOp .inr (.lvar 0))
+              let tyB := (Cb.tshift 1 1).tsubst1 0 (.unOp .inr (.lvar 0))
               let (st1, mu, gu) := mkChildGoal ctx st g.dctx g.Φ lctxA tyA
               let (st2, mv, gv) := mkChildGoal ctx st1 g.dctx g.Φ lctxB tyB
               .ok (solveMetaEntry st2 g.metaId (.sumRec mVar C aNm mu bNm mv (.lvar idx)), [gu, gv])
           | .unOp .list A =>
               let hNm := pickReadableTermBinder ['h'] ctx g [x]
               let ihNm := pickReadableTermBinder ['i', 'h'] ctx g [x, hNm]
-              let (st1, mz, gz) := mkChildGoal ctx st g.dctx g.Φ g.lctx (C.tsubst1 0 (.leaf .nil))
+              let (st1, mz, gz) := mkChildGoal ctx st g.dctx g.Φ g.lctx (Cb.tsubst1 0 (.leaf .nil))
               let stepCtx :=
-                { name := ihNm, ty := C.tshift 1 1 } ::
+                { name := ihNm, ty := Cb.tshift 1 1 } ::
                 { name := x, ty := .unOp .list (A.tshift 0 1) } ::
                 { name := hNm, ty := A } :: g.lctx
-              let stepTy := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
+              let stepTy := (Cb.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
               let (st2, mc, gc) := mkChildGoal ctx st1 g.dctx g.Φ stepCtx stepTy
               .ok (solveMetaEntry st2 g.metaId (.listRec mVar C mz hNm x ihNm mc (.lvar idx)), [gz, gc])
           | .leaf .s1 =>
@@ -988,18 +1004,18 @@ def runOneTactic
           | .unOp .trunc A =>
               let aNm := pickReadableTermBinder ['a'] ctx g
               let (st1, mf, gf) :=
-                mkChildGoal ctx st g.dctx g.Φ ({ name := aNm, ty := A } :: g.lctx) (eInTruncSub C)
+                mkChildGoal ctx st g.dctx g.Φ ({ name := aNm, ty := A } :: g.lctx) (eInTruncSub Cb)
               let (st2, msq, gsq) :=
-                mkChildGoal ctx st1 g.dctx g.Φ g.lctx (eTruncSqTy A C)
+                mkChildGoal ctx st1 g.dctx g.Φ g.lctx (eTruncSqTy A Cb)
               .ok (solveMetaEntry st2 g.metaId (.truncRec mVar C aNm mf msq (.lvar idx)), [gf, gsq])
           | .quot A _ _ R =>
               let aNm := pickReadableTermBinder ['a'] ctx g
               let (st1, mf, gf) :=
-                mkChildGoal ctx st g.dctx g.Φ ({ name := aNm, ty := A } :: g.lctx) (eQuotInSub C)
+                mkChildGoal ctx st g.dctx g.Φ ({ name := aNm, ty := A } :: g.lctx) (eQuotInSub Cb)
               let (st2, meq, geq) :=
-                mkChildGoal ctx st1 g.dctx g.Φ g.lctx (eQuotEqTy A R C mf)
+                mkChildGoal ctx st1 g.dctx g.Φ g.lctx (eQuotEqTy A R Cb mf)
               let (st3, mtr, gtr) :=
-                mkChildGoal ctx st2 g.dctx g.Φ g.lctx (eQuotSetTy A R C)
+                mkChildGoal ctx st2 g.dctx g.Φ g.lctx (eQuotSetTy A R Cb)
               .ok (solveMetaEntry st3 g.metaId (.quotRec mVar C aNm mf meq mtr (.lvar idx)), [gf, geq, gtr])
           | .pushout A B C0 f gP =>
               let aNm := pickReadableTermBinder ['a'] ctx g
@@ -1007,12 +1023,12 @@ def runOneTactic
               let cNm := pickReadableTermBinder ['c'] ctx g
               let iNm := pickReadableDimBinder ['i'] g
               let (st1, mfl, gfl) :=
-                mkChildGoal ctx st g.dctx g.Φ ({ name := aNm, ty := A } :: g.lctx) (eInlPSub C)
+                mkChildGoal ctx st g.dctx g.Φ ({ name := aNm, ty := A } :: g.lctx) (eInlPSub Cb)
               let (st2, mfr, gfr) :=
-                mkChildGoal ctx st1 g.dctx g.Φ ({ name := bNm, ty := B } :: g.lctx) (eInrPSub C)
+                mkChildGoal ctx st1 g.dctx g.Φ ({ name := bNm, ty := B } :: g.lctx) (eInrPSub Cb)
               let glueCtx := { name := cNm, ty := C0.dshift 0 1 } :: dshiftGoalLctx g.lctx
               let (st3, mfg, gfg) :=
-                mkChildGoal ctx st2 (iNm :: g.dctx) (g.Φ.map (·.dshift 0 1)) glueCtx (eGluePSub f gP C)
+                mkChildGoal ctx st2 (iNm :: g.dctx) (g.Φ.map (·.dshift 0 1)) glueCtx (eGluePSub f gP Cb)
               .ok (solveMetaEntry st3 g.metaId
                 (.pushoutRec mVar C aNm mfl bNm mfr cNm iNm mfg (.lvar idx)), [gfl, gfr, gfg])
           | _ => .error (tacFail ctx st g ['c', 'a', 's', 'e', 's'])

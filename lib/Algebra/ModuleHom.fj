@@ -1,0 +1,107 @@
+-- Ported from Quince: theories/Algebra/ModuleHom.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Algebra.Rings.Module, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Homomorphisms of left modules over the same ring: maps that preserve sums and scalars. Being one
+-- is a proposition. A homomorphism preserves zero, negatives and differences; identities,
+-- composites, and inverses of homomorphisms that are equivalences are homomorphisms. Over a
+-- commutative ring, multiplication by a fixed scalar is a homomorphism of any module.
+
+module Algebra.ModuleHom
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Algebra.GroupHom
+import Algebra.Module
+
+-- 1. Homomorphisms
+
+structure IsModuleHom.{u, v, w} {R : U u} {M : U v} {N : U w} (plusM : Plus.{v} M) (scalar : Scalar.{u, v} R M)
+    (plusN : Plus.{w} N) (scalarN : Scalar.{u, w} R N) (f : M -> N) : U (max u (max v w)) where
+  modulehom_plus : Pi (m m_prime : M) -> f (plusM m m_prime) = plusN (f m) (f m_prime);
+  modulehom_scalar : Pi (r : R) (m : M) -> f (scalar r m) = scalarN r (f m)
+end
+
+theorem ishprop_ismodulehom.{u, v, w} {R : U u} {M : U v} {N : U w} (plusM : Plus.{v} M) (scalar : Scalar.{u, v} R M)
+    (plusN : Plus.{w} N) (scalarN : Scalar.{u, w} R N) (hN : isSet.{w} N) (f : M -> N) :
+    isProp.{max u (max v w)} (IsModuleHom.{u, v, w} plusM scalar plusN scalarN f) :=
+  fun p q =>
+    <i> IsModuleHom_mk
+      (fun m m_prime => (hN (f (plusM m m_prime)) (plusN (f m) (f m_prime))
+        (p.modulehom_plus m m_prime) (q.modulehom_plus m m_prime)) @ i)
+      (fun r m => (hN (f (scalar r m)) (scalarN r (f m)) (p.modulehom_scalar r m) (q.modulehom_scalar r m)) @ i)
+
+def isgrouphom_modulehom.{u, v, w} {R : U u} {M : U v} {N : U w} {plusM : Plus.{v} M} {scalar : Scalar.{u, v} R M}
+    {plusN : Plus.{w} N} {scalarN : Scalar.{u, w} R N} (f : M -> N)
+    (hf : IsModuleHom.{u, v, w} plusM scalar plusN scalarN f) : IsGroupHom.{v, w} plusM plusN f :=
+  IsGroupHom_mk hf.modulehom_plus
+
+section ModuleHom
+  universe u v w
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {o : One.{u} R}
+    {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
+    (LM : IsLeftModule.{u, v} plus mult o plusM zM negM scalar)
+    {N : U w} {plusN : Plus.{w} N} {zN : Zero.{w} N} {negN : Neg.{w} N} {scalarN : Scalar.{u, w} R N}
+    (LN : IsLeftModule.{u, w} plus mult o plusN zN negN scalarN)
+    (f : M -> N) (hf : IsModuleHom.{u, v, w} plusM scalar plusN scalarN f)
+  include LM LN hf
+
+  theorem modulehom_zero : f zM = zN :=
+    grouphom_unit.{v, w} LM.lmodule_group.toIsGroup LN.lmodule_group.toIsGroup f (isgrouphom_modulehom f hf)
+
+  theorem modulehom_neg (m : M) : f (negM m) = negN (f m) :=
+    grouphom_inv.{v, w} LM.lmodule_group.toIsGroup LN.lmodule_group.toIsGroup f (isgrouphom_modulehom f hf) m
+
+  theorem modulehom_minus (m m_prime : M) : f (plusM m (negM m_prime)) = plusN (f m) (negN (f m_prime)) :=
+    trans (hf.modulehom_plus m (negM m_prime)) (ap (plusN (f m)) (modulehom_neg LM LN f hf m_prime))
+end ModuleHom
+
+-- 2. Identities, composites and inverses
+
+def ismodulehom_idmap.{u, v} {R : U u} {M : U v} (plusM : Plus.{v} M) (scalar : Scalar.{u, v} R M) :
+    IsModuleHom.{u, v, v} plusM scalar plusM scalar (fun (m : M) => m) :=
+  IsModuleHom_mk (fun m m_prime => <i> plusM m m_prime) (fun r m => <i> scalar r m)
+
+section Compose
+  universe u v w x
+  variable {R : U u} {M : U v} {plusM : Plus.{v} M} {scalar : Scalar.{u, v} R M}
+    {N : U w} {plusN : Plus.{w} N} {scalarN : Scalar.{u, w} R N}
+
+  def ismodulehom_inverse (e : Equiv.{v, w} M N)
+      (hf : IsModuleHom.{u, v, w} plusM scalar plusN scalarN (equivFun e)) :
+      IsModuleHom.{u, w, v} plusN scalarN plusM scalar (equivInv e) :=
+    IsModuleHom_mk
+      (fun n n_prime =>
+        equiv_inj.{v, w} e
+          (trans (equivSec e (plusN n n_prime))
+            (trans (ap011 plusN (sym (equivSec e n)) (sym (equivSec e n_prime)))
+              (sym (hf.modulehom_plus (equivInv e n) (equivInv e n_prime))))))
+      (fun r n =>
+        equiv_inj.{v, w} e
+          (trans (equivSec e (scalarN r n))
+            (trans (ap (scalarN r) (sym (equivSec e n))) (sym (hf.modulehom_scalar r (equivInv e n))))))
+
+  def ismodulehom_compose {L : U x} {plusL : Plus.{x} L} {scalarL : Scalar.{u, x} R L} (f : M -> N) (g : N -> L)
+      (hf : IsModuleHom.{u, v, w} plusM scalar plusN scalarN f)
+      (hg : IsModuleHom.{u, w, x} plusN scalarN plusL scalarL g) :
+      IsModuleHom.{u, v, x} plusM scalar plusL scalarL (fun m => g (f m)) :=
+    IsModuleHom_mk
+      (fun m m_prime => trans (ap g (hf.modulehom_plus m m_prime)) (hg.modulehom_plus (f m) (f m_prime)))
+      (fun r m => trans (ap g (hf.modulehom_scalar r m)) (hg.modulehom_scalar r (f m)))
+end Compose
+
+theorem ismodulehom_scalar.{u, v} {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R}
+    {neg : Neg.{u} R} (C : IsCommutativeRing.{u} plus mult z o neg)
+    {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
+    (LM : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) (r : R) :
+    IsModuleHom.{u, v, v} plusM scalar plusM scalar (scalar r) :=
+  IsModuleHom_mk (LM.scalar_plus_r r)
+    (fun s m =>
+      trans (sym (LM.scalar_mult r s m)) (trans (ap (fun t => scalar t m) (C.cring_mult_comm r s)) (LM.scalar_mult s r m)))
+
+theorem ismodulehom_self.{u} {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R}
+    {neg : Neg.{u} R} (C : IsCommutativeRing.{u} plus mult z o neg) (r : R) :
+    IsModuleHom.{u, u, u} plus (scalar_self.{u} mult) plus (scalar_self.{u} mult) (fun s => mult r s) :=
+  ismodulehom_scalar.{u, u} C (isleftmodule_self C.toIsRing) r

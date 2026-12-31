@@ -1,0 +1,140 @@
+-- Ported from Quince: theories/Algebra/IntPower.v at b351c18
+-- Upstream source: Coq-HoTT modules HoTT.Algebra.Groups.Group, HoTT.Algebra.AbGroups.Z and HoTT.Algebra.AbGroups.FiniteSum, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Integer powers in a group. Left multiplication by `g` is an equivalence, and `pow G g z` iterates
+-- it `z` times from the unit. So `pow G g` turns sums into products, and it is the only homomorphism
+-- from the integers that sends 1 to `g`. In an abelian group a power of a product is the product of
+-- the powers, and a sum of `n` copies of `a` is the power `n` of `a`. A homomorphism commutes with
+-- finite sums.
+
+module Algebra.IntPower
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Naturals
+import Foundations.Integers
+import Foundations.IntIteration
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Power
+import Numbers.Int
+import Combinatorics.ListSum
+import Combinatorics.FiniteSum
+import Algebra.GroupHom
+import Algebra.AbHom
+
+-- 1. Powers and their addition law
+
+section Power
+  universe u
+  variable {A : U u} {op : A -> A -> A} {e : A} {inv : A -> A} (G : IsGroup.{u} op e inv)
+  include G
+
+  def isequiv_lmul (g : A) : isEquiv.{u, u} (op g) :=
+    isequiv_adjointify.{u, u} (op g) (op (inv g))
+      (fun x => trans (trans (G.sg_assoc g (inv g) x) (ap (fun w => op w x) (G.group_inv_r g))) (G.monoid_unit_l x))
+      (fun x => trans (trans (G.sg_assoc (inv g) g x) (ap (fun w => op w x) (G.group_inv_l g))) (G.monoid_unit_l x))
+
+  def pow (g : A) (z : Int) : A := int_iter.{u} (op g, isequiv_lmul G g) z e
+
+  theorem pow_zero (g : A) : pow G g int_zero = e := <i> e
+
+  theorem pow_one (g : A) : pow G g (posS zero) = g := G.monoid_unit_r g
+
+  theorem int_iter_lmul (g : A) (z : Int) (x : A) :
+      int_iter.{u} (op g, isequiv_lmul G g) z x = op (pow G g z) x :=
+    Int_ind.{u} (fun w => int_iter.{u} (op g, isequiv_lmul G g) w x = op (pow G g w) x)
+      (sym (G.monoid_unit_l x))
+      (fun n IH =>
+        let m : Int := int_of_nat n in
+        trans (int_iter_succ_l.{u} (op g, isequiv_lmul G g) m x)
+          (trans (ap (op g) IH)
+            (trans (G.sg_assoc g (pow G g m) x)
+              (ap (fun w => op w x) (sym (int_iter_succ_l.{u} (op g, isequiv_lmul G g) m e))))))
+      (fun n IH =>
+        let m : Int := int_neg (int_of_nat n) in
+        trans (int_iter_pred_l.{u} (op g, isequiv_lmul G g) m x)
+          (trans (ap (op (inv g)) IH)
+            (trans (G.sg_assoc (inv g) (pow G g m) x)
+              (ap (fun w => op w x) (sym (int_iter_pred_l.{u} (op g, isequiv_lmul G g) m e))))))
+      z
+
+  theorem pow_add (g : A) (m n : Int) : pow G g (int_add m n) = op (pow G g m) (pow G g n) :=
+    trans (int_iter_add.{u} (op g, isequiv_lmul G g) m n e) (int_iter_lmul G g m (pow G g n))
+
+  def isgrouphom_pow (g : A) : IsGroupHom.{0, u} int_add op (pow G g) := IsGroupHom_mk (pow_add G g)
+
+  theorem pow_succ (g : A) (z : Int) : pow G g (int_succ z) = op g (pow G g z) :=
+    int_iter_succ_l.{u} (op g, isequiv_lmul G g) z e
+
+  theorem pow_pred (g : A) (z : Int) : pow G g (int_pred z) = op (inv g) (pow G g z) :=
+    int_iter_pred_l.{u} (op g, isequiv_lmul G g) z e
+
+  -- At a natural number the power is `npow` of `Hierarchy.Power`.
+  theorem pow_nat (g : A) (n : Nat) : pow G g (int_of_nat n) = npow.{u} op e g n :=
+    match n with
+    | zero => <i> e
+    | succ k =>
+        trans (ap (pow G g) (sym (int_nat_succ k)))
+          (trans (pow_succ G g (int_of_nat k)) (ap (op g) (pow_nat G g k)))
+    end
+
+  -- 2. The universal property of the integers
+
+  theorem pow_unique (g : A) (h : Int -> A) (hh : IsGroupHom.{0, u} int_add op h) (h1 : h (posS zero) = g)
+      (z : Int) : h z = pow G g z :=
+    Int_ind.{u} (fun w => h w = pow G g w)
+      (grouphom_unit.{0, u} isabgroup_plus_int.toIsGroup G h hh)
+      (fun n IH =>
+        let m : Int := int_of_nat n in
+        trans (ap h (sym (int_add_succ_l int_zero m)))
+          (trans (hh.grouphom_op (posS zero) m)
+            (trans (ap011 op h1 IH) (sym (pow_succ G g m)))))
+      (fun n IH =>
+        let m : Int := int_neg (int_of_nat n) in
+        trans (ap h (sym (int_add_pred_l int_zero m)))
+          (trans (hh.grouphom_op (negS zero) m)
+            (trans (ap011 op
+                (trans (grouphom_inv.{0, u} isabgroup_plus_int.toIsGroup G h hh (posS zero)) (ap inv h1)) IH)
+              (sym (pow_pred G g m)))))
+      z
+end Power
+
+-- 3. Powers in an abelian group, and finite sums
+
+section Abelian
+  universe u v
+  variable {A : U u} {op : A -> A -> A} {e : A} {inv : A -> A} (GA : IsAbGroup.{u} op e inv)
+  include GA
+
+  theorem pow_op (g h : A) (z : Int) :
+      pow GA.toIsGroup (op g h) z = op (pow GA.toIsGroup g z) (pow GA.toIsGroup h z) :=
+    let G : IsGroup.{u} op e inv := GA.toIsGroup in
+    Int_ind.{u} (fun w => pow G (op g h) w = op (pow G g w) (pow G h w))
+      (sym (GA.monoid_unit_l e))
+      (fun n IH =>
+        let m : Int := int_of_nat n in
+        trans (pow_succ G (op g h) m)
+          (trans (ap (op (op g h)) IH)
+            (trans (abgroup_interchange GA g h (pow G g m) (pow G h m))
+              (ap011 op (sym (pow_succ G g m)) (sym (pow_succ G h m))))))
+      (fun n IH =>
+        let m : Int := int_neg (int_of_nat n) in
+        trans (pow_pred G (op g h) m)
+          (trans (ap011 op (abgroup_inv_op GA g h) IH)
+            (trans (abgroup_interchange GA (inv g) (inv h) (pow G g m) (pow G h m))
+              (ap011 op (sym (pow_pred G g m)) (sym (pow_pred G h m))))))
+      z
+
+  theorem sum_fin_const_pow (n : Nat) (a : A) :
+      sum_fin.{u} op e n (fun _ => a) = pow GA.toIsGroup a (int_of_nat n) :=
+    trans (sum_fin_const_npow.{u} op e {{iscommutativemonoid_isabgroup.{u} GA}} n a)
+      (sym (pow_nat GA.toIsGroup a n))
+
+  theorem grouphom_sum_fin {B : U v} {opB : B -> B -> B} {eB : B} {invB : B -> B}
+      (GB : IsAbGroup.{v} opB eB invB) (f : A -> B) (hf : IsGroupHom.{u, v} op opB f) (n : Nat)
+      (u : Fin n -> A) : f (sum_fin.{u} op e n u) = sum_fin.{v} opB eB n (fun k => f (u k)) :=
+    sum_fin_hom.{u, v} op e opB eB f (grouphom_unit GA.toIsGroup GB.toIsGroup f hf) hf.grouphom_op n u
+end Abelian
