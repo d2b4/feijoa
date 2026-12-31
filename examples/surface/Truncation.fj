@@ -194,6 +194,11 @@ def certTruncTwo : Sigma (m : Nat) * (m = succ (succ zero)) :=
   coe (i. (uaTruncSingleton (succ (succ zero))) @ i) 0 1
     (inTrunc (succ (succ zero), <i> succ (succ zero)) : Trunc (Singleton (succ (succ zero))))
 
--- Open `natRec` returning `Trunc Unit` (exercises `LIVE_CUBICAL_OP` rejection at extract time)
+-- Open `natRec` returning `Trunc Unit`. The program returns the only value of `Unit` and never looks at it.
 def openTruncUnit (n : Nat) : Unit :=
   truncUnitToUnit (match n with | zero => inTrunc tt | succ _ => inTrunc tt end)
+
+-- Open `natRec` returning `Trunc (Singleton true)` (exercises `LIVE_CUBICAL_OP` rejection at extract time)
+def openTruncBit (n : Nat) : Sigma (r : Bool) * (r = true) :=
+  truncRecProp (isPropOfIsContr (isContrSingleton true)) (fun s => s)
+    (match n with | zero => inTrunc (true, <i> true) | succ _ => inTrunc (true, <i> true) end)

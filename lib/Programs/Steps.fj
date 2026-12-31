@@ -1,0 +1,77 @@
+-- Origin: written for Feijoa. What the functions that count the steps of a program are written with.
+--
+-- `feijoa extract --steps-module` writes, for a program `f`, a function `f_steps` that returns the steps of
+-- the extracted program and its result (ADR-33). A bound on the first part is a bound on the cost of `f`.
+-- `feijoa extract --counted-by` compares the definitions below with the ones that it knows, so a change here
+-- needs the same change in `Feijoa/Extract/Counting/TermDefs.lean`.
+
+module Programs.Steps
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- 1. Adding up steps
+
+-- `n` more steps.
+def tick {A : U 0} (n : Nat) (m : Nat * A) : Nat * A := (add n (fst m), snd m)
+
+-- `m`, and then `k` with the result of `m`.
+def bnd {A B : U 0} (m : Nat * A) (k : A -> Nat * B) : Nat * B :=
+  let q := k (snd m) in (add (fst m) (fst q), snd q)
+
+-- 2. A power, with a step for each binary digit of the exponent, and one more for each digit `1`
+
+def pow_steps_upto (fuel : Nat) : Nat -> Nat :=
+  match fuel with
+  | zero => fun n => 0
+  | succ f => fun n =>
+      match n with
+      | zero => 0
+      | succ m => add (pow_steps_upto f (nat_div (succ m) 2)) (succ (nat_mod (succ m) 2))
+      end
+  end
+
+def pow_run (a n : Nat) : Nat * Nat := (pow_steps_upto (succ n) n, nat_pow a n)
+
+-- 3. Loops that can stop early
+
+-- The turn of such a loop answers `inl v` when `v` is the result of the loop, `inr (inl tt)` when it is the result
+-- of the turn before, and `inr (inr f)` when `f` makes it from the result of the turn before. The type of the
+-- answers is written out, as in the generated modules.
+
+def resume {A : U 0} (o : Sum A (Sum Unit (A -> Nat * A))) (v : A) : Nat * A :=
+  match o with
+  | inl w => (0, w)
+  | inr r => match r with | inl u => (0, v) | inr f => f v end
+  end
+
+-- The loop that runs each turn twice, before and after the turns below it.
+def stop_twice {A : U 0} (z : Nat * A) (s : Nat -> Nat * Sum A (Sum Unit (A -> Nat * A))) (n : Nat) : Nat * A :=
+  match n with
+  | zero => z
+  | succ k => tick 1 (bnd (s k) (fun (o : Sum A (Sum Unit (A -> Nat * A))) =>
+      match o with
+      | inl v => (0, v)
+      | inr r => bnd (stop_twice z s k) (fun (v : A) => tick 1 (bnd (s k) (fun (p : Sum A (Sum Unit (A -> Nat * A))) => resume p v)))
+      end))
+  end
+
+-- The loop that keeps the turns that wait for a result, as long as there is `room`. A turn that waits does not
+-- run again.
+def stop_fold {A : U 0} (z : Nat * A) (s : Nat -> Nat * Sum A (Sum Unit (A -> Nat * A))) (n : Nat) : Nat -> Nat * A :=
+  match n with
+  | zero => fun room => z
+  | succ k => fun room => tick 1 (bnd (s k) (fun (o : Sum A (Sum Unit (A -> Nat * A))) =>
+      match o with
+      | inl v => (0, v)
+      | inr r =>
+          match r with
+          | inl u => stop_fold z s k room
+          | inr f =>
+              match room with
+              | zero => bnd (stop_twice z s k) (fun (v : A) => tick 1 (bnd (s k) (fun (p : Sum A (Sum Unit (A -> Nat * A))) => resume p v)))
+              | succ m => bnd (stop_fold z s k m) (fun (v : A) => tick 1 (f v))
+              end
+          end
+      end))
+  end

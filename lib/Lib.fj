@@ -206,6 +206,8 @@ import Programs.NumberFormat
 import Programs.LimitFormat
 import Programs.Service
 import Programs.Wire
+import Programs.Steps
+import Programs.StepBounds
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean

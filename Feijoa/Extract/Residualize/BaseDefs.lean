@@ -160,6 +160,34 @@ mutual
         .cPushout (a.renumber ρ k) (b.renumber ρ k) (c.renumber ρ k) (f.renumber ρ k) (g.renumber ρ k)
 end
 
+/-- Erasure shape indexing the extraction logical relation `ExtRelSh`.
+    Each constructor determines an exact `Option IRTy` (`sh.toIR`) and is invariant
+    under arbitrary `F3` type conversions (`TyEq`) without relying on syntactic head
+    preservation (`sameTyHead`) or type-measure invariance (`tyMeasure`). -/
+inductive EShape where
+  | erased
+  | unit
+  | bool
+  | nat
+  /-- A proof whose type is a recursion on types, like `leq n m`. A program holds the unit value for it. -/
+  | proof
+  | sum (s1 s2 : EShape)
+  | list (s : EShape)
+  | sigL (s1 : EShape)
+  | sigR (s2 : EShape)
+  | sigB (s1 s2 : EShape)
+  | piDrop (s2 : EShape)
+  | piKeep (s1 s2 : EShape)
+  deriving DecidableEq, Repr
+
+/-- An expected type, with the shape at which the caller wants the result (`LowerRes.sh`). -/
+structure Expected (n : Nat) where
+  ty : Ty 0 n
+  sh : EShape
+  deriving DecidableEq
+
+def Expected.renumber (ρ : Nat → Nat) (k : Nat) {m n : Nat} (E : Expected n) : Expected (m + 1) := ⟨E.ty.renumber ρ k, E.sh⟩
+
 /-- What the translation of a term depends on, with variables numbered from the last one that it uses. A term gives the
     same problem in two contexts that differ only in variables that it does not use. -/
 structure Problem where
@@ -168,7 +196,7 @@ structure Problem where
   /-- Their types, from the last one. -/
   Γ : List (Ty 0 (n + 1))
   t : Tm 0 (n + 1)
-  expected : Option (Ty 0 (n + 1))
+  expected : Option (Expected (n + 1))
   deriving DecidableEq
 
 /-- The variables from `x` on that the binary digits of `used` name, and those in their types, in order. -/
@@ -183,8 +211,8 @@ def usedFrom {n : Nat} (Γ : Ctx 0 n) : (k x : Nat) → (used : Nat) → List (F
       else []
 
 /-- The variables that the translation of the term depends on. -/
-def usedVars {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) : List (Fin n) :=
-  usedFrom Γ n 0 (t.fold freeVars 0 ||| (expected.map (·.fold freeVars 0)).getD 0)
+def usedVars {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) : List (Fin n) :=
+  usedFrom Γ n 0 (t.fold freeVars 0 ||| (expected.map (·.ty.fold freeVars 0)).getD 0)
 
 /-- The place of `x` in the list, or its length. -/
 def placeIn {n : Nat} (x : Nat) : List (Fin n) → Nat
@@ -192,7 +220,7 @@ def placeIn {n : Nat} (x : Nat) : List (Fin n) → Nat
   | y :: ys => if x = y then 0 else placeIn x ys + 1
 
 /-- The `Problem` that the term gives in the context `Γ`. -/
-def problem {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) : Problem :=
+def problem {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) : Problem :=
   let vars := usedVars Γ t expected
   let ρ := fun x => placeIn x vars
   { n := vars.length, Γ := vars.map fun x => (Γ.lookupFast x).renumber ρ 0, t := t.renumber ρ 0,
@@ -201,8 +229,8 @@ def problem {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) :
 /-- A hash of the term and the expected type. Equal `Problem`s have equal keys. The types of the variables are left out,
     because reading them took a third of the time where many variables are in scope (#697). `Failed.why?_inTerm` proves
     that this and `shapeDigit` hide no term. -/
-def problemKey {n : Nat} (t : Tm 0 n) (expected : Option (Ty 0 n)) : Nat :=
-  hash.add (t.fold hash 0) ((expected.map fun A => A.fold hash 0 + 1).getD 0)
+def problemKey {n : Nat} (t : Tm 0 n) (expected : Option (Expected n)) : Nat :=
+  hash.add (t.fold hash 0) ((expected.map fun E => E.ty.fold hash 0 + 1).getD 0)
 
 /-- A number for the head of a call and the kinds of its arguments. It reads at most `k` nodes, on one path of the term,
     and is the same for equal `Problem`s. -/
@@ -214,7 +242,7 @@ def _root_.Feijoa.Syntax.Tm.shape {d n : Nat} : (k : Nat) → Tm d n → Nat
   | _, t => t.ctorIdx
 
 /-- The binary digit for a term in `Failed.shapes`. -/
-def shapeDigit {n : Nat} (t : Tm 0 n) (expected : Option (Ty 0 n)) : Nat :=
+def shapeDigit {n : Nat} (t : Tm 0 n) (expected : Option (Expected n)) : Nat :=
   (2 * t.shape 64 + (if expected.isSome then 1 else 0)) % 1021
 
 /-- A term that could not be translated, and where. It is found by its `problemKey`. The `Problem` itself is computed only
@@ -223,7 +251,7 @@ structure FailedTerm where
   n : Nat
   Γ : Ctx 0 n
   t : Tm 0 n
-  expected : Option (Ty 0 n)
+  expected : Option (Expected n)
   why : Reason
   key : Nat
   deriving DecidableEq
@@ -351,7 +379,7 @@ def ExtractErr.inBody (tr : Trail) (c : DeclId) (ls : List Lvl) (e : ExtractErr)
   else e
 
 /-- Remember that the term cannot be translated. -/
-def ExtractErr.inTerm (tr : Trail) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n))
+def ExtractErr.inTerm (tr : Trail) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n))
     (e : ExtractErr) : ExtractErr :=
   let failed := e.failed tr
   let key := problemKey t expected
@@ -360,7 +388,7 @@ def ExtractErr.inTerm (tr : Trail) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expect
     shapes := failed.shapes ||| 1 <<< shapeDigit t expected } e.core
 
 /-- Why this term failed before. -/
-def Failed.why? (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) :
+def Failed.why? (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) :
     Option Reason :=
   if !failed.shapes.testBit (shapeDigit t expected) then none
   else
@@ -383,28 +411,28 @@ theorem ExtractErr.retry_ok {α : Type} {tr : Trail} {e : ExtractErr} {again : T
     (h : e.retry tr again = .ok r) : ∃ tr', again tr' = .ok r :=
   ⟨_, mapError_ok h⟩
 
-/-- Erasure shape indexing the extraction logical relation `ExtRelSh`.
-    Each constructor determines an exact `Option IRTy` (`sh.toIR`) and is invariant
-    under arbitrary `F3` type conversions (`TyEq`) without relying on syntactic head
-    preservation (`sameTyHead`) or type-measure invariance (`tyMeasure`). -/
-inductive EShape where
-  | erased
-  | unit
-  | bool
-  | nat
-  | sum (s1 s2 : EShape)
-  | list (s : EShape)
-  | sigL (s1 : EShape)
-  | sigR (s2 : EShape)
-  | sigB (s1 s2 : EShape)
-  | piDrop (s2 : EShape)
-  | piKeep (s1 s2 : EShape)
-  deriving DecidableEq, Repr
+/-- Whether programs hold the unit value for every value of the shape. -/
+def EShape.isUnit : EShape → Bool
+  | .unit | .proof => true
+  | .sigL s | .sigR s => s.isUnit
+  | _ => false
+
+/-- Whether programs hold the values of a type in the same form for both shapes. The shapes can differ in which proofs of
+    a unit value they name, and in a part of a sum or a list also in whether such a proof is left out, because programs
+    hold the unit value there in both cases. `inPart` says whether the two shapes stand for such a part. -/
+def EShape.agrees (inPart : Bool) : EShape → EShape → Bool
+  | .erased, s | s, .erased => (s matches .erased) || (inPart && s.isUnit)
+  | .bool, .bool | .nat, .nat => true
+  | .sum s1 s2, .sum s1' s2' => agrees true s1 s1' && agrees true s2 s2'
+  | .list s, .list s' => agrees true s s'
+  | .sigL s, .sigL s' | .sigR s, .sigR s' | .piDrop s, .piDrop s' => agrees false s s'
+  | .sigB s1 s2, .sigB s1' s2' | .piKeep s1 s2, .piKeep s1' s2' => agrees false s1 s1' && agrees false s2 s2'
+  | s, s' => s.isUnit && s'.isUnit
 
 /-- Erase an `EShape` to its optional `CoreIR` target type. -/
 def EShape.toIR : EShape → Option IRTy
   | .erased => none
-  | .unit => some .unit
+  | .unit | .proof => some .unit
   | .bool => some .bool
   | .nat => some .nat
   | .sum s1 s2 => some (.sum (s1.toIR.getD .unit) (s2.toIR.getD .unit))
@@ -424,7 +452,7 @@ def EShape.toIR : EShape → Option IRTy
 /-- True if `s` contains any erased component (used to detect erased proof obligations
     inside contravariant/input domains). -/
 def EShape.hasErased : EShape → Bool
-  | .erased | .sigL _ | .sigR _ | .piDrop _ => true
+  | .erased | .sigL _ | .sigR _ | .piDrop _ | .proof => true
   | .unit | .bool | .nat => false
   | .sum s1 s2 | .sigB s1 s2 | .piKeep s1 s2 => s1.hasErased || s2.hasErased
   | .list s => s.hasErased
@@ -433,9 +461,10 @@ def EShape.hasErased : EShape → Bool
     erased proof witness (either as an erased `Pi` argument `.piDrop` anywhere in
     positive position, or as an erased component inside a `Pi` domain).
     Erased proof fields in positive (`Sigma`/`Sum`/`List`) return positions are
-    guaranteed postconditions rather than caller preconditions. -/
+    guaranteed postconditions rather than caller preconditions. The type of an entry never has the shape `proof`, so it
+    counts as such a witness: a theorem about shapes without one does not have to speak of it. -/
 def EShape.hasErasedInput : EShape → Bool
-  | .piDrop _ => true
+  | .piDrop _ | .proof => true
   | .piKeep s1 s2 => s1.hasErased || s2.hasErasedInput
   | .sigL s1 => s1.hasErasedInput
   | .sigR s2 => s2.hasErasedInput
@@ -444,9 +473,17 @@ def EShape.hasErasedInput : EShape → Bool
   | .list s => s.hasErasedInput
   | .erased | .unit | .bool | .nat => false
 
+/-- Whether the shape has the part `proof`, which only occurs inside a program, never in the type of an entry. -/
+def EShape.hasProof : EShape → Bool
+  | .proof => true
+  | .erased | .unit | .bool | .nat => false
+  | .list s | .sigL s | .sigR s | .piDrop s => s.hasProof
+  | .sum s1 s2 | .sigB s1 s2 | .piKeep s1 s2 => s1.hasProof || s2.hasProof
+
 /-- Syntactic erasure shape of a core type (`erased` on `Empty`, `PathP`, and `F3` type heads). -/
 def eraseShape {d n : Nat} : Ty d n → EShape
-  | .empty | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => .erased
+  | .el c => if isRecHeaded c && isKeptCode c then .proof else .erased
+  | .empty | .pathP _ _ _ | .u _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => .erased
   | .unit => .unit
   | .bool => .bool
   | .nat => .nat
@@ -466,7 +503,8 @@ def eraseShape {d n : Nat} : Ty d n → EShape
 
 theorem eraseShape_toIR_none {d n : Nat} :
     ∀ (A : Ty d n), (eraseShape A).toIR = none ↔ eraseShape A = .erased
-  | .empty | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => ⟨fun _ => rfl, fun _ => rfl⟩
+  | .el c => by unfold eraseShape; split <;> simp [EShape.toIR]
+  | .empty | .pathP _ _ _ | .u _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => ⟨fun _ => rfl, fun _ => rfl⟩
   | .unit | .bool | .nat | .sum _ _ | .list _ =>
       ⟨(fun h => by cases h), (fun h => by cases h)⟩
   | .sigma A B => by
@@ -558,13 +596,19 @@ theorem eraseShape_pi_ss {d n : Nat} {A : Ty d n} {B : Ty d (n + 1)} {T1 T2 : IR
     `Empty` erases like `PathP` (`eraseShape .empty = .erased`), so a refutation `A -> Empty`
     and the right summand of a decision `Sum P (P -> Empty)` carry no runtime data (#410). -/
 def eraseCoreShape {d n : Nat} (A : Ty d n) : Except ExtractErr EShape :=
-  if !A.isF2Skeleton then .error (.liveCubicalOp [])
+  if !isShaped A then .error (.liveCubicalOp [])
   else .ok (eraseShape A)
 
 /-- Checked type erasure rejecting unreduced `F3` type heads outside erased `PathP`. -/
 def eraseCoreTy {d n : Nat} (A : Ty d n) : Except ExtractErr (Option IRTy) := do
   let sh ← eraseCoreShape A
   .ok sh.toIR
+
+/-- The erased type of a term that is lowered. A function on types is refused, unless its types stay `unknown`: the caller
+    then unfolds it, so that the types are known. What a program keeps of an element of an unknown type may not fit the
+    known one, and to lower the function for both would double the work at each level of a chain of such functions. -/
+def eraseTermTy (unknown : Bool) {d n : Nat} (A : Ty d n) : Except ExtractErr (Option IRTy) :=
+  if !unknown && holdsType A then .error (.liveCubicalOp []) else eraseCoreTy A
 
 theorem isF2Skeleton_dsubst {k d n : Nat} (σ : DSub k d) :
     ∀ (A : Ty d n), (A.dsubst σ).isF2Skeleton = A.isF2Skeleton
@@ -576,21 +620,44 @@ theorem isF2Skeleton_dsubst {k d n : Nat} (σ : DSub k d) :
 
 theorem eraseShape_tren {d m n : Nat} (ρ : TRen m n) :
     ∀ (A : Ty d n), eraseShape (A.tren ρ) = eraseShape A
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+  | .el c => by
+      show (if (isRecHeaded (c.tren ρ) && isKeptCode (c.tren ρ)) = true then _ else _) = _
+      rw [isRecHeaded_tren, isKeptCode_tren]; rfl
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
   | .sum A B => by simp [Ty.tren, eraseShape, eraseShape_tren ρ A, eraseShape_tren ρ B]
   | .sigma A B | .pi A B => by
       simp [Ty.tren, eraseShape, eraseShape_tren ρ A, eraseShape_tren (TRen.lift ρ) B]
   | .list A => by
       simp [Ty.tren, eraseShape, eraseShape_tren ρ A]
 
-theorem eraseShape_tsubst {d m n : Nat} (γ : TSub d m n) :
-    ∀ (A : Ty d n), eraseShape (A.tsubst γ) = eraseShape A
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
-  | .sum A B => by simp [Ty.tsubst, eraseShape, eraseShape_tsubst γ A, eraseShape_tsubst γ B]
-  | .sigma A B | .pi A B => by
-      simp [Ty.tsubst, eraseShape, eraseShape_tsubst γ A, eraseShape_tsubst (TSub.lift γ) B]
-  | .list A => by
-      simp [Ty.tsubst, eraseShape, eraseShape_tsubst γ A]
+/-- The shape of a first-order type doesn't depend on the terms put for its variables. This fails for `El x`. -/
+theorem eraseShape_tsubst_f2 {d m n : Nat} : ∀ {A : Ty d n}, A.isF2Skeleton = true →
+    ∀ {γ : TSub d m n}, eraseShape (A.tsubst γ) = eraseShape A
+  | .empty, _, _ | .unit, _, _ | .bool, _, _ | .nat, _, _ => rfl
+  | .pathP _ _ _, _, _ | .id _ _ _, _, _ => rfl
+  | .sum A B, h, γ | .sigma A B, h, γ | .pi A B, h, γ => by
+      simp only [Ty.isF2Skeleton, Bool.and_eq_true] at h
+      simp only [Ty.tsubst, eraseShape, eraseShape_tsubst_f2 h.1, eraseShape_tsubst_f2 h.2]
+  | .list A, h, γ => by
+      simp only [Ty.isF2Skeleton] at h
+      simp only [Ty.tsubst, eraseShape, eraseShape_tsubst_f2 h]
+
+theorem eraseShape_hasProof_f2 {d n : Nat} : ∀ {A : Ty d n}, A.isF2Skeleton = true → (eraseShape A).hasProof = false
+  | .empty, _ | .unit, _ | .bool, _ | .nat, _ => rfl
+  | .pathP _ _ _, _ | .id _ _ _, _ => rfl
+  | .sum A B, h => by
+      simp only [Ty.isF2Skeleton, Bool.and_eq_true] at h
+      simp only [eraseShape, EShape.hasProof, eraseShape_hasProof_f2 h.1, eraseShape_hasProof_f2 h.2, Bool.or_false]
+  | .sigma A B, h | .pi A B, h => by
+      simp only [Ty.isF2Skeleton, Bool.and_eq_true] at h
+      have hA := eraseShape_hasProof_f2 h.1
+      have hB := eraseShape_hasProof_f2 h.2
+      simp only [eraseShape]
+      repeat' split
+      all_goals simp only [EShape.hasProof, hA, hB, Bool.or_false]
+  | .list A, h => by
+      simp only [Ty.isF2Skeleton] at h
+      simp only [eraseShape, EShape.hasProof, eraseShape_hasProof_f2 h]
 
 theorem eraseShape_tshift {d n : Nat} (A : Ty d n) : eraseShape A.tshift = eraseShape A :=
   eraseShape_tren TRen.shift A
@@ -611,9 +678,9 @@ def DataTy.toEShape : DataTy → EShape
   | .list A => .list A.toEShape
 
 theorem eraseCoreShape_ok_eq {d n : Nat} {A : Ty d n} {sh : EShape}
-    (h : eraseCoreShape A = .ok sh) : sh = eraseShape A ∧ A.isF2Skeleton = true := by
+    (h : eraseCoreShape A = .ok sh) : sh = eraseShape A ∧ isShaped A = true := by
   unfold eraseCoreShape at h
-  cases hf : A.isF2Skeleton with
+  cases hf : isShaped A with
   | false => rw [hf] at h; simp at h
   | true => rw [hf] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at h; exact ⟨h.symm, rfl⟩
 
@@ -626,6 +693,13 @@ theorem eraseCoreTy_ok_eq {d n : Nat} {A : Ty d n} {e : Option IRTy}
       rw [hsh] at h
       simp only [bind, Except.bind, Except.ok.injEq] at h
       rw [← h, (eraseCoreShape_ok_eq hsh).1]; rfl
+
+theorem eraseTermTy_ok_eq {b : Bool} {d n : Nat} {A : Ty d n} {e : Option IRTy}
+    (h : eraseTermTy b A = .ok e) : e = eraseTyOpt A := by
+  unfold eraseTermTy at h
+  split at h
+  · cases h
+  · exact eraseCoreTy_ok_eq h
 
 /-! ## 2. Optional `CoreIR` Denotation & Erased Context (`ECtx`) -/
 

@@ -1,7 +1,7 @@
 -- Origin: written for Feijoa. Booleans that a program branches on, and what a proof needs about them.
 --
--- `nat_leqb m n` tests `leq m n`. An extracted program can use it, and cannot use `nat_leq_dec`, whose
--- answer carries a proof of a type that is computed by recursion.
+-- `nat_leqb m n` tests `leq m n`. A program can also branch on `nat_leq_dec`, whose answer carries a proof;
+-- `nat_leqb` gives a `Bool`, which `cond`, `andb` and the lemmas below work with.
 
 module Programs.BoolTest
 
