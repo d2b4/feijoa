@@ -636,7 +636,7 @@ theorem convTmDirectCore_nat_lit_complete {S : Sig} {ctm : ConvTmFn} {cneut : Co
     convTmDirectCore fuel S ctm cneut [] .nil t u .nat = .ok (decide (a = b)) := by
   have hpos := litEval_depth_pos ht
   obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
-  simp only [convTmDirectCore, whnfTy, CheckOutcome.bind]
+  simp only [convTmDirectCore, whnfTy, stepTy, CheckOutcome.bind]
   exact convNatLit_complete ht hu hguard hdt hdu hit hiu _
 
 end Feijoa.Kernel

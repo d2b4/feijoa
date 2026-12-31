@@ -185,8 +185,7 @@ ALLOWED_LAYER_IMPORTS = {
     "CLI":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI"},
     "LSP":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI", "LSP"},
     "Bridge":   {"Syntax", "Rules", "Kernel", "Model", "Frontend", "Extract", "CLI", "Bridge"},
-    # Cost measures and proofs (issue #100): only Feijoa/Audit.lean imports them. `Extract` since
-    # issue #124 (row 2), for the extraction reducer's counted sources.
+    # Cost measures and proofs (issue #100): only Feijoa/Audit.lean imports them.
     "Cost":     {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "Cost"},
 }
 # Roots that build the `feijoa` binary must never pull in the cost proofs.
@@ -259,7 +258,8 @@ for root in sorted(NO_COST_ROOTS):
             continue
         seen.add(f)
         for imp in imports_of(f):
-            if imp == "Feijoa.Cost" or imp.startswith("Feijoa.Cost."):
+            # CountSteps makes the counts, and imports Lean's elaborator.
+            if imp in ("Feijoa.Cost", "CountSteps") or imp.startswith("Feijoa.Cost."):
                 errors.append(f"{root}: imports {imp} (via {' -> '.join(path)}); the cost proofs are for Feijoa/Audit.lean only")
             elif imp.startswith("Feijoa") or imp == "Main":
                 nf = module_file(imp)

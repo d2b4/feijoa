@@ -26,7 +26,7 @@ A proof that counts the wrong thing is worse than none. We found one of our own.
 
 About 2.9 million of the instructions are start-up. The cause was in the extractor, which turned the recursion into a loop that visits the whole second list for each item of the first. That is [repaired](extraction.md#folds-that-stop-early-592-599) (#592), and two lists of 20,000 now take 0.04 s. No count of comparisons shows that, and neither does reading the source.
 
-Sharing is also lost, in two ways ([#593](https://github.com/d2b4/feijoa/issues/593)). The elaborator puts the value of a `let` in the place of each use that it calls dependent, as it does under `snd` and in the first part of a pair. So a pair of which both parts are used is computed twice, and with nested pairs the number of copies doubles at each level. The extractor does the same with a `let` that builds a pair, when `fst` or `snd` reads that pair. In both, if the use is in a function, each call computes the value again. A cost read off the author's text would have been wrong for both reasons, and is still wrong for the second.
+Sharing was also lost, in the elaborator and in the extractor. A value that the author computed once with `let` could be computed again at each use, and with nested pairs the number of copies doubled at each level. That is [repaired](extraction.md#arguments-computed-once-593) too (#593). A cost read off the author's text would have been wrong for both reasons.
 
 ## The design
 
@@ -182,7 +182,7 @@ Three things follow.
 - **Proofs depend on the extractor.** A change to it can change the constants, or the shape that `parts` states, and the proof has to follow. A slower program should break a proof. A faster one will too, and that is a nuisance. Room in the bound helps with constants and not with shapes.
 - **Generated functions are hard to read.** The one for the scheduler is about 3,700 characters on one line. The author has to find the pieces for `parts`. Giving each loop its own definition would help, and is part of step 2 below.
 - **Bounds are for programs, not for polymorphic functions.** The extractor produces a program only for closed definitions on plain data. The library's counted versions cover any type of item, but each needs an entry that ties it to the extractor.
-- **The generated function is for proofs, not for running, until [#593](https://github.com/d2b4/feijoa/issues/593) is fixed.** Running the scheduler's takes 5 seconds for 4 turns, 12 for 10 and more than two minutes for 12, while the program itself takes 0.03. `bnd` uses its second part twice, and extraction computes such a value again at each use, even when it is named with `let`. So the generator can be tested only on small inputs today. The count in Lean is linear, and is the one to run.
+- **The generated function can be run only if `bnd` names its second part.** As the trial wrote it, `bnd` uses that part twice, and running the scheduler's takes 5 seconds for 4 turns, 12 for 10 and more than two minutes for 12. Since #593 is repaired, a `let` in `bnd` is enough: 4 turns and 1,000 turns both take under 0.1 s. We did not check the proofs of the trial with that `bnd`.
 - **The table is one more thing to keep true.** The script finds a broken link, not a claim that has become too weak.
 
 ## What to build
@@ -196,7 +196,7 @@ Each step is useful without the next, and step 3 waits for step 2.
 
 Until the tie is proved, in general or for the program in question, a cell for steps says "tested", even where the bound on the generated function is proved.
 
-The trial found three defects in extraction. #591 and #592 are repaired, and [#593](https://github.com/d2b4/feijoa/issues/593) is open. Fixing it does not depend on this plan. The plan depends on it in two ways. The repair changes counts, so it is best done before many bounds exist. And #593 limits how far the generator can be tested.
+The trial found three defects in extraction, #591, #592 and #593. All are repaired. The repairs changed the counts, so the bounds of the trial have to be measured again when the counter is built.
 
 ## What is open
 
@@ -205,4 +205,4 @@ The trial found three defects in extraction. #591 and #592 are repaired, and [#5
 - **How often will a change to the extractor break proofs?** The first change after the trial did (#586, #592). It added three kinds of fold and three operations, so the Lean files of the trial, which name each kind, do not compile any more, and the trial [reruns only on the commit before it](../experiments/program-cost/run.py). The proofs about the three programs were not tried again. If most changes do, bounds should be stated up to a constant factor that the author does not choose.
 - **Memory that is live at once, and the depth of the stack.** Neither is covered. The count could return the stack depth as well as the steps, in the same way.
 - **Bounds that depend on more than size,** such as the number of repeated items, are possible and untried. So are lower bounds.
-- **Effects.** This is about pure programs. [The vision](../vision.md#open-questions) leaves effects open.
+- **Effects.** This is about pure programs. [ADR-39](../decisions/adr-39-programs-with-effects.md) says how programs do input and output, and leaves open what that costs.

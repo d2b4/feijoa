@@ -32,7 +32,7 @@ It prints Feijoa lines and declarations for each module, and with `--bench` also
 - A segment of a module name cannot be a keyword of the language. `Pilot.Nat` does not parse (`Nat` is a type former), so a Quince file `Nat.v` needs another name here; record the rename in the ledger row.
 - Identifiers cannot contain `'`: a Rocq name `x'` becomes `x_prime` (`ineq_sub'` is `ineq_sub_prime`). Rocq's `n > m` is written `lt m n`. Other renames are recorded in the ledger row.
 - A hypothesis that a case split must refine is taken after the split variable (either in a `Pi` after the colon or in a helper), and the statement as Quince writes it is then one line that calls the helper when needed.
-- Instance arguments (`` `{IsSurjection f} ``, `` `{DecidablePaths X} ``) use Feijoa's restricted instance binders `[R : C ...]` and `instance def` where they fit ([ADR-19](../docs/decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower), used in `M12.4`), and explicit structure arguments in the earlier `M12.1`–`M12.3` ports and wherever search cannot fill a slot. A `Context` of an axiom that Feijoa proves (`Funext`) is dropped; the ledger row says so.
+- Instance arguments (`` `{IsSurjection f} ``, `` `{DecidablePaths X} ``) use Feijoa's restricted instance binders `[R : C ...]` and `instance def` where they fit ([ADR-19](../docs/decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower), used in `M12.4`), and explicit structure arguments in the earlier `M12.1`–`M12.3` ports and wherever search cannot fill a slot. A `Context` of an axiom that Feijoa proves (`Funext`, `Univalence`) is dropped; the module's header or its ledger row says so.
 - Shared `Section` variables use `section ... end` with `universe`/`variable`/`include` (`M10.3s`); earlier files that predate `section` repeat them on each declaration. A variable that no argument determines is passed with `@` at the uses.
 - Rocq's `Type` is `U u`, with one universe parameter per independent `Type` of the original. `~ A` is `A -> Empty`, `merely` is `Trunc` and `tr` is `inTrunc` ([Foundations/Truncation.fj](Foundations/Truncation.fj)).
 - Coq-HoTT's set truncation `Tr 0 A` is `SetTrunc A`, the set quotient of `A` by its own paths, and its `tr` is `tr0` ([Foundations/SetTruncation.fj](Foundations/SetTruncation.fj)). Feijoa has no truncation above the level of sets. `Trunc_rec` into a set is `SetTrunc_rec`, or `SetTrunc_map` when it applies a map, and `strip_truncations` before a proposition is `SetTrunc_ind_hprop`.
@@ -55,10 +55,12 @@ It prints Feijoa lines and declarations for each module, and with `--bench` also
 `Programs/` holds data structures for people and agents who write certified programs ([ADR-34](../docs/decisions/adr-34-program-library.md)). They are written for Feijoa and follow these conventions:
 
 - The interface is a `structure` with the operations and their laws, such as `FiniteMap` in [Programs/FiniteMap.fj](Programs/FiniteMap.fj). A program or a theorem takes a value of it as an explicit argument, `(D : FiniteMap E)`, and calls `D.find`. An implementation is a value of the structure, such as `hash_map nat_keys nat_hash`, and only the entry that is extracted names one.
+- A map that keeps its keys in order is an `OrderedMap` ([Programs/OrderedMap.fj](Programs/OrderedMap.fj)), such as `b_tree nat_order`. It extends `FiniteMap`, so the functions for finite maps take `D.toFiniteMap`.
 - A field takes the type of the values as an explicit argument, `D.find V k m`, because Feijoa refuses an implicit argument there. The functions derived from the interface take it implicitly, `put D k v m`.
 - A test that a program branches on is a `Bool` with laws, not a decision that carries a proof. Use `nat_leqb` for `leq` ([#648](https://github.com/d2b4/feijoa/issues/648)), and a `KeyEq` for equal keys. [Programs/BoolTest.fj](Programs/BoolTest.fj) has the lemmas for proofs about them.
 - An operation goes through a recursive result once and calls the function it is given once. Reading the old value in two places doubled the time with each change in a trial.
-- The clients and the deliberately wrong implementations are in [`examples/finite_maps/`](../examples/finite_maps/README.md), and the growth of the running time is tested in `tests/extraction.sh`.
+- A recursive result is not used under a condition inside another expression, because the compiled program then reads the whole list ([rules for programs that run](../docs/design/program-library.md#rules-for-programs-that-run)).
+- The clients and the deliberately wrong implementations are in [`examples/finite_maps/`](../examples/finite_maps/README.md) and [`examples/ordered_maps/`](../examples/ordered_maps/README.md), and the growth of the running time is tested in `tests/extraction.sh`.
 
 ## Provenance header
 
@@ -69,7 +71,7 @@ A ported file starts with exactly these two lines before `module` (other comment
 -- Upstream source: <the original source that Quince's own provenance header names, or "none, original to Quince"> (license: <that source's license>)
 ```
 
-A file written for Feijoa (for example a lemma the port needed and Quince proves elsewhere) starts with `-- Origin: written for Feijoa` and the reason. Quince's provenance headers and its `docs/sources/` give the upstream source and license; copy them, do not infer them. Choosing a license for this repository is a prerequisite for distributing the library, not for writing it (PLAN.md Phase 12).
+A file written for Feijoa (for example a lemma the port needed and Quince proves elsewhere) starts with `-- Origin: written for Feijoa` and the reason. Quince's provenance headers and its `docs/sources/` give the upstream source and license; copy them, do not infer them. A file written for Feijoa is under Feijoa's own [MIT license](../LICENSE), and its ledger row says so. If it takes names, definitions or statements from another library, the row also names that library's license. A source under a license that [NOTICE](../NOTICE) does not list needs its notice in `licenses/` and an entry there.
 
 ## Ledger
 

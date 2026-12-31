@@ -1,5 +1,7 @@
 import Feijoa
 import Feijoa.Cost.Size
+import Feijoa.Cost.FailedTerms
+import Feijoa.Cost.Steps
 import Feijoa.Cost.ElabLet
 import Feijoa.Syntax.FastSubst.Shape
 import Lean.Meta.Basic
@@ -960,6 +962,99 @@ example :
       (t.tsubstFast s).size ≤ t.size * s.sizeBound :=
   @Feijoa.Syntax.Tm.tsubstFast_size_le
 
+-- ADR-40: how many steps shifting and substitution take. `f.steps` is generated from the definition of
+-- `f` by `count_steps`, so these bound the work of the functions that run.
+section
+open Feijoa.Syntax
+
+example : ∀ {d d' : Nat} (dc dd : Nat) (hd : d + dd ≤ d') (φ : Cof d),
+    Cof.dshiftAt.steps dc dd hd φ ≤ 3 * φ.size :=
+  @Feijoa.Syntax.Cof.dshiftAt_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n) {d' n' : Nat} (dc dd : Nat) (hd : d + dd ≤ d') (tc td : Nat)
+    (hn : n + td ≤ n'), Ty.shiftDT.steps dc dd hd tc td hn A + 3 ≤ 4 * A.size + 3 * A.cofSize :=
+  @Feijoa.Syntax.Ty.shiftDT_steps_le
+
+example : ∀ {d n d' n' : Nat} (dc dd : Nat) (hd : d + dd ≤ d') (tc td : Nat) (hn : n + td ≤ n')
+    (t : Tm d n), Tm.shiftDT.steps dc dd hd tc td hn t ≤ 4 * t.size + 3 * t.cofSize :=
+  @Feijoa.Syntax.Tm.shiftDT_steps_le
+
+example : ∀ {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d)
+    (hn : n0 + td = n) (x : Fin n), FastTSub.applyVar.steps s dd td hd hn x ≤ s.weight + 2 :=
+  @Feijoa.Syntax.FastTSub.applyVar_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n) {d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat)
+    (hd : d0 + dd = d) (hn : n0 + td = n),
+    Ty.tsubstFastAt.steps s dd td hd hn A + s.weight + 2 ≤ (s.weight + 3) * A.size :=
+  @Feijoa.Syntax.Ty.tsubstFastAt_steps_le
+
+example : ∀ {d n d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d0 + dd = d)
+    (hn : n0 + td = n) (t : Tm d n), Tm.tsubstFastAt.steps s dd td hd hn t ≤ (s.weight + 3) * t.size :=
+  @Feijoa.Syntax.Tm.tsubstFastAt_steps_le
+
+example : ∀ {d : Nat} (φ : Cof d) {k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d),
+    Cof.dsubstFastAt.steps s dd hd φ ≤ 9 * φ.size :=
+  @Feijoa.Syntax.Cof.dsubstFastAt_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n) {k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d),
+    Ty.dsubstFastAt.steps s dd hd A + 12 ≤ 13 * A.size + 9 * A.cofSize :=
+  @Feijoa.Syntax.Ty.dsubstFastAt_steps_le
+
+example : ∀ {d n k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d) (t : Tm d n),
+    Tm.dsubstFastAt.steps s dd hd t ≤ 13 * t.size + 9 * t.cofSize :=
+  @Feijoa.Syntax.Tm.dsubstFastAt_steps_le
+
+-- The same for what the extractor runs to look up a term that it could not translate (#661).
+example : ∀ (F : Feijoa.Extract.Fold) {d n : Nat} (A : Ty d n) (k : Nat),
+    Ty.fold.steps F k A + 1 ≤ 5 * A.size :=
+  @Feijoa.Syntax.Ty.fold_steps_le
+
+example : ∀ (F : Feijoa.Extract.Fold) {d n : Nat} (k : Nat) (t : Tm d n),
+    Tm.fold.steps F k t ≤ 5 * t.size :=
+  @Feijoa.Syntax.Tm.fold_steps_le
+
+example : ∀ {ρ ρ_steps : Nat → Nat} {w : Nat}, (∀ x, ρ_steps x ≤ w) → ∀ {d n : Nat} (A : Ty d n) (k m : Nat),
+    Ty.renumber.steps ρ ρ_steps k (m := m) A + w + 2 ≤ (w + 3) * A.size :=
+  @Feijoa.Syntax.Ty.renumber_steps_le
+
+example : ∀ {ρ ρ_steps : Nat → Nat} {w : Nat}, (∀ x, ρ_steps x ≤ w) → ∀ {d n : Nat} (k m : Nat) (t : Tm d n),
+    Tm.renumber.steps ρ ρ_steps k (m := m) t ≤ (w + 3) * t.size :=
+  @Feijoa.Syntax.Tm.renumber_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n), Tm.waits.steps t ≤ t.size :=
+  @Feijoa.Syntax.Tm.waits_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n), Tm.callee?.steps t ≤ t.size :=
+  @Feijoa.Syntax.Tm.callee?_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n), Tm.args.steps t ≤ t.size :=
+  @Feijoa.Syntax.Tm.args_steps_le
+
+example : ∀ {n : Nat} (x : Nat) (l : List (Fin n)), Feijoa.Extract.placeIn.steps x l ≤ l.length + 1 :=
+  @Feijoa.Extract.placeIn_steps_le
+
+example : ∀ (f : Feijoa.Extract.FailedTerm) (t : Feijoa.Extract.FailedTerms) (k : Nat),
+    Feijoa.Extract.FailedTerms.add.steps f t k ≤ 3 * t.height + 1 :=
+  @Feijoa.Extract.FailedTerms.add_steps_le
+
+example : ∀ {p : Feijoa.Extract.FailedTerm → Bool} {p_steps : Feijoa.Extract.FailedTerm → Nat} {w : Nat},
+    (∀ g, p_steps g ≤ w) → ∀ (t : Feijoa.Extract.FailedTerms) (k : Nat),
+    Feijoa.Extract.FailedTerms.find?.steps p p_steps t k ≤ (w + 3) * t.height + 1 :=
+  @Feijoa.Extract.FailedTerms.find?_steps_le
+
+example : ∀ {d n m : Nat} (Γ : Ctx d m) (shift : Nat) (hm : m + shift = n) (k : Nat) (hk : k < m),
+    Ctx.lookupFastAux.steps shift hm Γ k hk ≤ Γ.widest + m :=
+  @Feijoa.Syntax.Ctx.lookupFastAux_steps_le
+
+example : ∀ {n : Nat} (Γ : Ctx 0 n) (k x used : Nat),
+    Feijoa.Extract.usedFrom.steps Γ k x used ≤ k * (3 * Γ.widest + n + 3) + 1 :=
+  @Feijoa.Extract.usedFrom_steps_le
+
+example : ∀ (e : Feijoa.Extract.ExtractErr), Feijoa.Extract.ExtractErr.reason.steps e ≤ e.depth + 1 :=
+  @Feijoa.Extract.ExtractErr.reason_steps_le
+
+end
+
 -- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
 example :
     ∀ (fuel : Nat) (st : Feijoa.Frontend.Surface.ElabState) (t z : Feijoa.Frontend.Surface.ETm),
@@ -1018,8 +1113,8 @@ example :
 example :
     ∀ (whnfFuel : Nat) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
       (st : Feijoa.Frontend.Surface.ElabState) (lctx : List Feijoa.Frontend.Surface.LocalEntry)
-      (target : Nat) (t : Feijoa.Frontend.Surface.ETm),
-      (Feijoa.Frontend.Surface.scanVarUsage whnfFuel globals st lctx target t).count =
+      (target : Nat) (t : Feijoa.Frontend.Surface.ETm) (exp? : Option Feijoa.Frontend.Surface.ETm),
+      (Feijoa.Frontend.Surface.scanVarUsage whnfFuel globals st lctx target t exp?).count =
         t.countVar target :=
   Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar
 
@@ -1057,9 +1152,9 @@ example :
       tZ.hasAnyMeta = false →
       tZ.countVar 0 = 0 →
       (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
-        0 bZ).depUse = false →
+        0 bZ (some tZ)).depUse = false →
       (match (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2
-        ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ).ty? with
+        ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ (some tZ)).ty? with
         | some tyS => tyS.countVar 0 == 0 | none => true) = true →
       (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
         body' bodyTy expected?).1.size =
@@ -1230,6 +1325,28 @@ example :
 #print axioms Feijoa.Syntax.Tm.beqFast_eq
 #print axioms Feijoa.Syntax.Ty.tsubstFast_size_le
 #print axioms Feijoa.Syntax.Tm.tsubstFast_size_le
+#print axioms Feijoa.Syntax.Ty.shiftDT_steps_le
+#print axioms Feijoa.Syntax.Tm.shiftDT_steps_le
+#print axioms Feijoa.Syntax.FastTSub.applyVar_steps_le
+#print axioms Feijoa.Syntax.Ty.tsubstFastAt_steps_le
+#print axioms Feijoa.Syntax.Tm.tsubstFastAt_steps_le
+#print axioms Feijoa.Syntax.Ty.dsubstFastAt_steps_le
+#print axioms Feijoa.Syntax.Tm.dsubstFastAt_steps_le
+#print axioms Feijoa.Syntax.Cof.dshiftAt_steps_le
+#print axioms Feijoa.Syntax.Cof.dsubstFastAt_steps_le
+#print axioms Feijoa.Syntax.Ty.fold_steps_le
+#print axioms Feijoa.Syntax.Tm.fold_steps_le
+#print axioms Feijoa.Syntax.Ty.renumber_steps_le
+#print axioms Feijoa.Syntax.Tm.renumber_steps_le
+#print axioms Feijoa.Syntax.Tm.waits_steps_le
+#print axioms Feijoa.Syntax.Tm.callee?_steps_le
+#print axioms Feijoa.Syntax.Tm.args_steps_le
+#print axioms Feijoa.Extract.placeIn_steps_le
+#print axioms Feijoa.Extract.FailedTerms.add_steps_le
+#print axioms Feijoa.Extract.FailedTerms.find?_steps_le
+#print axioms Feijoa.Syntax.Ctx.lookupFastAux_steps_le
+#print axioms Feijoa.Extract.usedFrom_steps_le
+#print axioms Feijoa.Extract.ExtractErr.reason_steps_le
 #print axioms Feijoa.Frontend.Surface.zonk_ok_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked
@@ -1889,6 +2006,61 @@ example :
 #print axioms Feijoa.Kernel.unannotated_beta_redex_uncheckable
 #print axioms Feijoa.Kernel.convTm_cPi_codeRed_complete
 #print axioms Feijoa.Kernel.convTy_el_cPi_codeRed_complete
+
+/-! ## The Evaluator That Computes Each Argument Once (ADR-36)
+
+`Feijoa.Kernel.Shared.whnfTy` and `whnfTm` against `Feijoa.Kernel.whnfTy` and `whnfTm`: every answer is an
+answer of those with enough fuel, every answer of those is found with the same fuel, and more fuel
+changes no answer. The checker and the extractor do not use it yet. -/
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f : Nat} {A B : Feijoa.Syntax.Ty d n},
+      Feijoa.Kernel.Shared.whnfTy f S Φ Γ A = .ok B →
+        ∃ F, Feijoa.Kernel.whnfTy F S Φ Γ A = .ok B :=
+  @Feijoa.Kernel.Shared.whnfTy_ok
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f : Nat} {u : Bool} {t r : Feijoa.Syntax.Tm d n},
+      Feijoa.Kernel.Shared.whnfTm f u S Φ Γ t = .ok r →
+        ∃ F, Feijoa.Kernel.whnfTm F u S Φ Γ t = .ok r :=
+  @Feijoa.Kernel.Shared.whnfTm_ok
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f : Nat} {A B : Feijoa.Syntax.Ty d n},
+      Feijoa.Kernel.whnfTy f S Φ Γ A = .ok B →
+        Feijoa.Kernel.Shared.whnfTy f S Φ Γ A = .ok B :=
+  @Feijoa.Kernel.Shared.whnfTy_of_ok
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f : Nat} {u : Bool} {t r : Feijoa.Syntax.Tm d n},
+      Feijoa.Kernel.whnfTm f u S Φ Γ t = .ok r →
+        Feijoa.Kernel.Shared.whnfTm f u S Φ Γ t = .ok r :=
+  @Feijoa.Kernel.Shared.whnfTm_of_ok
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f f' : Nat}, f ≤ f' → ∀ (A : Feijoa.Syntax.Ty d n),
+      Feijoa.Kernel.OutcomeLe (Feijoa.Kernel.Shared.whnfTy f S Φ Γ A)
+        (Feijoa.Kernel.Shared.whnfTy f' S Φ Γ A) :=
+  @Feijoa.Kernel.Shared.whnfTy_mono
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
+      {Φ : Feijoa.Syntax.FaceCtx d} {Γ : Feijoa.Syntax.Ctx d n} {f f' : Nat} {u : Bool}, f ≤ f' → ∀ (t : Feijoa.Syntax.Tm d n),
+      Feijoa.Kernel.OutcomeLe (Feijoa.Kernel.Shared.whnfTm f u S Φ Γ t)
+        (Feijoa.Kernel.Shared.whnfTm f' u S Φ Γ t) :=
+  @Feijoa.Kernel.Shared.whnfTm_mono
+
+#print axioms Feijoa.Kernel.Shared.whnfTy_ok
+#print axioms Feijoa.Kernel.Shared.whnfTm_ok
+#print axioms Feijoa.Kernel.Shared.whnfTy_of_ok
+#print axioms Feijoa.Kernel.Shared.whnfTm_of_ok
+#print axioms Feijoa.Kernel.Shared.whnfTy_mono
+#print axioms Feijoa.Kernel.Shared.whnfTm_mono
 
 /-! ## Fragment `F1`/`F2`/`F3` — Layer 4: Mathlib-Free Stratified Cubical PER Model, Consistency & Adequacy -/
 
@@ -4196,6 +4368,13 @@ example :
       Feijoa.LSP.ServerStateInv objects (Feijoa.LSP.startServerState fuel objects) :=
   @Feijoa.LSP.startServerState_inv
 
+/-! Its loop keeps a `Session`, which holds a state together with the proof that the server reaches it. -/
+
+example :
+    ∀ {objects : List Feijoa.LSP.ElabMemo} (s : Feijoa.LSP.Session objects),
+      Feijoa.LSP.ServerStateInv objects s.st :=
+  @Feijoa.LSP.Session.inv
+
 example : Feijoa.LSP.ObjectsFaithful = fun objects =>
     ∀ e ∈ objects, Feijoa.LSP.ElabMemoInv [] e := rfl
 
@@ -4304,6 +4483,7 @@ example :
 #print axioms Feijoa.LSP.analyzeDocument_checkedOk_sound
 #print axioms Feijoa.LSP.handleMessage_checkedOk_sound
 #print axioms Feijoa.LSP.handleRawMessage_checkedOk_sound
+#print axioms Feijoa.LSP.Session.inv
 #print axioms Feijoa.LSP.checkDeclsIncremental_complete
 #print axioms Feijoa.LSP.checkSurfaceCharModules_coldPath
 #print axioms Feijoa.LSP.analyzeDocument_checkedOk_complete_cold

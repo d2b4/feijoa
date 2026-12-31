@@ -1,5 +1,6 @@
 import FeijoaTests.Negative
 import FeijoaTests.Core
+import FeijoaTests.SharedEval
 import FeijoaTests.Link
 import FeijoaTests.Frontend
 import FeijoaTests.Extract
@@ -12,4 +13,5 @@ import FeijoaTests.Surface
 import FeijoaTests.LSP
 import FeijoaTests.Sha256
 import FeijoaTests.AuditFixtures
+import FeijoaTests.CountSteps
 import FeijoaTests.Steps

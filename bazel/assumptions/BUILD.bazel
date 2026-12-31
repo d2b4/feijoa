@@ -1,0 +1,74 @@
+# Tests of `allowed_assumptions` (#611): which axioms a target of `fj_module` accepts and refuses.
+load("//bazel:buildifier.bzl", "package_files")
+load("//bazel:feijoa.bzl", "fj_accepted_test", "fj_module", "fj_modules", "fj_refused_test")
+
+package_files()
+
+fj_modules(
+    name = "modules",
+    allowed_assumptions = {
+        "Assumed": ["Assumed.probe"],
+        "UsesAssumed": ["Assumed.probe"],
+    },
+    modules = {"bazel/assumptions": {
+        "Assumed": {
+            "deps": [],
+            "root": "bazel/assumptions",
+            "src": "Assumed.fj",
+        },
+        "UsesAssumed": {
+            "deps": [":Assumed"],
+            "root": "bazel/assumptions",
+            "src": "UsesAssumed.fj",
+        },
+    }},
+)
+
+fj_accepted_test(
+    name = "allowed_test",
+    size = "small",
+    assumptions = ["Assumed.probe"],
+    modules = [
+        ":Assumed",
+        ":UsesAssumed",
+    ],
+)
+
+# These targets must not build, so `//...` leaves them out.
+[
+    fj_module(
+        name = module,
+        src = module + ".fj",
+        allowed_assumptions = allowed,
+        root = "bazel/assumptions",
+        tags = ["manual"],
+        deps = deps,
+    )
+    for module, allowed, deps in [
+        ("Unlisted", [], []),
+        (
+            "NotInherited",
+            [],
+            [":Assumed"],
+        ),
+        (
+            "NothingRests",
+            ["Assumed.probe"],
+            [],
+        ),
+    ]
+]
+
+[
+    fj_refused_test(
+        name = name,
+        size = "small",
+        message = message,
+        module = module,
+    )
+    for name, module, message in [
+        ("unlisted_test", ":Unlisted", "def Unlisted.at_zero rests on Unlisted.probe"),
+        ("not_inherited_test", ":NotInherited", "def NotInherited.again rests on Assumed.probe"),
+        ("nothing_rests_test", ":NothingRests", "Assumed.probe is allowed, but nothing rests on it"),
+    ]
+]

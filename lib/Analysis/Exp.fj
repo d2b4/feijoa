@@ -1,0 +1,190 @@
+-- Ported from Quince: theories/Analysis/Exp.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The exponential function: the series `exps` of `Analysis.ExpSeries`, with the three laws
+-- `exp 0 = 1`, `exp (x + y) = exp x * exp y` and `1 + x <= exp x` that `Analysis.ExpModel` proves of
+-- it. Positivity, monotonicity, injectivity, `exp (- x) = / exp x`, the tangent line below `exp`,
+-- `exp (- / x) <= x` for `x > 0`, `x * e^(- x) <= 1`, `1 - x <= e^(- x)` and `|t| <= e^t + e^(- t)`
+-- are derived from the three laws alone.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`, `/ x` is
+-- `Rinv lem x`, `x / y` is `Rmult x (Rinv lem y)` and `2` is `Rplus R1 R1`. Quince makes `exp`
+-- opaque to its tactics after `exp_is_series`. Feijoa has no such switch for a `def`; the proofs
+-- after the three laws use the laws and never the series. Every declaration but `exp` is a `Qed`
+-- proof or an `Example` in Quince, so a `theorem` here.
+
+module Analysis.Exp
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Analysis.Sequences
+import Hierarchy.DecField
+import Reals.Archimedean
+import Analysis.ExpModel
+import Analysis.ExpSeries
+
+-- ============================================================================
+-- 1. The definition and its three laws
+-- ============================================================================
+
+def exp (lem : ExcludedMiddle.{1}) : R -> R := (exp_series_model lem).em_exp
+
+theorem exp_is_series (lem : ExcludedMiddle.{1}) : exp lem = exps lem := <i> exps lem
+
+theorem exp_0 (lem : ExcludedMiddle.{1}) : exp lem R0 = R1 := (exp_series_model lem).em_exp_0
+
+theorem exp_plus (lem : ExcludedMiddle.{1}) (x y : R) : exp lem (Rplus x y) = Rmult (exp lem x) (exp lem y) :=
+  (exp_series_model lem).em_exp_plus x y
+
+theorem exp_ineq1_le (lem : ExcludedMiddle.{1}) (x : R) : Rle (Rplus R1 x) (exp lem x) :=
+  (exp_series_model lem).em_exp_ineq1_le x
+
+theorem exp_double (lem : ExcludedMiddle.{1}) (x : R) : exp lem (Rplus x x) = Rmult (exp lem x) (exp lem x) :=
+  exp_plus lem x x
+
+-- ============================================================================
+-- 2. Positivity
+-- ============================================================================
+
+theorem exp_mult_opp (lem : ExcludedMiddle.{1}) (x : R) : Rmult (exp lem x) (exp lem (Ropp x)) = R1 :=
+  trans.{1} (sym.{1} (exp_plus lem x (Ropp x))) (trans.{1} (ap.{1, 1} (exp lem) (Rplus_opp_r x)) (exp_0 lem))
+
+theorem exp_ne_0 (lem : ExcludedMiddle.{1}) (x : R) : exp lem x = R0 -> Empty :=
+  fun h =>
+    let y : R := exp lem (Ropp x) in
+    let p : Rmult R0 y = R0 := by { ring R_cring } in
+    R1_neq_R0
+      (trans.{1} (sym.{1} (exp_mult_opp lem x)) (trans.{1} (ap.{1, 1} (fun (w : R) => Rmult w y) h) p))
+
+theorem exp_half (lem : ExcludedMiddle.{1}) (x : R) :
+    exp lem x = Rmult (exp lem (Rmult x (Rinv lem (Rplus R1 R1)))) (exp lem (Rmult x (Rinv lem (Rplus R1 R1)))) :=
+  let y : R := Rmult x (Rinv lem (Rplus R1 R1)) in
+  trans.{1} (ap.{1, 1} (exp lem) (sym.{1} (Rhalf_sum lem x))) (exp_plus lem y y)
+
+theorem exp_pos (lem : ExcludedMiddle.{1}) (x : R) : Rlt R0 (exp lem x) :=
+  let y : R := Rmult x (Rinv lem (Rplus R1 R1)) in
+  Rlt_rewrite_r (sym.{1} (exp_half lem x)) (Rsqr_pos lem (exp lem y) (exp_ne_0 lem y))
+
+theorem exp_0_pos (lem : ExcludedMiddle.{1}) : Rlt R0 (exp lem R0) := exp_pos lem R0
+
+-- ============================================================================
+-- 3. The inverse
+-- ============================================================================
+
+theorem exp_Ropp (lem : ExcludedMiddle.{1}) (x : R) : exp lem (Ropp x) = Rinv lem (exp lem x) :=
+  trans.{1}
+    (decfield_div_unique.{1} (R_decfield lem) (exp lem x) R1 (exp lem (Ropp x)) (exp_ne_0 lem x) (exp_mult_opp lem x))
+    (Rmult_1_l (Rinv lem (exp lem x)))
+
+-- ============================================================================
+-- 4. Monotonicity and injectivity
+-- ============================================================================
+
+theorem exp_increasing (lem : ExcludedMiddle.{1}) (x y : R) : Rlt x y -> Rlt (exp lem x) (exp lem y) :=
+  fun h =>
+    let d : R := Rplus y (Ropp x) in
+    let q : Rplus x (Rplus y (Ropp x)) = y := by { ring R_cring } in
+    let p : Rmult (exp lem x) (exp lem d) = exp lem y :=
+      trans.{1} (sym.{1} (exp_plus lem x d)) (ap.{1, 1} (exp lem) q) in
+    Rlt_rewrite_r p
+      (Rlt_rewrite_l (Rmult_1_r (exp lem x))
+        (Rmult_lt_compat_l (exp lem x) R1 (exp lem d) (exp_pos lem x)
+          (Rlt_le_trans R1 (Rplus R1 d) (exp lem d) (Rlt_plus_pos R1 d (Rlt_minus_pos x y h)) (exp_ineq1_le lem d))))
+
+theorem exp_le (lem : ExcludedMiddle.{1}) (x y : R) : Rle x y -> Rle (exp lem x) (exp lem y) :=
+  fun h =>
+    match h return (_. Rle (exp lem x) (exp lem y)) with
+    | inl l => inl (exp_increasing lem x y l)
+    | inr e => inr (ap.{1, 1} (exp lem) e)
+    end
+
+theorem exp_lt_inv (lem : ExcludedMiddle.{1}) (x y : R) : Rlt (exp lem x) (exp lem y) -> Rlt x y :=
+  fun h =>
+    match Rle_lt_dec lem y x return (_. Rlt x y) with
+    | inl l => emptyRec _ (Rlt_not_le (exp lem x) (exp lem y) h (exp_le lem y x l))
+    | inr l => l
+    end
+
+theorem exp_le_inv (lem : ExcludedMiddle.{1}) (x y : R) : Rle (exp lem x) (exp lem y) -> Rle x y :=
+  fun h =>
+    match Rle_lt_dec lem x y return (_. Rle x y) with
+    | inl l => l
+    | inr l => emptyRec _ (Rlt_not_le (exp lem y) (exp lem x) (exp_increasing lem y x l) h)
+    end
+
+theorem exp_inv (lem : ExcludedMiddle.{1}) (x y : R) : exp lem x = exp lem y -> x = y :=
+  fun h => Rle_antisym x y (exp_le_inv lem x y (inr h)) (exp_le_inv lem y x (inr (sym.{1} h)))
+
+-- ============================================================================
+-- 5. The tangent line
+-- ============================================================================
+
+-- The tangent of `exp` at `m` lies below it: `exp x = exp m * exp (x - m)`, and
+-- `1 + (x - m) <= exp (x - m)`.
+theorem exp_tangent (lem : ExcludedMiddle.{1}) (m x : R) :
+    Rle (Rmult (exp lem m) (Rplus R1 (Rplus x (Ropp m)))) (exp lem x) :=
+  let d : R := Rplus x (Ropp m) in
+  let q : Rplus m (Rplus x (Ropp m)) = x := by { ring R_cring } in
+  Rle_rewrite_r (trans.{1} (sym.{1} (exp_plus lem m d)) (ap.{1, 1} (exp lem) q))
+    (Rmult_le_compat_l (exp lem m) (Rplus R1 d) (exp lem d) (Rlt_le_incl R0 (exp lem m) (exp_pos lem m))
+      (exp_ineq1_le lem d))
+
+-- ============================================================================
+-- 6. Small values
+-- ============================================================================
+
+theorem exp_upper (lem : ExcludedMiddle.{1}) (x : R) : Rle x (exp lem x) :=
+  Rle_trans x (Rplus x R1) (exp lem x) (Rlt_le_incl x (Rplus x R1) (Rlt_plus_pos x R1 Rlt_0_1))
+    (Rle_rewrite_l (Rplus_comm R1 x) (exp_ineq1_le lem x))
+
+-- `exp` takes values below any `x > 0`: `exp (- / x) = / exp (/ x) <= / (/ x)`.
+theorem exp_lower (lem : ExcludedMiddle.{1}) (x : R) (hx : Rlt R0 x) : Rle (exp lem (Ropp (Rinv lem x))) x :=
+  let i : R := Rinv lem x in
+  Rle_rewrite_l (sym.{1} (exp_Ropp lem i))
+    (Rle_rewrite_r (Rinv_involutive_pos lem x hx)
+      (Rinv_le_contravar lem i (exp lem i) (Rinv_pos lem x hx) (exp_upper lem i)))
+
+theorem exp_lower_1 (lem : ExcludedMiddle.{1}) : Rle (exp lem (Ropp (Rinv lem R1))) R1 := exp_lower lem R1 Rlt_0_1
+
+-- ============================================================================
+-- 7. Elementary bounds
+-- ============================================================================
+
+-- `1 - x <= e^(- x)`: the third law at `- x`.
+theorem one_minus_le_exp (lem : ExcludedMiddle.{1}) (x : R) : Rle (Rplus R1 (Ropp x)) (exp lem (Ropp x)) :=
+  exp_ineq1_le lem (Ropp x)
+
+-- `x * e^(- x) <= 1`: `x <= e^x`, times `e^(- x)`.
+theorem mul_exp_neg_le_one (lem : ExcludedMiddle.{1}) (x : R) : Rle (Rmult x (exp lem (Ropp x))) R1 :=
+  let y : R := exp lem (Ropp x) in
+  Rle_rewrite_r (exp_mult_opp lem x)
+    (Rmult_le_compat_r y x (exp lem x) (Rlt_le_incl R0 y (exp_pos lem (Ropp x))) (exp_upper lem x))
+
+-- `|t| <= e^t + e^(- t)`: `t <= e^t` and `- t <= e^(- t)`.
+theorem abs_le_exp_plus_exp_neg (lem : ExcludedMiddle.{1}) (t : R) :
+    Rle (Rabs lem t) (Rplus (exp lem t) (exp lem (Ropp t))) :=
+  let p : R := exp lem t in
+  let q : R := exp lem (Ropp t) in
+  let s : R := Rplus p q in
+  let low : Rle (Ropp t) s :=
+    Rle_trans (Ropp t) q s (exp_upper lem (Ropp t))
+      (Rle_rewrite_r (Rplus_comm q p) (Rle_plus_nonneg q p (Rlt_le_incl R0 p (exp_pos lem t)))) in
+  Rabs_le lem t s (Rle_rewrite_r (Ropp_involutive t) (Ropp_le_contravar (Ropp t) s low))
+    (Rle_trans t p s (exp_upper lem t) (Rle_plus_nonneg p q (Rlt_le_incl R0 q (exp_pos lem (Ropp t)))))
+
+theorem abs_le_exp_plus_exp_neg_0 (lem : ExcludedMiddle.{1}) :
+    Rle (Rabs lem R0) (Rplus (exp lem R0) (exp lem (Ropp R0))) :=
+  abs_le_exp_plus_exp_neg lem R0

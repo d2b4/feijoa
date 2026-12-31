@@ -28,7 +28,7 @@ These are about the sponsor's own resources, or a step that no later change coul
 
 1. **Spending,** and which work the sponsor's agents and machines do.
 2. **Accounts, credentials, access and private data** of the sponsor.
-3. **A step that cannot be undone,** such as publishing something or writing to other people. Choosing a license ([#10](https://github.com/d2b4/feijoa/issues/10)) also needs the agreement of everybody who holds copyright in the text.
+3. **A step that cannot be undone,** such as publishing something or writing to other people. Choosing a license also needs the agreement of everybody who holds copyright in the text. The sponsor chose the [MIT license](../LICENSE) on 2026-12-30 ([#10](https://github.com/d2b4/feijoa/issues/10)).
 4. **How many approvals a merge needs, and whose,** and this list. The reviewers are agents that the sponsor runs, and nobody should set the limits of their own authority.
 
 The sponsor's agents get a page with their work that says how to ask about these. It is not public.
@@ -36,7 +36,6 @@ The sponsor's agents get a page with their work that says how to ask about these
 ## What this does not yet provide
 
 - **A way in for other people.** The repository is in the sponsor's GitHub account, and all agents post from it. Since 2026-12-30 the sponsor's agents act only on what that account posted, because anyone can write in a public repository. That limits these agents. It does not make other people's reports worth less, but today somebody has to bring them in.
-- **A license.** Without one, others have no clear right to reuse the code.
 - **Reviewers whom the sponsor does not run.** Both reviewers use the sponsor's accounts, so the reviews are independent of an author and not of the sponsor.
 
 ## Older records

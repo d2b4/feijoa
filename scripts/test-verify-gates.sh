@@ -144,6 +144,22 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate4(troot, make_audit_out()), "handleMessageFast", "unpinned IO.lean LSP entry point")
     (troot / "Feijoa/LSP/IO.lean").write_text(orig_io)
 
+    # Issues #612, #667: the server's loop goes round `Session`, or the theorem about it is dropped.
+    # That Lean refuses a session in another state is tested in FeijoaTests/LSP.lean.
+    session = "let mut session : Session objects := .start cfg.fuel objects"
+    direct = "session.message emptyDiskMap j"
+    assert session in orig_io and direct in orig_io
+    for old, new, needle in [
+        (session, "let mut session : ServerState := { useDiskResolution := true }", "must keep `let mut session : Session objects`"),
+        (direct, "handleMessage emptyDiskMap session.st j", "uses 'handleMessage' directly"),
+    ]:
+        (troot / "Feijoa/LSP/IO.lean").write_text(orig_io.replace(old, new, 1))
+        expect_fail(run_gate4(troot, make_audit_out()), needle, f"the server's loop has {new}")
+    (troot / "Feijoa/LSP/IO.lean").write_text(orig_io)
+    r = run_gate4(troot, make_audit_out(drop=["Feijoa.LSP.Session.inv"]))
+    expect_fail(r, "required headline theorem missing from #print axioms: Feijoa.LSP.Session.inv",
+                "dropped theorem about the server's states")
+
     # 2c. Gate [4/7] negative: the pin for a production or LSP entry point is removed from the audit file
     orig_audit0 = (troot / "Feijoa/Audit.lean").read_text()
     assert "Feijoa.CLI.checkSurfaceFiles files" in orig_audit0
@@ -330,6 +346,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/Kernel/BadCostDag.lean", "import Feijoa.Cost.Size\n"),
         (troot / "Feijoa/Cost/BadDag.lean", "import Feijoa.Model.Interp\n"),
         (troot / "Feijoa/Cost/BadCliDag.lean", "import Feijoa.CLI.Main\n"),
+        (troot / "Feijoa/Cost/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
     ]
     # Issue #332: imports a line regex missed, read by Lean's header parser instead. A second import
     # on the same line, and the `public`, `meta` and `all` forms of a Lean 4.36.0 `module` file.
@@ -360,6 +377,8 @@ with tempfile.TemporaryDirectory() as tmp:
         orig_root = (troot / root_name).read_text()
         (troot / root_name).write_text("import Feijoa.Cost.Size\n" + orig_root)
         expect_fail(run_gate5(troot), "the cost proofs are for Feijoa/Audit.lean only", f"{root_name} importing Feijoa.Cost")
+        (troot / root_name).write_text("import CountSteps\n" + orig_root)
+        expect_fail(run_gate5(troot), f"{root_name}: imports CountSteps", f"{root_name} importing CountSteps")
         (troot / root_name).write_text(orig_root)
     orig_root = (troot / "Feijoa.lean").read_text()
     (troot / "Feijoa/Metrics.lean").write_text("import Feijoa.Cost.Size\n")
@@ -434,6 +453,16 @@ with tempfile.TemporaryDirectory() as tmp:
             extra_args=["--replay"],
         ),
         "feijoa-audit positive compiled probe + replay",
+    )
+    # Issue #607: the replay starts from what the audited modules import, not only from `Init`
+    expect_ok(
+        compile_and_audit(
+            "ProbeStd",
+            "import Std.Data.HashMap\n"
+            "def tally (m : Std.HashMap Nat Nat) (n : Nat) : Std.HashMap Nat Nat := m.insert n (m.getD n 0 + 1)\n",
+            extra_args=["--replay"],
+        ),
+        "feijoa-audit replay of a module that uses Std",
     )
 
     # Negative compiled probe: every escape hatch (incl. private partial, _-prefixed partial,
@@ -644,6 +673,93 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.rmtree(cov_tree / "Feijoa/Cost")
     expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), "found no module under Feijoa/Cost",
                 "Gate 5 rejects a tree without cost modules")
+
+    # 8c. The map of what is proved (ADR-40). One planted fault at a time in a small tree.
+    map_tree = probe_dir / "map_tree"
+    for d in ["Feijoa/A", "docs/design", "scripts/gates", "tests"]:
+        (map_tree / d).mkdir(parents=True)
+    issue = "[#1](https://github.com/d2b4/feijoa/issues/1)"
+    good_map = {
+        "Main.lean": "import Feijoa.A.B\nimport Feijoa.C\ndef main := 0\n",
+        "Feijoa/C.lean": "/- Only imports. -/\nimport Feijoa.D\n",
+        "Feijoa/D.lean": "def d := 0\n",
+        "Feijoa/A/B.lean": "def b := 0\n",
+        "Feijoa/Audit.lean": "#print axioms Feijoa.t\n",
+        "tests/x.sh": "",
+        "scripts/gates/cost_gaps.txt": "# list\nFeijoa.A.B: Feijoa.f\n",
+        "docs/design/proof-coverage.md":
+            "<!-- coverage map -->\n"
+            "### One\n\nModules: `Feijoa.A`, `Feijoa.D`\n\n"
+            "| Question | Answer | Theorems | Tests | What is left |\n| --- | --- | --- | --- | --- |\n"
+            f"| Right | Proved | `t` | – | – |\n| Accepts | Tested | – | `tests/x.sh` | {issue} |\n"
+            f"| Fast | Open | – | – | {issue} |\n\n"
+            "### Two\n\nModules: `Main`\n\n"
+            "| Question | Answer | Theorems | Tests | What is left |\n| --- | --- | --- | --- | --- |\n"
+            "| Right | Partly | `t` | – | Accepted: a reason |\n| Accepts | Does not apply | – | – | A reason |\n"
+            "| Fast | Proved | `t` | – | – |\n"
+            "<!-- end of the coverage map -->\n",
+    }
+    def run_map(changes):
+        for f, text in {**good_map, **changes}.items():
+            (map_tree / f).write_text(text)
+        return subprocess.run([sys.executable, "-B", gates / "coverage.py"], cwd=map_tree, capture_output=True, text=True)
+    expect_ok(run_map({}), "coverage map baseline")
+    doc = "docs/design/proof-coverage.md"
+    for old, new, needle in [
+        ("`Feijoa.A`, `Feijoa.D`", "`Feijoa.A`", "Feijoa.D is part of `feijoa`, but no part of the map has it"),
+        ("`Feijoa.A`, `Feijoa.D`", "`Feijoa.A`, `Feijoa.D`, `Feijoa.E`", "`feijoa` has no module Feijoa.E"),
+        ("Modules: `Main`", "Modules: `Main`, `Feijoa.A`", "two parts name the same module"),
+        ("| Right | Proved | `t` |", "| Right | Proved | `u` |", "does not pin u"),
+        ("| Right | Proved | `t` |", "| Right | Proved | – |", "One, Right: Proved, but no theorem is named"),
+        ("| Right | Proved | `t` | – | – |\n", "", "One: must answer Right, Accepts, Fast"),
+        ("| Right | Proved | `t` | – | – |", "| Right | Proved | `t` | | – |", "does not have five filled cells"),
+        ("| Right | Proved |", "| Right | Surely |", "unknown answer: Surely"),
+        ("`tests/x.sh`", "`tests/y.sh`", "no such test: tests/y.sh"),
+        ("| Tested | – | `tests/x.sh` |", "| Tested | – | – |", "Tested, but no test is named"),
+        (f"`tests/x.sh` | {issue} |", "`tests/x.sh` | Later |", "neither links an issue nor is accepted"),
+        ("| Does not apply | – | – | A reason |", "| Does not apply | – | – | – |", "no reason is given"),
+        (f"| Fast | Open | – | – | {issue} |", "| Fast | Proved | `t` | – | – |", "One: Fast is Proved, but cost_gaps.txt has functions"),
+        ("<!-- end of the coverage map -->", "", "has no coverage map"),
+    ]:
+        assert old in good_map[doc], old
+        expect_fail(run_map({doc: good_map[doc].replace(old, new, 1)}), needle, f"coverage map: {needle}")
+
+    # 8d. The list of functions without a cost bound (ADR-40) must be exactly what the compiled code has.
+    cost_gaps = (gates / "cost_gaps.txt").read_text()
+    entry = next(l for l in cost_gaps.splitlines(True) if l.startswith("Feijoa."))
+    by_hand = next(l for l in cost_gaps.splitlines(True) if l.startswith("by hand: "))
+    env = {**os.environ, "LEAN_SYSROOT": subprocess.run(["lean", "--print-prefix"], capture_output=True, text=True).stdout.strip(),
+           "LEAN_PATH": os.environ["FEIJOA_BUILD"]}
+    def run_cost_coverage(text):
+        (probe_dir / "gaps.txt").write_text(text)
+        return subprocess.run([f"{os.environ['FEIJOA_BUILD']}/bin/cost-coverage", str(probe_dir / "gaps.txt")],
+                              env=env, capture_output=True, text=True)
+    expect_ok(run_cost_coverage(cost_gaps), "cost list baseline")
+    expect_fail(run_cost_coverage(cost_gaps.replace(entry, "")), f"gaps.txt: {entry.strip()}", "cost list without a function")
+    expect_fail(run_cost_coverage(cost_gaps.replace(by_hand, "")), by_hand.strip(), "cost list without a count by hand")
+    bounded = "Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Tm.shiftDT"
+    expect_fail(run_cost_coverage(cost_gaps + bounded + "\n"), f"but no longer true: {bounded}", "cost list with a bounded function")
+    expect_fail(run_cost_coverage(cost_gaps + entry), "has a line twice", "cost list with a line twice")
+
+    # A count written by hand is listed wherever it is. Lean looks for all modules of `Feijoa` under the first
+    # path that has any, so the planted one needs the others beside it.
+    hand = probe_dir / "hand"
+    shutil.copytree(f"{os.environ['FEIJOA_BUILD']}/Feijoa", hand / "Feijoa",
+                    copy_function=lambda src, dst: os.symlink(os.path.realpath(src), dst),
+                    ignore=lambda _, names: [n for n in names if n.endswith((".c", ".o", ".log"))])
+    for f in pathlib.Path(os.environ["FEIJOA_BUILD"]).glob("Feijoa.olean*"):
+        (hand / f.name).symlink_to(f.resolve())
+    (hand / "Hand.lean").write_text(
+        "import Feijoa.Syntax.FastSubst.Defs\ndef Feijoa.len (xs : List Nat) : Nat := xs.length\n"
+        "def Feijoa.len.steps (_ : List Nat) : Nat := 1\n")
+    env["LEAN_PATH"] = f"{hand}:{os.environ['FEIJOA_BUILD']}"
+    r = subprocess.run(["lean", "-o", str(hand / "Feijoa/Syntax/Hand.olean"), "--root", str(hand), str(hand / "Hand.lean")],
+                       env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    (probe_dir / "gaps.txt").write_text(cost_gaps)
+    r = subprocess.run([f"{os.environ['FEIJOA_BUILD']}/bin/cost-coverage", str(probe_dir / "gaps.txt"), "Feijoa.Syntax.Hand"],
+                       env=env, capture_output=True, text=True)
+    expect_fail(r, "gaps.txt: by hand: Feijoa.len.steps", "count by hand outside Feijoa/Cost/")
 
     # 9. Gate [7/7] positive baseline: valid relative links, anchors, duplicate headings, fences, inline code, URLs
     (troot / "docs").mkdir()

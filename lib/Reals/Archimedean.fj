@@ -1,0 +1,142 @@
+-- Ported from Quince: theories/Reals/Archimedean.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The Archimedean property of the reals in the forms that limits use: `INR` is monotone, reflects
+-- the order, and turns products and powers of naturals into those of reals; the inverse reverses the
+-- order on positive reals; and for every positive `eps` the terms `1 / INR (succ n)` are eventually
+-- below it.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- taken only where Quince takes it, and `Univalence` is dropped (Feijoa proves it). `/ x` is
+-- `Rinv lem x`, and `merely` is `Trunc`. Every declaration is a `Lemma ... Qed` in Quince, so a
+-- `theorem` here. `INR_le` follows from `INR_add` instead of an induction on `n <= m`.
+
+module Reals.Archimedean
+
+import Foundations.Prelude
+import Foundations.Truncation
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Hierarchy.Field
+import Hierarchy.FieldTactic
+import Hierarchy.OrderedRing
+import Hierarchy.DecField
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Pow
+
+-- ============================================================================
+-- 1. `INR` is monotone, reflects order, and keeps products and powers
+-- ============================================================================
+
+theorem INR_le (n m : Nat) : leq n m -> Rle (INR n) (INR m) :=
+  fun p =>
+    let w : Sigma (k : Nat) * (add k n = m) := leq_exists_add n m p in
+    let e : Rplus (INR n) (INR (fst w)) = INR m :=
+      trans.{1} (Rplus_comm (INR n) (INR (fst w)))
+        (trans.{1} (sym.{1} (INR_add (fst w) n)) (ap.{0, 1} INR (snd w))) in
+    Rle_rewrite_r e (Rle_plus_nonneg (INR n) (INR (fst w)) (INR_nonneg (fst w)))
+
+theorem INR_lt (n m : Nat) : lt n m -> Rlt (INR n) (INR m) :=
+  fun p =>
+    Rlt_le_trans (INR n) (INR (succ n)) (INR m)
+      (Rlt_rewrite_r (Rplus_comm (INR n) R1) (Rlt_plus_pos (INR n) R1 Rlt_0_1)) (INR_le (succ n) m p)
+
+-- Order in `Nat` is reflected by `INR`.
+theorem INR_le_inv (n m : Nat) : Rle (INR n) (INR m) -> leq n m :=
+  fun h =>
+    match leq_dichotomy n m return (_. leq n m) with
+    | inl l => l
+    | inr l => emptyRec _ (Rlt_not_le (INR m) (INR n) (INR_lt m n l) h)
+    end
+
+theorem INR_lt_inv (n m : Nat) (h : Rlt (INR n) (INR m)) : lt n m :=
+  match leq_dichotomy m n return (_. lt n m) with
+  | inl l => emptyRec _ (Rlt_not_le (INR n) (INR m) h (INR_le m n l))
+  | inr l => l
+  end
+
+theorem INR_inj (n m : Nat) (e : INR n = INR m) : n = m :=
+  leq_antisym n m (INR_le_inv n m (inr e)) (INR_le_inv m n (inr (sym.{1} e)))
+
+theorem INR_mul_nat (n m : Nat) : INR (mul n m) = Rmult (INR n) (INR m) :=
+  trans.{1} (INR_of_nat (mul n m))
+    (trans.{1} (of_nat_mul.{1} issemiring_R n m)
+      (ap011.{1, 1, 1} Rmult (sym.{1} (INR_of_nat n)) (sym.{1} (INR_of_nat m))))
+
+theorem INR_2 : INR 2 = Rplus R1 R1 := ap.{1, 1} (Rplus R1) (Rplus_0_r R1)
+
+-- `INR` turns powers in `Nat` into powers in `R`.
+theorem INR_nat_pow (b k : Nat) : INR (nat_pow b k) = pow (INR b) k :=
+  match k with
+  | zero => Rplus_0_r R1
+  | succ j => trans.{1} (INR_mul_nat b (nat_pow b j)) (ap.{1, 1} (Rmult (INR b)) (INR_nat_pow b j))
+  end
+
+-- ============================================================================
+-- 2. The inverse on positives
+-- ============================================================================
+
+theorem Rinv_involutive_pos (lem : ExcludedMiddle.{1}) (x : R) : Rlt R0 x -> Rinv lem (Rinv lem x) = x :=
+  fun hx => decfield_inv_inv.{1} (R_decfield lem) x (Rlt_neq x hx)
+
+theorem Rinv_lt_contravar (lem : ExcludedMiddle.{1}) (x y : R) :
+    Rlt R0 x -> Rlt x y -> Rlt (Rinv lem y) (Rinv lem x) :=
+  fun hx hxy =>
+    let hy : Rlt R0 y := Rlt_trans R0 x y hx hxy in
+    let nx : x = R0 -> Empty := Rlt_neq x hx in
+    let ny : y = R0 -> Empty := Rlt_neq y hy in
+    -- `ring` takes only an operation with a name (#658).
+    let inv : R -> R := Rinv lem in
+    let F : @IsDecField.{1} R Rplus Rmult R0 R1 Ropp inv := R_decfield lem in
+    let p : x = Rmult (Rmult x y) (inv y) := by { ring F, ny } in
+    let q : y = Rmult (Rmult x y) (inv x) := by { ring F, nx } in
+    Rmult_lt_reg_l (Rmult x y) (Rinv lem y) (Rinv lem x) (Rmult_lt_0_compat x y hx hy)
+      (Rlt_rewrite_l p (Rlt_rewrite_r q hxy))
+
+theorem Rinv_le_contravar (lem : ExcludedMiddle.{1}) (x y : R) :
+    Rlt R0 x -> Rle x y -> Rle (Rinv lem y) (Rinv lem x) :=
+  fun hx h =>
+    match h return (_. Rle (Rinv lem y) (Rinv lem x)) with
+    | inl hxy => inl (Rinv_lt_contravar lem x y hx hxy)
+    | inr e => inr (ap.{1, 1} (Rinv lem) (sym.{1} e))
+    end
+
+-- ============================================================================
+-- 3. Archimedean bounds
+-- ============================================================================
+
+-- Some `1 / INR (succ N)` lies below any positive `eps`.
+theorem archimedes_inv (lem : ExcludedMiddle.{1}) (eps : R) :
+    Rlt R0 eps -> Trunc (Sigma (N : Nat) * Rlt (Rinv lem (INR (succ N))) eps) :=
+  fun he =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (n : Nat) * Rlt (Rinv lem eps) (INR n)) =>
+        let N : Nat := fst w in
+        let h : Rlt (Rinv lem eps) (INR (succ N)) :=
+          Rlt_le_trans (Rinv lem eps) (INR N) (INR (succ N)) (snd w) (INR_le N (succ N) (leq_succ_r N N (leq_refl N))) in
+        inTrunc (N, Rlt_rewrite_r (Rinv_involutive_pos lem eps he)
+          (Rinv_lt_contravar lem (Rinv lem eps) (INR (succ N)) (Rinv_pos lem eps he) h)))
+      (archimedes (Rinv lem eps))
+
+-- And so do all the later terms.
+theorem Rinv_INR_lt (lem : ExcludedMiddle.{1}) (eps : R) :
+    Rlt R0 eps -> Trunc (Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> Rlt (Rinv lem (INR (succ n))) eps)) :=
+  fun he =>
+    truncRecProp.{0, 0} isPropTrunc.{0}
+      (fun (w : Sigma (N : Nat) * Rlt (Rinv lem (INR (succ N))) eps) =>
+        let N : Nat := fst w in
+        inTrunc (N, fun (n : Nat) (hn : leq N n) =>
+          Rle_lt_trans (Rinv lem (INR (succ n))) (Rinv lem (INR (succ N))) eps
+            (Rinv_le_contravar lem (INR (succ N)) (INR (succ n)) (INR_S_pos N) (INR_le (succ N) (succ n) hn)) (snd w)))
+      (archimedes_inv lem eps he)

@@ -9,6 +9,7 @@ body, also for the branches that do not use it. When the value is a recursion of
 exponential time. `optDemand` goes from the inside out and
 
 - moves the value of a `letIn` into the branches that use it (`letAt`),
+- takes a part of a pair in the branches that build the pair, so that the other part is not computed (`part1`),
 - runs a fold over a list to functions from the front (`listFoldFun`), as `optNat` does for `Nat`,
 - lets any other fold stop where its step does not use the recursive result (`stopOpt`). -/
 
@@ -134,6 +135,27 @@ def IRExpr.betaAt {Γ : List IRTy} {C : IRTy} :
 def IRExpr.beta {Γ : List IRTy} {A B : IRTy} (f : IRExpr Γ (.arr A B)) (a : IRExpr Γ A) : IRExpr Γ B :=
   f.betaAt rfl a
 
+/-- `k e`, with `k` applied where the branches of `e` end. A `let` that `k` leaves without a use goes. -/
+def IRExpr.atEnds {A C : IRTy} (k : {Γ : List IRTy} → IRExpr Γ A → IRExpr Γ C) :
+    {Γ : List IRTy} → IRExpr Γ A → IRExpr Γ C
+  | _, .letIn e b => letAt e (b.atEnds k)
+  | _, .ite c t e => .ite c (t.atEnds k) (e.atEnds k)
+  | _, .natCase z s n => .natCase (z.atEnds k) (s.atEnds k) n
+  | _, .sumCase u v s => .sumCase (u.atEnds k) (v.atEnds k) s
+  | _, .listCase z c xs => .listCase (z.atEnds k) (c.atEnds k) xs
+  | _, e => k e
+
+def IRExpr.fstOf {Γ : List IRTy} {A B : IRTy} : IRExpr Γ (.pair A B) → IRExpr Γ A
+  | .pair a _ => a
+  | e => .fst e
+
+def IRExpr.sndOf {Γ : List IRTy} {A B : IRTy} : IRExpr Γ (.pair A B) → IRExpr Γ B
+  | .pair _ b => b
+  | e => .snd e
+
+def IRExpr.part1 {Γ : List IRTy} {A B : IRTy} (p : IRExpr Γ (.pair A B)) : IRExpr Γ A := p.atEnds fstOf
+def IRExpr.part2 {Γ : List IRTy} {A B : IRTy} (p : IRExpr Γ (.pair A B)) : IRExpr Γ B := p.atEnds sndOf
+
 /-! ### Folds -/
 
 /-- `listFold`, or `listFoldFun` for a fold to functions whose step is a `lam` (#592). -/
@@ -228,8 +250,8 @@ def IRExpr.optDemand {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
   | .natFold z s n => (IRExpr.natFold z.optDemand s.optDemand n.optDemand).stopOpt
   | .natFoldFun z s n => .natFoldFun z.optDemand s.optDemand n.optDemand
   | .pair a b => .pair a.optDemand b.optDemand
-  | .fst p => .fst p.optDemand
-  | .snd p => .snd p.optDemand
+  | .fst p => p.optDemand.part1
+  | .snd p => p.optDemand.part2
   | .inl a => .inl a.optDemand
   | .inr b => .inr b.optDemand
   | .sumCase u v s => .sumCase u.optDemand v.optDemand s.optDemand

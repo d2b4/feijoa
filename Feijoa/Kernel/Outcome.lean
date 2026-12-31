@@ -157,4 +157,52 @@ theorem ite {α : Type} {p : Prop} [h : Decidable p] {a₁ a₂ b₁ b₂ : Chec
 
 end OutcomeLe
 
+/-- `OutcomeLe` in the limit: what `o₁` decides, `o₂` decides in the same way with enough fuel. The
+    second evaluator needs this form (ADR-36): it keeps values that were computed elsewhere, so no
+    amount of fuel is fixed in advance. `OutcomeLe` is the case in which `o₂` does not depend on its
+    argument. -/
+def OutcomeEv {α : Type} (o₁ : CheckOutcome α) (o₂ : Nat → CheckOutcome α) : Prop :=
+  ∃ F, ∀ F', F ≤ F' → OutcomeLe o₁ (o₂ F')
+
+theorem OutcomeLe.ev {α : Type} {o₁ o₂ : CheckOutcome α} (h : OutcomeLe o₁ o₂) :
+    OutcomeEv o₁ fun _ => o₂ := ⟨0, fun _ _ => h⟩
+
+namespace OutcomeEv
+
+theorem le {α : Type} {o₁ o₂ : CheckOutcome α} (h : OutcomeEv o₁ fun _ => o₂) : OutcomeLe o₁ o₂ :=
+  let ⟨F, h⟩ := h; h F (Nat.le_refl F)
+
+theorem refl {α : Type} (o : CheckOutcome α) : OutcomeEv o fun _ => o := (OutcomeLe.refl o).ev
+
+theorem outOfFuel {α : Type} (s : FuelStage) (o₂ : Nat → CheckOutcome α) :
+    OutcomeEv (.outOfFuel s) o₂ := ⟨0, fun _ _ => trivial⟩
+
+theorem bind {α β : Type} {o₁ : CheckOutcome α} {o₂ : Nat → CheckOutcome α}
+    {f₁ : α → CheckOutcome β} {f₂ : Nat → α → CheckOutcome β}
+    (ho : OutcomeEv o₁ o₂) (hf : ∀ a, OutcomeEv (f₁ a) fun F => f₂ F a) :
+    OutcomeEv (o₁.bind f₁) fun F => (o₂ F).bind (f₂ F) := by
+  obtain ⟨F, ho⟩ := ho
+  cases o₁ with
+  | outOfFuel _ => exact ⟨0, fun _ _ => trivial⟩
+  | ok a =>
+      obtain ⟨G, hf⟩ := hf a
+      refine ⟨F + G, fun F' h => ?_⟩
+      show OutcomeLe (f₁ a) ((o₂ F').bind (f₂ F'))
+      rw [show o₂ F' = .ok a from ho F' (Nat.le_trans (Nat.le_add_right F G) h)]
+      exact hf F' (Nat.le_trans (Nat.le_add_left G F) h)
+  | error e =>
+      refine ⟨F, fun F' h => ?_⟩
+      show OutcomeLe _ ((o₂ F').bind (f₂ F'))
+      rw [show o₂ F' = .error e from ho F' h]
+      exact .refl _
+
+theorem ite {α : Type} {p : Prop} [h : Decidable p] {a₁ b₁ : CheckOutcome α}
+    {a₂ b₂ : Nat → CheckOutcome α} (ha : OutcomeEv a₁ a₂) (hb : OutcomeEv b₁ b₂) :
+    OutcomeEv (if p then a₁ else b₁) fun F => if p then a₂ F else b₂ F := by
+  cases h with
+  | isTrue hp => simp only [hp, ite_true]; exact ha
+  | isFalse hp => simp only [hp, ite_false]; exact hb
+
+end OutcomeEv
+
 end Feijoa.Kernel

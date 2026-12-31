@@ -1,0 +1,156 @@
+-- Ported from Quince: theories/Analysis/ExpSeries.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The exponential series, with terms `x^k / k!`. For every `r > 0` the terms `r^k / k!` have ratios
+-- `r / (k + 1)` tending to zero, so they are summable by the ratio test and hence bounded; by Abel's
+-- lemma at the radius `|x| + 1` the series converges absolutely at every `x`, and `exps x` is its
+-- sum. At zero only the constant term survives, so `exps 0 = 1`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x / y` is `Rmult x (Rinv lem y)`. `Definition` is
+-- `def`; every `Qed` proof and the `Example` are `theorem`.
+
+module Analysis.ExpSeries
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Hierarchy.DecField
+import Reals.Pow
+import Reals.PartSum
+import Analysis.LimitOrder
+import Analysis.Series
+import Analysis.TaylorPoly
+import Analysis.Radius
+import Analysis.RatioTest
+
+-- ============================================================================
+-- 1. The terms
+-- ============================================================================
+
+def exp_coef (lem : ExcludedMiddle.{1}) (k : Nat) : R := Rinv lem (Rfact k)
+
+def exp_term (lem : ExcludedMiddle.{1}) (x : R) (k : Nat) : R := Rmult (exp_coef lem k) (pow x k)
+
+theorem exp_term_unfold (lem : ExcludedMiddle.{1}) (x : R) (k : Nat) :
+    exp_term lem x k = Rmult (Rinv lem (Rfact k)) (pow x k) :=
+  <i> exp_term lem x k
+
+theorem exp_coef_pos (lem : ExcludedMiddle.{1}) (k : Nat) : Rlt R0 (exp_coef lem k) :=
+  Rinv_pos lem (Rfact k) (Rfact_pos k)
+
+theorem exp_term_S (lem : ExcludedMiddle.{1}) (x : R) (k : Nat) :
+    exp_term lem x (succ k) = Rmult (exp_term lem x k) (Rmult x (Rinv lem (INR (succ k)))) :=
+  let N : R := INR (succ k) in
+  let F : R := Rfact k in
+  let m : R := Rinv lem N in
+  let j : R := Rinv lem F in
+  let P : R := pow x k in
+  let e : Rinv lem (Rfact (succ k)) = Rmult m j :=
+    trans.{1} (ap.{1, 1} (Rinv lem) (Rfact_S k))
+      (decfield_inv_mult.{1} (R_decfield lem) N F (Rlt_neq N (INR_S_pos k)) (Rlt_neq F (Rfact_pos k))) in
+  let p : Rmult (Rmult m j) (Rmult x P) = Rmult (Rmult j P) (Rmult x m) := by { ring R_cring } in
+  trans.{1} (ap.{1, 1} (fun (w : R) => Rmult w (Rmult x P)) e) p
+
+-- ============================================================================
+-- 2. Bounded terms at every radius
+-- ============================================================================
+
+theorem exp_term_ratio (lem : ExcludedMiddle.{1}) (r : R) (r0 : Rlt R0 r) (k : Nat) :
+    Rmult (Rabs lem (exp_term lem r (succ k))) (Rinv lem (Rabs lem (exp_term lem r k)))
+      = Rmult r (Rinv lem (INR (succ k))) :=
+  let t : R := exp_term lem r k in
+  let t0 : Rlt R0 t := Rmult_lt_0_compat (exp_coef lem k) (pow r k) (exp_coef_pos lem k) (pow_lt r k r0) in
+  let s : R := Rmult r (Rinv lem (INR (succ k))) in
+  let s0 : Rlt R0 s := Rdiv_pos lem r (INR (succ k)) r0 (INR_S_pos k) in
+  let T : R := Rabs lem t in
+  let i : R := Rinv lem T in
+  let e : Rabs lem (exp_term lem r (succ k)) = Rmult T s :=
+    trans.{1} (ap.{1, 1} (Rabs lem) (exp_term_S lem r k))
+      (trans.{1} (Rabs_mult lem t s) (ap.{1, 1} (Rmult T) (Rabs_pos_eq lem s (Rlt_le_incl R0 s s0)))) in
+  let p : Rmult (Rmult T s) i = Rmult s (Rmult T i) := by { ring R_cring } in
+  trans.{1} (ap.{1, 1} (fun (w : R) => Rmult w i) e)
+    (trans.{1} p
+      (trans.{1} (ap.{1, 1} (Rmult s) (Rinv_l lem T (Rabs_no_R0 lem t (Rlt_neq t t0)))) (Rmult_1_r s)))
+
+theorem exp_bounded (lem : ExcludedMiddle.{1}) (r : R) (r0 : Rlt R0 r) : ps_bounded lem (exp_coef lem) r :=
+  let t : Nat -> R := exp_term lem r in
+  let hnz : Pi (k : Nat) -> t k = R0 -> Empty :=
+    fun (k : Nat) =>
+      Rlt_neq (t k) (Rmult_lt_0_compat (exp_coef lem k) (pow r k) (exp_coef_pos lem k) (pow_lt r k r0)) in
+  let ratio : Nat -> R := fun (k : Nat) => Rmult (Rabs lem (t (succ k))) (Rinv lem (Rabs lem (t k))) in
+  let p : Rmult r R0 = R0 := by { ring R_cring } in
+  let c : Un_cv lem ratio R0 :=
+    transport.{1, 1} (Un_cv lem ratio) p
+      (Un_cv_ext lem (fun (k : Nat) => Rmult r (Rinv lem (INR (succ k)))) ratio (Rmult r R0)
+        (fun (k : Nat) => sym.{1} (exp_term_ratio lem r r0 k))
+        (CV_scal lem r (fun (k : Nat) => Rinv lem (INR (succ k))) R0 (Un_cv_inv_INR lem))) in
+  let hs : Sigma (s : R) * infinite_sum lem t s := ratio_test lem t hnz R0 c Rlt_0_1 in
+  truncRecProp.{1, 1} isPropTrunc.{1}
+    (fun (w : Sigma (M : R) * (Rlt R0 M * (Pi (n : Nat) -> Rle (Rabs lem (t n)) M))) =>
+      inTrunc (fst w, fun (n : Nat) =>
+        Rle_rewrite_l
+          (trans.{1} (Rabs_mult lem (exp_coef lem n) (pow r n))
+            (ap.{1, 1} (Rmult (Rabs lem (exp_coef lem n)))
+              (Rabs_pos_eq lem (pow r n) (pow_le r n (Rlt_le_incl R0 r r0)))))
+          (snd (snd w) n)))
+    (Un_cv_bounded lem t R0 (infinite_sum_cv_0 lem t (fst hs) (snd hs)))
+
+-- ============================================================================
+-- 3. The sum
+-- ============================================================================
+
+theorem exp_radius (lem : ExcludedMiddle.{1}) (x : R) :
+    Rlt R0 (Rplus (Rabs lem x) R1) * Rlt (Rabs lem x) (Rplus (Rabs lem x) R1) :=
+  let h : Rlt (Rabs lem x) (Rplus (Rabs lem x) R1) := Rlt_plus_pos (Rabs lem x) R1 Rlt_0_1 in
+  (Rle_lt_trans R0 (Rabs lem x) (Rplus (Rabs lem x) R1) (Rabs_pos lem x) h, h)
+
+def exps_spec (lem : ExcludedMiddle.{1}) (x : R) : Sigma (s : R) * infinite_sum lem (exp_term lem x) s :=
+  abel_cv lem (exp_coef lem) (Rplus (Rabs lem x) R1) x
+    (exp_bounded lem (Rplus (Rabs lem x) R1) (fst (exp_radius lem x))) (snd (exp_radius lem x))
+
+def exps (lem : ExcludedMiddle.{1}) (x : R) : R := fst (exps_spec lem x)
+
+def exps_sum (lem : ExcludedMiddle.{1}) (x : R) : infinite_sum lem (exp_term lem x) (exps lem x) :=
+  snd (exps_spec lem x)
+
+def exps_abs (lem : ExcludedMiddle.{1}) (x : R) :
+    Sigma (s : R) * infinite_sum lem (fun k => Rabs lem (exp_term lem x k)) s :=
+  abel_lemma lem (exp_coef lem) (Rplus (Rabs lem x) R1) x
+    (exp_bounded lem (Rplus (Rabs lem x) R1) (fst (exp_radius lem x))) (snd (exp_radius lem x))
+
+theorem exp_partial_0 (lem : ExcludedMiddle.{1}) (n : Nat) : sum_f_R0 (exp_term lem R0) n = R1 :=
+  match n return (n. sum_f_R0 (exp_term lem R0) n = R1) with
+  | zero =>
+      let p : Rplus R0 (Rmult R1 R1) = R1 := by { ring R_cring } in
+      trans.{1}
+        (ap.{1, 1} (fun (w : R) => Rplus R0 (Rmult w R1))
+          (trans.{1} (ap.{1, 1} (Rinv lem) Rfact_O) (decfield_inv_one.{1} (R_decfield lem))))
+        p
+  | succ m =>
+      let c : R := exp_coef lem (succ m) in
+      let P : R := pow R0 m in
+      let p : Rplus R1 (Rmult c (Rmult R0 P)) = R1 := by { ring R_cring } in
+      trans.{1} (ap.{1, 1} (fun (w : R) => Rplus w (exp_term lem R0 (succ m))) (exp_partial_0 lem m)) p
+  end
+
+theorem exps_0 (lem : ExcludedMiddle.{1}) : exps lem R0 = R1 :=
+  infinite_sum_unique lem (exp_term lem R0) (exps lem R0) R1 (exps_sum lem R0)
+    (Un_cv_ext lem (fun _ => R1) (fun (n : Nat) => sum_f_R0 (exp_term lem R0) n) R1
+      (fun (n : Nat) => sym.{1} (exp_partial_0 lem n)) (Un_cv_const lem R1))

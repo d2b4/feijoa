@@ -1,0 +1,157 @@
+-- Ported from Quince: theories/Analysis/ExpBinomial.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The binomial identity for the exponential series: the `n`-th coefficient of the Cauchy product of
+-- the series with terms `x^k / k!` and `y^k / k!` is `(x + y)^n / n!`. Writing `c n` for it,
+-- `(n + 1) * c (n + 1) = (x + y) * c n`: split `n + 1` as `k + (n + 1 - k)` in each term; the parts
+-- with `k` are `x` times the terms of `c n` shifted by one, the parts with `n + 1 - k` are `y` times
+-- them. The identity is the binomial theorem divided by `n!`, proved without binomial coefficients.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- before the variables `x` and `y` of Quince's section, and `Univalence` is dropped (Feijoa proves
+-- it). `x / y` is `Rmult x (Rinv lem y)`. `exp_cc` is a `def`; every other declaration is a `Qed`
+-- proof or an `Example` in Quince, so a `theorem` here. `exp_term_S_mult` is not in Quince: the
+-- recursion of the terms, multiplied out, which both parts use.
+
+module Analysis.ExpBinomial
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Order
+import Reals.Inequalities
+import Hierarchy.DecField
+import Reals.PartSum
+import Analysis.TaylorPoly
+import Analysis.CauchyProduct
+import Analysis.ExpSeries
+
+-- ============================================================================
+-- 1. The embedding of the naturals adds
+-- ============================================================================
+
+theorem INR_split (n k : Nat) (p : leq k n) : INR n = Rplus (INR k) (INR (sub n k)) :=
+  trans.{1} (ap.{0, 1} INR (sym.{0} (nat_add_sub_r_cancel k n p))) (INR_add k (sub n k))
+
+-- ============================================================================
+-- 2. The recursion
+-- ============================================================================
+
+theorem exp_term_S_mult (lem : ExcludedMiddle.{1}) (x : R) (k : Nat) :
+    Rmult (INR (succ k)) (exp_term lem x (succ k)) = Rmult x (exp_term lem x k) :=
+  let N : R := INR (succ k) in
+  let m : R := Rinv lem N in
+  let t : R := exp_term lem x k in
+  let p : Rmult N (Rmult t (Rmult x m)) = Rmult (Rmult N m) (Rmult x t) := by { ring R_cring } in
+  trans.{1} (ap.{1, 1} (Rmult N) (exp_term_S lem x k))
+    (trans.{1} p
+      (trans.{1} (ap.{1, 1} (fun (w : R) => Rmult w (Rmult x t)) (Rinv_l lem N (Rlt_neq N (INR_S_pos k))))
+        (Rmult_1_l (Rmult x t))))
+
+def exp_cc (lem : ExcludedMiddle.{1}) (x y : R) (n : Nat) : R := cauchy_coef (exp_term lem x) (exp_term lem y) n
+
+theorem exp_cc_part_x (lem : ExcludedMiddle.{1}) (x y : R) (n : Nat) :
+    sum_f_R0 (fun k => Rmult (INR k) (Rmult (exp_term lem x k) (exp_term lem y (sub (succ n) k)))) (succ n)
+      = Rmult x (exp_cc lem x y n) :=
+  let F : Nat -> R :=
+    fun (k : Nat) => Rmult (INR k) (Rmult (exp_term lem x k) (exp_term lem y (sub (succ n) k))) in
+  let f : Nat -> R := fun (k : Nat) => Rmult (exp_term lem x k) (exp_term lem y (sub n k)) in
+  let S : R := sum_f_R0 (fun (k : Nat) => F (succ k)) n in
+  let z : R := Rmult (exp_term lem x 0) (exp_term lem y (succ n)) in
+  let p : Rplus (Rmult R0 z) S = S := by { ring R_cring } in
+  trans.{1} (decomp_sum F (succ n) tt)
+    (trans.{1} p
+      (trans.{1}
+        (sum_eq (fun (k : Nat) => F (succ k)) (fun (k : Nat) => Rmult x (f k)) n
+          (fun (j : Nat) (_ : leq j n) =>
+            let N : R := INR (succ j) in
+            let s : R := exp_term lem x (succ j) in
+            let t : R := exp_term lem x j in
+            let u : R := exp_term lem y (sub n j) in
+            let q1 : Rmult N (Rmult s u) = Rmult (Rmult N s) u := by { ring R_cring } in
+            let q2 : Rmult (Rmult x t) u = Rmult x (Rmult t u) := by { ring R_cring } in
+            trans.{1} q1 (trans.{1} (ap.{1, 1} (fun (w : R) => Rmult w u) (exp_term_S_mult lem x j)) q2)))
+        (sum_f_R0_scal f n x)))
+
+theorem exp_cc_part_y (lem : ExcludedMiddle.{1}) (x y : R) (n : Nat) :
+    sum_f_R0 (fun k => Rmult (INR (sub (succ n) k)) (Rmult (exp_term lem x k) (exp_term lem y (sub (succ n) k)))) (succ n)
+      = Rmult y (exp_cc lem x y n) :=
+  -- The term at `k`, with `d` for `n + 1 - k`.
+  let G : Nat -> Nat -> R :=
+    fun (k d : Nat) => Rmult (INR d) (Rmult (exp_term lem x k) (exp_term lem y d)) in
+  let F : Nat -> R := fun (k : Nat) => G k (sub (succ n) k) in
+  let f : Nat -> R := fun (k : Nat) => Rmult (exp_term lem x k) (exp_term lem y (sub n k)) in
+  let S : R := sum_f_R0 F n in
+  let z : R := Rmult (exp_term lem x (succ n)) (exp_term lem y 0) in
+  let p : Rplus S (Rmult R0 z) = S := by { ring R_cring } in
+  trans.{1} (ap.{0, 1} (fun (d : Nat) => Rplus S (G (succ n) d)) (nat_sub_cancel (succ n)))
+    (trans.{1} p
+      (trans.{1}
+        (sum_eq F (fun (k : Nat) => Rmult y (f k)) n
+          (fun (k : Nat) (h : leq k n) =>
+            let m : Nat := sub n k in
+            let N : R := INR (succ m) in
+            let s : R := exp_term lem y (succ m) in
+            let t : R := exp_term lem x k in
+            let u : R := exp_term lem y m in
+            let q1 : Rmult N (Rmult t s) = Rmult t (Rmult N s) := by { ring R_cring } in
+            let q2 : Rmult t (Rmult y u) = Rmult y (Rmult t u) := by { ring R_cring } in
+            trans.{1} (ap.{0, 1} (G k) (nat_sub_succ_l k n h))
+              (trans.{1} q1 (trans.{1} (ap.{1, 1} (Rmult t) (exp_term_S_mult lem y m)) q2))))
+        (sum_f_R0_scal f n y)))
+
+theorem exp_cc_rec (lem : ExcludedMiddle.{1}) (x y : R) (n : Nat) :
+    Rmult (INR (succ n)) (exp_cc lem x y (succ n)) = Rmult (Rplus x y) (exp_cc lem x y n) :=
+  let N : R := INR (succ n) in
+  let c : R := exp_cc lem x y n in
+  let f : Nat -> R := fun (k : Nat) => Rmult (exp_term lem x k) (exp_term lem y (sub (succ n) k)) in
+  let g : Nat -> R := fun (k : Nat) => Rmult (INR k) (f k) in
+  let h : Nat -> R := fun (k : Nat) => Rmult (INR (sub (succ n) k)) (f k) in
+  let e : Pi (k : Nat) -> leq k (succ n) -> Rmult N (f k) = Rplus (g k) (h k) :=
+    fun (k : Nat) (p : leq k (succ n)) =>
+      let a : R := INR k in
+      let b : R := INR (sub (succ n) k) in
+      let w : R := f k in
+      let q : Rmult (Rplus a b) w = Rplus (Rmult a w) (Rmult b w) := by { ring R_cring } in
+      trans.{1} (ap.{1, 1} (fun (v : R) => Rmult v w) (INR_split (succ n) k p)) q in
+  let r : Rplus (Rmult x c) (Rmult y c) = Rmult (Rplus x y) c := by { ring R_cring } in
+  trans.{1} (sym.{1} (sum_f_R0_scal f (succ n) N))
+    (trans.{1} (sum_eq (fun (k : Nat) => Rmult N (f k)) (fun (k : Nat) => Rplus (g k) (h k)) (succ n) e)
+      (trans.{1} (plus_sum g h (succ n))
+        (trans.{1} (ap011.{1, 1, 1} Rplus (exp_cc_part_x lem x y n) (exp_cc_part_y lem x y n)) r)))
+
+-- ============================================================================
+-- 3. The identity
+-- ============================================================================
+
+theorem exp_cauchy_coef (lem : ExcludedMiddle.{1}) (x y : R) (n : Nat) :
+    exp_cc lem x y n = exp_term lem (Rplus x y) n :=
+  match n return (n. exp_cc lem x y n = exp_term lem (Rplus x y) n) with
+  | zero =>
+      let j : R := exp_coef lem 0 in
+      let one : j = R1 := trans.{1} (ap.{1, 1} (Rinv lem) Rfact_O) (decfield_inv_one.{1} (R_decfield lem)) in
+      let p : Rplus R0 (Rmult (Rmult R1 R1) (Rmult R1 R1)) = Rmult R1 R1 := by { ring R_cring } in
+      trans.{1} (ap.{1, 1} (fun (w : R) => Rplus R0 (Rmult (Rmult w R1) (Rmult w R1))) one)
+        (trans.{1} p (ap.{1, 1} (fun (w : R) => Rmult w R1) (sym.{1} one)))
+  | succ k =>
+      let N : R := INR (succ k) in
+      let c : R := exp_cc lem x y (succ k) in
+      let e : Rmult N c = Rmult N (exp_term lem (Rplus x y) (succ k)) :=
+        trans.{1} (exp_cc_rec lem x y k)
+          (trans.{1} (ap.{1, 1} (Rmult (Rplus x y)) (exp_cauchy_coef lem x y k))
+            (sym.{1} (exp_term_S_mult lem (Rplus x y) k))) in
+      Rmult_eq_reg_l N c (exp_term lem (Rplus x y) (succ k)) (INR_S_pos k) e
+  end
+
+theorem exp_cc_0 (lem : ExcludedMiddle.{1}) (x y : R) :
+    exp_cc lem x y 0 = Rplus R0 (Rmult (exp_term lem x 0) (exp_term lem y 0)) :=
+  <i> exp_cc lem x y 0
