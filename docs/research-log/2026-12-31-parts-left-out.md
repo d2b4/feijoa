@@ -59,11 +59,12 @@ The test has 11 programs with such types (`TwoForms`) and the first three loops 
 
 ## The library
 
-- **All programs:** I gave 2,247 definitions of `lib/` and `examples/` to the extractor before and after the change. 334 more were left out, because their files take over 5 s to check, and so were 73 files that take over 20 s, most of them about the reals.
-  - 306 give exactly the same program, and 1,925 are refused by both.
+- **All programs:** I gave 2,285 definitions of `lib/` and `examples/` to the extractor before and after the change. 313 more were left out, because their files take over 5 s to check, and so were 68 files that take over 20 s, most of them about the reals.
+  - 306 give exactly the same program, and 1,961 are refused by both.
   - Seven in `Surface.ExtractNumbers`, which compute with fractions, give another program, with equal values on the inputs that fit. All seven are larger: five by 4 to 6 %, `q_mult_cmp_e` by 40 % and `q_plus_cmp_e` by 57 %. In `frac_plus_e`, which I compared by eye, the new program computes each fraction once and holds it, with the unit value for its proof, where the old one put the parts of the fraction in place. An earlier version of this log said that most are smaller, which was wrong.
-  - No definition takes over twice as long to extract as before, plus 0.5 s. The comparison ran next to other work and reported three, which take the same time as before when they run alone.
-  - Eight are accepted now: `factorial_three_divides_six`, `nat_divides_factorial_mul_factorial_add` and `nat_divides_factorial_sum` in `Combinatorics.Factorial`, `nat_bezout` and `nat_divides_l_lcm` in `Combinatorics.NatBezoutLcm`, and `divides_l_nat_gcd_r`, `nat_divides_l_gcd` and `nat_divides_l_gcd_l` in `Combinatorics.NatGcd`.
+  - `distinct_words` of `examples/finite_maps` gives another program too, 0.2 % shorter, with equal values. It holds two `let`s for unit values less.
+  - No definition takes over twice as long to extract as before, plus 0.5 s. The comparison ran next to other work and reported two, which take the same time as before when they run alone.
+  - Nine are accepted now. Eight are about divisors: `factorial_three_divides_six`, `nat_divides_factorial_mul_factorial_add` and `nat_divides_factorial_sum` in `Combinatorics.Factorial`, `nat_bezout` and `nat_divides_l_lcm` in `Combinatorics.NatBezoutLcm`, and `divides_l_nat_gcd_r`, `nat_divides_l_gcd` and `nat_divides_l_gcd_l` in `Combinatorics.NatGcd`. The ninth is `openTruncUnit` in `examples/surface/Truncation.fj`, which takes a value of `Unit` from a truncation. A program returns the unit value there without a look at it. `tests/extraction.sh` used it as an example of a refused program, and has `openTruncBit` for that now, which returns a `Bool`.
   - One is refused now: `Surface.Hedberg.decEmpty`, whose two inputs have type `Empty`. Nobody can call it.
 - **A proof that is now a useful program:** `nat_bezout n m` gives coefficients of Bézout's identity. The time without the 0.33 s that it takes to check the files:
 

@@ -2004,13 +2004,17 @@ compile_native_parallel "$scratch" \
   fi
 )
 
+# A value of type `Unit` is not computed, so a program may take it from an open `Trunc`.
+got_unit=$("$feijoa_bin" extract --root lib examples/surface/Truncation.fj --entry Surface.Truncation.openTruncUnit --run '[3]' 2>&1) || true
+[[ "$got_unit" == null ]] || { echo "ERROR: Surface.Truncation.openTruncUnit on 3 must be null, got: $got_unit" >&2; exit 1; }
+
 # Negative extraction check: open `S1`, suspension, `Trunc`, `Id`, `Quot` & `Pushout` rejected with LIVE_CUBICAL_OP
 set +e
 "$feijoa_bin" extract --root lib --json examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windRoundTrip --output "$scratch/unused.lean" 2> "$scratch/surface_live_s1.json" > /dev/null
 rc_live=$?
 "$feijoa_bin" extract --root lib --json examples/surface/Suspension.fj --entry Surface.Suspension.openSuspBit --output "$scratch/unused2.lean" 2> "$scratch/surface_live_susp.json" > /dev/null
 rc_live_susp=$?
-"$feijoa_bin" extract --root lib --json examples/surface/Truncation.fj --entry Surface.Truncation.openTruncUnit --output "$scratch/unused3.lean" 2> "$scratch/surface_live_trunc.json" > /dev/null
+"$feijoa_bin" extract --root lib --json examples/surface/Truncation.fj --entry Surface.Truncation.openTruncBit --output "$scratch/unused3.lean" 2> "$scratch/surface_live_trunc.json" > /dev/null
 rc_live_trunc=$?
 "$feijoa_bin" extract --root lib --json examples/surface/Identity.fj --entry Surface.Identity.openIdUse --output "$scratch/unused4.lean" 2> "$scratch/surface_live_id.json" > /dev/null
 rc_live_id=$?
