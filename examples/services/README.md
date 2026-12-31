@@ -8,7 +8,7 @@ Programs that answer requests one after another and remember something in betwee
 | [RateLimiter.fj](RateLimiter.fj) | Each client may do something a limited number of times in any window of time. It answers like a specification that counts in one list, and no client gets more than the limit |
 | [Wrong.fj](Wrong.fj) | Queues and formats that are wrong on purpose, and the law that rejects each |
 | [Runs.fj](Runs.fj) | The services on bytes with fast parts, for tests and timing |
-| [LimiterCost.fj](LimiterCost.fj) | How many steps the rate limiter takes: at most `n * (383 + 67 * c) + 36` for `n` requests from `c` clients, over a map that is a list (`limits_cost`) |
+| [LimiterCost.fj](LimiterCost.fj) | How many steps the rate limiter takes: at most `n * (201 + 39 * c) + 22` for `n` requests from `c` clients, over a map that is a list (`limits_cost`) |
 | [LimiterSteps.fj](LimiterSteps.fj) | Written by `feijoa extract --steps-module`: `limits_list_steps`, which returns the number of steps and the replies |
 | [LimiterParts.fj](LimiterParts.fj) | A proof that this function is made of the counted parts in the library |
 
