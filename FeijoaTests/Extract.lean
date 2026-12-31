@@ -661,4 +661,35 @@ private def lvlSig : Sig :=
   some (.cU .zero (.succ (.lvar 5)))
 #guard extWhnfTm 8 lvlSig .nil (Tm.const (d := 0) (n := 0) 0 [.zero]) == some (.const 0 [.zero])
 
+/-! ## The table of failed terms (#698, #690, #703) -/
+
+/-- A term with `2 ^ k` pairs written out, and `k` in memory. -/
+private def sharedTm : Nat → Tm 0 1
+  | 0 => .var 0
+  | k + 1 => let t := sharedTm k; .binOp .pair t t
+
+private def oneVar : Ctx 0 1 := .snoc .nil .nat
+
+-- A failed term is found again, also in a longer context, and another term is not.
+#guard
+  let failed := Failed.add {} oneVar (sharedTm 3) none .cannotInfer
+  (failed.why? oneVar (sharedTm 3) none).isSome && (failed.why? oneVar (sharedTm 4) none).isNone &&
+    (failed.why? (oneVar.snoc .bool) ((sharedTm 3).tshift) none).isSome && failed.saved == 1
+
+-- A lookup stops after a fixed number of nodes. Reading all `2 ^ 200` nodes would never end. The term is not remembered.
+#guard
+  let failed := Failed.add {} oneVar (sharedTm 3) none .cannotInfer
+  let failed := failed.add oneVar (sharedTm 200) none .cannotInfer
+  (failed.why? oneVar (sharedTm 200) none).isNone && failed.saved == 1 && failed.unsaved == 1
+
+-- After so many failures of terms that are too large to remember, the search gives up. One less, and it goes on.
+private def lowerOne (unsaved : Nat) : Except ExtractErr (LowerRes 0 []) × Search :=
+  lowerTm false false 8 Sig.nil { chain := [7] } .nil .zero none { terms := { unsaved } }
+#guard match lowerOne Search.maxMissed with
+  | (.error (.gaveUp [7]), _) => true
+  | _ => false
+#guard match lowerOne (Search.maxMissed - 1) with
+  | (.ok _, s) => s.asked == 1 && s.parts == 1 && s.largest == 1
+  | _ => false
+
 end Feijoa.Extract.Tests

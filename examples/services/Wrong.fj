@@ -1,0 +1,68 @@
+module ServiceExamples.Wrong
+-- Queues and formats that are wrong on purpose, and the law that rejects each.
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListReverse
+import Programs.AssocList
+import Programs.Queue
+import Programs.Format
+import Programs.NumberFormat
+
+section Queues
+variable {A : U 0} (C : Queue A) (x y : A)
+include C x
+
+def one_item : C.Q := C.push x C.empty
+
+theorem items_one : C.items (one_item C x) = cons x nil :=
+  trans (C.items_push x C.empty) (<i> app (C.items_empty @ i) (cons x nil))
+
+include y
+
+def two_waiting : C.Q := C.push y (one_item C x)
+
+theorem items_two : C.items (two_waiting C x y) = cons x (cons y nil) :=
+  trans (C.items_push y (one_item C x)) (<i> app ((items_one C x) @ i) (cons y nil))
+
+-- 1. A stack, which gives the last item first. `items_pop` rejects it.
+theorem not_a_stack (n : x = y -> Empty) (r : C.Q) (h : C.pop (two_waiting C x y) = some (y, r)) : Empty :=
+  let e : cons x (cons y nil) = cons y (C.items r) := trans (sym (items_two C x y)) (pop_some C (two_waiting C x y) (y, r) h) in
+  let f : some x = some y := <i> head_of (e @ i) in
+  n (isinj_some f)
+
+-- 2. A queue that loses what comes in while something waits. `items_push` rejects it.
+theorem loses_nothing (h : C.push y (one_item C x) = one_item C x) : Empty :=
+  let e : cons x (cons y nil) = cons x nil := trans (sym (items_two C x y)) (trans (<i> C.items (h @ i)) (items_one C x)) in
+  let f : some y = none := <i> head_of (match e @ i with | nil => nil | cons _ t => t end) in
+  some_ne_none f
+end Queues
+
+-- 3. A queue that says that nothing waits. `items_first` rejects it.
+theorem not_blind {A : U 0} (C : Queue A) (x : A) (h : C.first (one_item C x) = none) : Empty :=
+  let e : some x = none := trans (<i> head_of ((sym (items_one C x)) @ i)) (trans (sym (C.items_first (one_item C x))) h) in
+  some_ne_none e
+
+section Formats
+variable {A : U 0} (F : Format A)
+include F
+
+-- 4. A format that reads one value from two inputs, as `5` and `133, 0` would be if a number could end in the
+-- digit 0. `enc_dec` rejects it.
+theorem one_input (l m : List Nat) (a : A) (p : decode F l = some a) (q : decode F m = some a) : l = m :=
+  trans (decode_only F l a p) (sym (decode_only F m a q))
+
+-- 5. A format that does not say where a value ends, as a text without its length. `dec_enc` rejects it.
+theorem says_where_it_ends (a b : A) (x : Nat) (t : List Nat) (h : F.enc b = app (F.enc a) (cons x t)) : Empty :=
+  let e1 : F.dec (F.enc b) = some (b, nil) :=
+    trans (<i> F.dec ((sym (app_nil (F.enc b))) @ i)) (F.dec_enc b nil) in
+  let e2 : F.dec (F.enc b) = some (a, cons x t) := trans (<i> F.dec (h @ i)) (F.dec_enc a (cons x t)) in
+  let e : some (a, cons x t) = some (b, nil) := trans (sym e2) e1 in
+  let f : some x = none := <i> head_of (snd (isinj_some e @ i)) in
+  some_ne_none f
+end Formats
+
+-- The two inputs of 4. The format of the library refuses the second.
+theorem no_last_zero : decode number (cons 133 (cons 0 nil)) = none := <i> none

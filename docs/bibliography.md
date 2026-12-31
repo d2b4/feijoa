@@ -512,9 +512,9 @@ A complete typechecker for Lean 4 written in Lean, with a proof of correctness f
 
 ### MetaRocq
 
-Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM 72(1), pp. 1–74, 2025. [doi:10.1145/3706056](https://doi.org/10.1145/3706056) · [GitHub](https://github.com/MetaRocq/metarocq)
+Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Botsch Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM 72(1), pp. 1–74, 2025. [doi:10.1145/3706056](https://doi.org/10.1145/3706056) · [GitHub](https://github.com/MetaRocq/metarocq)
 
-A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq. Its erasure reduces types with the checker's verified reduction, a precedent for [ADR-30](decisions/adr-30-one-evaluator.md). For that we read sections 6.4 and 7 to 7.2 in the submitted version (stored copy: `sha256:d3c7dcb0096dfe85e463ad998c20019076512644a2a110231d206b573c9b2183`), and in the [source](https://github.com/MetaRocq/metarocq/tree/c8cd460) of the 9.1 branch at commit `c8cd460` the imports of the checker and erasure modules and the statements `erase_correct` and `erase_correct_strong` (stored copy: `sha256:b69dec80f664c0d83627d7c82a5d55cb624f0b68ceb6f2b4ec7a601d5cbb0a6b`). For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we searched `safechecker/theories/PCUICSafeReduce.v` on the branch `coq-8.20`, at commit `0fae53f`, and read its reduction machine (stored with [Lean's evaluator](#lean-4-kernel-evaluator)).
+A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq. The checker is sound and complete with respect to a specification, the precedent for a theorem that a checker accepts enough ([proof coverage](design/proof-coverage.md#how-others-do-it)). It assumes that the evaluation of a well-typed term ends (§5.5), and leaves out modules, template polymorphism and primitive types. §4.4 describes the fault that the proof found in Coq: when Coq checked a `match` on a cumulative inductive type, it asked that the type of the matched term be equal to the type that the return type expects, where a smaller type is enough. For that we read §1, §§4.2 to 4.4, §5.5, §§6.2.3 to 6.4.1 and the part of §8 on type checkers. Its erasure reduces types with the checker's verified reduction, a precedent for [ADR-30](decisions/adr-30-one-evaluator.md). For that we read sections 6.4 and 7 to 7.2 in the submitted version (stored copy: `sha256:d3c7dcb0096dfe85e463ad998c20019076512644a2a110231d206b573c9b2183`), and in the [source](https://github.com/MetaRocq/metarocq/tree/c8cd460) of the 9.1 branch at commit `c8cd460` the imports of the checker and erasure modules and the statements `erase_correct` and `erase_correct_strong` (stored copy: `sha256:b69dec80f664c0d83627d7c82a5d55cb624f0b68ceb6f2b4ec7a601d5cbb0a6b`). For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we searched `safechecker/theories/PCUICSafeReduce.v` on the branch `coq-8.20`, at commit `0fae53f`, and read its reduction machine (stored with [Lean's evaluator](#lean-4-kernel-evaluator)).
 
 ### Agda compiler
 
@@ -622,7 +622,7 @@ The kernel and the compiler treat `Nat` specially and use binary numbers for it,
 
 The Lean developers. `Lean.Expr` in Lean 4.36.0. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean)
 
-Each expression stores a 32-bit hash and its approximate depth, computed from those of its parts when it is built, so no comparison of hashes visits an expression ([comparison](design/extraction.md#deeply-nested-programs-617-632-661)). Read: `Expr.Data`, `Expr.mkData` and the computed field `Expr.data`, in the Lean release that this repository pins.
+Each expression stores a 32-bit hash and its approximate depth, computed from those of its parts when it is built, so no comparison of hashes visits an expression ([comparison](design/extraction-search.md#the-alternatives)). Read: `Expr.Data`, `Expr.mkData` and the computed field `Expr.data`, in the Lean release that this repository pins.
 
 ### Lean 4 finite numbers
 
@@ -818,6 +818,18 @@ Andrea Condoluci, Beniamino Accattoli and Claudio Sacerdoti Coen. *Sharing Equal
 
 Decides in linear time whether two λ-terms with shared parts are equal when written out. Cited in [what others do](design/checker-cost.md#what-others-do) for how a comparison can be bounded by the size with sharing. Read: the introduction. Stored copy: `sha256:a6e3bd27a78064fad96a30dc1ae06a9d2bbd2504385a0a1bfe98829205ad1528`.
 
+### Ford 2002
+
+Bryan Ford. *Packrat Parsing: Simple, Powerful, Lazy, Linear Time.* ICFP 2002. [doi:10.1145/581478.581483](https://doi.org/10.1145/581478.581483) · [arXiv:cs/0603077](https://arxiv.org/abs/cs/0603077)
+
+A parser that tries its choices in order, with unlimited lookahead, takes linear time if it keeps every answer. The model for [the extractor's search](design/extraction-search.md#the-algorithm). Read: the abstract and §§1 and 2. Stored copy: `sha256:4fde97d8dd3815da2e17043aceac97e6a9e4bcec5efe4363cd8d04acbde77a3c`.
+
+### Maziarz et al. 2021
+
+Krzysztof Maziarz, Tom Ellis, Alan Lawrence, Andrew Fitzgibbon and Simon Peyton Jones. *Hashing Modulo Alpha-Equivalence.* PLDI 2021. [doi:10.1145/3453483.3454088](https://doi.org/10.1145/3453483.3454088) · [arXiv:2105.02856](https://arxiv.org/abs/2105.02856)
+
+Computes a hash for every part of a term, equal for parts that differ in the names of bound variables, in `O(n (log n)²)`. One of the [alternatives](design/extraction-search.md#the-alternatives) for the extractor's table of failed terms. Read: the abstract and §1. Stored copy: `sha256:37cda15bd6ff8605da609667e1eb54d8bc407455d5a19ec509c3403c7f51008d`.
+
 ### Carneiro 2019
 
 Mario Carneiro. *Metamath Zero: The Cartesian Theorem Prover.* Preprint, 2019. [arXiv:1910.10703](https://arxiv.org/abs/1910.10703)
@@ -860,9 +872,9 @@ Two distributed systems proved in Dafny, with the code that turns messages into 
 
 ### Fonseca et al. 2017
 
-Pedro Fonseca, Kaiyuan Zhang, Xi Wang and Arvind Krishnamurthy. *An Empirical Study on the Correctness of Formally Verified Distributed Systems.* EuroSys 2017. [doi:10.1145/3064176.3064183](https://doi.org/10.1145/3064176.3064183) · [author's copy](https://www.cs.purdue.edu/homes/pfonseca/papers/eurosys2017-dsbugs.pdf)
+Pedro Fonseca, Kaiyuan Zhang, Xi Wang and Arvind Krishnamurthy. *An Empirical Study on the Correctness of Formally Verified Distributed Systems.* EuroSys 2017, pp. 328–343. [doi:10.1145/3064176.3064183](https://doi.org/10.1145/3064176.3064183) · [author's copy](https://www.cs.purdue.edu/homes/pfonseca/papers/eurosys2017-dsbugs.pdf)
 
-Sixteen faults in three verified systems. None was in the proved protocols, and eleven were in the unproved code between the program and the operating system. Nine of the eleven made a server crash or hang, and none was in IronFleet, the system with the fewest unproved parts. Read: the findings, and the account of each of the eleven. Stored copy: `f296afc2f134fc30f3791340faac224b06f41e35517d2dea556304862c7d281b`.
+Sixteen faults in three verified systems, IronFleet, Verdi and Chapar. None was in the proved protocols. Eleven were in the unproved code between the program and the operating system, three in the tools that run the verifier and two in specifications (Figure 3). Nine of the eleven made a server crash or hang, and none was in IronFleet, the system with the fewest unproved parts. Two of the faults in the tools reported success when the prover had crashed or been interrupted. The authors also change a program at random to find what its specification leaves out (§5.2). Cited in [proof coverage](design/proof-coverage.md#how-others-do-it), and in [programs with effects](design/programs-with-effects.md#the-problem) for the faults around the program. Read: §§1–8, in the revised version of 19 April 2017. Stored copy: `sha256:f296afc2f134fc30f3791340faac224b06f41e35517d2dea556304862c7d281b`.
 
 ### Férée et al. 2018
 
@@ -875,6 +887,18 @@ CakeML's model of a file system, in which a read or a write may handle fewer cha
 Alexandre Goy. *Trace Semantics via Determinization for Probabilistic Transition Systems.* Master's report, 2018. [arXiv:1802.09084](https://arxiv.org/abs/1802.09084)
 
 Its Proposition 10 proves the standard fact that the functions from lists of inputs to outputs are the final machine of the kind that the proposal uses. Read: the section with that proposition. Stored copy: `4febd2260bae29c640f906df2a6b885d5d45ce860a9b28c0d291ae88d754cf2e`.
+
+### Delaware et al. 2019
+
+Benjamin Delaware, Sorawit Suriyakarn, Clément Pit-Claudel, Qianchuan Ye and Adam Chlipala. *Narcissus: Correct-by-Construction Derivation of Decoders and Encoders from Binary Formats.* Proceedings of the ACM on Programming Languages 3 (ICFP), 2019. [arXiv:1803.04870](https://arxiv.org/abs/1803.04870)
+
+Derives a reader and a writer of a format from one description in Rocq. Formats are relations, so a value may have several encodings, where [ours](experiments/m12-14-small-service.md#how-others-do-it) has one. Read, in version 3: the abstract, the start of section 1, the definitions of section 2 and the part of section 7 on network protocols. Stored copy: `sha256:ec89ae3a9d32b69e0704beaae85b8abecd1cee5071445020e3361d03c51c1f44`.
+
+### Ramananandro et al. 2019
+
+Tahina Ramananandro, Antoine Delignat-Lavaud, Cédric Fournet, Nikhil Swamy, Tej Chajed, Nadim Kobeissi and Jonathan Protzenko. *EverParse: Verified Secure Zero-Copy Parsers for Authenticated Message Formats.* USENIX Security 2019. [Page of the authors' institution](https://www.microsoft.com/en-us/research/publication/everparse/)
+
+A library of combinators in F* for formats of messages, and a compiler to it from descriptions of formats. Reading is proved to be the inverse of writing, and each message has one representation, which are the two laws of [our formats](experiments/m12-14-small-service.md#how-others-do-it). Read: only the abstract, on that page. We could not obtain the paper.
 
 ### Koh et al. 2019
 
@@ -926,19 +950,11 @@ Advice from ordinary software: write a protocol as code that takes bytes and ret
 
 ## Proofs and the defects they leave
 
-Neither of these two could be opened from the machine that added them on 2026-12-31. The descriptions rest on their abstracts and on excerpts that a web search returned. No copy is stored yet.
-
 ### Yang et al. 2011
 
-Xuejun Yang, Yang Chen, Eric Eide and John Regehr. *Finding and Understanding Bugs in C Compilers.* PLDI 2011, pp. 283–294. [doi:10.1145/1993316.1993532](https://doi.org/10.1145/1993316.1993532)
+Xuejun Yang, Yang Chen, Eric Eide and John Regehr. *Finding and Understanding Bugs in C Compilers.* PLDI 2011, pp. 283–294. [doi:10.1145/1993498.1993532](https://doi.org/10.1145/1993498.1993532) · [authors' version](https://web.stanford.edu/class/cs343/resources/finding-bugs-compilers.pdf)
 
-Generates random C programs without undefined behaviour and found more than 325 unknown bugs in C compilers, among them some in the unproved parts of the verified compiler CompCert. Cited in [proof coverage](design/proof-coverage.md#how-others-do-it) for where the bugs of verified software are. Read: excerpts only.
-
-### Sozeau et al. 2025
-
-Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM. [doi:10.1145/3706056](https://doi.org/10.1145/3706056)
-
-Proves a type checker for most of Coq's kernel sound and complete with respect to a specification, and reports a source of incompleteness in Coq's own checker, since repaired. The precedent for a theorem that a checker accepts enough ([proof coverage](design/proof-coverage.md#how-others-do-it)). Read: the abstract only.
+Generates random C programs without undefined behaviour, and found more than 325 unknown bugs in eleven C compilers. §3.1 tells what it found in the verified CompCert: six bugs in the unproved front end, two where the model of the PowerPC lacked a limit on a number, which the assembler caught, and a handful of crashes. After about six CPU-years of tests, the version then in development was the only compiler left without a wrong-code error. Cited in [proof coverage](design/proof-coverage.md#how-others-do-it) for where the bugs of verified software are. Read: the abstract, §1, §3.1 on CompCert, and the discussion of testing and verification, in the authors' version. Stored copy: `sha256:4381d8634181d8da3818cd72c27687abdbe90d33468f56aad26a8b2211df0424`.
 
 ## Temporal logic and fairness
 
@@ -1104,6 +1120,12 @@ How they report a type that differs from the expected one, in the same versions:
 
 The files that [How Feijoa works](design/how-it-works.md#names-in-core) compares were read on 2026-12-29, in the parts that its links point to: [Rocq](#rocq) `3e800ca`, [Lean 4](#lean-4) `54c9df4`, [Agda](#agda-core-language) `153f16c`, [Idris 2](#idris-2) `8a3ddca`, [cooltt](#cooltt) `b39bf29`, HOL Light `c5a0d88`, [MetaRocq](#metarocq) `2301883`, [Coq-HoTT](#coq-hott) `8716247`, [agda-unimath](#agda-unimath) `86c8c81`, Lean 2 `8072fdf` and [agda/cubical](#cubical-agda) `374ed76`. Stored copy of the files, except Lean's `TermElabM.lean`: `sha256:e9e7bf0fc9990eb759d8892af848c169bcd8365d42b1e15a3cee999f8f9b2cfe`.
 
+### Okasaki 1998
+
+Chris Okasaki. *Purely Functional Data Structures.* Cambridge University Press, 1998. [doi:10.1017/CBO9780511530104](https://doi.org/10.1017/CBO9780511530104)
+
+The usual source for the queue with two lists and for its cost on average. By the abstract of its chapter 5, that account "breaks in the presence of persistence", that is, when an old queue is used again. [Our rate limiter](experiments/m12-14-small-service.md#looking-at-the-first-item-took-it-out) ran into this. Read: only the publisher's abstracts of the chapters. We could not obtain the book.
+
 ### Lammich and Lochbihler 2010
 
 Peter Lammich and Andreas Lochbihler. *The Isabelle Collections Framework.* ITP 2010, LNCS 6172, pp. 339–354, 2010. [doi:10.1007/978-3-642-14052-5_24](https://doi.org/10.1007/978-3-642-14052-5_24) · [authors' copy](https://pp.ipd.kit.edu/uploads/publikationen/lammich10itp.pdf)
@@ -1139,6 +1161,12 @@ Verified hash and tree maps as concrete types, and extensional variants as quoti
 The Lean developers. `Std.Data.TreeMap.Basic`, in Lean 4.36.0, commit `611c117`. [Code](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/Std/Data/TreeMap/Basic.lean)
 
 Maps in order as "size-bounded trees, a type of self-balancing binary search tree", with a proof of their shape inside the type ([comparison](experiments/m12-12-ordered-maps.md#how-others-offer-it)). The times of `Programs.BTree` are measured against it. Read: the introduction, the comment on the type, and the names and types of the operations. Stored copy: `sha256:01f0ba418712fa6d55dcbb709d9637f8ef2805ddc6377a07fcfa5a17aace1c02`.
+
+### Lean queue
+
+Daniel Selsam. `Init.Data.Queue`, in Lean 4.36.0, commit `611c117`. [Code](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/Init/Data/Queue.lean)
+
+The queue with two lists that `two_list_queue` in [`Programs.Queue`](../lib/Programs/Queue.fj) also is. Its comments give the cost of each operation, and it has no theorems. Read: all. Stored copy: `sha256:ef3bb25d6b151ae4b623980a77c7f1f80ecde26970437f294f15de8281043e78`.
 
 ### Lean persistent hash map
 
@@ -1347,6 +1375,24 @@ Gerrit Code Review. *Review Labels*, in the documentation of Gerrit 3.12.0. [Sou
 Says how a project sets, for each kind of vote, when a vote is copied to a new version of a change: a condition on what the new version changed, such as only the commit message, and on the vote. [Reviewing changed statements](design/statement-changes.md#a-later-commit-needs-a-fresh-answer) weighs the same idea for a separate agent's answer and does not adopt it. Read: the section `label.Label-Name.copyCondition`, in the source of 3.12.0. Stored copy, of the published page on 2026-12-29: `sha256:d61536a7a4b9fa50066078c9f91085ef78ae45cb35d030d79b721e7af94018e6`.
 
 ## Standards
+
+### Beanstalk protocol
+
+The beanstalkd developers. `doc/protocol.txt`, at commit `25085c5`. [Text](https://github.com/beanstalkd/beanstalkd/blob/25085c5f090031fd7110613a77fd6f816681d801/doc/protocol.txt)
+
+The commands of a job queue in wide use. [`JobQueue.fj`](../examples/services/JobQueue.fj) has five of them, without the priorities, delays and time limits of the original. Read: the introduction and the commands to reserve, release and peek. Stored copy: `sha256:a692070afccf45c24e68e48642ffe094406a84f97550696b9cf32fa9a8fcbdbc`.
+
+### Protocol Buffers encoding
+
+Google. *Encoding*, `content/programming-guides/encoding.md` at commit `7ebe57b`. [Text](https://github.com/protocolbuffers/protocolbuffers.github.io/blob/7ebe57b81235ff57a7eff85c1938666c0f319be2/content/programming-guides/encoding.md)
+
+Numbers in digits of seven bits, which [`Programs.NumberFormat`](../lib/Programs/NumberFormat.fj) also uses. Read: the section on variable-width integers. Stored copy: `sha256:f085e1d5a23afa2c1d3a292269c8cce8b57fe60e6d3935e7ee528896b768a44a`.
+
+### WebAssembly binary integers
+
+WebAssembly Community Group. Core specification, `document/core/binary/values.rst` at commit `7296ef2`. [Text](https://github.com/WebAssembly/spec/blob/7296ef2a49f97948933a429d754ef3beb4a132ac/document/core/binary/values.rst)
+
+The same digits, with a limit on their number for each width of integer. It allows zeros at the end, so that `3` has several encodings, which ours refuses. Read: the part on integers. Stored copy: `sha256:fbc218e4ef45bd959d4f39baf7843d37bb93f497d9bdd966675284655b8f52a0`.
 
 ### RFC 8259
 

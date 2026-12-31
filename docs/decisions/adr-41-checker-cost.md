@@ -11,7 +11,7 @@
 - **Consequences:**
   - Generated growth tests for each pass come first (#521), since they found four new defects.
   - The matcher (#668 and #673) is the test of this design. Pull request [#689](https://github.com/d2b4/feijoa/pull/689), open when this was written, gives it a table and marks each kept `let` with its size. [#685](https://github.com/d2b4/feijoa/issues/685) is for the missing proof that the questions are few.
-  - The extractor's lookup of failed terms gets a limit (#698). Terms above the limit are not remembered. The proposal [weighs this](../design/checker-cost.md#work-beside-an-evaluation) against the ways of Lean and Rocq.
+  - The extractor's lookup of failed terms gets a limit (#698; built with [ADR-42](adr-42-extraction-search.md)). Terms above the limit are not remembered. The proposal [weighs this](../design/checker-cost.md#work-beside-an-evaluation) against the ways of Lean and Rocq.
   - The copied `let` (#680) and the comparison of terms (#677) each need their own proposal.
 - **Alternatives:** ADR-40 alone, a table alone, a record of every choice in the matcher or in the comparison of terms, a limit on steps, counting compiled code, types with credits, a general engine for inference rules, and a checker written in Feijoa. The proposal [weighs each](../design/checker-cost.md#alternatives).
 - **Revisit if:** a slowdown reaches `main` in a function that has these bounds; a table needs so many marks that a record of every choice would be simpler; or Lean gets a formal meaning for its compiled code, which would let both counts be made on what runs.

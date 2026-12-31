@@ -18,7 +18,7 @@ counts what the definition does is this file's job, and is not proved. `docs/des
 says how the bounds are used, and what they leave out.
 
 **What counts.** One step for each call of `f`, plus the steps of every call in its body, as if each
-argument and each `let` were evaluated before it is used. Only the branch that `if`, `match`, `&&` or `||` takes counts.
+argument, each `let` and each `Thunk` were evaluated before it is used. Only the branch that `if`, `match`, `&&` or `||` takes counts.
 Building or taking apart a constructor and the operations in `freeOps` take no step of their own, and nor does the number of a constructor (`ctorIdx`).
 Proofs and types take none, since they do not run.
 
@@ -47,7 +47,8 @@ initialize countedExt : TagDeclarationExtension ← mkTagDeclarationExtension
 /-- Operations that count as part of the call that they stand in. The ones on `Nat` take longer on numbers
     of more than 63 bits. -/
 def freeOps : NameSet := .ofList [
-  ``Nat.add, ``Nat.sub, ``Nat.mul, ``Nat.div, ``Nat.mod, ``Nat.lor, ``Nat.shiftLeft, ``Nat.shiftRight, ``Nat.succ,
+  ``Nat.add, ``Nat.sub, ``Nat.mul, ``Nat.div, ``Nat.mod, ``Nat.lor, ``Nat.land, ``Nat.shiftRight, ``Nat.shiftLeft,
+  ``Nat.testBit, ``Nat.succ,
   ``Nat.pred, ``Nat.beq, ``Nat.ble, ``Nat.max, ``Nat.min,
   ``Nat.decEq, ``Nat.decLt, ``Nat.decLe, ``instDecidableEqNat, ``instDecidableEqBool, ``Bool.decEq,
   ``Bool.not, ``not, ``Fin.val, ``HEq, ``Eq.refl, ``Array.size, ``Array.getInternal, ``Array.get!Internal,
@@ -180,6 +181,9 @@ partial def callOf (e : Expr) (n : Name) (args : Array Expr) : CountM Expr := do
   | ``or, #[a, b] => return plus (← cost a) (← ifBool a zero (← cost b))
   | ``Eq.rec, #[_, _, _, m, _, _] | ``Eq.ndrec, #[_, _, _, m, _, _] | ``Eq.mpr, #[_, _, _, m] | ``cast, #[_, _, _, m]
   | ``id, #[_, m] => return ← cost m
+  -- A thunk is evaluated once at most, so all of it counts where it is built, and nothing where it is used.
+  | ``Thunk.mk, #[_, f] => return ← cost (f.beta #[mkConst ``Unit.unit])
+  | ``Thunk.pure, #[_, m] | ``Thunk.get, #[_, m] => return ← cost m
   | _, _ => pure ()
   if let some m ← matchMatcherApp? e (alsoCasesOn := true) then return ← matchCost m
   if (← read).group.contains n || env.contains (stepsName n) then

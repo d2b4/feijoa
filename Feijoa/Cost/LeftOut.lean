@@ -25,8 +25,6 @@ namespace Feijoa.Extract
 
 open Feijoa.Syntax
 
-count_steps Option.isSome Option.isNone
-
 private theorem isSome_steps {α : Type u} (o : Option α) : Option.isSome.steps o = 1 := rfl
 private theorem isNone_steps {α : Type u} (o : Option α) : Option.isNone.steps o = 1 := rfl
 

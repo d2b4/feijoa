@@ -91,8 +91,8 @@ def expectIR {n : Nat} {irΓ : List IRTy} (T : IRTy) (res : LowerRes n irΓ) :
 def lowerSumBranch {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
     (ec : ECtx n Γ irΓ) (X : Ty 0 n) (eX : Option IRTy) (hX : eraseTyOpt X = eX)
     (T : IRTy)
-    (run : {irΓ' : List IRTy} → ECtx (n + 1) (.snoc Γ X) irΓ' → Except ExtractErr (LowerRes (n + 1) irΓ')) :
-    Except ExtractErr (IRExpr (eX.getD .unit :: irΓ) T) :=
+    (run : {irΓ' : List IRTy} → ECtx (n + 1) (.snoc Γ X) irΓ' → LowerM (LowerRes (n + 1) irΓ')) :
+    LowerM (IRExpr (eX.getD .unit :: irΓ) T) :=
   match eX, hX with
   | some _, h => do
       let r ← run (.keep h ec)
@@ -110,8 +110,8 @@ def lowerListBranch {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
     (T : IRTy) (hC : eraseTyOpt C' = some T)
     (run : {irΓ' : List IRTy} →
       ECtx (n + 3) (.snoc (.snoc (.snoc Γ A) (.list A.tshift)) (C'.tren TRen.listMotive)) irΓ' →
-      Except ExtractErr (LowerRes (n + 3) irΓ')) :
-    Except ExtractErr (IRExpr (T :: .list (eA.getD .unit) :: eA.getD .unit :: irΓ) T) :=
+      LowerM (LowerRes (n + 3) irΓ')) :
+    LowerM (IRExpr (T :: .list (eA.getD .unit) :: eA.getD .unit :: irΓ) T) :=
   match eA, hA with
   | some tA, h =>
       let ec1 : ECtx (n + 1) (.snoc Γ A) (tA :: irΓ) := .keep h ec
@@ -168,90 +168,90 @@ def _root_.Feijoa.Syntax.Tm.args {d n : Nat} : Tm d n → List (Tm d n)
   | _ => []
 
 /-- Whether `f` is a call of a function that cannot be translated for unknown arguments. -/
-def callsFailed (failed : Failed) {n : Nat} (f : Tm 0 n) : Bool :=
+def callsFailed (s : Search) {n : Nat} (f : Tm 0 n) : Bool :=
   match f.callee? with
-  | some (c, ls) => failed.consts.any fun e => e.1 = c && e.2.1 = ls
+  | some (c, ls) => s.consts.any fun e => e.1 = c && e.2.1 = ls
   | none => false
 
 /-- Whether `f` is a function whose body cannot be translated for unknown arguments, with only such arguments. -/
-def isKnownToFail (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (failed : Failed) (f : Tm 0 n) : Bool :=
-  callsFailed failed f && f.args.all (isUnknown fuel S Γ)
+def isKnownToFail (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (s : Search) (f : Tm 0 n) : Bool :=
+  callsFailed s f && f.args.all (isUnknown fuel S Γ)
 
 /-- Whether `f`, which could not be translated, is a function with a body that cannot be evaluated further. -/
-def isStuckFn (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (failed : Failed) : Tm 0 n → Bool
+def isStuckFn (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (s : Search) : Tm 0 n → Bool
   | .ann (.lam _ _) _ => true
-  | f => isKnownToFail fuel S Γ failed f
+  | f => isKnownToFail fuel S Γ s f
 
 /-- Lower `f u` after a first attempt failed with `err`, by evaluating `f`. The flag says that `f` itself failed. -/
 def evaluateFn (fin : Bool) (normFuel : Nat)
     (lowerNext : Trail → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
-      ECtx n Γ irΓ → Tm 0 n → Option (Expected n) → Except ExtractErr (LowerRes n irΓ))
+      ECtx n Γ irΓ → Tm 0 n → Option (Expected n) → LowerM (LowerRes n irΓ))
     (S : Sig) (tr : Trail) {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} (ec : ECtx n Γ irΓ) (f u : Tm 0 n)
-    (exp : Option (Ty 0 n)) (inFn : Bool) (err : ExtractErr) : Except ExtractErr (LowerRes n irΓ) :=
+    (exp : Option (Ty 0 n)) (inFn : Bool) (err : ExtractErr) : LowerM (LowerRes n irΓ) :=
   if err.isStuck then
     match extWhnfTm normFuel S Γ f with
     | none => .error (.fuelExhausted tr.chain)
     | some f' =>
         if f' = f then .error err
-        else if inFn && isStuckFn normFuel S Γ (err.failed tr) f then
+        else .withSearch fun s =>
+        if inFn && isStuckFn normFuel S Γ s f then
           -- The body of `f` is stuck for an unknown argument, so only a known one can help.
           if isUnknown normFuel S Γ u then .error err
           else
             match f' with
-            | .lam _ body => err.retry tr fun tr => lowerNext tr ec (body.tsubst1Fast u) (exp.map .of)
-            | _ => err.retry tr fun tr => lowerNext tr ec (.app f' u) (exp.map .of)
-        else err.retry tr fun tr => lowerNext tr ec (.app (withSpineTy fin normFuel S Γ f f') u) (exp.map .of)
+            | .lam _ body => lowerNext tr ec (body.tsubst1Fast u) (exp.map .of)
+            | _ => lowerNext tr ec (.app f' u) (exp.map .of)
+        else lowerNext tr ec (.app (withSpineTy fin normFuel S Γ f f') u) (exp.map .of)
   else .error err
 
 /-- Lower `f u`, where `f` is not a lambda. -/
 def lowerApp (fin : Bool) (normFuel : Nat)
     (lowerNext : Trail → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
-      ECtx n Γ irΓ → Tm 0 n → Option (Expected n) → Except ExtractErr (LowerRes n irΓ))
+      ECtx n Γ irΓ → Tm 0 n → Option (Expected n) → LowerM (LowerRes n irΓ))
     (S : Sig) (tr : Trail) {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} (ec : ECtx n Γ irΓ) (f u : Tm 0 n)
-    (exp : Option (Ty 0 n)) : Except ExtractErr (LowerRes n irΓ) :=
+    (exp : Option (Ty 0 n)) : LowerM (LowerRes n irΓ) :=
   let evaluate := evaluateFn fin normFuel lowerNext S tr ec f u exp
-  let resF :=
-    if isKnownToFail normFuel S Γ tr.failed f then .error (.liveCubicalOp tr.chain) else lowerNext tr ec f none
-  match resF with
-  | .error err => evaluate true err
-  | .ok rF =>
+  let resF := LowerM.withSearch fun s =>
+    if isKnownToFail normFuel S Γ s f then .error (.liveCubicalOp tr.chain) else lowerNext tr ec f none
+  .orElse Γ (.app f u) (exp.map .of) (other := evaluate false) <|
+    resF.next (g := fun err => (evaluate true err).next (fun res => .ok (.ok res)) .error) fun rF =>
       match rF.ty with
       | .pi A B =>
           match eraseCoreTy fin A, eraseCoreTy fin B with
-          | .error err, _ | _, .error err => evaluate false err
+          | .error err, _ | _, .error err => .ok (.error err)
           | .ok _, .ok _ =>
               -- The form of `f` says what it takes and gives.
               match rF.sh with
-              | .erased => finishLower fin normFuel S Γ exp { ty := B.tsubst1Fast u, sh := .erased, irTy := none, expr := .erased }
+              | .erased => do
+                  let res ← finishLower fin normFuel S Γ exp { ty := B.tsubst1Fast u, sh := .erased, irTy := none, expr := .erased }
+                  .ok (.ok res)
               | .piDrop s2 =>
                   match finishLower fin normFuel S Γ exp
                       { ty := B.tsubst1Fast u, sh := s2, irTy := rF.irTy, expr := rF.expr } with
                   -- Elements of an unknown type are left out, and those of the type that `f` gets here need not be.
-                  | .error err => evaluate false (if holdsType A then .liveCubicalOp tr.chain else err)
-                  | .ok res => .ok res
+                  | .error err => .ok (.error (if holdsType A then .liveCubicalOp tr.chain else err))
+                  | .ok res => .ok (.ok res)
               | .piKeep s1 s2 =>
                   match s1.toIR, s2.toIR with
                   | some T1, some T2 => do
                       -- If `u` cannot be translated, to evaluate `f` does not help.
                       let rU ← lowerNext tr ec u (some ⟨A, s1⟩)
-                      match (do let irF ← expectIR (.arr T1 T2) rF
-                                let irU ← expectIR T1 rU
-                                finishLower fin normFuel S Γ exp
-                                  { ty := B.tsubst1Fast u, sh := s2, irTy := some T2, expr := .kept (.app irF irU) }) with
-                      | .error err => evaluate false err
-                      | .ok res => .ok res
-                  | _, _ => evaluate false .irTypeMismatch
-              | _ => evaluate false .irTypeMismatch
-      | _ => evaluate false .expectedPi
+                      .ok (do let irF ← expectIR (.arr T1 T2) rF
+                              let irU ← expectIR T1 rU
+                              finishLower fin normFuel S Γ exp
+                                { ty := B.tsubst1Fast u, sh := s2, irTy := some T2, expr := .kept (.app irF irU) })
+                  | _, _ => .ok (.error .irTypeMismatch)
+              | _ => .ok (.error .irTypeMismatch)
+      | _ => .ok (.error .expectedPi)
 
 /-- Whether `let x := v in b`, which `t` is as an applied function, failed because `b` is stuck on an unknown `x`, and `v`
     is unknown too. Then to put `v` in place of `x` does not help. -/
-def isStuckLet (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (tr : Trail) (t : Tm 0 n) (err : ExtractErr) : Bool :=
+def isStuckLet (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (s : Search) (t : Tm 0 n) (err : ExtractErr) : Bool :=
   match t with
   | .app f v =>
       -- An error about types may need the value.
       (err.isLive || !err.isStuck) && isUnknown fuel S Γ v &&
-        ((err.failed tr).why? Γ f none).isSome
+        (s.terms.why? Γ f none).isSome
   | _ => false
 
 /-- Whether a recursion on `scr`, or a match, is translated for unknown types if its type `A` holds types. It is if the
@@ -333,11 +333,11 @@ def finCase {Γ : List IRTy} {T : IRTy} (below : IRExpr (.nat :: Γ) T) (last : 
     must then have no axioms. -/
 def lowerTmWith (liftBool fin : Bool) (normFuel : Nat)
     (lowerNext : Trail → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
-      ECtx n Γ irΓ → Tm 0 n → Option (Expected n) → Except ExtractErr (LowerRes n irΓ))
+      ECtx n Γ irΓ → Tm 0 n → Option (Expected n) → LowerM (LowerRes n irΓ))
     (S : Sig) (tr : Trail)
     {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy}
     (ec : ECtx n Γ irΓ) (t : Tm 0 n) (expected : Option (Expected n)) :
-    Except ExtractErr (LowerRes n irΓ) :=
+    LowerM (LowerRes n irΓ) :=
   match expected with
   | some E =>
       if E.sh = .erased then .ok { ty := E.ty, sh := E.sh, irTy := none, expr := .erased } else
@@ -358,7 +358,7 @@ def lowerTmWith (liftBool fin : Bool) (normFuel : Nat)
               res.retype E
   | none => lowerBody t none
 where
-  lowerBody : Tm 0 n → Option (Ty 0 n) → Except ExtractErr (LowerRes n irΓ)
+  lowerBody : Tm 0 n → Option (Ty 0 n) → LowerM (LowerRes n irΓ)
     | .var x, exp =>
         match ec.lookup x with
         | .erased _ =>
@@ -382,10 +382,11 @@ where
                   | .ok none =>
                       finishLower fin normFuel S Γ exp { ty := A'.closedShiftFast, irTy := none, expr := .erased }
                   | .ok (some _) =>
-                    match tr.failed.consts.find? fun f => f.1 = c && f.2.1 = ls with
-                    | some f => .error f.2.2.toErr
+                    .withSearch fun s =>
+                    match s.consts.find? fun f => f.1 = c && f.2.1 = ls with
+                    | some f => .error f.2.2
                     | none => do
-                      let res ← (lowerNext (tr.into c) .nil body_inst (some (.of A'))).mapError (.inBody tr c ls)
+                      let res ← (lowerNext (tr.into c) .nil body_inst (some (.of A'))).inBody c ls
                       finishLower fin normFuel S Γ exp
                         { ty := A'.closedShiftFast, irTy := res.irTy, expr := res.expr.weakenClosed }
             else
@@ -591,20 +592,20 @@ where
                     let ecA : ECtx (n + 1) (.snoc Γ A') (tA :: irΓ) :=
                       .keep (eraseTermTy_ok_eq hA).symm ec
                     -- The value comes after the body: where the body needs the value itself, the program does not compute it.
-                    match lowerNext tr ecA body none with
-                    | .ok ⟨rBty, sB, none, .erased⟩ => do
+                    (lowerNext tr ecA body none).next (fun
+                    | ⟨rBty, sB, none, .erased⟩ => do
                         let rU ← lowerNext tr ec u (some (.of A'))
                         let _ ← expectIR tA rU
                         finishLower fin normFuel S Γ exp { ty := rBty.tsubst1Fast u, sh := sB, irTy := none, expr := .erased }
-                    | .ok ⟨rBty, sB, some tB, .kept eB⟩ => do
+                    | ⟨rBty, sB, some tB, .kept eB⟩ => do
                         let rU ← lowerNext tr ec u (some (.of A'))
                         let irU ← expectIR tA rU
                         finishLower fin normFuel S Γ exp
-                          { ty := rBty.tsubst1Fast u, sh := sB, irTy := some tB, expr := .kept (.letIn irU eB) }
-                    | .error err =>
+                          { ty := rBty.tsubst1Fast u, sh := sB, irTy := some tB, expr := .kept (.letIn irU eB) })
+                      fun err =>
                         -- What is stuck on an unknown value stays stuck when that value is put in.
                         if err.isLiveOrUntyped && !(err.isLive && isUnknown normFuel S Γ u) then
-                          err.retry tr fun tr => lowerNext tr ec (body.tsubst1Fast u) (exp.map .of)
+                          lowerNext tr ec (body.tsubst1Fast u) (exp.map .of)
                         else .error err
                 | _ => lowerNext tr ec (body.tsubst1Fast u) (exp.map .of)
         | _ =>
@@ -654,20 +655,14 @@ where
             match partOfCall fin normFuel S Γ true C? p with
             | .part => lowerNext tr ec part (exp.map .of)
             | .shared t =>
-                match lowerNext tr ec t (exp.map .of) with
-                | .ok res => .ok res
-                | .error err =>
-                    if isStuckLet normFuel S Γ tr t err then .error err
-                    else err.retry tr fun tr => lowerNext tr ec part (exp.map .of)
+                (lowerNext tr ec t (exp.map .of)).next .ok fun err =>
+                    .withSearch fun s =>
+                      if isStuckLet normFuel S Γ s t err then .error err else lowerNext tr ec part (exp.map .of)
             | .whole =>
-                match lowerNext tr ec p none with
-                | .ok rP => projFst rP
-                | .error err => err.retry tr fun tr => lowerNext tr ec part (exp.map .of)
+                (lowerNext tr ec p none).next (fun rP => projFst rP) fun _ => lowerNext tr ec part (exp.map .of)
         | some p' =>
-            match lowerNext tr ec p none with
-            | .ok rP => projFst rP
-            | .error err =>
-                if err.isLive && p' ≠ p then err.retry tr fun tr => lowerNext tr ec (.fst p') (exp.map .of)
+            (lowerNext tr ec p none).next (fun rP => projFst rP) fun err =>
+                if err.isLive && p' ≠ p then lowerNext tr ec (.fst p') (exp.map .of)
                 else .error err
     | .snd p, exp =>
         let projSnd := fun (rP : LowerRes n irΓ) => show Except ExtractErr (LowerRes n irΓ) from
@@ -692,20 +687,14 @@ where
             match partOfCall fin normFuel S Γ false C? p with
             | .part => lowerNext tr ec part (exp.map .of)
             | .shared t =>
-                match lowerNext tr ec t (exp.map .of) with
-                | .ok res => .ok res
-                | .error err =>
-                    if isStuckLet normFuel S Γ tr t err then .error err
-                    else err.retry tr fun tr => lowerNext tr ec part (exp.map .of)
+                (lowerNext tr ec t (exp.map .of)).next .ok fun err =>
+                    .withSearch fun s =>
+                      if isStuckLet normFuel S Γ s t err then .error err else lowerNext tr ec part (exp.map .of)
             | .whole =>
-                match lowerNext tr ec p none with
-                | .ok rP => projSnd rP
-                | .error err => err.retry tr fun tr => lowerNext tr ec part (exp.map .of)
+                (lowerNext tr ec p none).next (fun rP => projSnd rP) fun _ => lowerNext tr ec part (exp.map .of)
         | some p' =>
-            match lowerNext tr ec p none with
-            | .ok rP => projSnd rP
-            | .error err =>
-                if err.isLive && p' ≠ p then err.retry tr fun tr => lowerNext tr ec (.snd p') (exp.map .of)
+            (lowerNext tr ec p none).next (fun rP => projSnd rP) fun err =>
+                if err.isLive && p' ≠ p then lowerNext tr ec (.snd p') (exp.map .of)
                 else .error err
     | .plam _, _ => .error .cannotInfer
     | .papp p r, exp =>
@@ -818,8 +807,7 @@ where
             .ok { ty := .list A, irTy := some (.list tA), expr := .kept (.cons irH irT) }
     | .cons _ _, some _ => .error .expectedList
     | .cons h t, none =>
-        match lowerNext tr ec h none with
-        | .ok rH => do
+        (lowerNext tr ec h none).next (fun rH => do
             let A := rH.ty
             let eA ← eraseCoreTy fin A
             match eA with
@@ -831,9 +819,9 @@ where
                 let irH ← expectIR tA (← rH.settle)
                 let rT ← lowerNext tr ec t (some (.of (.list A)))
                 let irT ← expectIR (.list tA) rT
-                .ok { ty := .list A, irTy := some (.list tA), expr := .kept (.cons irH irT) }
-        | .error err =>
-          if err.reason = .cannotInfer then err.retry tr fun tr => do
+                .ok { ty := .list A, irTy := some (.list tA), expr := .kept (.cons irH irT) })
+         fun err =>
+          if err = .cannotInfer then do
             let rT ← lowerNext tr ec t none
             match rT.ty with
             | .list A => do
@@ -927,14 +915,10 @@ where
 /-- Fuel-bounded certified lowerer (`fuel` bounds transparent `.const` unfolding,
     static cubical residualization, and `F3` type normalization; strictly lazy in `fuel`). -/
 def lowerTm (liftBool fin : Bool) : Nat → Sig → Trail → {n : Nat} → {Γ : Ctx 0 n} → {irΓ : List IRTy} →
-    ECtx n Γ irΓ → Tm 0 n → Option (Expected n) → Except ExtractErr (LowerRes n irΓ)
+    ECtx n Γ irΓ → Tm 0 n → Option (Expected n) → LowerM (LowerRes n irΓ)
   | 0, _, tr, _, _, _, _, _, _ => .error (.fuelExhausted tr.chain)
   | fuel + 1, S, tr, _, Γ, _, ec, t, expected =>
-      match tr.failed.why? Γ t expected with
-      | some why => .error why.toErr
-      | none =>
-          (lowerTmWith liftBool fin (fuel + 1)
-            (fun ch {_ _ _} ec' t' exp' => lowerTm liftBool fin fuel S ch ec' t' exp')
-            S tr ec t expected).mapError (.inTerm tr Γ t expected)
+      .attempt tr.chain Γ t expected <| lowerTmWith liftBool fin (fuel + 1)
+        (fun ch {_ _ _} ec' t' exp' => lowerTm liftBool fin fuel S ch ec' t' exp') S tr ec t expected
 
 end Feijoa.Extract

@@ -21,9 +21,10 @@ FEIJOA = sys.argv[1]
 COUNTS, LISTS, NUMBERS, SHARING, FIN = (f"examples/surface/{f}.fj" for f in
                                    ("StepCounts", "ListRecursion", "Primes", "LetSharing", "FinLoops"))
 MATRICES = "examples/matrices/Product.fj"
+SERVICES = "examples/services/Runs.fj"
 
 def feijoa(file, entry, args, *flags):
-    return subprocess.run([FEIJOA, "extract", "--root", "lib", file, "--entry", entry, *flags, "--run", "-"],
+    return subprocess.run([FEIJOA, "extract", "--root", "lib", "--root", "examples/services", file, "--entry", entry, *flags, "--run", "-"],
                           input=json.dumps(args), capture_output=True, text=True, timeout=120)
 
 def counted(file, entry, args, *flags):
@@ -73,6 +74,10 @@ CASES = [
     (FIN, "Surface.FinLoops.sum_squares", lambda n: [n], 50, 1, 65),
     (FIN, "Surface.FinLoops.repeat_squares", lambda n: [n], 50, 2, 72),
     (FIN, "Surface.FinLoops.repeat_fin", lambda n: [n], 50, 2, 34),
+    # Services on bytes (#715). A step that is computed once for each part of its result takes twice the steps
+    # (#711). A queue of n times that is turned round to look at the first one takes the second power.
+    (SERVICES, "ServiceExamples.Runs.day_tree", lambda n: [n], 25, 1, 19500),
+    (SERVICES, "ServiceExamples.Runs.ticks_tree", lambda n: [n, n, n], 50, 1, 3000),
     # Each would take far more steps if a value named with `let` were computed again at each use (#593).
     (SHARING, "Surface.LetSharing.halve_often", lambda n: [n], 50, 1, 105),
     (SHARING, "Surface.LetSharing.count_from_zero", lambda n: [n], 50, 1, 15),

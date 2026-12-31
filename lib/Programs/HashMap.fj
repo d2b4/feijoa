@@ -4,7 +4,9 @@
 -- five lowest digits name, so there are 1,048,576 places. With many more entries than that it gets
 -- slower. Each inner node is a list of at most 16 subtrees and each place a list of entries. A look-up
 -- goes down five levels and passes at most 15 subtrees in each. `H` can be any function: a poor one
--- puts many keys in one place, which costs time and never gives a wrong answer.
+-- puts many keys in one place, which costs time and never gives a wrong answer. Whoever chooses the keys can
+-- choose them so that they share a place, and `n` of them then take time that grows with the square of `n`. For
+-- keys from strangers use an ordered map, such as `b_tree` in `Programs.BTree`.
 --
 -- Such a tree is known as a hash trie or a hash array mapped trie. Lean's `PersistentHashMap` is one of
 -- limited depth, with arrays of 32 as nodes and arrays of entries where hashes agree. Here both are lists,
