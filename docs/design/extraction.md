@@ -255,7 +255,7 @@ How often a term is tried is only tested. The theorem that would rule out repeat
 
 **What it does not do.** Where a value has to be put in and is used twice, the evaluated term has two copies of it, and a chain of such levels doubles the time with each one ([#636](https://github.com/d2b4/feijoa/issues/636)). These shapes do this:
 
-- nested `let`s as in `let y := add x x in`, around a type that depends on the last one: 0.2 s at 16 levels and 3 s at 20. If the program is refused, it is 7 s and 1.6 GB at 20. The evaluator that computes each argument once ([ADR-36](../decisions/adr-36-shared-evaluation.md)) came later and takes up to twice as long for this shape;
+- nested `let`s as in `let y := add x x in`, around a type that depends on the last one: 0.2 s at 16 levels and 3 s at 20. If the program is refused, it is 7 s and 1.6 GB at 20. The evaluator that computes each argument once ([ADR-36](../decisions/adr-36-shared-evaluation.md)) came later and takes about twice as long for this shape;
 - the refused `fst` of a chain with `fibstep (P (mul n n))` around a path argument: 0.2 s and 107 MB at 20 levels, 0.4 s and 365 MB at 22. Extracting this chain takes 0.1 s at 40.
 
 A function that is called in two branches is written out in both, whether or not a part of it fails, so the program doubles with each function of such a chain ([#664](https://github.com/d2b4/feijoa/issues/664)). A `match` on a boolean with the chain in both branches around a path argument takes 0.2 s at 10 levels and 2.2 s, with 6.8 MB of text, at 14. If it is refused, it takes 0.4 s at 80.

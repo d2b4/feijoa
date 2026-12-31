@@ -2048,7 +2048,9 @@ example :
 
 `Feijoa.Kernel.Shared.whnfTy` and `whnfTm` against `Feijoa.Kernel.whnfTy` and `whnfTm`: every answer is an
 answer of those with enough fuel, every answer of those is found with the same fuel, and more fuel
-changes no answer. The checker and the extractor do not use it yet. -/
+changes no answer. The checker and the extractor run it, through `headTy` and `headTm`
+(`Feijoa/Kernel/Eval/Head.lean`). So `whnfTy_sound` and `whnfTm_sound` are about its specification, and
+`checkDeclHead_shared` and `checkDeclHead_ev` above say what running it changes for the checker. -/
 
 example :
     ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
