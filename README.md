@@ -43,7 +43,7 @@ The second half needs univalence. Negation is an equivalence from `Bool` to itse
 
 ## Try it
 
-You need Git, Bash, curl, Python 3 and an x86-64 Linux machine. The build downloads everything else, including the right version of Lean.
+You need Git, Bash, curl, Python 3 and an x86-64 Linux machine, the only kind that we test on. The build downloads everything else, including the right version of Lean.
 
 ```sh
 git clone https://github.com/d2b4/feijoa.git
@@ -88,9 +88,11 @@ From here, the [guide](docs/guide.md) teaches the language. It also shows how to
 
 | Claim | How far the proof goes | What you still trust |
 | --- | --- | --- |
-| **Accepted proofs are real proofs.** Every declaration in an accepted file has a derivation in the rules of the theory, and the report leaves out no axiom that it rests on. | The whole checker, from the text of your files to the report ([`checkSurfaceFiles_sound`](docs/design/correctness.md#top-level-file-checking-theorems-verified-for-f1f6b)) | Lean and its compiler, the definition of the syntax, and a small program that reads the files and prints the report |
+| **Accepted proofs are real proofs.** Every declaration in an accepted file has a derivation in the rules of the theory, and the report leaves out no axiom that it rests on. | The whole checker, from the text of your files to the report ([`checkSurfaceFiles_sound`](docs/design/correctness.md#top-level-file-checking-theorems-verified-for-f1f6b)) | Lean and its compiler, the definitions that the theorem is about (the rules, the syntax, and when a checked statement matches your text), and a small program that reads the files and prints the report |
 | **The rules are consistent.** Without axioms, they prove no contradiction. | The whole theory, by a [model](docs/design/model.md) built in Lean | Lean |
 | **Programs agree with their definitions.** For every valid input, an extracted program returns the value that its definition has. | From the source to a simple intermediate program, which `extract --run` executes ([extraction](docs/design/extraction.md)) | As for the first claim. For a native executable, also the code that prints the program, Lean's compiler to C, a C compiler and the operating system |
+
+The proofs are about the rules as Feijoa writes them in Lean. That these are the rules of the published theory has been reviewed and tested, not proved. The [rule sheet](docs/design/rule-sheet.md) states them, and [says where they depart from it](docs/design/rule-sheet.md#9-provenance-and-departures).
 
 No proof can show that a theorem says what you meant, so read the statements of the theorems that you rely on. Where a statement leaves something out, such as an implicit argument, Feijoa fills it in, and the proof does not cover whether you would have chosen the same. `feijoa check --emit-core` prints the full statement that was checked, for you to read. That printer is only partly verified.
 
@@ -135,7 +137,7 @@ Feijoa also proves that the programs it extracts agree with their definitions. W
 
 - **A fixed set of types.** You can define structures, but not your own inductive types. The built-in ones include numbers, lists, sums, the circle, quotients and pushouts.
 - **Pure programs on simple data.** The inputs and outputs of an extracted program are made of numbers, Booleans, the unit value, pairs, sums and lists. If an equality between types is known only when the program runs, extraction usually refuses the program.
-- **Speed.** Checking the whole library from source takes about a minute. Some correct proofs and programs are still refused, or slow to check. The [open defects](docs/capability-map.md#4-open-defects) say which, and give a way round where there is one.
+- **Speed.** Checking the whole library from source takes about a minute and a half. Some correct proofs and programs are still refused, or slow to check. The [open defects](docs/capability-map.md#4-open-defects) say which, and give a way round where there is one.
 - **Files that you did not write.** A file can make the checker run for a very long time, so use `--timeout-ms` to set a limit.
 - **Source only.** There are no packaged releases. Feijoa is developed and tested on x86-64 Linux. The build has settings for ARM and macOS, but nobody has tried them.
 
