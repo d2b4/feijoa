@@ -1021,6 +1021,9 @@ example : ∀ {ρ ρ_steps : Nat → Nat} {w : Nat}, (∀ x, ρ_steps x ≤ w) �
     Tm.renumber.steps ρ ρ_steps k (m := m) t ≤ (w + 3) * t.size :=
   @Feijoa.Syntax.Tm.renumber_steps_le
 
+example : ∀ {d n : Nat} (t : Tm d n), Tm.shape.steps t ≤ 3 * t.size :=
+  @Feijoa.Syntax.Tm.shape_steps_le
+
 example : ∀ {d n : Nat} (t : Tm d n), Tm.waits.steps t ≤ t.size :=
   @Feijoa.Syntax.Tm.waits_steps_le
 
@@ -1052,6 +1055,19 @@ example : ∀ {n : Nat} (Γ : Ctx 0 n) (k x used : Nat),
 
 example : ∀ (e : Feijoa.Extract.ExtractErr), Feijoa.Extract.ExtractErr.reason.steps e ≤ e.depth + 1 :=
   @Feijoa.Extract.ExtractErr.reason_steps_le
+
+-- Issue #697: the two numbers that are compared first never hide a term that failed before.
+example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
+    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Ty 0 m)),
+    Feijoa.Extract.problem Γ t e = Feijoa.Extract.problem Δ u e' →
+    (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
+  @Feijoa.Extract.Failed.why?_inTerm
+
+example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
+    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Ty 0 m)),
+    ((err.failed tr).why? Δ u e').isSome = true →
+    (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
+  @Feijoa.Extract.Failed.why?_inTerm_of_isSome
 
 end
 
@@ -1338,6 +1354,7 @@ example :
 #print axioms Feijoa.Syntax.Tm.fold_steps_le
 #print axioms Feijoa.Syntax.Ty.renumber_steps_le
 #print axioms Feijoa.Syntax.Tm.renumber_steps_le
+#print axioms Feijoa.Syntax.Tm.shape_steps_le
 #print axioms Feijoa.Syntax.Tm.waits_steps_le
 #print axioms Feijoa.Syntax.Tm.callee?_steps_le
 #print axioms Feijoa.Syntax.Tm.args_steps_le
@@ -1347,6 +1364,8 @@ example :
 #print axioms Feijoa.Syntax.Ctx.lookupFastAux_steps_le
 #print axioms Feijoa.Extract.usedFrom_steps_le
 #print axioms Feijoa.Extract.ExtractErr.reason_steps_le
+#print axioms Feijoa.Extract.Failed.why?_inTerm
+#print axioms Feijoa.Extract.Failed.why?_inTerm_of_isSome
 #print axioms Feijoa.Frontend.Surface.zonk_ok_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked

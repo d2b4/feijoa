@@ -91,9 +91,9 @@ end
 /-- The free variables, as the binary digits of a number. -/
 def freeVars : Fold := { var := fun k x => if x < k then 0 else 1 <<< (x - k), tag := fun _ => 0, add := (· ||| ·) }
 
-/-- A hash, where `ρ x` is the number of the free variable `x`. It leaves out levels and dimensions. -/
-def hash (ρ : Nat → Nat) : Fold :=
-  { var := fun k x => if x < k then 2 * x else 2 * ρ (x - k) + 1
+/-- A hash. It leaves out levels, dimensions and which free variable is used. -/
+def hash : Fold :=
+  { var := fun k x => if x < k then 2 * x else 1
     tag := fun c => c % 2147483647
     add := fun a b => (a * 1000003 + b + 1) % 2147483647 }
 
@@ -198,25 +198,37 @@ def problem {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) :
   { n := vars.length, Γ := vars.map fun x => (Γ.lookupFast x).renumber ρ 0, t := t.renumber ρ 0,
     expected := expected.map (·.renumber ρ 0) }
 
-/-- A hash of the `Problem`, computed without building it. -/
-def problemHash {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) : Nat :=
-  let vars := usedVars Γ t expected
-  let h := hash fun x => placeIn x vars
-  vars.foldl (fun a x => h.add a ((Γ.lookupFast x).fold h 0))
-    (h.add (t.fold h 0) ((expected.map fun A => A.fold h 0 + 1).getD 0))
+/-- A hash of the term and the expected type. Equal `Problem`s have equal keys. The types of the variables are left out,
+    because reading them took a third of the time where many variables are in scope (#697). `Failed.why?_inTerm` proves
+    that this and `shapeDigit` hide no term. -/
+def problemKey {n : Nat} (t : Tm 0 n) (expected : Option (Ty 0 n)) : Nat :=
+  hash.add (t.fold hash 0) ((expected.map fun A => A.fold hash 0 + 1).getD 0)
 
-/-- A term that could not be translated, and where. It is found by the hash of its `Problem`. The `Problem` itself is
-    computed only when the hashes agree, because it has a copy of each part that the term shares. -/
+/-- A number for the head of a call and the kinds of its arguments. It reads one path of the term, and is the same for
+    equal `Problem`s. -/
+def _root_.Feijoa.Syntax.Tm.shape {d n : Nat} : Tm d n → Nat
+  | .const c _ => 64 * c + 63
+  | .app f u => (f.shape * 1000003 + u.ctorIdx + 1) % 2147483647
+  | .unOp op t => (t.shape * 1000003 + op.ctorIdx + 64) % 2147483647
+  | .ann t _ => (t.shape * 1000003 + 128) % 2147483647
+  | t => t.ctorIdx
+
+/-- The binary digit for a term in `Failed.shapes`. -/
+def shapeDigit {n : Nat} (t : Tm 0 n) (expected : Option (Ty 0 n)) : Nat :=
+  (2 * t.shape + (if expected.isSome then 1 else 0)) % 1021
+
+/-- A term that could not be translated, and where. It is found by its `problemKey`. The `Problem` itself is computed only
+    when the keys agree, because it has a copy of each part that the term shares. -/
 structure FailedTerm where
   n : Nat
   Γ : Ctx 0 n
   t : Tm 0 n
   expected : Option (Ty 0 n)
   why : Reason
-  hash : Nat
+  key : Nat
   deriving DecidableEq
 
-/-- Failed terms, in a tree that is searched by the binary digits of `hash`, the last one first. -/
+/-- Failed terms, in a tree that is searched by the binary digits of `key`, the last one first. -/
 inductive FailedTerms where
   | none
   | node (f : FailedTerm) (even odd : FailedTerms)
@@ -238,6 +250,9 @@ structure Failed where
   /-- Functions whose bodies cannot be translated. This does not depend on where the function is used. -/
   consts : List (DeclId × List Lvl × Reason) := []
   terms : FailedTerms := .none
+  /-- A binary digit for the shape of each of the terms. Most terms that are looked up have another shape, and need no
+      hash. -/
+  shapes : Nat := 0
   deriving DecidableEq
 
 /-- Structured extraction failure reasons (zero `String` in verified core). -/
@@ -339,18 +354,19 @@ def ExtractErr.inBody (tr : Trail) (c : DeclId) (ls : List Lvl) (e : ExtractErr)
 def ExtractErr.inTerm (tr : Trail) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n))
     (e : ExtractErr) : ExtractErr :=
   let failed := e.failed tr
-  let hash := problemHash Γ t expected
-  .after { failed with terms := failed.terms.add ⟨n, Γ, t, expected, e.reason, hash⟩ hash } e.core
+  let key := problemKey t expected
+  .after { failed with
+    terms := failed.terms.add ⟨n, Γ, t, expected, e.reason, key⟩ key
+    shapes := failed.shapes ||| 1 <<< shapeDigit t expected } e.core
 
 /-- Why this term failed before. -/
 def Failed.why? (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Ty 0 n)) :
     Option Reason :=
-  match failed.terms with
-  | .none => none
-  | terms =>
-      let hash := problemHash Γ t expected
-      (terms.find? (fun f => f.hash == hash && decide (problem f.Γ f.t f.expected = problem Γ t expected)) hash).map
-        (·.why)
+  if !failed.shapes.testBit (shapeDigit t expected) then none
+  else
+    let key := problemKey t expected
+    (failed.terms.find? (fun f => f.key == key && decide (problem f.Γ f.t f.expected = problem Γ t expected)) key).map
+      (·.why)
 
 /-- A second attempt `again`, after a first one failed with `e`. It is told what failed. -/
 def ExtractErr.retry {α : Type} (tr : Trail) (e : ExtractErr) (again : Trail → Except ExtractErr α) :

@@ -214,6 +214,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Syntax.Tm.fold_steps_le",
     "Feijoa.Syntax.Ty.renumber_steps_le",
     "Feijoa.Syntax.Tm.renumber_steps_le",
+    "Feijoa.Syntax.Tm.shape_steps_le",
     "Feijoa.Syntax.Tm.waits_steps_le",
     "Feijoa.Syntax.Tm.callee?_steps_le",
     "Feijoa.Syntax.Tm.args_steps_le",
@@ -223,6 +224,9 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Syntax.Ctx.lookupFastAux_steps_le",
     "Feijoa.Extract.usedFrom_steps_le",
     "Feijoa.Extract.ExtractErr.reason_steps_le",
+    # a term that the extractor could not translate is found again
+    "Feijoa.Extract.Failed.why?_inTerm",
+    "Feijoa.Extract.Failed.why?_inTerm_of_isSome",
     "Feijoa.Frontend.Surface.zonk_ok_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_body_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_retTy_zonked",
