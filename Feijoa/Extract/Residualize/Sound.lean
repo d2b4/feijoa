@@ -1911,13 +1911,13 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
             exact hVia (tmEq_com_face hSig (extCofEval0_sound hφ) ht_b) hB
         | false =>
             rw [hφ] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
-            cases hNormA : extNormTy fin normFuel S Γ.dshiftFast A with
+            cases hNormA : extNormLine fin normFuel S Γ.dshiftFast A with
             | none => rw [hNormA] at hB; cases hB
             | some A' =>
                 rw [hNormA] at hB; dsimp only at hB
                 rw [Ctx.dshiftFast_eq] at hNormA
                 have hLine : TmEq S [] Γ (.com A r r' φ t1 b1) (.com A' r r' φ t1 b1) T_b :=
-                  tmEq_com_line hSig (fun hA => (extNormTy_sound hSig hNormA hA).1) ht_b
+                  tmEq_com_line hSig (extNormLine_sound hSig hNormA) ht_b
                 have htA' : HasType S [] Γ (.com A' r r' φ t1 b1) T_b := (hLine.hasTypes hSig).2
                 cases hguard : (isRefutable0 φ && isFixedLine A' && sameFin 0 A') with
                 | true =>
