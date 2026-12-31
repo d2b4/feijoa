@@ -1,0 +1,329 @@
+-- Origin: written for Feijoa. What a look-up and a change cost in a list of entries, the map of `list_map_of`.
+--
+-- `look_c` and `alter_c` are `look` and `alter` with the steps of the extracted program. `eq` is the counted test of two
+-- keys, and `f` the counted change of a value. Both operations take a number of steps in proportion to the length of the
+-- list, and the list is no longer than the number of different keys that were put in (`length_keys`).
+
+module Programs.AssocListCost
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.ListMap
+import Numbers.NatHierarchy
+import Programs.Steps
+import Programs.Credits
+
+-- 1. The counted forms
+
+def test_c {K : U 0} (eq : K -> Nat * (K -> Nat * Bool)) (k j : K) : Nat * Bool :=
+  tick 6 (bnd (eq k) (fun (t : K -> Nat * Bool) => t j))
+
+section Counted
+variable {K V : U 0} (eq : K -> Nat * (K -> Nat * Bool))
+include V eq
+
+def look_c (k : K) (l : List (K * V)) : Nat * Option V :=
+  match l with
+  | nil => (2, none)
+  | cons h t =>
+      tick 1 (bnd (tick 3 (bnd (test_c eq k (fst h)) (fun (b : Bool) =>
+          match b return (_. Nat * Sum (Option V) (Sum Unit (Option V -> Nat * Option V))) with
+          | true => tick 3 (3, inl (some (snd h)))
+          | false => (3, inr (inl tt))
+          end))) (fun (o : Sum (Option V) (Sum Unit (Option V -> Nat * Option V))) =>
+        match o with
+        | inl v => (0, v)
+        | inr r => match r with | inl _ => look_c eq k t | inr f => bnd (look_c eq k t) (fun (v : Option V) => tick 1 (f v)) end
+        end))
+  end
+
+variable (f : Option V -> Nat * Option V)
+include f
+
+def alter_c (k : K) (l : List (K * V)) : Nat * List (K * V) :=
+  match l with
+  | nil => tick 5 (bnd (f none) (fun (o : Option V) =>
+      tick 2 (tick 2 (match o with | inl v => tick 6 (bnd (1, k) (fun (j : K) => (0, cons (j, v) nil))) | inr _ => (1, nil) end))))
+  | cons h t =>
+      tick 1 (bnd (tick 3 (bnd (test_c eq k (fst h)) (fun (b : Bool) =>
+          match b return (_. Nat * Sum (List (K * V)) (Sum Unit (List (K * V) -> Nat * List (K * V)))) with
+          | true => tick 6 (bnd (2, some (snd h)) (fun (r : Option V) => bnd (f r) (fun (o : Option V) =>
+              tick 4 (match o return (_. Nat * Sum (List (K * V)) (Sum Unit (List (K * V) -> Nat * List (K * V)))) with
+                | inl v => tick 7 (bnd (1, k) (fun (j : K) => (0, inl (cons (j, v) t))))
+                | inr _ => (2, inl t)
+                end))))
+          | false => (3, inr (inr (fun (m : List (K * V)) => (3, cons h m))))
+          end))) (fun (o : Sum (List (K * V)) (Sum Unit (List (K * V) -> Nat * List (K * V)))) =>
+        match o with
+        | inl m => (0, m)
+        | inr r =>
+            match r with
+            | inl _ => alter_c eq f k t
+            | inr g => bnd (alter_c eq f k t) (fun (m : List (K * V)) => tick 1 (g m))
+            end
+        end))
+  end
+end Counted
+
+-- 2. What they cost. A test of two keys takes at most `e` steps.
+
+section Bounds
+variable {K V : U 0} (eq : K -> Nat * (K -> Nat * Bool)) (e : Nat) (small : Pi (k j : K) -> leq (fst (test_c eq k j)) e)
+include V
+
+-- One turn of `look_c`: `T` is the test, `v` the value of the entry, and `R` what comes after it.
+def look_turn (T : Nat * Bool) (v : V) (R : Nat * Option V) : Nat * Option V :=
+  tick 1 (bnd (tick 3 (bnd T (fun (b : Bool) =>
+      match b return (_. Nat * Sum (Option V) (Sum Unit (Option V -> Nat * Option V))) with
+      | true => tick 3 (3, inl (some v))
+      | false => (3, inr (inl tt))
+      end))) (fun (o : Sum (Option V) (Sum Unit (Option V -> Nat * Option V))) =>
+    match o with
+    | inl v => (0, v)
+    | inr r => match r with | inl _ => R | inr f => bnd R (fun (v : Option V) => tick 1 (f v)) end
+    end))
+
+theorem look_turn_cost (T : Nat * Bool) (v : V) (R : Nat * Option V) (c r : Nat) (h : leq (fst T) c) (g : leq (fst R) r) :
+    leq (fst (look_turn T v R)) (add 10 (add c r)) :=
+  let sum : add 4 (add c (add 6 r)) = add 10 (add c r) := <i> add 4 (nat_add_swap c 6 r @ i) in
+  transport (fun (z : Nat) => leq (fst (look_turn T v R)) z) sum
+    (match snd T return (b. leq (fst (look_turn (fst T, b) v R)) (add 4 (add c (add 6 r)))) with
+     | true =>
+        transport (fun (z : Nat) => leq z (add 4 (add c (add 6 r)))) (sym (nat_add_zero_r (add 4 (add (fst T) 6))))
+          (leq_add_mono (fst T) c 6 (add 6 r) h tt)
+     | false =>
+        let p : add 1 (add (add 3 (add (fst T) 3)) (fst R)) = add 4 (add (fst T) (add 3 (fst R))) :=
+          <i> add 4 (nat_add_assoc (fst T) 3 (fst R) @ i) in
+        transport (fun (z : Nat) => leq z (add 4 (add c (add 6 r)))) (sym p)
+          (leq_add_mono (fst T) c (add 3 (fst R)) (add 6 r) h
+            (leq_trans (fst R) r (add 3 r) g (leq_add_l 3 r)))
+     end)
+
+include eq e small
+
+theorem look_cost (k : K) (l : List (K * V)) : leq (fst (look_c eq k l)) (add (mul (length l) (add 10 e)) 2) :=
+  match l with
+  | nil => tt
+  | cons h t =>
+      let M : Nat := mul (length t) (add 10 e) in
+      transport (fun (z : Nat) => leq (fst (look_c eq k (cons h t))) (add 10 z)) (sym (nat_add_assoc e M 2))
+        (look_turn_cost (test_c eq k (fst h)) (snd h) (look_c eq k t) e (add M 2) (small k (fst h)) (look_cost eq e small k t))
+  end
+end Bounds
+
+section Look
+variable {K V : U 0} (E : KeyEq K) (eq : K -> Nat * (K -> Nat * Bool))
+variable (right : Pi (k j : K) -> snd (test_c eq k j) = E.eqb k j)
+include V E eq right
+
+theorem look_c_right (k : K) (l : List (K * V)) : snd (look_c eq k l) = look E k l :=
+  match l with
+  | nil => <i> none
+  | cons h t =>
+      let turn : Pi (b : Bool) -> snd (look_turn (0, b) (snd h) (look_c eq k t)) = cond b (some (snd h)) (look E k t) := fun b =>
+        match b with | true => <i> some (snd h) | false => look_c_right E eq right k t end in
+      trans (turn (snd (test_c eq k (fst h)))) (<i> cond (right k (fst h) @ i) (some (snd h)) (look E k t))
+  end
+end Look
+
+-- One turn of `alter_c`: `X` is the new value for the entry `h`, if the test passes, and `R` the change of the rest.
+def alter_turn {K V : U 0} (k : K) (T : Nat * Bool) (X : Nat * Option V) (h : K * V) (t : List (K * V))
+    (R : Nat * List (K * V)) : Nat * List (K * V) :=
+  tick 1 (bnd (tick 3 (bnd T (fun (b : Bool) =>
+      match b return (_. Nat * Sum (List (K * V)) (Sum Unit (List (K * V) -> Nat * List (K * V)))) with
+      | true => tick 6 (bnd (2, some (snd h)) (fun (r : Option V) => bnd X (fun (o : Option V) =>
+          tick 4 (match o return (_. Nat * Sum (List (K * V)) (Sum Unit (List (K * V) -> Nat * List (K * V)))) with
+            | inl v => tick 7 (bnd (1, k) (fun (j : K) => (0, inl (cons (j, v) t))))
+            | inr _ => (2, inl t)
+            end))))
+      | false => (3, inr (inr (fun (m : List (K * V)) => (3, cons h m))))
+      end))) (fun (o : Sum (List (K * V)) (Sum Unit (List (K * V) -> Nat * List (K * V)))) =>
+    match o with
+    | inl m => (0, m)
+    | inr r => match r with | inl _ => R | inr g => bnd R (fun (m : List (K * V)) => tick 1 (g m)) end
+    end))
+
+section Turn
+variable {K V : U 0} (k : K) (T : Nat * Bool) (X : Nat * Option V) (h : K * V) (t : List (K * V)) (R : Nat * List (K * V))
+variable (e c r : Nat) (hT : leq (fst T) e) (hX : leq (fst X) c) (hR : leq (fst R) r) (room : leq (add 13 c) r)
+include k T X h t R e c r hT hX hR room
+
+theorem alter_turn_cost : leq (fst (alter_turn k T X h t R)) (add 11 (add e r)) :=
+  let sum : add 4 (add e (add 7 r)) = add 11 (add e r) := <i> add 4 (nat_add_swap e 7 r @ i) in
+  let last : Pi (n : Nat) -> leq n 12 -> leq (add (add 4 (add (fst T) (add 8 (add (fst X) n)))) 0) (add 4 (add e (add 7 r))) := fun n s =>
+    let A : Nat := add 8 (add (fst X) n) in
+    let p : leq (add (fst X) n) (add 12 c) :=
+      transport (fun (z : Nat) => leq (add (fst X) n) z) (nat_add_comm c 12) (leq_add_mono (fst X) c n 12 hX s) in
+    transport (fun (z : Nat) => leq z (add 4 (add e (add 7 r)))) (sym (nat_add_zero_r (add 4 (add (fst T) A))))
+      (leq_add_mono (fst T) e A (add 7 r) hT (leq_trans A (add 20 c) (add 7 r) p room)) in
+  transport (fun (z : Nat) => leq (fst (alter_turn k T X h t R)) z) sum
+    (match snd T return (b. leq (fst (alter_turn k (fst T, b) X h t R)) (add 4 (add e (add 7 r)))) with
+     | true =>
+        match snd X return (o. leq (fst (alter_turn k (fst T, true) (fst X, o) h t R)) (add 4 (add e (add 7 r)))) with
+        | inl v => last 12 tt
+        | inr _ => last 6 tt
+        end
+     | false =>
+        let p : add (fst T) (add 3 (add (fst R) 4)) = add (fst T) (add 7 (fst R)) := <i> add (fst T) (add 3 (nat_add_comm (fst R) 4 @ i)) in
+        let q0 : add 1 (add (add 3 (add (fst T) 3)) (add (fst R) 4)) = add 4 (add (fst T) (add 3 (add (fst R) 4))) :=
+          <i> add 4 (nat_add_assoc (fst T) 3 (add (fst R) 4) @ i) in
+        let q : add 1 (add (add 3 (add (fst T) 3)) (add (fst R) 4)) = add 4 (add (fst T) (add 7 (fst R))) :=
+          trans q0 (<i> add 4 (p @ i)) in
+        transport (fun (z : Nat) => leq z (add 4 (add e (add 7 r)))) (sym q)
+          (leq_add_mono (fst T) e (add 7 (fst R)) (add 7 r) hT hR)
+     end)
+end Turn
+
+section Change
+variable {K V : U 0} (E : KeyEq K) (eq : K -> Nat * (K -> Nat * Bool)) (f : Option V -> Nat * Option V)
+variable (right : Pi (k j : K) -> snd (test_c eq k j) = E.eqb k j)
+include V E eq f right
+
+theorem alter_c_right (k : K) (l : List (K * V)) : snd (alter_c eq f k l) = alter E k (fun r => snd (f r)) l :=
+  match l with
+  | nil => match snd (f none) return (o. snd (tick 9 (match o with
+        | inl v => tick 6 (bnd (1, k) (fun (j : K) => (0, cons (j, v) nil))) | inr _ => (1, nil) end)) = put_front E k o nil) with
+      | inl v => <i> cons (k, v) nil
+      | inr _ => <i> nil
+      end
+  | cons h t =>
+      let g : Option V -> Option V := fun r => snd (f r) in
+      let G : Bool -> List (K * V) := fun b =>
+        match b with | true => put_front E k (g (some (snd h))) t | false => cons h (alter E k g t) end in
+      let turn : Pi (b : Bool) -> snd (alter_turn k (0, b) (f (some (snd h))) h t (alter_c eq f k t)) = G b := fun b =>
+        match b with
+        | true => match snd (f (some (snd h))) return (o. snd (alter_turn k (0, true) (0, o) h t (alter_c eq f k t)) = put_front E k o t) with
+            | inl v => <i> cons (k, v) t
+            | inr _ => <i> t
+            end
+        | false => <i> cons h (alter_c_right E eq f right k t @ i)
+        end in
+      trans (turn (snd (test_c eq k (fst h)))) (<i> G (right k (fst h) @ i))
+  end
+end Change
+
+section ChangeCost
+variable {K V : U 0} (eq : K -> Nat * (K -> Nat * Bool)) (f : Option V -> Nat * Option V)
+variable (e c : Nat) (small : Pi (k j : K) -> leq (fst (test_c eq k j)) e) (quick : Pi (r : Option V) -> leq (fst (f r)) c)
+include eq f e c small quick
+
+theorem alter_cost (k : K) (l : List (K * V)) : leq (fst (alter_c eq f k l)) (add (mul (length l) (add 11 e)) (add 16 c)) :=
+  match l with
+  | nil =>
+      let F : Nat := fst (f none) in
+      let p : add 5 (add 11 F) = add 5 (add F 11) := <i> add 5 (nat_add_comm 11 F @ i) in
+      let q : add 5 (add 5 F) = add 5 (add F 5) := <i> add 5 (nat_add_comm 5 F @ i) in
+      match snd (f none) return (o. leq (add 5 (add F (fst (tick 4 (match o return (_. Nat * List (K * V)) with
+        | inl v => tick 6 (bnd (1, k) (fun (j : K) => (0, cons (j, v) nil))) | inr _ => (1, nil) end))))) (add 16 c)) with
+      | inl v => transport (fun (z : Nat) => leq z (add 16 c)) p (quick none)
+      | inr _ => transport (fun (z : Nat) => leq z (add 16 c)) q
+          (leq_trans F c (add 6 c) (quick none) (leq_add_l 6 c))
+      end
+  | cons h t =>
+      let M : Nat := mul (length t) (add 11 e) in
+      let r : Nat := add M (add 16 c) in
+      let room : leq (add 13 c) r := leq_trans (add 13 c) (add 16 c) r (leq_add_l 3 c) (leq_add_l M (add 16 c)) in
+      transport (fun (z : Nat) => leq (fst (alter_c eq f k (cons h t))) (add 11 z)) (sym (nat_add_assoc e M (add 16 c)))
+        (alter_turn_cost k (test_c eq k (fst h)) (f (some (snd h))) h t (alter_c eq f k t) e c r
+          (small k (fst h)) (quick (some (snd h))) (alter_cost eq f e c small quick k t) room)
+  end
+end ChangeCost
+
+-- 3. How long the list is
+
+def size {K V : U 0} (l : List (K * V)) : Nat := @length.{0} (K * V) l
+
+-- What the values of a list hold, when `g` says how many credits a value has.
+def credits {K V : U 0} (g : V -> Nat) (l : List (K * V)) : Nat := total add 0 (fun _ => g) l
+
+def credits_of {V : U 0} (g : V -> Nat) (r : Option V) : Nat := match r with | inl v => g v | inr _ => 0 end
+
+section Keys
+variable {K V : U 0} (E : KeyEq K)
+include V E
+
+def remove (k : K) (l : List (K * V)) : List (K * V) := alter E k (fun _ => none) l
+
+theorem length_remove (k : K) (l : List (K * V)) : leq (size l) (succ (size (remove E k l))) :=
+  match l with
+  | nil => tt
+  | cons h t =>
+      let G : Bool -> List (K * V) := fun b => match b with | true => t | false => cons h (remove E k t) end in
+      match E.eqb k (fst h) return (b. leq (size t) (size (G b))) with
+      | true => leq_refl (size t)
+      | false => length_remove E k t
+      end
+  end
+
+-- Every key of the list is in `ks`.
+def KeysIn (ks : List K) (l : List (K * V)) : U 0 := Pi (j : K) -> fresh E j l = false -> InList j ks
+
+-- Then the list has at most as many entries as `ks` has.
+theorem length_keys (ks : List K) : Pi (l : List (K * V)) -> once E l = true ->
+    KeysIn E ks l -> leq (length l) (length ks) :=
+  match ks with
+  | nil => fun l =>
+      match l return (l0. once E l0 = true -> KeysIn E nil l0 -> leq (length l0) 0) with
+      | nil => fun _ _ => tt
+      | cons h t => fun _ s => emptyRec _ (s (fst h) (<i> is_none (cond ((E.eqb_refl (fst h)) @ i) (some (snd h)) (look E (fst h) t))))
+      end
+  | cons k t => fun l o s =>
+      let m : List (K * V) := remove E k l in
+      let at_m : Pi (j : K) -> look E j m = cond (E.eqb j k) none (look E j l) := fun j => look_alter E j k (fun _ => none) l o in
+      let rest : KeysIn E t m := fun j f =>
+        by_test (E.eqb j k)
+          (fun e =>
+            let p : look E j m = none := trans (at_m j) (cond_true none (look E j l) e) in
+            let q : fresh E j m = true := <i> is_none (p @ i) in
+            emptyRec _ (true_ne_false (trans (sym q) f)))
+          (fun e =>
+            let p : look E j m = look E j l := trans (at_m j) (cond_false none (look E j l) e) in
+            let g : fresh E j m = fresh E j l := <i> is_none (p @ i) in
+            match s j (trans (sym g) f) with
+            | inl q =>
+                let same : E.eqb j j = E.eqb j k := <i> E.eqb j (sym q @ i) in
+                emptyRec _ (true_ne_false (trans (sym (E.eqb_refl j)) (trans same e)))
+            | inr r => r
+            end) in
+      leq_trans (length l) (succ (length m)) (succ (length t)) (length_remove E k l)
+        (length_keys E t m (once_alter E k (fun _ => none) l o) rest)
+  end
+
+theorem keys_put (ks : List K) (k : K) (v : V) (l : List (K * V)) (o : once E l = true) (i : InList k ks) (s : KeysIn E ks l) :
+    KeysIn E ks (alter E k (fun _ => some v) l) := fun j f =>
+  let p : look E j (alter E k (fun _ => some v) l) = cond (E.eqb j k) (some v) (look E j l) := look_alter E j k (fun _ => some v) l o in
+  by_test (E.eqb j k)
+    (fun e => transport (fun (z : K) => InList z ks) (sym (E.eqb_path j k e)) i)
+    (fun e =>
+      let q : look E j (alter E k (fun _ => some v) l) = look E j l := trans p (cond_false (some v) (look E j l) e) in
+      let g : fresh E j (alter E k (fun _ => some v) l) = fresh E j l := <i> is_none (q @ i) in
+      s j (trans (sym g) f))
+
+-- Every value of the list has the property `P`.
+def Every (P : V -> U 0) (l : List (K * V)) : U 0 := Pi (j : K) -> Pi (v : V) -> look E j l = some v -> P v
+
+theorem every_put (P : V -> U 0) (k : K) (v : V) (l : List (K * V)) (o : once E l = true) (h : P v) (s : Every E P l) :
+    Every E P (alter E k (fun _ => some v) l) := fun j w f =>
+  let p : look E j (alter E k (fun _ => some v) l) = cond (E.eqb j k) (some v) (look E j l) := look_alter E j k (fun _ => some v) l o in
+  by_test (E.eqb j k)
+    (fun e =>
+      let q : some v = some w := trans (sym (trans p (cond_true (some v) (look E j l) e))) f in
+      transport P (isinj_some q) h)
+    (fun e => s j w (trans (sym (trans p (cond_false (some v) (look E j l) e))) f))
+
+theorem credits_split (g : V -> Nat) (k : K) (l : List (K * V)) :
+    credits g l = add (credits_of g (look E k l)) (credits g (remove E k l)) :=
+  total_split E add 0 (fun _ => g) k l
+
+-- A new value for `k` changes nothing else.
+theorem credits_put (g : V -> Nat) (k : K) (v : V) (l : List (K * V)) (o : once E l = true) :
+    credits g (alter E k (fun _ => some v) l) = add (g v) (credits g (remove E k l)) :=
+  map_total_alter (list_map_of E) add 0 (fun _ => g) k (fun _ => some v) (l, o)
+end Keys

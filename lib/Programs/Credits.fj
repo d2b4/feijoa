@@ -1,0 +1,54 @@
+-- Origin: written for Feijoa. Proofs of cost in small steps, with credits.
+--
+-- `Costs m p Q` says that a counted program `m` can be paid with `p` credits, one for each step, and that `Q a`
+-- of them are left when its result is `a`. What is left pays for what comes next, or stays with a data structure
+-- until a later operation needs it. That is the potential method, in the form of time credits.
+--
+-- There is a rule for each way in which `feijoa extract --steps-module` puts a counted program together, so a
+-- proof follows the program.
+
+module Programs.Credits
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Programs.Steps
+
+def Costs {A : U 0} (m : Nat * A) (p : Nat) (Q : A -> Nat) : U 0 := leq (add (fst m) (Q (snd m))) p
+
+section Rules
+variable {A : U 0} (Q : A -> Nat)
+include Q
+
+-- A result after `n` steps.
+theorem costs_done (n : Nat) (a : A) (p : Nat) (h : leq (Q a) p) : Costs (n, a) (add n p) Q :=
+  leq_add_mono_l n (Q a) p h
+
+theorem costs_tick (n : Nat) (m : Nat * A) (p : Nat) (h : Costs m p Q) : Costs (tick n m) (add n p) Q :=
+  transport (fun (z : Nat) => leq z (add n p)) (sym (nat_add_assoc n (fst m) (Q (snd m))))
+    (leq_add_mono_l n (add (fst m) (Q (snd m))) p h)
+
+theorem costs_more (m : Nat * A) (p q : Nat) (h : Costs m p Q) (l : leq p q) : Costs m q Q :=
+  leq_trans (add (fst m) (Q (snd m))) p q h l
+
+-- The first part leaves what the second one needs.
+theorem costs_bnd {B : U 0} (m : Nat * B) (k : B -> Nat * A) (p : Nat) (R : B -> Nat)
+    (h : Costs m p R) (g : Costs (k (snd m)) (R (snd m)) Q) : Costs (bnd m k) p Q :=
+  let x : Nat * A := k (snd m) in
+  transport (fun (z : Nat) => leq z p) (sym (nat_add_assoc (fst m) (fst x) (Q (snd x))))
+    (leq_trans (add (fst m) (add (fst x) (Q (snd x)))) (add (fst m) (R (snd m))) p
+      (leq_add_mono_l (fst m) (add (fst x) (Q (snd x))) (R (snd m)) g) h)
+
+-- A program of at most `c` steps, whatever has to be left.
+theorem costs_upto (m : Nat * A) (c : Nat) (h : leq (fst m) c) : Costs m (add c (Q (snd m))) Q :=
+  leq_add_mono_r (fst m) c (Q (snd m)) h
+end Rules
+
+-- `r` credits that a program does not touch.
+theorem costs_frame {A : U 0} (r : Nat) (m : Nat * A) (p : Nat) (Q : A -> Nat) (h : Costs m p Q) :
+    Costs m (add r p) (fun a => add r (Q a)) :=
+  transport (fun (z : Nat) => leq z (add r p)) (nat_add_swap r (fst m) (Q (snd m)))
+    (leq_add_mono_l r (add (fst m) (Q (snd m))) p h)
+
+-- When nothing has to be left, the credits bound the steps.
+theorem steps_leq {A : U 0} (m : Nat * A) (p : Nat) (Q : A -> Nat) (h : Costs m p Q) : leq (fst m) p :=
+  leq_trans (fst m) (add (fst m) (Q (snd m))) p (leq_add_r (fst m) (Q (snd m))) h
