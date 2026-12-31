@@ -101,7 +101,7 @@ Surface syntax, flags, exit codes and JSON change only as the [compatibility pol
 
 ### Checker efficiency
 
-The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and sets no number. Here the goal is that checking time grows in step with the input. Five mechanisms guard this:
+The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and sets no number. Here the goal is that checking time grows in step with the input. Six mechanisms guard this:
 
 | Mechanism | What it catches | What it cannot see |
 | --- | --- | --- |
@@ -110,6 +110,7 @@ The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and s
 | Compiled-code audit and call-by-value gate ([ADR-24](../decisions/adr-24-cbv-trap-gate.md)) | Known slow constants, and arguments evaluated when they are not needed | Algorithmic growth |
 | Library gate budget of 600 s | A severalfold slowdown of the whole library | Anything smaller |
 | Limit of 30 s on ten numbers that come out of loops ([`ClosedNumbers.fj`](../../examples/surface/ClosedNumbers.fj), checked in `tests/boundaries.sh`) | A slowdown of about eight times in computing winding numbers, univalence included, since the check takes about 4 s | Anything smaller, and other computations with paths |
+| Limit of 20 s on products, powers, differences, quotients and a greatest common divisor of large numbers (`tests/boundaries.sh`, `[#594]`) | A return to one step for each unit of a number | Comparisons, which still take one ([#595](https://github.com/d2b4/feijoa/issues/595)), and smaller slowdowns |
 
 The step-count proofs that once covered part of the checker were retired on 2026-12-19. ADR-25 records what that gave up.
 
@@ -124,13 +125,14 @@ Most other forms measured grew about linearly or quadratically.
 
 ### Speed of extracted programs
 
-Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md) and not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the sponsor's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates are on nine programs over large numbers, on reading and printing one, on a merge, and on the memory of a search and a count, below.
+Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md) and not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the sponsor's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates are on nine programs over large numbers, on reading and printing one, on a merge, on four programs over finite maps, and on the memory of a search and a count, below.
 
-Four facts matter to a user:
+Five facts matter to a user:
 
 - **Library `Nat` arithmetic is binary where the extractor recognizes it** (#568). Addition, multiplication, subtraction, minimum, comparison, division with remainder, greatest common divisor and powers take time that depends on the number of digits, not on the value (#568, #586). Some other recursions take time in proportion to the value ([which ones](extraction.md#folds-over-nat-568)). `tests/extraction.sh` runs nine programs over the library's `Nat` on large numbers, each in 4 GB of address space and within 60 s. By counting, most of them would never end.
 - **A recursion stops where its step needs no more** (#592, #599), as it does in an ordinary program ([how](extraction.md#folds-that-stop-early-592-599)). `tests/extraction.sh` gives a merge of two lists of 100,000 items 20 s, and it takes 0.15 s. Before, two lists of 100 would never have ended. It also gives a search and a count over 20 million numbers 150 MB each.
 - **Long numbers are read and printed fast** (#586): a number of 477,122 digits in well under a second. The same test gives this 20 s.
+- **Finite maps** (#649): writing and finding a million entries takes 0.6 to 1.6 s on three machines, 2 to 5 times as long as with Lean's `Std.HashMap` ([times](../experiments/m12-10-finite-maps.md#times)). `tests/extraction.sh` gives each of four programs with 100,000 entries 20 s, and each needs about 0.2 s or less.
 - **`leanc` does not optimize unless told to.** Adding `-O3` made the longer programs 6 to 16 times faster. The [recipe](../testing.md#3-standalone-compilation--native-verification-recipe) now says so.
 
 ## Engineering

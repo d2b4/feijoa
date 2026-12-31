@@ -17,10 +17,12 @@ FEIJOA_CACHE says what this machine may do. AWS enforces the same limits:
 A request is signed when AWS credentials are in the environment. A Claude session has only placeholders
 there, and the network proxy signs again.
 
-DANBLICK_STORAGE_API_URL is for a worker whose proxy cannot sign, such as an Antigravity session. This then
-asks that API, which the owner runs, for a link to each file. The links can add files
-to the workers' area but not replace them. DANBLICK_STORAGE_API_TOKEN is sent to the API as the token. In a
-session it holds only a placeholder, which the proxy replaces with the real token.
+A variable whose name ends in STORAGE_API_URL is for a worker whose proxy cannot sign, such as an Antigravity
+session. This then asks that API, which the owner runs, for a link to each file. The links can add files to the
+workers' area but not replace them. The variable with the same name but TOKEN for URL is sent to the API as the
+token. In a session it holds only a placeholder, which the proxy replaces with the real token. How the two names
+begin is up to the environment, because other tools of its owner read them too. If two variables hold an
+address, the command stops.
 
 FEIJOA_CACHE_URL names another S3-style server, for tests.
 
@@ -76,6 +78,26 @@ OTHERS = set(
     "analyze-profile aquery canonicalize-flags clean config cquery dump fetch help info license"
     " mobile-install mod print_action query shutdown sync vendor version".split()
 )
+
+
+def storage_api(env):
+    """The address of the storage API and its token, both "" if no variable holds an address.
+
+    The two variables have the same name up to URL and TOKEN, so that a token goes only to the address that
+    it was set for.
+    """
+    names = [name for name in sorted(env) if name.endswith("STORAGE_API_URL") and env[name].strip()]
+    if not names:
+        return "", ""
+    if len(names) > 1:
+        raise ValueError(f"{', '.join(names)} are all set, so it is not clear which storage API to use")
+    api = env[names[0]].strip().rstrip("/")
+    # Requests to it carry the token, so never send them in the clear.
+    parts = urllib.parse.urlsplit(api)
+    local = (parts.scheme, parts.hostname) == ("http", "127.0.0.1")
+    if not (local or parts.scheme == "https" and parts.hostname):
+        raise ValueError(f"{names[0]} must start with https://")
+    return api, env.get(names[0].removesuffix("URL") + "TOKEN", "").strip()
 
 
 def sign(method, host, path, headers, env, now=None):
@@ -214,12 +236,11 @@ class Store:
     """An S3-style server. Each thread keeps one connection to it.
 
     A `link` is the query and headers for one request, from the storage API at `api`. Without that API
-    there are no links, and requests are signed here or by the proxy.
+    there are no links, and requests are signed here or by the proxy. That API gets `token`.
     """
 
-    def __init__(self, url, env, api=None):
+    def __init__(self, url, env, api=None, token=""):
         self.url = urllib.parse.urlsplit(url)
-        token = env.get("DANBLICK_STORAGE_API_TOKEN", "").strip()
         self.downloads = Links(f"{api}/cache/download-urls", token, "reading", download_link) if api else None
         self.uploads = Links(f"{api}/cache/upload-urls", token, "writing", upload_link) if api else None
         self.env = env
@@ -483,14 +504,12 @@ def main(command, env=os.environ):
     child = {name: value for name, value in env.items() if name != "FEIJOA_CACHE"}
     if with_flags(command, ["x"]) == command:  # such as `bazel info`, which uses no cache
         return subprocess.call(command, env=child)
-    api = env.get("DANBLICK_STORAGE_API_URL", "").strip().rstrip("/")
-    # These requests carry a token, so never send them in the clear.
-    parts = urllib.parse.urlsplit(api)
-    local = (parts.scheme, parts.hostname) == ("http", "127.0.0.1")
-    if api and not (local or parts.scheme == "https" and parts.hostname):
-        print("DANBLICK_STORAGE_API_URL must start with https://", file=sys.stderr)
+    try:
+        api, token = storage_api(env)
+    except ValueError as error:
+        print(error, file=sys.stderr)
         return 2
-    store = Store(env.get("FEIJOA_CACHE_URL", LINKED_URL if api else URL), env, api)
+    store = Store(env.get("FEIJOA_CACHE_URL", LINKED_URL if api else URL), env, api, token)
     with Server(("127.0.0.1", 0), handler(store, read, write)) as server:
         threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
         try:

@@ -1,0 +1,262 @@
+module MapExamples.Ledger
+-- A client of finite maps: accounts with balances, and transfers between them. A transfer that the payer
+-- cannot fund is refused. The balances are those of a specification on plain functions, and their sum
+-- never changes, for any map and any keys. It was written by an agent that had not designed the interface,
+-- and then shortened with the lemmas that it had missed there.
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Foundations.Naturals
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Numbers.NatHierarchy
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.HashMap
+
+-- 1. The program
+
+-- (payer, (payee, amount))
+def Move (K : U 0) : U 0 := K * (K * Nat)
+
+section Program
+variable {K : U 0} {E : KeyEq K} (D : FiniteMap E)
+include D
+
+-- An account that is not in the map holds nothing.
+def balance (k : K) (m : D.Map Nat) : Nat := find_or D 0 k m
+
+def adjust (k : K) (f : Nat -> Nat) (m : D.Map Nat) : D.Map Nat :=
+  update_or D 0 k f m
+
+def transfer (t : Move K) (m : D.Map Nat) : D.Map Nat :=
+  match nat_leqb (snd (snd t)) (balance D (fst t) m) with
+  | true => adjust D (fst (snd t)) (fun v => add (snd (snd t)) v)
+               (adjust D (fst t) (fun v => sub v (snd (snd t))) m)
+  | false => m
+  end
+
+def run (ts : List (Move K)) : D.Map Nat -> D.Map Nat :=
+  match ts with
+  | nil => fun m => m
+  | cons t s => fun m => run D s (transfer D t m)
+  end
+
+def deposits (xs : List (K * Nat)) : D.Map Nat -> D.Map Nat :=
+  match xs with
+  | nil => fun m => m
+  | cons x s => fun m => deposits D s (adjust D (fst x) (fun v => add (snd x) v) m)
+  end
+
+def ledger (xs : List (K * Nat)) (ts : List (Move K)) : List (K * Nat) :=
+  D.entries Nat (run D ts (deposits D xs (D.empty Nat)))
+end Program
+
+def ledger_nat (xs : List (Nat * Nat)) (ts : List (Nat * (Nat * Nat))) : List (Nat * Nat) :=
+  ledger (hash_map nat_keys nat_hash) xs ts
+
+-- 2. The specification, on functions from accounts to balances
+
+section Spec
+variable {K : U 0} (E : KeyEq K)
+include E
+
+-- A transfer that the payer cannot fund, or from an account to itself, changes nothing.
+def step (t : Move K) (b : K -> Nat) : K -> Nat := fun k =>
+  match nat_leqb (snd (snd t)) (b (fst t)) with
+  | true =>
+      cond (E.eqb (fst t) (fst (snd t))) (b k)
+        (cond (E.eqb k (fst t)) (sub (b k) (snd (snd t)))
+          (cond (E.eqb k (fst (snd t))) (add (snd (snd t)) (b k)) (b k)))
+  | false => b k
+  end
+
+def steps (ts : List (Move K)) : (K -> Nat) -> K -> Nat :=
+  match ts with
+  | nil => fun b => b
+  | cons t s => fun b => steps E s (step E t b)
+  end
+
+def opening (xs : List (K * Nat)) : (K -> Nat) -> K -> Nat :=
+  match xs with
+  | nil => fun b => b
+  | cons x s => fun b => opening E s (fun k => cond (E.eqb k (fst x)) (add (snd x) (b k)) (b k))
+  end
+end Spec
+
+-- The sum of the balances in a list of entries, and in a map.
+def sum_of {K : U 0} (l : List (K * Nat)) : Nat := total add 0 (fun _ v => v) l
+
+def worth {K : U 0} {E : KeyEq K} (D : FiniteMap E) (m : D.Map Nat) : Nat :=
+  map_total D add 0 (fun _ v => v) m
+
+-- 3. Balances
+
+-- Paying out and in, one after the other, is what `step` says in one go.
+theorem out_then_in {K : U 0} (E : KeyEq K) (p q k : K) (a : Nat) (b : K -> Nat) (h : leq a (b p)) :
+    cond (E.eqb k q) (add a (cond (E.eqb k p) (sub (b k) a) (b k))) (cond (E.eqb k p) (sub (b k) a) (b k))
+      = cond (E.eqb p q) (b k) (cond (E.eqb k p) (sub (b k) a) (cond (E.eqb k q) (add a (b k)) (b k))) :=
+  (match E.eqb k p return (c. E.eqb k p = c ->
+      cond (E.eqb k q) (add a (cond c (sub (b k) a) (b k))) (cond c (sub (b k) a) (b k))
+        = cond (E.eqb p q) (b k) (cond c (sub (b k) a) (cond (E.eqb k q) (add a (b k)) (b k)))) with
+   | true => fun e =>
+       let x : k = p := E.eqb_path k p e in
+       trans (<i> cond (E.eqb (x @ i) q) (add a (sub (b k) a)) (sub (b k) a))
+         (match E.eqb p q return (c. cond c (add a (sub (b k) a)) (sub (b k) a) = cond c (b k) (sub (b k) a)) with
+          | true => nat_add_sub_r_cancel a (b k) (transport (fun j => leq a (b j)) (sym x) h)
+          | false => <i> sub (b k) a
+          end)
+   | false => fun e =>
+       (match E.eqb p q return (c. E.eqb p q = c ->
+           cond (E.eqb k q) (add a (b k)) (b k) = cond c (b k) (cond (E.eqb k q) (add a (b k)) (b k))) with
+        | true => fun y =>
+            let n : E.eqb k q = false := trans (<i> E.eqb k ((sym (E.eqb_path p q y)) @ i)) e in
+            <i> cond (n @ i) (add a (b k)) (b k)
+        | false => fun _ => <i> cond (E.eqb k q) (add a (b k)) (b k)
+        end) (<i> E.eqb p q)
+   end) (<i> E.eqb k p)
+
+section Balances
+variable {K : U 0} {E : KeyEq K} (D : FiniteMap E)
+include D
+
+theorem balance_adjust (j k : K) (f : Nat -> Nat) (m : D.Map Nat) :
+    balance D j (adjust D k f m) = cond (E.eqb j k) (f (balance D j m)) (balance D j m) :=
+  find_or_update D 0 j k f m
+
+theorem balance_paid (p q k : K) (a : Nat) (m : D.Map Nat) (h : leq a (balance D p m)) :
+    balance D k (adjust D q (fun v => add a v) (adjust D p (fun v => sub v a) m))
+      = cond (E.eqb p q) (balance D k m) (cond (E.eqb k p) (sub (balance D k m) a)
+          (cond (E.eqb k q) (add a (balance D k m)) (balance D k m))) :=
+  let paid : D.Map Nat := adjust D p (fun v => sub v a) m in
+  let out : balance D k paid = cond (E.eqb k p) (sub (balance D k m) a) (balance D k m) :=
+    balance_adjust D k p (fun v => sub v a) m in
+  trans (balance_adjust D k q (fun v => add a v) paid)
+    (trans (<i> cond (E.eqb k q) (add a (out @ i)) (out @ i))
+      (out_then_in E p q k a (fun j => balance D j m) h))
+
+theorem balance_transfer (t : Move K) (m : D.Map Nat) (k : K) :
+    balance D k (transfer D t m) = step E t (fun j => balance D j m) k :=
+  let p : K := fst t in
+  let q : K := fst (snd t) in
+  let a : Nat := snd (snd t) in
+  let x : Nat := balance D k m in
+  (match nat_leqb a (balance D p m) return (d. nat_leqb a (balance D p m) = d ->
+      balance D k (match d with
+          | true => adjust D q (fun v => add a v) (adjust D p (fun v => sub v a) m)
+          | false => m
+          end)
+        = match d with
+          | true => cond (E.eqb p q) x (cond (E.eqb k p) (sub x a) (cond (E.eqb k q) (add a x) x))
+          | false => x
+          end) with
+   | true => fun e => balance_paid D p q k a m (nat_leqb_leq a (balance D p m) e)
+   | false => fun _ => <i> x
+   end) (<i> nat_leqb a (balance D p m))
+
+-- A refusal returns the map itself.
+theorem transfer_refused (t : Move K) (m : D.Map Nat) (e : lt (balance D (fst t) m) (snd (snd t))) :
+    transfer D t m = m :=
+  let n : nat_leqb (snd (snd t)) (balance D (fst t) m) = false := false_of_not (fun h =>
+    lt_irrefl (balance D (fst t) m)
+      (leq_trans (succ (balance D (fst t) m)) (snd (snd t)) (balance D (fst t) m) e
+        (nat_leqb_leq (snd (snd t)) (balance D (fst t) m) h))) in
+  <i> match n @ i with
+      | true => adjust D (fst (snd t)) (fun v => add (snd (snd t)) v)
+                  (adjust D (fst t) (fun v => sub v (snd (snd t))) m)
+      | false => m
+      end
+
+theorem balance_run (ts : List (Move K)) : Pi (m : D.Map Nat) -> Pi (k : K) ->
+    balance D k (run D ts m) = steps E ts (fun j => balance D j m) k :=
+  match ts with
+  | nil => fun m k => <i> balance D k m
+  | cons t s => fun m k =>
+      trans (balance_run D s (transfer D t m) k) (<i> steps E s (fun j => (balance_transfer D t m j) @ i) k)
+  end
+
+theorem balance_deposits (xs : List (K * Nat)) : Pi (m : D.Map Nat) -> Pi (k : K) ->
+    balance D k (deposits D xs m) = opening E xs (fun j => balance D j m) k :=
+  match xs with
+  | nil => fun m k => <i> balance D k m
+  | cons x s => fun m k =>
+      let f : Nat -> Nat := fun v => add (snd x) v in
+      trans (balance_deposits D s (adjust D (fst x) f m) k)
+        (<i> opening E s (fun j => (balance_adjust D j (fst x) f m) @ i) k)
+  end
+
+-- What the returned list says about each account.
+theorem ledger_balance (xs : List (K * Nat)) (ts : List (Move K)) (k : K) :
+    value_or 0 (look E k (ledger D xs ts)) = steps E ts (opening E xs (fun _ => 0)) k :=
+  let m0 : D.Map Nat := D.empty Nat in
+  let m : D.Map Nat := deposits D xs m0 in
+  let start : Pi (j : K) -> balance D j m = opening E xs (fun _ => 0) j := fun j =>
+    trans (balance_deposits D xs m0 j) (<i> opening E xs (fun n => value_or 0 ((D.find_empty Nat n) @ i)) j) in
+  trans (<i> value_or 0 ((D.look_entries Nat k (run D ts m)) @ i))
+    (trans (balance_run D ts m k) (<i> steps E ts (fun j => (start j) @ i) k))
+
+-- 4. The sum of all balances
+
+-- What all accounts but `k` hold.
+def rest (k : K) (m : D.Map Nat) : Nat := worth D (drop D k m)
+
+theorem worth_split (k : K) (m : D.Map Nat) : worth D m = add (balance D k m) (rest D k m) :=
+  map_total_split D add 0 (fun _ v => v) k m
+
+theorem worth_adjust (k : K) (f : Nat -> Nat) (m : D.Map Nat) :
+    worth D (adjust D k f m) = add (f (balance D k m)) (rest D k m) :=
+  map_total_alter D add 0 (fun _ v => v) k (fun r => some (f (value_or 0 r))) m
+
+theorem worth_deposit (k : K) (a : Nat) (m : D.Map Nat) :
+    worth D (adjust D k (fun v => add a v) m) = add a (worth D m) :=
+  trans (worth_adjust D k (fun v => add a v) m)
+    (trans (nat_add_assoc a (balance D k m) (rest D k m)) (<i> add a ((sym (worth_split D k m)) @ i)))
+
+theorem worth_paid (p q : K) (a : Nat) (m : D.Map Nat) (h : leq a (balance D p m)) :
+    worth D (adjust D q (fun v => add a v) (adjust D p (fun v => sub v a) m)) = worth D m :=
+  trans (worth_deposit D q a (adjust D p (fun v => sub v a) m))
+    (trans (<i> add a ((worth_adjust D p (fun v => sub v a) m) @ i))
+      (trans (sym (nat_add_assoc a (sub (balance D p m) a) (rest D p m)))
+        (trans (<i> add ((nat_add_sub_r_cancel a (balance D p m) h) @ i) (rest D p m))
+          (sym (worth_split D p m)))))
+
+theorem worth_transfer (t : Move K) (m : D.Map Nat) : worth D (transfer D t m) = worth D m :=
+  let p : K := fst t in
+  let q : K := fst (snd t) in
+  let a : Nat := snd (snd t) in
+  (match nat_leqb a (balance D p m) return (d. nat_leqb a (balance D p m) = d ->
+      worth D (match d with
+          | true => adjust D q (fun v => add a v) (adjust D p (fun v => sub v a) m)
+          | false => m
+          end) = worth D m) with
+   | true => fun e => worth_paid D p q a m (nat_leqb_leq a (balance D p m) e)
+   | false => fun _ => <i> worth D m
+   end) (<i> nat_leqb a (balance D p m))
+
+theorem worth_run (ts : List (Move K)) : Pi (m : D.Map Nat) -> worth D (run D ts m) = worth D m :=
+  match ts with
+  | nil => fun m => <i> worth D m
+  | cons t s => fun m => trans (worth_run D s (transfer D t m)) (worth_transfer D t m)
+  end
+
+theorem worth_deposits (xs : List (K * Nat)) : Pi (m : D.Map Nat) ->
+    worth D (deposits D xs m) = add (sum_of xs) (worth D m) :=
+  match xs with
+  | nil => fun m => <i> worth D m
+  | cons x s => fun m =>
+      trans (worth_deposits D s (adjust D (fst x) (fun v => add (snd x) v) m))
+        (trans (<i> add (sum_of s) ((worth_deposit D (fst x) (snd x) m) @ i))
+          (trans (nat_add_swap (sum_of s) (snd x) (worth D m))
+            (sym (nat_add_assoc (snd x) (sum_of s) (worth D m)))))
+  end
+
+-- The balances that come out sum to the balances that went in.
+theorem ledger_sum (xs : List (K * Nat)) (ts : List (Move K)) : sum_of (ledger D xs ts) = sum_of xs :=
+  trans (worth_run D ts (deposits D xs (D.empty Nat)))
+    (trans (worth_deposits D xs (D.empty Nat))
+      (trans (<i> add (sum_of xs) ((map_total_empty D add 0 (fun _ v => v)) @ i))
+        (nat_add_zero_r (sum_of xs))))
+end Balances

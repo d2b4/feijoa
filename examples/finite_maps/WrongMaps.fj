@@ -1,0 +1,50 @@
+module MapExamples.WrongMaps
+-- Maps that are wrong on purpose, and the law that rejects each. A law that let one of them pass would
+-- let a client be proved correct over a map that loses its data.
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+
+section Wrong
+variable {K : U 0} {E : KeyEq K} (D : FiniteMap E) (k : K)
+include D k
+
+-- 1. A map that ignores every change. `find_alter` rejects it.
+theorem not_forgetful (h : Pi (f : Option Unit -> Option Unit) -> Pi (m : D.Map Unit) -> D.alter Unit k f m = m) :
+    Empty :=
+  let e : D.Map Unit := D.empty Unit in
+  some_ne_none (trans (sym (find_put_same D k tt e))
+    (trans (<i> D.find Unit k ((h (fun _ => some tt) e) @ i)) (D.find_empty Unit k)))
+
+-- 2. A map that forgets the other keys. `find_alter` rejects it too, if there are two keys.
+theorem not_single (j : K) (n : j = k -> Empty)
+    (h : Pi (m : D.Map Unit) -> D.find Unit j (put D k tt m) = none) : Empty :=
+  let e : D.Map Unit := put D j tt (D.empty Unit) in
+  some_ne_none (trans (sym (find_put_same D j tt (D.empty Unit)))
+    (trans (sym (find_put_other D j k tt e n)) (h e)))
+
+-- 3. A map that lists nothing. `look_entries` rejects it.
+theorem not_silent (h : Pi (m : D.Map Unit) -> D.entries Unit m = nil) : Empty :=
+  let e : D.Map Unit := put D k tt (D.empty Unit) in
+  some_ne_none (trans (sym (find_put_same D k tt (D.empty Unit)))
+    (trans (sym (D.look_entries Unit k e)) (<i> look E k ((h e) @ i))))
+end Wrong
+
+-- 4. A test for equal keys that always says no. With it, a map could answer nothing and satisfy its
+-- laws. `eqb_refl` rejects it.
+theorem not_never {K : U 0} (E : KeyEq K) (k : K) (h : Pi (j : K) -> E.eqb j k = false) : Empty :=
+  true_ne_false (trans (sym (E.eqb_refl k)) (h k))
+
+-- 5. A log that keeps the old entry when a key is written again. Every look-up is right, and a total over
+-- the entries would count the key twice. `once_entries` rejects it.
+def log_put (k v : Nat) (l : List (Nat * Nat)) : List (Nat * Nat) := cons (k, v) l
+
+theorem log_look (j k v : Nat) (l : List (Nat * Nat)) :
+    look nat_keys j (log_put k v l) = cond (nat_eqb j k) (some v) (look nat_keys j l) :=
+  <i> look nat_keys j (log_put k v l)
+
+theorem not_once : once nat_keys (log_put 3 8 (log_put 3 7 nil)) = false := <i> false

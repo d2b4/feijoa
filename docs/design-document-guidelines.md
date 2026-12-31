@@ -69,7 +69,7 @@ An ADR's fields hold these, with the last under "Revisit if". A living specifica
 
 1. **Write the proposal before you ask anyone to choose.** A question with two answers hides the alternatives that nobody has looked for. A choice that needs no document needs no proposal either: make it, and record it in a line.
 2. **Decide in the pull request that adds the proposal.** Say in the description what it decides, and add the ADR in the same pull request. The two approvals then cover the decision, and nobody is asked again. If the evidence does not settle the choice yet, say what is missing and who will supply it.
-3. **Ask the sponsor only about what is on [the sponsor's list](governance.md#what-the-sponsor-decides),** such as new spending. Quote the item, and ask once, with a link to the proposal.
+3. **Ask the sponsor only about what is on [the sponsor's list](governance.md#what-the-sponsor-decides),** such as new spending. Quote the item, and ask once, by adding an entry with a link to the proposal to the sponsor's list of open proposals. No issue or message repeats the question. That list is not public, and the sponsor's agents get it with their work.
 
 ## How to review it
 
