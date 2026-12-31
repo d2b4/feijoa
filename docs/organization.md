@@ -99,6 +99,7 @@ feijoa/
 │   ├── CostCoverage.lean      # Lists the recursive functions of `feijoa` that have no proved bound (`cost-coverage`, ADR-40)
 │   ├── FjJoin.lean            # `feijoa join` that rejects unlisted assumptions, for the Bazel build
 │   ├── FjGoals.lean           # The goal pass agrees with elaboration on one module, for the Bazel build (#414)
+│   ├── OldTypes.lean          # The kernel compares the statements of two builds of the library and the examples (docs/testing.md)
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
 │   ├── feijoa-lsp-ctl.py      # Persistent Unix-socket CLI daemon for warm sub-10 ms agent shell calls
 │   └── feijoa-mcp.py          # Zero-dependency MCP stdio server (3 tools over `feijoa lsp`)
