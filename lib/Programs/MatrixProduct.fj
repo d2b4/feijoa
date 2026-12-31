@@ -3,9 +3,10 @@
 -- `matrix_mult` of `Algebra.Matrix` takes matrices as functions on `Fin n`, and the extractor refuses such
 -- a program when a size is an input (#589). Here a matrix is the list of its rows. A row of the product
 -- is the sum of the second matrix's rows, each multiplied by the entry of the first matrix's row that
--- stands at its place, so no matrix is transposed and no entry is looked up. `rows_product_correct` says
--- that the result is the list of rows of `matrix_mult`, for all sizes and in any type with a sum and a
--- product: no law is needed, because both add in the same order.
+-- stands at its place, so no entry is looked up. `rows_product_correct` says that the result is the list of
+-- rows of `matrix_mult`, for all sizes and in any type with a sum and a product: no law is needed, because
+-- both add in the same order. How long the program takes is tested in tests/extraction.sh and not proved.
+-- docs/design/program-library.md says why a matrix is a list of rows, and why the product goes by rows.
 
 module Programs.MatrixProduct
 
@@ -195,25 +196,7 @@ section Correct
         (fun i => entries k (matrix_mult plus mult z m n k M B i)) (fun i => row_product_entries plus mult z k n (M i) B))
 end Correct
 
--- 4. How many operations an entry takes
-
--- `rows_product` works for any sum and product, so it also runs on counts, where a sum or a product of
--- two values costs one more than both. An entry of the result is then the number of operations that go
--- into it: `n` products and `n` sums. This does not count work that the program would throw away.
-def count_op : Nat -> Nat -> Nat := fun a b => succ (add a b)
-
-theorem sum_fin_count (n : Nat) : sum_fin count_op 0 n (fun _ => count_op 0 0) = mul n 2 :=
-  match n return (m. sum_fin count_op 0 m (fun _ => count_op 0 0) = mul m 2) with
-  | zero => <i> 0
-  | succ n =>
-      trans (ap (fun a => count_op a 1) (sum_fin_count n)) (ap (fun a => succ a) (nat_add_comm (mul n 2) 1))
-  end
-
-theorem rows_product_operations (m n k : Nat) :
-    rows_product count_op count_op 0 k (rows m n (fun _ _ => 0)) (rows n k (fun _ _ => 0)) =
-      rows m k (fun _ _ => mul n 2) :=
-  trans (rows_product_correct count_op count_op 0 m n k (fun _ _ => 0) (fun _ _ => 0))
-    (ap (fun a => rows m k (fun _ _ => a)) (sum_fin_count n))
+-- 4. An example
 
 theorem rows_product_example :
     rows_product add mul 0 2 (cons (cons 1 (cons 2 nil)) (cons (cons 3 (cons 4 nil)) nil))

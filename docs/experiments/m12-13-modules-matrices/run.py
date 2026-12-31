@@ -54,7 +54,8 @@ def matrix(r, n):
 
 
 here = str(HERE.relative_to(ROOT))
-for folder, module, name in [("examples/matrices", "MatrixExamples.Product", "rows"), (here, "Lookup", "lookup")]:
+for folder, module, name in [("examples/matrices", "MatrixExamples.Product", "rows"), (here, "Columns", "columns"),
+                             (here, "Lookup", "lookup")]:
     done = extract(folder, module, "product", "--output", str(TMP / f"{name}.lean"))
     if done.returncode != 0:
         raise SystemExit(done.stdout + done.stderr)
@@ -68,11 +69,16 @@ for n in (100, 200, 400):
     whole, answer = timed("rows", json.dumps([n, a, b]))
     # With no rows on the left there is nothing to multiply, so this is the time to read both matrices.
     reading, _ = timed("rows", json.dumps([n, [], a + b]))
+    by_columns, other = timed("columns", json.dumps([n, a, b]))
     start = time.perf_counter()
     expected = python_product(a, b)
     python = time.perf_counter() - start
-    print(f"{n} by {n}: {whole:.3f} s, of which reading {reading:.3f} s; the same loops in Python {python:.3f} s; "
-          f"{'equal' if answer == expected else 'DIFFERENT'}", flush=True)
+    print(f"{n} by {n}: {whole:.3f} s, of which reading {reading:.3f} s; by columns {by_columns:.3f} s; "
+          f"in Python {python:.3f} s; {'equal' if answer == other == expected else 'DIFFERENT'}", flush=True)
+
+a, b = matrix(r, 800), matrix(r, 800)
+(whole, answer), (by_columns, other) = [timed(name, json.dumps([800, a, b])) for name in ("rows", "columns")]
+print(f"800 by 800: {whole:.2f} s; by columns {by_columns:.2f} s; {'equal' if answer == other else 'DIFFERENT'}", flush=True)
 
 print("Looking up each entry in the lists, one run each:")
 for n in (50, 100, 200):

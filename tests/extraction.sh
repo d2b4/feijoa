@@ -3448,7 +3448,7 @@ for _ in range(40):
 check(100000, 100000, 10 ** 9, 10 ** 5)
 PY
 
-echo "  -> The product of two matrices in lib/Programs agrees with Python, and its time grows no faster than it should (#691)"
+echo "  -> The product of two matrices in lib/Programs agrees with Python, and stays under its time limit (#691)"
 # Reads lib/.
 run_cmds_parallel "'$feijoa_bin' extract --root lib --root examples/matrices examples/matrices/Product.fj --entry MatrixExamples.Product.product --output '$scratch/product.lean'"
 compile_native_parallel "$scratch" product:product.lean

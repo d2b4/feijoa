@@ -206,6 +206,39 @@ Maps that keep their keys in order are the second data structure ([`M12.12`](../
 
 **Timing found what the proofs could not.** The first version was proved right and balanced, and two of its operations read the whole map once they were extracted. The [rule above](#rules-for-programs-that-run) about conditions inside other expressions comes from it.
 
+## Matrices are lists of rows
+
+A program holds a matrix as the list of its rows, `List (List A)`, and [`rows_product`](../../lib/Programs/MatrixProduct.fj) multiplies two. This is one concrete type, and not an interface with laws as for maps.
+
+**Why no interface yet.** An interface pays when a client may want another implementation. The extractor has lists and no arrays, and no other way that we timed is faster for large matrices ([below](#why-the-product-goes-by-rows)). So one implementation is expected for now, and then [one concrete type with lemmas](#alternatives) is the better choice. The model is there already: `rows_product_correct` says that the program computes `matrix_mult`, whose matrices are functions, so a client reasons with the laws of `Algebra.Matrix` and not about lists.
+
+**What this gives up:**
+
+- A client that names lists of rows must change if a later program holds matrices in arrays, or keeps only the entries that are not zero.
+- The type does not say that all rows have the same length. `rows_product_correct` speaks of lists that come from a matrix. For others, the program stops at the end of the shorter list and says nothing.
+
+**What would change it:** arrays in the extractor, or a client with sparse matrices. Then the operations and their laws become a structure, with matrices as functions for the model, and this program is its simplest implementation.
+
+**What others do:**
+
+- [LAProof](../bibliography.md#kellison-et-al-2023), a Rocq library about the rounding errors of linear algebra programs, holds a matrix as a list of rows too, and connects its operations to MathComp's matrices by proofs. It gives the reason that we have: lists stand between the concrete types that programs use and the abstract ones that suit proofs of general properties.
+- CoqEAL also holds a matrix as a list of rows. It multiplies by transposing the second matrix and folding each row with each column, and proves that this agrees with MathComp's product. Coq-HoTT's matrices are lists whose length is part of the type, and its product looks each entry up. We know both from [a review of this change](https://github.com/d2b4/feijoa/pull/699#pullrequestreview-6573729859), which read their source files, and have not read them ourselves.
+
+### Why the product goes by rows
+
+CoqEAL's way is by columns, and so we timed it as well, extracted in the same way ([Columns.fj](../experiments/m12-13-modules-matrices/Columns.fj)). It is a little faster for small matrices and slower for large ones:
+
+| Two matrices of | By rows | By columns |
+| --- | ---: | ---: |
+| 100 by 100 | 0.014 s | 0.012 s |
+| 200 by 200 | 0.066 s | 0.057 s |
+| 400 by 400 | 0.430 s | 0.507 s |
+| 800 by 800 | 3.12 s | 4.38 s |
+
+These are times of native programs compiled with `-O3`, reading the input included, the best of three runs on a cloud machine ([run.py](../experiments/m12-13-modules-matrices/run.py)). Two programs written by hand in Lean change places between 200 and 400 as well. We have not looked for the reason. Looking each entry up is far slower: 5.7 s at 200 by 200.
+
+**Its cost is not proved.** How many steps the program takes is a question for [ADR-33](../decisions/adr-33-program-cost.md), whose counting is not built yet. `tests/extraction.sh` puts a limit on its time.
+
 ## What is open
 
 - **Does the order hold?** If authors of three real programs name other obstacles, follow them. A second reader who sorts the 43 modules differently would also change it.

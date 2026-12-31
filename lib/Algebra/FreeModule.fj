@@ -63,18 +63,14 @@ section Kronecker
   def kronecker (n : Nat) (i j : Fin n) : R :=
     match decidablepaths_fin n i j with | inl _ => o | inr _ => z end
 
-  -- The delta as a function of the decision, to name in a motive (d2b4/feijoa#647).
-  def kronecker_dec (n : Nat) (i j : Fin n) (d : Decidable.{0} (i = j)) : R :=
-    match d with | inl _ => o | inr _ => z end
-
   theorem kronecker_refl (n : Nat) (i : Fin n) : kronecker z o n i i = o :=
-    match decidablepaths_fin n i i return (d. kronecker_dec z o n i i d = o) with
+    match decidablepaths_fin n i i return (d. match d with | inl _ => o | inr _ => z end = o) with
     | inl p => <t> o
     | inr q => emptyRec _ (q (<t> i))
     end
 
   theorem kronecker_neq (n : Nat) (i j : Fin n) (q : i = j -> Empty) : kronecker z o n i j = z :=
-    match decidablepaths_fin n i j return (d. kronecker_dec z o n i j d = z) with
+    match decidablepaths_fin n i j return (d. match d with | inl _ => o | inr _ => z end = z) with
     | inl p => emptyRec _ (q p)
     | inr q_prime => <t> z
     end
