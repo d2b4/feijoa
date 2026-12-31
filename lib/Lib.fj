@@ -208,3 +208,4 @@ import Analysis.MeanValue
 import Analysis.TaylorPoly
 import Analysis.CauchyProduct
 import Analysis.RatioTest
+import Analysis.Radius
