@@ -80,7 +80,6 @@ These follow from how extraction works at `1322fb8`, and each can go when its ca
 - Name a slow value with `let` when you use it more than once. It is then [computed once](extraction.md#arguments-computed-once-593).
 - Do not call a recursive result in a branch that may not need it without delaying it, by making it a function of a dummy argument.
 - Do not use a recursive result under a condition inside another expression, such as `match (match b with | true => rec t | false => none end) with …` or `f (cond b (rec t) x)`. The compiled recursion then [visits the whole list](https://github.com/d2b4/feijoa/issues/684), also where the source stops early. Put the condition on the outside, or write a loop that carries its answer along. Time each operation on a large structure, because no proof shows this.
-- Give a loop its step as an argument, `run_with (step : A -> S -> S * B)`, and do not take it from a structure inside the loop. A `let` whose value comes through a structure with a type parameter is [computed at each use](https://github.com/d2b4/feijoa/issues/711).
 - Do not transport between implementations in a program. The extractor refuses most of these.
 
 ### What this does not promise

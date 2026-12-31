@@ -70,8 +70,8 @@ CASES = [
     (NUMBERS, "Surface.Primes.gcd", fibonacci, 50, 1, 90),
     # Looking up each entry of a list of rows by its position would take the fourth power (#691).
     (MATRICES, "MatrixExamples.Product.product", matrices, 5, 3, 32),
-    # Services on bytes (#715). A step that is computed once for each part of its result takes twice the steps
-    # (#711). A queue of n times that is turned round to look at the first one takes the second power.
+    # Services on bytes (#715). A queue of n times that is turned round to look at the first one takes the second
+    # power.
     (SERVICES, "ServiceExamples.Runs.day_tree", lambda n: [n], 25, 1, 19500),
     (SERVICES, "ServiceExamples.Runs.ticks_tree", lambda n: [n, n, n], 50, 1, 3000),
     # Each would take far more steps if a value named with `let` were computed again at each use (#593).
