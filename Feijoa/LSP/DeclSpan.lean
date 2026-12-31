@@ -215,11 +215,11 @@ theorem checkModDecls_eraseSpans {fuel : Nat} {curMod : ModName} {impMods : List
 
 /-! ## 3. Validation -/
 
-theorem checkSurfaceDeclMatches_respan {fuel : Nat} {env : SurfaceMetaEnv} {curMod : ModName}
+theorem checkSurfaceDeclMatches_respan {env : SurfaceMetaEnv} {curMod : ModName}
     {ss : List SurfaceImportSpec} {d1 d2 : SurfaceDecl} {sd1 sd2 : CoreDecl}
     (hDecl : d1.eraseSpan = d2.eraseSpan) (hSd : eraseCoreDeclSpan sd1 = eraseCoreDeclSpan sd2)
-    (h : checkSurfaceDeclMatches fuel env curMod ss d1 sd1 = .ok ()) :
-    checkSurfaceDeclMatches fuel env curMod ss d2 sd2 = .ok () := by
+    (h : checkSurfaceDeclMatches env curMod ss d1 sd1 = .ok ()) :
+    checkSurfaceDeclMatches env curMod ss d2 sd2 = .ok () := by
   have h2 := checkSurfaceDeclMatches_congr rfl hDecl h
   cases sd1 with | mk sp1 k nm lps ty body =>
   cases sd2 with | mk sp2 k2 nm2 lps2 ty2 body2 =>
@@ -228,12 +228,12 @@ theorem checkSurfaceDeclMatches_respan {fuel : Nat} {env : SurfaceMetaEnv} {curM
   exact h2
 
 /-- **Validation ignores declaration spans (issue #439).** -/
-theorem checkSurfaceDeclsMatches_eraseSpans {fuel : Nat} {curMod : ModName} {ss : List SurfaceImportSpec} :
+theorem checkSurfaceDeclsMatches_eraseSpans {curMod : ModName} {ss : List SurfaceImportSpec} :
     ∀ {env envEnd : SurfaceMetaEnv} {ds1 ds2 : List SurfaceDecl} {sds1 sds2 : List CoreDecl},
       ds1.map SurfaceDecl.eraseSpan = ds2.map SurfaceDecl.eraseSpan →
       sds1.map eraseCoreDeclSpan = sds2.map eraseCoreDeclSpan →
-      checkSurfaceDeclsMatches fuel curMod ss env ds1 sds1 = .ok envEnd →
-      checkSurfaceDeclsMatches fuel curMod ss env ds2 sds2 = .ok envEnd
+      checkSurfaceDeclsMatches curMod ss env ds1 sds1 = .ok envEnd →
+      checkSurfaceDeclsMatches curMod ss env ds2 sds2 = .ok envEnd
   | _, _, [], [], [], [], _, _, h => h
   | _, _, [], _ :: _, _, _, hDs, _, _ => by cases hDs
   | _, _, _ :: _, [], _, _, hDs, _, _ => by cases hDs

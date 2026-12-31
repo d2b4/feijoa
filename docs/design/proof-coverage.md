@@ -137,9 +137,9 @@ Modules: `Feijoa.Frontend.Surface.Validate`
 
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
-| Right | Partly | `Frontend.Surface.checkSurfaceModsMatches_sound`, `Frontend.Surface.Numbered.check_sound`, `Frontend.Surface.Numbered.var_only_binder` | `FeijoaTests/Surface/Hygiene.lean` | The relation leaves some inferred terms free ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#235](https://github.com/d2b4/feijoa/issues/235)) |
-| Accepts | Partly | `Frontend.Surface.Numbered.check_complete`, `Frontend.Surface.Numbered.checkBody_complete` | `FeijoaTests/Surface/Numbered.lean` | It finds every match that the relation has, with enough fuel ([#613](https://github.com/d2b4/feijoa/issues/613)). The relation leaves out some correct bodies ([#236](https://github.com/d2b4/feijoa/issues/236)) |
-| Fast | Open | – | – | Doubles with each nested annotation in a refused body ([#668](https://github.com/d2b4/feijoa/issues/668)) |
+| Right | Partly | `Frontend.Surface.checkSurfaceModsMatches_sound`, `Frontend.Surface.Numbered.check_iff`, `Frontend.Surface.Numbered.var_only_binder` | `FeijoaTests/Surface/Hygiene.lean` | The relation leaves some inferred terms free ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#235](https://github.com/d2b4/feijoa/issues/235)) |
+| Accepts | Partly | `Frontend.Surface.checkSurfaceModsMatches_complete`, `Frontend.Surface.Numbered.checkBody_iff` | `FeijoaTests/Surface/Numbered.lean` | It accepts all that the relation allows, at any size. The relation leaves out some correct bodies ([#236](https://github.com/d2b4/feijoa/issues/236)) |
+| Fast | Partly | `Frontend.Surface.search_steps_le`, `Frontend.Surface.Numbered.Placed.key_steps_le`, `Frontend.Surface.SurfaceExpr.number_steps_le` | `tests/boundaries.sh` | The bound is in the number of questions that can come up. That they are few is tested and not proved ([#685](https://github.com/d2b4/feijoa/issues/685)), and so is that few answers are found under one number, on which a look-up depends (`Numbered.Placed.key`) |
 
 ### Resolver and declaration loop
 
@@ -159,7 +159,7 @@ Modules: `Feijoa.Syntax`, `Feijoa.Rules`
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Syntax.Tm.tsubst_comp`, `Syntax.Tm.tsubst_dsubst_comm`, `Syntax.Tm.beqFast_eq`, `Syntax.Lvl.leDec_iff` | `FeijoaTests/Core.lean` | – |
 | Accepts | Does not apply | – | – | These functions refuse nothing |
-| Fast | Partly | `Syntax.Tm.shiftDT_steps_le`, `Syntax.Tm.tsubstFastAt_steps_le`, `Syntax.Tm.dsubstFastAt_steps_le`, `Syntax.FastTSub.applyVar_steps_le` | `tests/boundaries.sh` | Shifting and substitution are bounded. Comparison, levels and contexts are left ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Syntax.Tm.shiftDT_steps_le`, `Syntax.Tm.tsubstFastAt_steps_le`, `Syntax.Tm.dsubstFastAt_steps_le`, `Syntax.FastTSub.applyVar_steps_le`, `Syntax.Tm.used_steps_le` | `tests/boundaries.sh` | Shifting, substitution and finding the variables of a term are bounded. Comparison, levels and contexts are left ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Faces of the cube
 
@@ -177,9 +177,9 @@ Modules: `Feijoa.Kernel.Eval`, `Feijoa.Kernel.Outcome`
 
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
-| Right | Proved | `Kernel.whnfTm_sound`, `Kernel.whnfTy_sound`, `Kernel.whnfTm_mono`, `Kernel.evalNatLit_sound` | `FeijoaTests/F4.lean` | – |
-| Accepts | Partly | `Kernel.evalNatLit_complete`, `Kernel.litAll_complete` | `tests/boundaries.sh` | Complete for arithmetic on literals. Some closed terms run out of fuel ([#635](https://github.com/d2b4/feijoa/issues/635)) or stop short ([#517](https://github.com/d2b4/feijoa/issues/517)) |
-| Fast | Open | – | `tests/boundaries.sh` | It runs the user's program, so no bound in the size of the input exists. The aim is to repeat no work ([#623](https://github.com/d2b4/feijoa/issues/623), [#636](https://github.com/d2b4/feijoa/issues/636)) |
+| Right | Proved | `Kernel.whnfTm_sound`, `Kernel.whnfTy_sound`, `Kernel.Shared.whnfTm_ok`, `Kernel.Shared.whnfTy_ok`, `Kernel.Shared.whnfTm_mono`, `Kernel.evalNatLit_sound` | `FeijoaTests/F4.lean`, `FeijoaTests/SharedEval.lean` | – |
+| Accepts | Partly | `Kernel.evalNatLit_complete`, `Kernel.litAll_complete`, `Kernel.Shared.whnfTm_of_ok` | `tests/boundaries.sh` | Complete for arithmetic on literals, and the evaluator that shares answers whatever the one that substitutes does. Some closed terms run out of fuel ([#635](https://github.com/d2b4/feijoa/issues/635)) or stop short ([#517](https://github.com/d2b4/feijoa/issues/517)) |
+| Fast | Partly | `Kernel.Shared.Env.get_steps_le`, `Kernel.Shared.Tree.find_steps_le`, `Kernel.Shared.Tree.insert_steps_le` | `tests/boundaries.sh` | It runs the user's program, so no bound in the size of the input exists. The aim is to repeat no work. An argument is stored and computed once, which is tested and not proved, and neither is a bound on a collection of the stored arguments ([#669](https://github.com/d2b4/feijoa/issues/669)). Numbers still copy ([#636](https://github.com/d2b4/feijoa/issues/636)) |
 
 ### Type checker
 
@@ -257,7 +257,7 @@ Modules: `Main`
 
 By how many defects each would have ruled out, for its cost:
 
-1. **The matcher:** a search that compares each pair of terms once, with a bound that holds for refused bodies ([#668](https://github.com/d2b4/feijoa/issues/668)).
+1. **The matcher:** a bound in the sizes of the text and the core, instead of in the number of questions ([#685](https://github.com/d2b4/feijoa/issues/685)).
 2. **The passes over `CoreIR`,** once the open work on them has landed, and the other functions that walk a tree once ([#669](https://github.com/d2b4/feijoa/issues/669)).
 3. **The comparison of types:** which equal types it finds equal ([#671](https://github.com/d2b4/feijoa/issues/671)).
 4. **The elaborator:** first the tests with rewrites that keep the meaning, then theorems for the pieces that fail ([#670](https://github.com/d2b4/feijoa/issues/670)).

@@ -203,6 +203,24 @@ theorem ite {α : Type} {p : Prop} [h : Decidable p] {a₁ b₁ : CheckOutcome �
   | isTrue hp => simp only [hp, ite_true]; exact ha
   | isFalse hp => simp only [hp, ite_false]; exact hb
 
+theorem congr {α : Type} {o : CheckOutcome α} {o₂ o₂' : Nat → CheckOutcome α} (e : ∀ F, o₂ F = o₂' F)
+    (h : OutcomeEv o o₂') : OutcomeEv o o₂ :=
+  let ⟨F, h⟩ := h; ⟨F, fun F' hF => (h F' hF).trans (e F' ▸ .refl _)⟩
+
+/-- Spend one unit of the fuel. -/
+theorem pred {α : Type} {o : CheckOutcome α} {g : Nat → CheckOutcome α}
+    (h : OutcomeEv o fun F => g (F + 1)) : OutcomeEv o g :=
+  have ⟨F, h⟩ := h
+  ⟨F + 1, fun F' hF => by
+    obtain ⟨F', rfl⟩ := Nat.exists_eq_add_of_le hF
+    have := h (F + F') (Nat.le_add_right _ _)
+    rw [show F + 1 + F' = F + F' + 1 from Nat.succ_add F F']
+    exact this⟩
+
+theorem map {α β : Type} (f : α → β) {o₁ : CheckOutcome α} {o₂ : Nat → CheckOutcome α}
+    (h : OutcomeEv o₁ o₂) : OutcomeEv (o₁.map f) fun F => (o₂ F).map f :=
+  let ⟨F, h⟩ := h; ⟨F, fun F' hF => (h F' hF).map f⟩
+
 end OutcomeEv
 
 end Feijoa.Kernel

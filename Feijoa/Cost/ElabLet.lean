@@ -47,14 +47,14 @@ private theorem ite_snd_elim {α β : Type} {c : Prop} [Decidable c] {a b : α �
     the body, on the value and, for an annotated `let`, on its type: on `.outOfFuel` the tail keeps
     the unzonked term. -/
 theorem finishLetIn_body_zonked (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
-    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) (bZ vZ : ETm)
     (hb : zonk fuel st2 body' = .ok bZ) (hv : zonk fuel st2 eVal' = .ok vZ)
     (hA : annotated = true → ∃ AZ, zonk fuel st2 A' = .ok AZ) :
-    (∃ nm, (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+    (∃ nm, (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body' bodyTy
         expected?).1 = .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit nm A' bodyTy)) eVal') ∨
     ∀ (id : Nat) (m : MetaEntry) (sol : ETm), lookupMeta st2 id = some m → m.sol = some sol →
-      (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+      (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body' bodyTy
         expected?).1.occursMeta id = false := by
   unfold finishLetIn
   refine ite_fst_elim (P := fun (t : ETm) => (∃ nm, t = .binOp .app (.binOp .ann (.lam x A' body')
@@ -78,11 +78,11 @@ theorem finishLetIn_body_zonked (fuel : Nat) (st1 st2 : ElabState) (dctx : List 
     has solved, when `zonk` succeeds on the body's type and on the value. With an expected type
     the tail returns that type unchanged. -/
 theorem finishLetIn_retTy_zonked (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
-    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A' eVal' body' bodyTy : ETm) (tZ vZ : ETm)
     (hT : zonk fuel st2 bodyTy = .ok tZ) (hv : zonk fuel st2 eVal' = .ok vZ) :
     ∀ (id : Nat) (m : MetaEntry) (sol : ETm), lookupMeta st2 id = some m → m.sol = some sol →
-      (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+      (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body' bodyTy
         none).2.occursMeta id = false := by
   intro id m sol hl hs
   have htz := zonk_ok_zonked fuel st2 bodyTy tZ hT id m sol hl hs
@@ -99,13 +99,13 @@ theorem finishLetIn_retTy_zonked (fuel : Nat) (st1 st2 : ElabState) (dctx : List
     zonked body: zonking can raise it above `.letIn`'s own `uses`, which counts the unzonked body.
     It needs `zonk` to succeed on the body, the value and, for an annotated `let`, its type. -/
 theorem finishLetIn_size_le (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
-    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) (bZ vZ AZ : ETm)
     (hb : zonk fuel st2 body' = .ok bZ) (hv : zonk fuel st2 eVal' = .ok vZ)
     (hA : annotated = true → zonk fuel st2 A' = .ok AZ) :
-    (∃ nm, (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+    (∃ nm, (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body' bodyTy
         expected?).1 = .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit nm A' bodyTy)) eVal') ∨
-    (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+    (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body' bodyTy
         expected?).1.size ≤
       bZ.size + bZ.countVar 0 * (if annotated then vZ.size + AZ.size + 1 else vZ.size) := by
   unfold finishLetIn
@@ -184,12 +184,12 @@ private theorem zk_occursMeta_false {fuel : Nat} {st : ElabState} {t0 t : ETm}
     `elabSurfaceTerm`'s `.letIn` arm), its returned term contains no solved term metavariable of `st2`
     on **both** the β-sharing branch and the zeta-expansion branch (issue #98). -/
 theorem finishLetIn_zonked_all (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
-    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A0 v0 b0 t0 A' eVal' body' bodyTy : ETm) (expected? : Option ETm)
     (hA : zonk fuel st2 A0 = .ok A') (hv : zonk fuel st2 v0 = .ok eVal')
     (hb : zonk fuel st2 b0 = .ok body') (hT : zonk fuel st2 t0 = .ok bodyTy) :
     ∀ (id : Nat) (m : MetaEntry) (sol : ETm), lookupMeta st2 id = some m → m.sol = some sol →
-      (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+      (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body' bodyTy
         expected?).1.occursMeta id = false := by
   intro id m sol hl hs
   have hA0 := zonk_ok_zonked fuel st2 A0 A' hA id m sol hl hs
@@ -220,7 +220,7 @@ private theorem letBetaAnn_size_eq (A' eVal' body' bodyTy : ETm) (x nm : Name) :
     `finishLetIn` takes the β-sharing branch and emits a term of strictly linear size
     `body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4` (issue #98). -/
 theorem finishLetIn_shares_size_eq (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
-    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) (AZ bZ tZ : ETm)
     (hA : zonk fuel st2 A' = .ok AZ)
     (hb : zonk fuel st2 body' = .ok bZ) (hT : zonk fuel st2 bodyTy = .ok tZ)
@@ -229,8 +229,8 @@ theorem finishLetIn_shares_size_eq (fuel : Nat) (st1 st2 : ElabState) (dctx : Li
     (hDep : (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
       0 bZ (some tZ)).depUse = false)
     (hSynth : (match (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
-      0 bZ (some tZ)).ty? with | some tyS => tyS.countVar 0 == 0 | none => true) = true) :
-    (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body' bodyTy
+       0 bZ (some tZ)).ty? with | some tyS => tyS.countVar 0 == 0 | none => true) = true) :
+    (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body' bodyTy
       expected?).1.size = body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 := by
   have hCountEq :
       (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ

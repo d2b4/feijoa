@@ -5,14 +5,14 @@ import Feijoa.Kernel.Eval.LitBase
 
 Fuel-bounded conversion checking for Fragment `F3`:
 - `convTy`: face-splitting + unifier-pruning type conversion normalizing through
-  `whnfTy` (decoding `El` codes and reducing `Glue` faces, handling `U l`,
+  `headTy` (decoding `El` codes and reducing `Glue` faces, handling `U l`,
   `Glue`, `El` split/neutral congruence, and `PathP` endpoints via `convTm`).
 - `convTm`: face-splitting + unifier-pruning type-directed term conversion
-  normalizing the type via `whnfTy`, with typed η for `Unit`, `Π`, `Σ`, `PathP`,
+  normalizing the type via `headTy`, with typed η for `Unit`, `Π`, `Σ`, `PathP`,
   and `Glue`, fast syntactic short-circuit, lazy transparent δ-unfolding, `split`
   case-splitting, canonical universe-code comparison at `U l`, and neutral comparison.
 - `convNeut`: bidirectional neutral comparison synthesizing (and normalizing via
-  `whnfTy`) the shared neutral type (including `papp` up to `Φ ⊢ r1 = r2`, `com`,
+  `headTy`) the shared neutral type (including `papp` up to `Φ ⊢ r1 = r2`, `com`,
   `fhcom`, and `unglue`).
 - Soundness (`convTy_sound`, `convTm_sound`, `convNeut_sound`), strictly `[propext, Quot.sound]`.
 -/
@@ -166,8 +166,8 @@ def sameFastHead {d n : Nat} : Tm d n → Tm d n → Bool
 
 def convTyDirectCore (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut : ConvNeutFn)
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A B : Ty d n) : CheckOutcome Bool :=
-  (whnfTy fuel S Φ Γ A).bind fun A' =>
-    (whnfTy fuel S Φ Γ B).bind fun B' =>
+  (headTy fuel S Φ Γ A).bind fun A' =>
+    (headTy fuel S Φ Γ B).bind fun B' =>
       if A' = B' then .ok true
       else
         match A', B' with
@@ -304,7 +304,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
       | .app f2 u2 =>
           (cneut Φ Γ f1 f2).bind fun
             | some Tf =>
-                (whnfTy fuel S Φ Γ Tf).bind fun
+                (headTy fuel S Φ Γ Tf).bind fun
                   | .pi Dom Cod =>
                       (ctm Φ Γ u1 u2 Dom).bind fun ok =>
                         if ok then .ok (some (Cod.tsubst1Fast u1)) else .ok none
@@ -316,7 +316,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
       | .fst p2 =>
           (cneut Φ Γ p1 p2).bind fun
             | some Tp =>
-                (whnfTy fuel S Φ Γ Tp).bind fun
+                (headTy fuel S Φ Γ Tp).bind fun
                   | .sigma Dom _ => .ok (some Dom)
                   | _ => .ok none
             | none => .ok none
@@ -326,7 +326,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
       | .snd p2 =>
           (cneut Φ Γ p1 p2).bind fun
             | some Tp =>
-                (whnfTy fuel S Φ Γ Tp).bind fun
+                (headTy fuel S Φ Γ Tp).bind fun
                   | .sigma _ Cod => .ok (some (Cod.tsubst1Fast (.fst p1)))
                   | _ => .ok none
             | none => .ok none
@@ -337,7 +337,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
           if entailsDec d Φ (.ceq r1 r2) then
             (cneut Φ Γ p1 p2).bind fun
               | some Tp =>
-                  (whnfTy fuel S Φ Γ Tp).bind fun
+                  (headTy fuel S Φ Γ Tp).bind fun
                     | .pathP Body _ _ => .ok (some (Body.dsubst1Fast r1))
                     | _ => .ok none
               | none => .ok none
@@ -374,7 +374,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
       | .sumRec C2 u2 v2 t2 =>
           (cneut Φ Γ t1 t2).bind fun
             | some Ts =>
-                (whnfTy fuel S Φ Γ Ts).bind fun
+                (headTy fuel S Φ Γ Ts).bind fun
                   | .sum A1 B1 =>
                       let checks :=
                         convAnd (cty Φ (.snoc Γ (.sum A1 B1)) C1 C2) fun _ =>
@@ -389,7 +389,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
       | .listRec C2 z2 c2 xs2 =>
           (cneut Φ Γ xs1 xs2).bind fun
             | some Ts =>
-                (whnfTy fuel S Φ Γ Ts).bind fun
+                (headTy fuel S Φ Γ Ts).bind fun
                   | .list A0 =>
                       let checks :=
                         convAnd (cty Φ (.snoc Γ (.list A0)) C1 C2) fun _ =>
@@ -415,7 +415,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
       | .truncRec C2 f2 sq2 x2 =>
           (cneut Φ Γ x1 x2).bind fun
             | some Ts =>
-                (whnfTy fuel S Φ Γ Ts).bind fun
+                (headTy fuel S Φ Γ Ts).bind fun
                   | .trunc A0 =>
                       let checks :=
                         convAnd (cty Φ (.snoc Γ (.trunc A0)) C1 C2) fun _ =>
@@ -430,7 +430,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
       | .idRec A2 a02 C2 d2 e2 =>
           (cneut Φ Γ e1 e2).bind fun
             | some Te =>
-                (whnfTy fuel S Φ Γ Te).bind fun
+                (headTy fuel S Φ Γ Te).bind fun
                   | .id _ _ a1 =>
                       let checks :=
                         convAnd (cty Φ Γ A1 A2) fun _ =>
@@ -446,7 +446,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
       | .quotRec C2 f2 eq2 tr2 x2 =>
           (cneut Φ Γ x1 x2).bind fun
             | some Tx =>
-                (whnfTy fuel S Φ Γ Tx).bind fun
+                (headTy fuel S Φ Γ Tx).bind fun
                   | .quot A0 R0 =>
                       let checks :=
                         convAnd (cty Φ (.snoc Γ (.quot A0 R0)) C1 C2) fun _ =>
@@ -462,7 +462,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
       | .pushoutRec M2 fl2 fr2 fg2 x2 =>
           (cneut Φ Γ x1 x2).bind fun
             | some Tx =>
-                (whnfTy fuel S Φ Γ Tx).bind fun
+                (headTy fuel S Φ Γ Tx).bind fun
                   | .pushout A0 B0 C0 f0 g0 =>
                       let checks :=
                         convAnd (cty Φ (.snoc Γ (.pushout A0 B0 C0 f0 g0)) M1 M2) fun _ =>
@@ -512,7 +512,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
               else .ok none
           | .evaluated | .bodyLevels =>
               let checks :=
-                convAnd (sameEquivWith (fun Φ' t => whnfTm fuel true S Φ' Γ t) Φ φ1 e1 φ2 e2) fun _ =>
+                convAnd (sameEquivWith (fun Φ' t => headTm fuel true S Φ' Γ t) Φ φ1 e1 φ2 e2) fun _ =>
                   if B1 = B2 then .ok true else cty Φ Γ B1 B2
               checks.bind fun ok =>
                 if ok then
@@ -557,43 +557,43 @@ def inferCodeLvlExactStep (fuel : Nat) (S : Sig)
   | _, _, _, _, .cPi _ _ | _, _, _, _, .cSigma _ _ | _, _, _, _, .cQuot _ _ => .ok none
   | _, _, Φ, Γ, .app f u =>
       let fallback :=
-        (synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ (.app f u)).bind fun
+        (synthNeutralTyWith (headTy fuel S Φ Γ) S Γ (.app f u)).bind fun
           | some T =>
-              (whnfTy fuel S Φ Γ T).bind fun
+              (headTy fuel S Φ Γ T).bind fun
                 | .u l => .ok (some l)
                 | _ => rec Φ Γ (.app f u)
           | none => rec Φ Γ (.app f u)
       match f with
       | .lam A (.var ⟨0, _⟩) =>
-          (whnfTy fuel S Φ Γ A).bind fun
+          (headTy fuel S Φ Γ A).bind fun
             | .u l => .ok (some l)
             | _ => rec Φ Γ (.app (.lam A (.var ⟨0, Nat.zero_lt_succ _⟩)) u)
       | _ => fallback
   | _, _, Φ, Γ, t =>
-      (synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ t).bind fun
+      (synthNeutralTyWith (headTy fuel S Φ Γ) S Γ t).bind fun
         | some T =>
-            (whnfTy fuel S Φ Γ T).bind fun
+            (headTy fuel S Φ Γ T).bind fun
               | .u l => .ok (some l)
               | _ => rec Φ Γ t
         | none => rec Φ Γ t
 
 /-- Exact universe-level synthesis for codes and reducible code terms (`D16`, Issue #4):
     reduces non-synthesizing terms (such as β-redexes and unannotated pair projections)
-    via `whnfTm` while guaranteeing `TyEq S Φ Γ (.u l) (.u k)`. -/
+    via `headTm` while guaranteeing `TyEq S Φ Γ (.u l) (.u k)`. -/
 def inferCodeLvlExact : Nat → Sig →
     {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Option Lvl)
   | 0, S, _, _, Φ, Γ, t =>
       inferCodeLvlExactStep 0 S (fun _ _ _ => .outOfFuel .conv) Φ Γ t
   | fuel + 1, S, _, _, Φ, Γ, t =>
       inferCodeLvlExactStep (fuel + 1) S (fun Φ' Γ' t' =>
-        (whnfTm (fuel + 1) true S Φ' Γ' t').bind fun t'' =>
+        (headTm (fuel + 1) true S Φ' Γ' t').bind fun t'' =>
           if t'' = t' then .ok none
           else inferCodeLvlExact fuel S Φ' Γ' t'') Φ Γ t
 
 mutual
 /-- Synthesize the universe level `k` of a universe-code term `a : U l`, returning
     `some k` with `HasType S Φ Γ a (.u k)`. Handles all canonical universe codes,
-    all neutral terms via `synthNeutralTyWith` + `whnfTy`, and reducible code terms
+    all neutral terms via `synthNeutralTyWith` + `headTy`, and reducible code terms
     (β-redexes, pair projections, etc.) via `inferCodeLvlExact`. That gives up on a redex whose value is
     a function type, a sigma type or a quotient, or has one inside. The way `bodyLevels` then reads the
     level from the body (`inferBodyLvl`). -/
@@ -964,18 +964,18 @@ def convTmCanon (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn) {d 
     transparent constants (lazy δ-unfolding), then fully, then compare heads. -/
 def convTmLazy (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A' : Ty d n) : CheckOutcome Bool :=
-  (whnfTm fuel false S Φ Γ t).bind fun t1 =>
-    (whnfTm fuel false S Φ Γ u).bind fun u1 =>
+  (headTm fuel false S Φ Γ t).bind fun t1 =>
+    (headTm fuel false S Φ Γ u).bind fun u1 =>
       if t1 = u1 then .ok true
       else
-        (whnfTm fuel true S Φ Γ t1).bind fun t2 =>
-          (whnfTm fuel true S Φ Γ u1).bind fun u2 =>
+        (headTm fuel true S Φ Γ t1).bind fun t2 =>
+          (headTm fuel true S Φ Γ u1).bind fun u2 =>
             convTmCanon fuel S ctm cneut Φ Γ t2 u2 A'
 
 /-- Literal comparison at `Nat` (`M10.0n`, design note §6.2). When a literal occurs along the
     application spine of either side (`hasLitArg`), both sides are evaluated by `evalNatLit` as
     given, and their values decide; when either has no value, `k` (the lazy path) decides. The
-    terms are not put in weak-head normal form first: `whnfTm` would unroll a `natRec` over a
+    terms are not put in weak-head normal form first: `headTm` would unroll a `natRec` over a
     literal lazily, one fuel level per step, before the evaluator could iterate it. The step budget
     is `litBudget fuel` for the `fuel` left at this comparison: about `1024 × --fuel` at a
     top-level comparison, less under nested conversion (η, path endpoints, the canonical `succ`
@@ -995,7 +995,7 @@ def convNatLit (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n
 
 def convTmDirectCore (fuel : Nat) (S : Sig) (ctm : ConvTmFn) (cneut : ConvNeutFn)
     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : CheckOutcome Bool :=
-  (whnfTy fuel S Φ Γ A).bind fun A' =>
+  (headTy fuel S Φ Γ A).bind fun A' =>
     match A' with
     | .unit => .ok true
     | .pi Dom Cod =>
