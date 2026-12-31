@@ -1,0 +1,271 @@
+-- Ported from Quince: theories/Analysis/CauchyProduct.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The Cauchy product of two series: its `n`-th term is the sum over `k <= n` of `a k * b (n - k)`.
+-- Its partial sums are the sums over `i <= N` of `a i * B (N - i)`, with `B` the partial sums of `b`,
+-- so the product of the partial sums exceeds them by the sum of `a i * (B N - B (N - i))`. Mertens'
+-- theorem: if the series of `a` converges absolutely and that of `b` converges, that defect tends to
+-- zero, and the Cauchy product converges to the product of the sums. The defect is split at an index
+-- `M` past which the absolute values of `a` sum to little; below `M`, `B N - B (N - i)` is small.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- before the sequences `a` and `b` of Quince's section, and `Univalence` is dropped (Feijoa proves
+-- it). `x - y` is `Rplus x (Ropp y)` and `x / y` is `Rmult x (Rinv lem y)`. `A'` is `A_prime`.
+-- `Lemma`, `Theorem` and `Example` are `theorem`. Not in Quince: `nat_sub_succ_l`, which it takes
+-- from the HoTT library; `sum_f_R0_split`, a partial sum split at an index; `Rabs_sum_range_scal`,
+-- the bound that both parts of the defect use; and `cauchy_defect_bound`, the estimate of
+-- `cauchy_defect_cv` at one index, from the bounds that convergence gives.
+
+module Analysis.CauchyProduct
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Hierarchy.Lists
+import Hierarchy.RangeSum
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+import Reals.Dist
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Reals.PartSum
+import Analysis.CauchyComplete
+import Analysis.Series
+import Analysis.AbsoluteSeries
+import Analysis.Derivatives
+
+-- ============================================================================
+-- 1. The reindexing
+-- ============================================================================
+
+theorem nat_sub_succ_l (i : Nat) : Pi (n : Nat) -> leq i n -> sub (succ n) i = succ (sub n i) :=
+  match i return (i. Pi (n : Nat) -> leq i n -> sub (succ n) i = succ (sub n i)) with
+  | zero => fun n _ => ap.{0, 0} (fun (m : Nat) => succ m) (sym.{0} (nat_sub_zero_r n))
+  | succ j => fun n =>
+      match n return (n. leq (succ j) n -> sub (succ n) (succ j) = succ (sub n (succ j))) with
+      | zero => fun h => emptyRec _ h
+      | succ m => fun h => nat_sub_succ_l j m h
+      end
+  end
+
+def cauchy_coef (a b : Nat -> R) (n : Nat) : R := sum_f_R0 (fun k => Rmult (a k) (b (sub n k))) n
+
+theorem cauchy_reindex (a b : Nat -> R) (N : Nat) :
+    sum_f_R0 (cauchy_coef a b) N = sum_f_R0 (fun i => Rmult (a i) (sum_f_R0 b (sub N i))) N :=
+  match N return (N. sum_f_R0 (cauchy_coef a b) N = sum_f_R0 (fun i => Rmult (a i) (sum_f_R0 b (sub N i))) N) with
+  | zero =>
+      let x : R := a 0 in
+      let y : R := b 0 in
+      let p : Rplus R0 (Rplus R0 (Rmult x y)) = Rplus R0 (Rmult x (Rplus R0 y)) := by { ring R_cring } in
+      p
+  | succ M =>
+      let S : R := sum_f_R0 (cauchy_coef a b) M in
+      let f : Nat -> R := fun (i : Nat) => Rmult (a i) (sum_f_R0 b (sub M i)) in
+      let g : Nat -> R := fun (i : Nat) => Rmult (a i) (b (sub (succ M) i)) in
+      let F : Nat -> R := fun (i : Nat) => Rmult (a i) (sum_f_R0 b (sub (succ M) i)) in
+      let T : R := sum_f_R0 g M in
+      let c : R := a (succ M) in
+      let d : Nat := sub (succ M) (succ M) in
+      -- Each partial sum of `b` loses its last term.
+      let e : Pi (i : Nat) -> leq i M -> F i = Rplus (f i) (g i) :=
+        fun (i : Nat) (p : leq i M) =>
+          let q : sub (succ M) i = succ (sub M i) := nat_sub_succ_l i M p in
+          let x : R := a i in
+          let y : R := sum_f_R0 b (sub M i) in
+          let w : R := b (succ (sub M i)) in
+          let r : Rmult x (Rplus y w) = Rplus (Rmult x y) (Rmult x w) := by { ring R_cring } in
+          trans.{1} (ap.{0, 1} (fun (m : Nat) => Rmult (a i) (sum_f_R0 b m)) q)
+            (trans.{1} r (ap.{0, 1} (fun (m : Nat) => Rplus (Rmult x y) (Rmult (a i) (b m))) (sym.{0} q))) in
+      let s : sum_f_R0 F M = Rplus (sum_f_R0 f M) T :=
+        trans.{1} (sum_eq F (fun (i : Nat) => Rplus (f i) (g i)) M e) (plus_sum f g M) in
+      -- The new top term has only `b 0`.
+      let t : Rmult c (sum_f_R0 b d) = Rmult c (b d) :=
+        ap.{1, 1} (Rmult c)
+          (transport.{0, 1} (fun (m : Nat) => sum_f_R0 b m = b m) (sym.{0} (nat_sub_cancel (succ M))) (Rplus_0_l (b 0))) in
+      trans.{1} (ap.{1, 1} (fun (w : R) => Rplus w (Rplus T (Rmult c (b d)))) (cauchy_reindex a b M))
+        (trans.{1} (Rplus_assoc (sum_f_R0 f M) T (Rmult c (b d)))
+          (ap011.{1, 1, 1} Rplus (sym.{1} s) (sym.{1} t)))
+  end
+
+-- ============================================================================
+-- 2. The defect
+-- ============================================================================
+
+def cauchy_defect (a b : Nat -> R) (N : Nat) : R :=
+  Rplus (Rmult (sum_f_R0 a N) (sum_f_R0 b N)) (Ropp (sum_f_R0 (cauchy_coef a b) N))
+
+theorem cauchy_defect_sum (a b : Nat -> R) (N : Nat) :
+    cauchy_defect a b N = sum_f_R0 (fun i => Rmult (a i) (Rplus (sum_f_R0 b N) (Ropp (sum_f_R0 b (sub N i))))) N :=
+  let A : R := sum_f_R0 a N in
+  let B : R := sum_f_R0 b N in
+  let f : Nat -> R := fun (i : Nat) => Rmult (a i) B in
+  let g : Nat -> R := fun (i : Nat) => Rmult (a i) (sum_f_R0 b (sub N i)) in
+  let G : Nat -> R := fun (i : Nat) => Rmult (a i) (Rplus B (Ropp (sum_f_R0 b (sub N i)))) in
+  let e : Pi (i : Nat) -> leq i N -> G i = Rplus (f i) (Ropp (g i)) :=
+    fun (i : Nat) (_ : leq i N) =>
+      let x : R := a i in
+      let y : R := sum_f_R0 b (sub N i) in
+      let r : Rmult x (Rplus B (Ropp y)) = Rplus (Rmult x B) (Ropp (Rmult x y)) := by { ring R_cring } in
+      r in
+  let p : Rmult A B = sum_f_R0 f N := trans.{1} (Rmult_comm A B) (scal_sum a N B) in
+  trans.{1}
+    (ap011.{1, 1, 1} (fun (u v : R) => Rplus u (Ropp v)) p (cauchy_reindex a b N))
+    (sym.{1} (trans.{1} (sum_eq G (fun (i : Nat) => Rplus (f i) (Ropp (g i))) N e) (minus_sum f g N)))
+
+-- ============================================================================
+-- 3. Mertens' theorem
+-- ============================================================================
+
+theorem Rabs_minus_le (lem : ExcludedMiddle.{1}) (x y : R) :
+    Rle (Rabs lem (Rplus x (Ropp y))) (Rplus (Rabs lem x) (Rabs lem y)) :=
+  Rle_rewrite_r (ap.{1, 1} (Rplus (Rabs lem x)) (Rabs_Ropp lem y)) (Rabs_triang lem x (Ropp y))
+
+theorem block_sum_scal (f : Nat -> R) (c : R) (M k : Nat) :
+    block_sum (fun i => Rmult (f i) c) M k = Rmult (block_sum f M k) c :=
+  sym.{1} (sum_range_mult_r.{1} issemiring_R c (fun (i : Nat) => f (succ (add M i))) k)
+
+theorem sum_f_R0_split (f : Nat -> R) (M n : Nat) (h : leq M n) :
+    sum_f_R0 f n = Rplus (sum_f_R0 f M) (block_sum f M (sub n M)) :=
+  trans.{1} (ap.{0, 1} (sum_f_R0 f) (sym.{0} (nat_add_sub_r_cancel M n h))) (sum_f_R0_block f M (sub n M))
+
+theorem Rabs_sum_range_scal (lem : ExcludedMiddle.{1}) (g c : Nat -> R) (q : R) (k : Nat)
+    (h : Pi (i : Nat) -> lt i k -> Rle (Rabs lem (g i)) (Rmult (c i) q)) :
+    Rle (Rabs lem (@sum_range.{1} R Rplus R0 g k)) (Rmult (@sum_range.{1} R Rplus R0 c k) q) :=
+  Rle_trans (Rabs lem (@sum_range.{1} R Rplus R0 g k))
+    (@sum_range.{1} R Rplus R0 (fun (i : Nat) => Rabs lem (g i)) k) (Rmult (@sum_range.{1} R Rplus R0 c k) q)
+    (Rabs_sum_range_le lem g k)
+    (Rle_rewrite_r (sym.{1} (sum_range_mult_r.{1} issemiring_R q c k))
+      (sum_range_le.{1, 1} R_ordered_ring (fun (i : Nat) => Rabs lem (g i)) (fun (i : Nat) => Rmult (c i) q) k h))
+
+theorem cauchy_defect_bound (lem : ExcludedMiddle.{1}) (a b : Nat -> R) (e2 P K : R) (M n : Nat)
+    (he : Rlt R0 e2) (P0 : Rlt R0 P) (K2 : Rlt R0 (Rmult (Rplus R1 R1) K))
+    (hP : Rle (sum_f_R0 (fun i => Rabs lem (a i)) M) P)
+    (hK : Pi (m : Nat) -> Rle (Rabs lem (sum_f_R0 b m)) K)
+    (Mn : leq M n)
+    (hM : Rlt (Rdist lem (sum_f_R0 (fun i => Rabs lem (a i)) n) (sum_f_R0 (fun i => Rabs lem (a i)) M))
+      (Rmult e2 (Rinv lem (Rmult (Rplus R1 R1) K))))
+    (hN : Pi (i : Nat) -> leq i M -> Rlt (Rdist lem (sum_f_R0 b n) (sum_f_R0 b (sub n i))) (Rmult e2 (Rinv lem P))) :
+    Rlt (Rabs lem (cauchy_defect a b n)) (Rplus e2 e2) :=
+  let c : Nat -> R := fun (i : Nat) => Rabs lem (a i) in
+  let D : Nat -> R := fun (i : Nat) => Rplus (sum_f_R0 b n) (Ropp (sum_f_R0 b (sub n i))) in
+  let g : Nat -> R := fun (i : Nat) => Rmult (a i) (D i) in
+  let k : Nat := sub n M in
+  let K_two : R := Rmult (Rplus R1 R1) K in
+  let q : R := Rmult e2 (Rinv lem P) in
+  let d : R := Rmult e2 (Rinv lem K_two) in
+  let H : R := sum_f_R0 g M in
+  let T : R := block_sum g M k in
+  let B : R := block_sum c M k in
+  -- Up to `M` the partial sums of `b` are close.
+  let head : Rle (Rabs lem H) e2 :=
+    Rle_trans (Rabs lem H) (Rmult (sum_f_R0 c M) q) e2
+      (Rabs_sum_range_scal lem g c q (succ M)
+        (fun (i : Nat) (p : lt i (succ M)) =>
+          Rle_rewrite_l (sym.{1} (Rabs_mult lem (a i) (D i)))
+            (Rmult_le_compat_l (c i) (Rabs lem (D i)) q (Rabs_pos lem (a i)) (Rlt_le_incl (Rabs lem (D i)) q (hN i p)))))
+      (Rle_rewrite_r (trans.{1} (Rmult_comm P q) (Rdiv_mult_cancel lem e2 P (Rlt_neq P P0)))
+        (Rmult_le_compat_r q (sum_f_R0 c M) P (Rlt_le_incl R0 q (Rdiv_pos lem e2 P he P0)) hP)) in
+  -- Past `M` they are bounded, and the terms of `a` sum to little.
+  let two : Rplus K K = K_two := by { ring R_cring } in
+  let far : Pi (i : Nat) -> Rle (Rabs lem (g (succ (add M i)))) (Rmult (c (succ (add M i))) K_two) :=
+    fun (i : Nat) =>
+      let j : Nat := succ (add M i) in
+      let u : R := sum_f_R0 b n in
+      let v : R := sum_f_R0 b (sub n j) in
+      Rle_rewrite_l (sym.{1} (Rabs_mult lem (a j) (D j)))
+        (Rmult_le_compat_l (c j) (Rabs lem (D j)) K_two (Rabs_pos lem (a j))
+          (Rle_trans (Rabs lem (D j)) (Rplus (Rabs lem u) (Rabs lem v)) K_two (Rabs_minus_le lem u v)
+            (Rle_rewrite_r two (Rplus_le_compat (Rabs lem u) K (Rabs lem v) K (hK n) (hK (sub n j)))))) in
+  let small : Rlt B d :=
+    Rle_lt_trans B (Rabs lem B) d (Rle_abs lem B)
+      (Rlt_rewrite_l
+        (trans.{1} (ap.{1, 1} (fun (w : R) => Rdist lem w (sum_f_R0 c M)) (sum_f_R0_split c M n Mn))
+          (Rdist_add_r lem (sum_f_R0 c M) B))
+        hM) in
+  let tail : Rlt (Rabs lem T) e2 :=
+    Rle_lt_trans (Rabs lem T) (Rmult B K_two) e2
+      (Rabs_sum_range_scal lem (fun (i : Nat) => g (succ (add M i))) (fun (i : Nat) => c (succ (add M i))) K_two k
+        (fun (i : Nat) (_ : lt i k) => far i))
+      (Rlt_rewrite_r (Rdiv_mult_cancel lem e2 K_two (Rlt_neq K_two K2)) (Rmult_lt_compat_r K_two B d K2 small)) in
+  Rlt_rewrite_l (ap.{1, 1} (Rabs lem) (sym.{1} (trans.{1} (cauchy_defect_sum a b n) (sum_f_R0_split g M n Mn))))
+    (Rle_lt_trans (Rabs lem (Rplus H T)) (Rplus (Rabs lem H) (Rabs lem T)) (Rplus e2 e2) (Rabs_triang lem H T)
+      (Rplus_le_lt_compat (Rabs lem H) e2 (Rabs lem T) e2 head tail))
+
+theorem cauchy_defect_cv (lem : ExcludedMiddle.{1}) (a b : Nat -> R) (A_prime B : R)
+    (ha : infinite_sum lem (fun i => Rabs lem (a i)) A_prime) (hb : infinite_sum lem b B) :
+    Un_cv lem (cauchy_defect a b) R0 :=
+  fun eps he =>
+    let c : Nat -> R := fun (i : Nat) => Rabs lem (a i) in
+    let SA : Nat -> R := fun (n : Nat) => sum_f_R0 c n in
+    let SB : Nat -> R := fun (n : Nat) => sum_f_R0 b n in
+    let e2 : R := Rmult eps (Rinv lem (Rplus R1 R1)) in
+    let he2 : Rlt R0 e2 := Rhalf_pos lem eps he in
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (wP : Sigma (M : R) * (Rlt R0 M * (Pi (n : Nat) -> Rle (Rabs lem (SA n)) M))) =>
+        truncRecProp.{1, 1} isPropTrunc.{1}
+          (fun (wK : Sigma (M : R) * (Rlt R0 M * (Pi (n : Nat) -> Rle (Rabs lem (SB n)) M))) =>
+            let P : R := fst wP in
+            let K : R := fst wK in
+            let P0 : Rlt R0 P := fst (snd wP) in
+            let K2 : Rlt R0 (Rmult (Rplus R1 R1) K) := Rmult_lt_0_compat (Rplus R1 R1) K Rlt_0_2 (fst (snd wK)) in
+            let dA : R := Rmult e2 (Rinv lem (Rmult (Rplus R1 R1) K)) in
+            let dB : R := Rmult e2 (Rinv lem P) in
+            truncRecProp.{1, 1} isPropTrunc.{1}
+              (fun (wM : cauchy_index lem SA dA) =>
+                truncRecProp.{1, 1} isPropTrunc.{1}
+                  (fun (wN : cauchy_index lem SB dB) =>
+                    let M : Nat := fst wM in
+                    let N0 : Nat := fst wN in
+                    inTrunc (add N0 M, fun (n : Nat) (hn : leq (add N0 M) n) =>
+                      let Mn : leq M n := leq_trans M (add N0 M) n (leq_add_l N0 M) hn in
+                      let Nn : leq N0 n := leq_trans N0 (add N0 M) n (leq_add_r N0 M) hn in
+                      let near_n : Pi (i : Nat) -> leq i M -> leq N0 (sub n i) :=
+                        fun (i : Nat) (p : leq i M) =>
+                          leq_sub_of_add i n N0
+                            (leq_trans (add i N0) (add M N0) n (leq_add_mono_r i M N0 p)
+                              (transport.{0, 0} (fun (q : Nat) => leq q n) (nat_add_comm N0 M) hn)) in
+                      Rlt_rewrite_l (sym.{1} (Rdist_0_r lem (cauchy_defect a b n)))
+                        (Rlt_rewrite_r (Rhalf_sum lem eps)
+                          (cauchy_defect_bound lem a b e2 P K M n he2 P0 K2
+                            (Rle_trans (SA M) (Rabs lem (SA M)) P (Rle_abs lem (SA M)) (snd (snd wP) M))
+                            (snd (snd wK)) Mn (snd wM n M Mn (leq_refl M))
+                            (fun (i : Nat) (p : leq i M) => snd wN n (sub n i) Nn (near_n i p))))))
+                  (cv_cauchy lem SB B hb dB (Rdiv_pos lem e2 P he2 P0)))
+              (cv_cauchy lem SA A_prime ha dA (Rdiv_pos lem e2 (Rmult (Rplus R1 R1) K) he2 K2)))
+          (Un_cv_bounded lem SB B hb))
+      (Un_cv_bounded lem SA A_prime ha)
+
+theorem cauchy_product (lem : ExcludedMiddle.{1}) (a b : Nat -> R) (A_prime A B : R)
+    (ha : infinite_sum lem (fun i => Rabs lem (a i)) A_prime) (ha2 : infinite_sum lem a A)
+    (hb : infinite_sum lem b B) : infinite_sum lem (cauchy_coef a b) (Rmult A B) :=
+  let SA : Nat -> R := fun (n : Nat) => sum_f_R0 a n in
+  let SB : Nat -> R := fun (n : Nat) => sum_f_R0 b n in
+  let SC : Nat -> R := fun (n : Nat) => sum_f_R0 (cauchy_coef a b) n in
+  let l : R := Rmult A B in
+  let p : Rplus l (Ropp R0) = l := by { ring R_cring } in
+  transport.{1, 1} (Un_cv lem SC) p
+    (Un_cv_ext lem (fun (n : Nat) => Rplus (Rmult (SA n) (SB n)) (Ropp (cauchy_defect a b n))) SC (Rplus l (Ropp R0))
+      (fun (n : Nat) =>
+        let x : R := Rmult (SA n) (SB n) in
+        let y : R := SC n in
+        let q : Rplus x (Ropp (Rplus x (Ropp y))) = y := by { ring R_cring } in
+        q)
+      (CV_minus lem (fun (n : Nat) => Rmult (SA n) (SB n)) (cauchy_defect a b) l R0
+        (CV_mult lem SA SB A B ha2 hb) (cauchy_defect_cv lem a b A_prime B ha hb)))
+
+theorem cauchy_coef_1 (a b : Nat -> R) :
+    cauchy_coef a b 1 = Rplus (Rplus R0 (Rmult (a 0) (b 1))) (Rmult (a 1) (b 0)) :=
+  <i> cauchy_coef a b 1
