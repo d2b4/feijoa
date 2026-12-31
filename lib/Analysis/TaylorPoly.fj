@@ -1,0 +1,175 @@
+-- Ported from Quince: theories/Analysis/TaylorPoly.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Higher derivatives and Taylor polynomials. A family `D : Nat -> R -> R` is a tower of derivatives
+-- up to order `n` on `[a, b]` when each `D (succ k)` is the derivative of `D k` there, for `k <= n`;
+-- `D 0` is the function. The Taylor polynomial of order `n` centred at `t`, evaluated at `x`, is the
+-- sum of `D k t (x - t)^k / k!`. At its own centre it is `D 0 x`; as a function of its centre it has
+-- derivative `D (succ n) t (x - t)^n / n!`, the terms telescoping.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. The factorial is `factorial` of `Combinatorics.Factorial`, carried into `R`
+-- by `INR`. Every `Qed` proof and `Example` of Quince is a `theorem` here.
+-- `taylor_term_deriv`, the step of the last theorem, is not in Quince, which proves it in place.
+
+module Analysis.TaylorPoly
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Combinatorics.Factorial
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Hierarchy.DecField
+import Reals.Pow
+import Reals.PartSum
+import Reals.Archimedean
+import Analysis.ChainRule
+import Analysis.Derivatives
+
+-- ============================================================================
+-- 1. The factorial in `R`
+-- ============================================================================
+
+def Rfact (k : Nat) : R := INR (factorial k)
+
+theorem Rfact_3 : Rfact 3 = INR 6 := <i> INR 6
+
+theorem Rfact_O : Rfact 0 = R1 := Rplus_0_r R1
+
+theorem Rfact_S (k : Nat) : Rfact (succ k) = Rmult (INR (succ k)) (Rfact k) := INR_mul_nat (succ k) (factorial k)
+
+theorem Rfact_pos (k : Nat) : Rlt R0 (Rfact k) := INR_pos (factorial k) (lt_zero_factorial k)
+
+-- ============================================================================
+-- 2. Towers of derivatives; the Taylor polynomial
+-- ============================================================================
+
+def derivs_upto (lem : ExcludedMiddle.{1}) (D : Nat -> R -> R) (n : Nat) (a b : R) : U 1 :=
+  Pi (k : Nat) (t : R) -> leq k n -> Rle a t -> Rle t b -> derivable_pt_lim lem (D k) t (D (succ k) t)
+
+def taylor_term (lem : ExcludedMiddle.{1}) (D : Nat -> R -> R) (t x : R) (k : Nat) : R :=
+  Rmult (Rmult (D k t) (pow (Rplus x (Ropp t)) k)) (Rinv lem (Rfact k))
+
+-- The Taylor polynomial of order `n` centred at `t`, at `x`.
+def taylor (lem : ExcludedMiddle.{1}) (D : Nat -> R -> R) (n : Nat) (t x : R) : R :=
+  sum_f_R0 (taylor_term lem D t x) n
+
+theorem taylor_S (lem : ExcludedMiddle.{1}) (D : Nat -> R -> R) (n : Nat) (t x : R) :
+    taylor lem D (succ n) t x
+      = Rplus (taylor lem D n t x)
+          (Rmult (Rmult (D (succ n) t) (pow (Rplus x (Ropp t)) (succ n))) (Rinv lem (Rfact (succ n)))) :=
+  <i> taylor lem D (succ n) t x
+
+-- ============================================================================
+-- 3. The value at the centre
+-- ============================================================================
+
+theorem taylor_term_O (lem : ExcludedMiddle.{1}) (D : Nat -> R -> R) (t x : R) : taylor_term lem D t x 0 = D 0 t :=
+  let d : R := D 0 t in
+  let p : Rmult (Rmult d R1) R1 = d := by { ring R_cring } in
+  trans.{1}
+    (ap.{1, 1} (Rmult (Rmult d R1)) (trans.{1} (ap.{1, 1} (Rinv lem) Rfact_O) (decfield_inv_one.{1} (R_decfield lem)))) p
+
+theorem taylor_centre (lem : ExcludedMiddle.{1}) (D : Nat -> R -> R) (n : Nat) (x : R) : taylor lem D n x x = D 0 x :=
+  match n return (n. taylor lem D n x x = D 0 x) with
+  | zero => trans.{1} (Rplus_0_l (taylor_term lem D x x 0)) (taylor_term_O lem D x x)
+  | succ k =>
+      let y : R := D 0 x in
+      let d : R := D (succ k) x in
+      let i : R := Rinv lem (Rfact (succ k)) in
+      let P : R := pow (Rplus x (Ropp x)) k in
+      let p : Rplus y (Rmult (Rmult d (Rmult (Rplus x (Ropp x)) P)) i) = y := by { ring R_cring } in
+      trans.{1} (ap.{1, 1} (fun (w : R) => Rplus w (taylor_term lem D x x (succ k))) (taylor_centre lem D k x)) p
+  end
+
+-- ============================================================================
+-- 4. The derivative in the centre
+-- ============================================================================
+
+theorem derivable_pt_lim_value (lem : ExcludedMiddle.{1}) (f : R -> R) (x l l_prime : R) (e : l = l_prime) :
+    derivable_pt_lim lem f x l -> derivable_pt_lim lem f x l_prime :=
+  transport.{1, 1} (derivable_pt_lim lem f x) e
+
+-- The derivative of `t ↦ (x - t)^(succ n)`.
+theorem derivable_pt_lim_pow_sub (lem : ExcludedMiddle.{1}) (x t : R) (n : Nat) :
+    derivable_pt_lim lem (fun s => pow (Rplus x (Ropp s)) (succ n)) t
+      (Ropp (Rmult (INR (succ n)) (pow (Rplus x (Ropp t)) n))) :=
+  let c : R := Rmult (INR (succ n)) (pow (Rplus x (Ropp t)) n) in
+  let p : Rmult c (Rplus R0 (Ropp R1)) = Ropp c := by { ring R_cring } in
+  derivable_pt_lim_value lem (fun s => pow (Rplus x (Ropp s)) (succ n)) t (Rmult c (Rplus R0 (Ropp R1))) (Ropp c) p
+    (derivable_pt_lim_comp lem (fun s => Rplus x (Ropp s)) (fun y => pow y (succ n)) t (Rplus R0 (Ropp R1)) c
+      (derivable_pt_lim_minus lem (fun _ => x) (fun s => s) t R0 R1 (derivable_pt_lim_const lem x t)
+        (derivable_pt_lim_id lem t))
+      (derivable_pt_lim_pow lem (Rplus x (Ropp t)) n))
+
+-- The derivative of one term in the centre: two terms of the telescoping sum.
+theorem taylor_term_deriv (lem : ExcludedMiddle.{1}) (D : Nat -> R -> R) (n : Nat) (x t : R)
+    (hd : derivable_pt_lim lem (D (succ n)) t (D (succ (succ n)) t)) :
+    derivable_pt_lim lem (fun s => taylor_term lem D s x (succ n)) t
+      (Rplus (taylor_term lem (fun k => D (succ k)) t x (succ n)) (Ropp (taylor_term lem (fun k => D (succ k)) t x n))) :=
+  let P : R -> R := fun (s : R) => pow (Rplus x (Ropp s)) (succ n) in
+  let N : R := INR (succ n) in
+  let F : R := Rfact n in
+  let a : R := D (succ n) t in
+  let b : R := D (succ (succ n)) t in
+  let A : R := P t in
+  let B : R := pow (Rplus x (Ropp t)) n in
+  let i : R := Rinv lem (Rfact (succ n)) in
+  let m : R := Rinv lem N in
+  let j : R := Rinv lem F in
+  let nN : N = R0 -> Empty := Rlt_neq N (INR_S_pos n) in
+  let e : i = Rmult m j :=
+    trans.{1} (ap.{1, 1} (Rinv lem) (Rfact_S n))
+      (decfield_inv_mult.{1} (R_decfield lem) N F nN (Rlt_neq F (Rfact_pos n))) in
+  let p : Rmult (Rplus (Rmult b A) (Rmult a (Ropp (Rmult N B)))) i
+      = Rplus (Rmult (Rmult b A) i) (Ropp (Rmult (Rmult a B) (Rmult N i))) := by { ring R_cring } in
+  let q1 : Rmult N (Rmult m j) = Rmult (Rmult N m) j := by { ring R_cring } in
+  let q : Rmult N i = j :=
+    trans.{1} (ap.{1, 1} (Rmult N) e)
+      (trans.{1} q1 (trans.{1} (ap.{1, 1} (fun (w : R) => Rmult w j) (Rinv_l lem N nN)) (Rmult_1_l j))) in
+  let G : R -> R := fun (s : R) => Rmult (D (succ n) s) (P s) in
+  let l : R := Rplus (Rmult b A) (Rmult a (Ropp (Rmult N B))) in
+  derivable_pt_lim_value lem (fun s => Rmult (G s) i) t (Rmult l i)
+    (Rplus (Rmult (Rmult b A) i) (Ropp (Rmult (Rmult a B) j)))
+    (trans.{1} p (ap.{1, 1} (fun (w : R) => Rplus (Rmult (Rmult b A) i) (Ropp (Rmult (Rmult a B) w))) q))
+    (derivable_pt_lim_value lem (fun s => Rmult (G s) i) t (Rmult i l) (Rmult l i) (Rmult_comm i l)
+      (derivable_pt_lim_ext lem (fun s => Rmult i (G s)) (fun s => Rmult (G s) i) t (Rmult i l)
+        (fun (s : R) => Rmult_comm i (G s))
+        (derivable_pt_lim_scal lem i G t l
+          (derivable_pt_lim_mult lem (D (succ n)) P t b (Ropp (Rmult N B)) hd (derivable_pt_lim_pow_sub lem x t n)))))
+
+theorem derivable_pt_lim_taylor (lem : ExcludedMiddle.{1}) (D : Nat -> R -> R) (n : Nat) (x t : R) :
+    (Pi (k : Nat) -> leq k n -> derivable_pt_lim lem (D k) t (D (succ k) t)) ->
+    derivable_pt_lim lem (fun s => taylor lem D n s x) t
+      (Rmult (Rmult (D (succ n) t) (pow (Rplus x (Ropp t)) n)) (Rinv lem (Rfact n))) :=
+  let E : Nat -> R -> R := fun (k : Nat) => D (succ k) in
+  match n return (n. (Pi (k : Nat) -> leq k n -> derivable_pt_lim lem (D k) t (D (succ k) t)) ->
+      derivable_pt_lim lem (fun s => taylor lem D n s x) t (taylor_term lem E t x n)) with
+  | zero => fun h =>
+      derivable_pt_lim_ext lem (D 0) (fun s => taylor lem D 0 s x) t (taylor_term lem E t x 0)
+        (fun (s : R) => sym.{1} (trans.{1} (Rplus_0_l (taylor_term lem D s x 0)) (taylor_term_O lem D s x)))
+        (derivable_pt_lim_value lem (D 0) t (D 1 t) (taylor_term lem E t x 0) (sym.{1} (taylor_term_O lem E t x))
+          (h 0 tt))
+  | succ m => fun h =>
+      let u : R := taylor_term lem E t x m in
+      let v : R := taylor_term lem E t x (succ m) in
+      let p : Rplus u (Rplus v (Ropp u)) = v := by { ring R_cring } in
+      derivable_pt_lim_value lem (fun s => taylor lem D (succ m) s x) t (Rplus u (Rplus v (Ropp u))) v p
+        (derivable_pt_lim_plus lem (fun s => taylor lem D m s x) (fun s => taylor_term lem D s x (succ m)) t u
+          (Rplus v (Ropp u))
+          (derivable_pt_lim_taylor lem D m x t
+            (fun (k : Nat) (hk : leq k m) => h k (leq_trans k m (succ m) hk (leq_succ_r m m (leq_refl m)))))
+          (taylor_term_deriv lem D m x t (h (succ m) (leq_refl (succ m)))))
+  end

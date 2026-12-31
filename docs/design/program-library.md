@@ -1,8 +1,8 @@
 # How The Library Of Programming Constructs Should Be Built
 
-**Status:** accepted with the pull request that adds it, 2026-12-30. [ADR-34](../decisions/adr-34-program-library.md) records the decision. No library code comes with it. The survey, the drafts and the trials it rests on are not public, so this page says what they showed.
+**Status:** accepted with the pull request that adds it, 2026-12-30. [ADR-34](../decisions/adr-34-program-library.md) records the decision. Its first entry, [finite maps](#what-the-first-entry-changed), is in `lib/Programs/`. The survey, the drafts and the trials it rests on are not public, so this page says what they showed.
 
-**The decision.** The [vision](../vision.md#the-libraries) promises a library of reusable parts for people and agents who write their own certified programs. No such library exists yet. What should an entry look like, and which entries come first?
+**The decision.** The [vision](../vision.md#the-libraries) promises a library of reusable parts for people and agents who write their own certified programs. None existed when this was written. What should an entry look like, and which entries come first?
 
 **The recommendation:**
 
@@ -31,7 +31,7 @@ This serves the vision's goal of [certified programming constructs](../vision.md
 
 ### An entry
 
-An entry is a folder with these parts. Where it lives, `lib/Programs/` or elsewhere, is for the pull request that adds the first one.
+An entry is a folder with these parts. The library modules live in `lib/Programs/`, and the clients and the wrong implementations in a folder of `examples/`.
 
 | Part | What it holds |
 | --- | --- |
@@ -96,7 +96,7 @@ The rule follows from the vision's description of the library: take next the par
 | Order | Entry | Why here | State |
 | ---: | --- | --- | --- |
 | 1 | **Fast division,** with remainder and tests of single bits | It comes first for 11 of 43 modules in one sorting and 10 in the other. It is short and needs no interface | [Issue 586](https://github.com/d2b4/feijoa/issues/586), to be fixed in the extractor, see [below](#entry-1-is-the-extractors-to-fix). A library version is tried and proved. It divides numbers of 4,000 digits by numbers of 2,000 in 0.03 s |
-| 2 | **Tables, and maps without order** | Look-up comes first for 10 modules in one sorting and 7 in the other. At most six of the ten could use such a map | Tried and proved. 16,000 entries were written and found in 0.10 s with 256 lists, against 0.66 s for only 4,000 with one list. Still to do: listing keys, a better way to choose the place |
+| 2 | **Tables, and maps without order** | Look-up comes first for 10 modules in one sorting and 7 in the other. At most six of the ten could use such a map | **Done:** `Programs.FiniteMap` and its two implementations ([what changed](#what-the-first-entry-changed), [report](../experiments/m12-10-finite-maps.md)) |
 | 3 | **Maps that keep keys in order** | Sorted containers, overlaps of intervals and longest prefixes need it. So trees come up here, as a means | A sorted list is drafted. A tree waits for a trial, see [What is open](#what-is-open) |
 | 4 | **Checkers of answers** from other programs, with one worked case | The shortest theorems, and slowness matters least | Tried and proved for resolution proofs. The [backlog entry on protocols](https://github.com/d2b4/feijoa/issues/464) keeps its label and does not start because of this |
 | 5 | **A queue, with clients written as machines** | It carries state, which every service needs. No module in the sample waits for it | Tried and proved |
@@ -181,7 +181,18 @@ std++ is the nearest in form: an interface of operations and laws as a value, in
 - **An entry costs more to write than one implementation.** The plain implementation is about five lines for the table and for the map. The client written by another agent earned its cost: it exposed faults that we had missed.
 - **Changing a law breaks every implementation.** Adding the two missing laws for `eq` meant editing four implementations.
 - **An implementation must supply every operation.** One that cannot delete is no `Dict`. If such cases come up, split the interface as `TablePath` does.
-- **Timing tests can be flaky.** They should compare growth between sizes and allow a wide margin. They belong with the examples, outside the checks that every pull request waits for.
+- **Timing tests can be flaky.** They should compare growth between sizes and allow a wide margin. The one for maps is in `tests/extraction.sh`, with a limit of about a hundred times what it needs.
+
+## What the first entry changed
+
+Finite maps are the first entry that was built ([`M12.10`](../experiments/m12-10-finite-maps.md)). It keeps the form of an entry and the rules for laws, and changes the interfaces above:
+
+- **One interface, `FiniteMap`, takes the place of `Table` and `Dict`.** One operation `alter` stands for every change at one key, and the operations to write and delete are derived from it.
+- **It lists its entries,** with laws that the list is complete and has no key twice. A total over them is proved not to depend on the implementation.
+- **The test for equal keys is a structure of its own, `KeyEq`,** so tests for pairs and lists are built from those for their parts.
+- **The fast implementation is a tree over the digits of a hash.** Its code grows by the same amount with each level, where the code for a table doubled with each bit of the key. So the limits below on large keys and on lists of keys are gone for maps. Keys with the same hash still share one place.
+
+Start the next entry from `lib/Programs/FiniteMap.fj` and not from the trial shown here.
 
 ## What is open
 

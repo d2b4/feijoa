@@ -96,7 +96,7 @@ Retain:
 Add an optional step counter **only** if a concrete workload requires deterministic cross-host step limits (for example, deterministic proof-checking SLAs or public online proof-checking services), and if so, land Option 1 as a dedicated multi-PR kernel milestone with:
 1. A microbenchmark measuring `StepOutcome` allocation overhead against the Phase 11.3 baseline (`lib/Lib.fj` `745 ms`, `EckmannHiltonSquares.fj` `619 ms` `--v1-strict`);
 2. A single-step complexity audit of `FastSubst` and `entailsDec` so the step counter cannot be bypassed by one giant substitution;
-3. Explicit compatibility wrappers keeping existing pinned `checkSig_sound` / `checkSig_mono` theorems (or bumping their pinned signatures by owner decision).
+3. Explicit compatibility wrappers keeping existing pinned `checkSig_sound` / `checkSig_mono` theorems (or bumping their pinned signatures by a design proposal).
 
 ---
 

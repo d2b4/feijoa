@@ -1,0 +1,91 @@
+-- Ported from Quince: theories/Reals/Sum.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Finite sums of reals in the shape of Rocq Stdlib's PartSum: `sum_f_R0 f N` is `f 0 + ... + f N`,
+-- the `sum_range` of `Hierarchy.RangeSum` over the first `N + 1` indices. Its recursion,
+-- extensionality, linearity, the constant sum, and the order.
+--
+-- `Sum` is a keyword of Feijoa, so the module is `PartSum`. `Univalence` is dropped (Feijoa proves
+-- it). `x - y` is `Rplus x (Ropp y)`. `Definition` is `def`,
+-- `Qed` and the `Example` are `theorem`. The names are those of Rocq's Stdlib where it has one;
+-- nothing is copied from it.
+
+module Reals.PartSum
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+import Hierarchy.RangeSum
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+
+-- ============================================================================
+-- 1. The sum and its recursion
+-- ============================================================================
+
+def sum_f_R0 (f : Nat -> R) (N : Nat) : R := @sum_range.{1} R Rplus R0 f (succ N)
+
+def tech5 (f : Nat -> R) (N : Nat) : sum_f_R0 f (succ N) = Rplus (sum_f_R0 f N) (f (succ N)) :=
+  <i> Rplus (sum_f_R0 f N) (f (succ N))
+
+theorem sum_f_R0_zero (f : Nat -> R) : sum_f_R0 f 0 = Rplus R0 (f 0) := <i> Rplus R0 (f 0)
+
+theorem decomp_sum (f : Nat -> R) (N : Nat) :
+    lt 0 N -> sum_f_R0 f N = Rplus (f 0) (sum_f_R0 (fun i => f (succ i)) (pred N)) :=
+  match N with
+  | zero => fun h => emptyRec _ h
+  | succ M => fun _ => fold_range_shift.{1} R_plus_monoid f (succ M)
+  end
+
+-- ============================================================================
+-- 2. Extension, linearity, the constant sum
+-- ============================================================================
+
+def sum_eq (f g : Nat -> R) (N : Nat) (h : Pi (i : Nat) -> leq i N -> f i = g i) : sum_f_R0 f N = sum_f_R0 g N :=
+  fold_range_ext.{1} Rplus R0 f g (succ N) h
+
+def plus_sum (f g : Nat -> R) (N : Nat) :
+    sum_f_R0 (fun i => Rplus (f i) (g i)) N = Rplus (sum_f_R0 f N) (sum_f_R0 g N) :=
+  sum_range_plus.{1} issemiring_R f g (succ N)
+
+def minus_sum (f g : Nat -> R) (N : Nat) :
+    sum_f_R0 (fun i => Rplus (f i) (Ropp (g i))) N = Rplus (sum_f_R0 f N) (Ropp (sum_f_R0 g N)) :=
+  sum_range_minus.{1} R_ring f g (succ N)
+
+def scal_sum (f : Nat -> R) (N : Nat) (x : R) : Rmult x (sum_f_R0 f N) = sum_f_R0 (fun i => Rmult (f i) x) N :=
+  trans.{1} (Rmult_comm x (sum_f_R0 f N)) (sum_range_mult_r.{1} issemiring_R x f (succ N))
+
+def sum_f_R0_scal (f : Nat -> R) (N : Nat) (c : R) : sum_f_R0 (fun i => Rmult c (f i)) N = Rmult c (sum_f_R0 f N) :=
+  sym.{1} (sum_range_mult_l.{1} issemiring_R c f (succ N))
+
+def sum_cte (x : R) (N : Nat) : sum_f_R0 (fun _ => x) N = Rmult x (INR (succ N)) :=
+  let r : R := @of_nat.{1} R Rplus R0 R1 (succ N) in
+  trans.{1} (sum_range_const.{1} issemiring_R x (succ N))
+    (trans.{1} (Rmult_comm r x) (ap.{1, 1} (Rmult x) (sym.{1} (INR_of_nat (succ N)))))
+
+-- ============================================================================
+-- 3. Order
+-- ============================================================================
+
+def cond_pos_sum (f : Nat -> R) (N : Nat) (h : Pi (n : Nat) -> Rle R0 (f n)) : Rle R0 (sum_f_R0 f N) :=
+  sum_range_nonneg.{1, 1} R_ordered_ring f (succ N) (fun i _ => h i)
+
+def sum_f_R0_nonneg_bounded (f : Nat -> R) (N : Nat) (h : Pi (i : Nat) -> leq i N -> Rle R0 (f i)) :
+    Rle R0 (sum_f_R0 f N) :=
+  sum_range_nonneg.{1, 1} R_ordered_ring f (succ N) h
+
+-- Nonnegative terms summing to 0 all vanish.
+def sum_nonneg_zero_le (f : Nat -> R) (n : Nat) (h : Pi (i : Nat) -> leq i n -> Rle R0 (f i))
+    (z : sum_f_R0 f n = R0) (i : Nat) (p : leq i n) : f i = R0 :=
+  sum_range_nonneg_zero.{1, 1} R_ordered_ring f (succ n) h z i p
+
+def sum_Rle (f g : Nat -> R) (N : Nat) (h : Pi (n : Nat) -> leq n N -> Rle (f n) (g n)) :
+    Rle (sum_f_R0 f N) (sum_f_R0 g N) :=
+  sum_range_le.{1, 1} R_ordered_ring f g (succ N) h

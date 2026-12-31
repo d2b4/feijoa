@@ -1,0 +1,1145 @@
+diff --git a/Feijoa/Kernel/Eval/Base.lean b/Feijoa/Kernel/Eval/Base.lean
+index 1e531c6..283470c 100644
+--- a/Feijoa/Kernel/Eval/Base.lean
++++ b/Feijoa/Kernel/Eval/Base.lean
+@@ -1,3 +1,4 @@
++import Std.Data.HashMap
+ import Feijoa.Syntax.FastSubst.Reducts
+ import Feijoa.Syntax.TermEq
+ import Feijoa.Syntax.LvlSubst.Defs
+@@ -456,15 +457,1054 @@ def ifSameGlue [cmp : GlueCmp] {α : Type}
+   | .evaluated =>
+       (sameGlueWith wTy wTm fuel Φ Γ φ e B φ' e' B').bind fun ok => if ok then yes () else no ()
+ 
+-/-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
++/-! ## Trial (#623): environments of delayed values -/
++
++inductive Con1 | succ | inl | inr | inTrunc | quotIn | inlP | inrP
++inductive Con2 | pair | cons
++def Con1.tm {d n : Nat} : Con1 → Tm d n → Tm d n
++  | .succ, a => .succ a | .inl, a => .inl a | .inr, a => .inr a | .inTrunc, a => .inTrunc a
++  | .quotIn, a => .quotIn a | .inlP, a => .inlP a | .inrP, a => .inrP a
++def Con2.tm {d n : Nat} : Con2 → Tm d n → Tm d n → Tm d n
++  | .pair, a, b => .pair a b | .cons, a, b => .cons a b
++
++/-- An argument that is not computed yet, or a term that is its own value. -/
++inductive Delayed (d n : Nat) : Type where
++  | tm (t : Tm d n) : Delayed d n
++  /-- The cell with this number. -/
++  | ref (a : Nat) : Delayed d n
++
++/-- An environment: `k` delayed arguments on top of the ambient context. -/
++inductive Env (d n : Nat) : Nat → Type where
++  | nil : Env d n 0
++  | cons {k : Nat} (ρ : Env d n k) (v : Delayed d n) : Env d n (k + 1)
++
++/-- A weak-head value: a head in an environment, applied to delayed arguments. -/
++inductive Val (d n : Nat) : Type where
++  | mk {k : Nat} (t : Tm d (n + k)) (ρ : Env d n k) (args : List (Delayed d n)) : Val d n
++  /-- A constant left folded. -/
++  | const (c : DeclId) (ls : List Lvl) : Val d n
++  | con1 (op : Con1) (a : Delayed d n) : Val d n
++  | con2 (op : Con2) (a b : Delayed d n) : Val d n
++
++mutual
++  /-- The variables from `l` to `l + k - 1` that occur, one bit for each, added to `m`. -/
++  partial def usedTy {d n : Nat} (l k : Nat) (m : Nat) : Ty d n → Nat
++    | .leaf _ => m
++    | .unOp _ A => usedTy l k m A
++    | .sum A B => usedTy l k (usedTy l k m A) B
++    | .binder _ A B => usedTy (l + 1) k (usedTy l k m A) B
++    | .pathP A a0 a1 => used l k (used l k (usedTy l k m A) a0) a1
++    | .el a => used l k m a
++    | .glue _ T e B => usedTy l k (used l k (usedTy l k m T) e) B
++    | .id A a0 a1 => used l k (used l k (usedTy l k m A) a0) a1
++    | .quot A R => usedTy (l + 2) k (usedTy l k m A) R
++    | .pushout A B C f g => used l k (used l k (usedTy l k (usedTy l k (usedTy l k m A) B) C) f) g
++  partial def used {d n : Nat} (l k : Nat) (m : Nat) : Tm d n → Nat
++    | .var x => if l ≤ x.val && x.val < l + k then m ||| (1 <<< (x.val - l)) else m
++    | .const .. | .leaf _ | .loop _ => m
++    | .unOp _ t | .dim1 _ t _ | .plam t | .idIn _ t => used l k m t
++    | .binOp _ a b | .split _ a _ b | .squash a b _ => used l k (used l k m a) b
++    | .cBinder _ a b => used (l + 1) k (used l k m a) b
++    | .triDim1 _ a b c _ | .cPathP a b c | .cGlue _ a b c | .cId a b c => used l k (used l k (used l k m a) b) c
++    | .coeHit A _ _ b => used l k (usedTy l k m A) b
++    | .emptyRec C t => used l k (usedTy (l + 1) k m C) t
++    | .boolRec C t u v => used l k (used l k (used l k (usedTy (l + 1) k m C) u) v) t
++    | .natRec C z s t => used l k (used (l + 2) k (used l k (usedTy (l + 1) k m C) z) s) t
++    | .sumRec C u v t => used l k (used (l + 1) k (used (l + 1) k (usedTy (l + 1) k m C) u) v) t
++    | .lam A t => used (l + 1) k (usedTy l k m A) t
++    | .com A _ _ _ t b => used l k (used l k (usedTy l k m A) t) b
++    | .fhcom A _ _ _ t b => used l k (used l k (usedTy l k m A) t) b
++    | .ann t A => used l k (usedTy l k m A) t
++    | .glueTm _ T e B t a => used l k (used l k (usedTy l k (used l k (usedTy l k m T) e) B) t) a
++    | .unglue _ e B g => used l k (usedTy l k (used l k m e) B) g
++    | .listRec C z c t => used l k (used (l + 3) k (used l k (usedTy (l + 1) k m C) z) c) t
++    | .s1Rec C a b t => used l k (used l k (used l k (usedTy (l + 1) k m C) a) b) t
++    | .suspRec C a b c t => used l k (used (l + 1) k (used l k (used l k (usedTy (l + 1) k m C) a) b) c) t
++    | .truncRec C f a t => used l k (used l k (used (l + 1) k (usedTy (l + 1) k m C) f) a) t
++    | .idRec A a C b t => used l k (used l k (usedTy (l + 2) k (used l k (usedTy l k m A) a) C) b) t
++    | .quotTrunc a b c e _ _ => used l k (used l k (used l k (used l k m a) b) c) e
++    | .quotRec C f a b t => used l k (used l k (used l k (used (l + 1) k (usedTy (l + 1) k m C) f) a) b) t
++    | .cQuot a r => used (l + 2) k (used l k m a) r
++    | .pushoutRec C f g e t =>
++        used l k (used (l + 1) k (used (l + 1) k (used (l + 1) k (usedTy (l + 1) k m C) f) g) e) t
++    | .cPushout a b c f g => used l k (used l k (used l k (used l k (used l k m a) b) c) f) g
++end
++
++/-- The variables that a recursor needs once its scrutinee is evaluated. -/
++def usedRest {d n : Nat} (k : Nat) : Tm d n → Nat
++  | .boolRec C _ u v => used 0 k (used 0 k (usedTy 1 k 0 C) u) v
++  | .natRec C z s _ => used 2 k (used 0 k (usedTy 1 k 0 C) z) s
++  | .sumRec C u v _ => used 1 k (used 1 k (usedTy 1 k 0 C) u) v
++  | .listRec C z c _ => used 3 k (used 0 k (usedTy 1 k 0 C) z) c
++  | .truncRec C f a _ => used 0 k (used 1 k (usedTy 1 k 0 C) f) a
++  | .quotRec C f a b _ => used 0 k (used 0 k (used 1 k (usedTy 1 k 0 C) f) a) b
++  | .pushoutRec C f g e _ => used 1 k (used 1 k (used 1 k (usedTy 1 k 0 C) f) g) e
++  | t => used 0 k 0 t
++
++/-- The variables of the environment that `t` reads, one bit for each. -/
++def needOf {d n k : Nat} (t : Tm d (n + k)) (rest : Bool) : Nat :=
++  if k == 0 then 0 else if rest then usedRest k t else used 0 k 0 t
++
++def Val.need {d n : Nat} : Val d n → Nat
++  | .mk t _ _ => needOf t false
++  | _ => 0
++
++/-- What a delayed argument was before it was evaluated. -/
++inductive Src (d n : Nat) : Type where
++  /-- The term `t` in the environment `ρ`. If `scrut` is given, `t` is a recursor and `scrut` takes the
++      place of its scrutinee. -/
++  | tm {k : Nat} (t : Tm d (n + k)) (ρ : Env d n k) (scrut : Option (Delayed d n)) : Src d n
++  /-- A constructor or a `λ`, so the same as the value. -/
++  | val : Src d n
++  /-- Dropped to save memory. -/
++  | gone : Src d n
++
++/-- A delayed argument. `tm`, the term that it stands for, and `val` are filled in when they are first
++    needed. -/
++structure Cell (d n : Nat) : Type where
++  src : Src d n
++  tm : Option (Tm d n)
++  val : Option (Val d n)
++  /-- One more than the variables that `src` needs, or 0 if no collection has looked yet. -/
++  need : Nat
++  /-- The same for `val`. -/
++  needVal : Nat
++  /-- How many cells there were before, those that are gone included. It is the same when the same term
++      is evaluated again. -/
++  id : Nat
++
++/-- The delayed arguments of one evaluation, and the values of the definitions that it used. The cells
++    in `free` are not in use. When there are none left and the table has `limit` cells, the evaluation
++    looks for cells that nothing refers to any more (`collect`). -/
++structure Heap (d n : Nat) : Type where
++  cells : Array (Cell d n)
++  /-- The value of each definition, and what it needs. -/
++  defs : Std.HashMap DeclId (List (List Lvl × Val d n × Thunk Nat))
++  free : Array Nat
++  limit : Nat
++  /-- Whether a collection drops what a cell was before it was evaluated. -/
++  drop : Bool
++  /-- The cells whose source was needed and gone (`Cell.id`). -/
++  missing : List Nat
++  /-- Whether there was a collection, so that an environment can hold numbers of cells that are gone
++      where a term does not read them. -/
++  swept : Bool
++  made : Nat
++  /-- The cells that keep their source (`Cell.id`), because an earlier try missed it. -/
++  want : Std.HashSet Nat
++
++def Heap.empty {d n : Nat} (want : Std.HashSet Nat) : Heap d n := ⟨#[], ∅, #[], 4096, false, [], false, 0, want⟩
++
++/-- What a step that waits for another one still needs. -/
++inductive Root (d n : Nat) : Type where
++  /-- The variables `need` of `ρ`. The first collection finds out which these are, and later ones do not
++      read the term of the step again. -/
++  | code {k : Nat} (need : Thunk Nat) (ρ : Env d n k) : Root d n
++  | args (l : List (Delayed d n)) : Root d n
++  /-- The cell that will get the value. -/
++  | upd (a : Nat) : Root d n
++
++inductive Res (d n : Nat) : Type where
++  | ok (v : Val d n) (h : Heap d n) : Res d n
++  /-- Something was needed that a collection has dropped. -/
++  | retry (missing : List Nat) : Res d n
++  | outOfFuel (s : FuelStage) : Res d n
++  | error (e : KernelError) : Res d n
++
++/-- The entry of a variable of the environment. -/
++def Env.nth {d n : Nat} : {k : Nat} → Env d n k → (x : Nat) → x < k → Delayed d n
++  | _, .cons _ v, 0, _ => v
++  | _, .cons ρ _, x + 1, h => ρ.nth x (Nat.lt_of_succ_lt_succ h)
++
++def Val.ofTm {d n : Nat} (t : Tm d n) : Val d n := .mk (k := 0) t .nil []
++
++def Heap.alloc {d n : Nat} (h : Heap d n) (c : Cell d n) : Delayed d n × Heap d n :=
++  match h with
++  | ⟨cs, ds, fr, l, dr, f, sw, nx, wa⟩ =>
++    let c := { c with id := nx }
++    if hf : 0 < fr.size then
++      let a := fr[fr.size - 1]
++      (.ref a, ⟨cs.set! a c, ds, fr.pop, l, dr, f, sw, nx + 1, wa⟩)
++    else (.ref cs.size, ⟨cs.push c, ds, fr, l, dr, f, sw, nx + 1, wa⟩)
++
++def Heap.setVal {d n : Nat} (h : Heap d n) (a : Nat) (v : Val d n) : Heap d n :=
++  match h with
++  | ⟨cs, ds, fr, l, dr, f, sw, nx, wa⟩ => ⟨cs.modify a fun c => { c with val := some v }, ds, fr, l, dr, f, sw, nx, wa⟩
++
++def Heap.setTm {d n : Nat} (h : Heap d n) (a : Nat) (t : Tm d n) : Heap d n :=
++  match h with
++  | ⟨cs, ds, fr, l, dr, f, sw, nx, wa⟩ => ⟨cs.modify a fun c => { c with tm := some t }, ds, fr, l, dr, f, sw, nx, wa⟩
++
++def Heap.failed {d n : Nat} (h : Heap d n) : Bool := !h.missing.isEmpty
++
++/-- The source of the cell `a` is needed and gone. -/
++def Heap.miss {d n : Nat} (h : Heap d n) (a : Nat) : Heap d n :=
++  match h with
++  | ⟨cs, ds, fr, l, dr, f, sw, nx, wa⟩ =>
++    let f := match cs[a]? with | some c => c.id :: f | none => 0 :: f
++    ⟨cs, ds, fr, l, dr, f, sw, nx, wa⟩
++
++def Heap.getDef? {d n : Nat} (h : Heap d n) (c : DeclId) (ls : List Lvl) : Option (Val d n) :=
++  match h.defs[c]? with
++  | some vs => (vs.lookup ls).map (·.1)
++  | none => none
++
++def Heap.setDef {d n : Nat} (h : Heap d n) (c : DeclId) (ls : List Lvl) (v : Val d n) : Heap d n :=
++  match h with
++  | ⟨cs, ds, fr, l, dr, f, sw, nx, wa⟩ => ⟨cs, ds.insert c ((ls, v, .mk fun _ => v.need) :: ds.getD c []), fr, l, dr, f, sw, nx, wa⟩
++
++/-! A collection marks the cells that are still in use, and lists the others as free. -/
++
++/-- `on[a]` says what is needed of the cell `a`: 1 for its value, 2 for its source, 4 for the place, which
++    a step that is evaluating the cell will write to, or a sum of these. `todo` are the cells to look at,
++    `work` counts steps. -/
++structure Mark where
++  on : ByteArray
++  todo : List Nat
++  work : Nat
++
++def Mark.arg {d n : Nat} (l : UInt8) (m : Mark) (x : Delayed d n) : Mark :=
++  match x with
++  | .tm _ => m
++  | .ref a => match m with
++    | ⟨on, todo, w⟩ => if on.get! a ||| l == on.get! a then ⟨on, todo, w + 1⟩ else ⟨on.set! a (on.get! a ||| l), a :: todo, w + 1⟩
++
++/-- Mark the entries of the environment that have a bit in `need`. -/
++def Mark.env {d n : Nat} (l : UInt8) (m : Mark) (need : Nat) : {j : Nat} → Env d n j → Mark
++  | _, .nil => m
++  | _, .cons ρ v =>
++      if need == 0 || l == 0 then m else Mark.env l (if need % 2 == 1 then m.arg l v else m) (need / 2) ρ
++
++def Mark.args {d n : Nat} (l : UInt8) (m : Mark) (us : List (Delayed d n)) : Mark := us.foldl (Mark.arg l) m
++
++def Mark.val {d n : Nat} (l : UInt8) (m : Mark) (need : Nat) : Val d n → Mark
++  | .mk _ ρ args => (m.env l need ρ).args l args
++  | .const .. => m
++  | .con1 _ a => m.arg l a
++  | .con2 _ a b => (m.arg l a).arg l b
++
++def Mark.root {d n : Nat} (m : Mark) : Root d n → Mark
++  | .code need ρ => { m with work := m.work + 1 }.env 1 need.get ρ
++  | .args l => m.args 1 l
++  | .upd a => m.arg (d := d) (n := n) 4 (.ref a)
++
++/-- Look up which variables the cell needs, if no collection did it before. -/
++def Cell.look {d n : Nat} (c : Cell d n) : Cell d n :=
++  let c := match c.need, c.src with
++    | 0, .tm t _ sc => { c with need := needOf t sc.isSome + 1 }
++    | _, _ => c
++  match c.needVal, c.val with
++  | 0, some v => { c with needVal := v.need + 1 }
++  | _, _ => c
++
++/-- The cell with what is needed of it. -/
++def Cell.strip {d n : Nat} (b : UInt8) (c : Cell d n) : Cell d n :=
++  match c.src, c.val with
++  | .tm t _ sc, some _ =>
++    if b &&& 2 == 0 then match sc, t with
++      | none, .succ _ | none, .inl _ | none, .inr _ | none, .lam _ _ | none, .pair _ _ | none, .cons _ _
++      | none, .inTrunc _ | none, .quotIn _ | none, .inlP _ | none, .inrP _ => { c with src := .val }
++      | _, _ => { c with src := .gone }
++    else if b &&& 1 == 0 then { c with val := none, needVal := 0 }
++    else c
++  | .tm .., none => if b &&& 6 == 4 then { c with src := .gone } else c
++  | _, _ => c
++
++partial def Mark.scan {d n : Nat} (drop : Bool) (want : Std.HashSet Nat) (cs : Array (Cell d n)) (m : Mark) :
++    Array (Cell d n) × Mark :=
++  match m with
++  | ⟨on, todo, w⟩ => match todo with
++    | [] => (cs, ⟨on, [], w⟩)
++    | a :: todo =>
++      let cs := cs.modify a Cell.look
++      match cs[a]? with
++      | none => Mark.scan drop want cs ⟨on, todo, w + 1⟩
++      | some c =>
++        let b := on.get! a
++        let b := if !drop || !want.isEmpty && want.contains c.id then b ||| 2 else b
++        let m : Mark := ⟨on.set! a b, todo, w + 1⟩
++        let m := match c.src with
++          | .tm _ ρ sc =>
++            let l := if c.val.isSome || b &&& 4 != 0 then b &&& 2 else b &&& 3
++            if l == 0 then m
++            else let m := m.env l (c.need - 1) ρ; match sc with | none => m | some x => m.arg l x
++          | _ => m
++        let l := match c.src with | .val => b &&& 3 | _ => b &&& 1
++        Mark.scan drop want cs (match c.val with
++          | none => m
++          | some v => if l == 0 then m else m.val l (c.needVal - 1) v)
++
++def Cell.none {d n : Nat} : Cell d n := ⟨.gone, .none, .none, 0, 0, 0⟩
++
++/-- Free the cells that neither the roots nor a definition need. Collections cost no more than the steps
++    between them, up to a factor, since the next one waits for as many new cells. -/
++def Heap.collect {d n : Nat} (h : Heap d n) (full : Bool) (rs : List (Root d n)) : Heap d n :=
++  match h with
++  | ⟨cs, ds, _, _, dr, f, _, nx, wa⟩ =>
++    let m : Mark := ⟨⟨Array.replicate cs.size 0⟩, [], 0⟩
++    let m := rs.foldl Mark.root m
++    let m := ds.fold (fun m _ vs => vs.foldl (fun m v => { m with work := m.work + 1 }.val 1 v.2.2.get v.2.1) m) m
++    let (cs, m) := m.scan dr wa cs
++    let (cs, fr) := cs.size.fold (init := (cs, #[])) fun a _ (cs, fr) =>
++      match m.on.get! a with
++      | 0 => (cs.set! a .none, fr.push a)
++      | 3 => (cs, fr)
++      | b => (cs.modify a (Cell.strip b), fr)
++    let live := cs.size - fr.size
++    ⟨cs, ds, fr, max 4096 (2 * live + m.work / 8), !full && (dr || live ≥ 16384), f, true, nx, wa⟩
++
++/-- The term `u` in the environment `ρ`, not computed yet. -/
++def Heap.delay {d n k : Nat} (h : Heap d n) (u : Tm d (n + k)) (ρ : Env d n k) : Delayed d n × Heap d n :=
++  match u with
++  | .var x =>
++      if hx : x.val < k then (ρ.nth x.val hx, h)
++      else h.alloc ⟨.tm u ρ none, none, none, 0, 0, 0⟩
++  | .lam .. => h.alloc ⟨.val, none, some (.mk u ρ []), 0, 0, 0⟩
++  | .tt => (.tm .tt, h) | .true => (.tm .true, h) | .false => (.tm .false, h)
++  | .zero => (.tm .zero, h) | .natLit j => (.tm (.natLit j), h) | .nil => (.tm .nil, h)
++  | _ => h.alloc ⟨.tm u ρ none, none, none, 0, 0, 0⟩
++
++def Heap.delayAll {d n k : Nat} (h : Heap d n) (ρ : Env d n k) :
++    List (Tm d (n + k)) → List (Delayed d n) → List (Delayed d n) × Heap d n
++  | [], args => (args, h)
++  | u :: us, args =>
++      let (u', h) := h.delay u ρ
++      let (us', h) := h.delayAll ρ us args
++      (u' :: us', h)
++
++def withScrut {d n : Nat} (p : Tm d n) : Tm d n → Tm d n
++  | .natRec C z s _ => .natRec C z s p
++  | .listRec C z s _ => .listRec C z s p
++  | t => t
++
++instance {d n k : Nat} : Inhabited { a : Array (Tm d n) // a.size = k } :=
++  ⟨Array.replicate k .tt, by simp⟩
++instance {d n : Nat} : Inhabited (Tm d n) := ⟨.tt⟩
++instance {d n : Nat} : Inhabited (Heap d n) := ⟨.empty ∅⟩
++
++mutual
++  /-- The term that a delayed argument stands for. -/
++  partial def Heap.tm {d n : Nat} (h : Heap d n) : Delayed d n → Tm d n × Heap d n
++    | .tm t => (t, h)
++    | .ref a =>
++        match h.cells[a]? with
++        | none => (.tt, h)
++        | some c =>
++            match c.tm with
++            | some t => (t, h)
++            | none =>
++                match c.src, c.val with
++                | .tm t ρ none, _ => let (t, h) := h.app ρ t; (t, h.setTm a t)
++                | .tm t ρ (some p), _ =>
++                    let (p, h) := h.tm p
++                    let (t, h) := h.app ρ (withScrut .tt t)
++                    let t := withScrut p t
++                    (t, h.setTm a t)
++                | .val, some v => let (t, h) := h.val v; (t, h.setTm a t)
++                | _, _ => (.tt, h.miss a)
++
++  partial def Heap.tms {d n : Nat} (h : Heap d n) : List (Delayed d n) → List (Tm d n) × Heap d n
++    | [] => ([], h)
++    | v :: vs => let (t, h) := h.tm v; let (ts, h) := h.tms vs; (t :: ts, h)
++
++  partial def Heap.val {d n : Nat} (h : Heap d n) : Val d n → Tm d n × Heap d n
++    | .mk t ρ args => let (t, h) := h.app ρ t; let (ts, h) := h.tms args; (mkApps t ts, h)
++    | .const c ls => (.const c ls, h)
++    | .con1 op a => let (a, h) := h.tm a; (op.tm a, h)
++    | .con2 op a b => let (a, h) := h.tm a; let (b, h) := h.tm b; (op.tm a b, h)
++
++  partial def Heap.env {d n : Nat} (h : Heap d n) (need : Nat) : {k : Nat} → Env d n k →
++      { a : Array (Tm d n) // a.size = k } × Heap d n
++    | _, .nil => (⟨#[], rfl⟩, h)
++    | _, .cons ρ v =>
++        let (a, h) := h.env (need / 2) ρ
++        let (t, h) := if h.swept && need % 2 == 0 then (.tt, h) else h.tm v
++        (⟨a.1.push t, by simp [a.2]⟩, h)
++
++  partial def Heap.app {d n : Nat} (h : Heap d n) : {k : Nat} → Env d n k → Tm d (n + k) → Tm d n × Heap d n
++    | 0, _, t => (t, h)
++    | k + 1, ρ, t => let (a, h) := h.env (if h.swept then used 0 (k + 1) 0 t else 0) ρ; (t.tsubstFast (.spine a.1 a.2), h)
++end
++
++/-- Read the value back. If a source is missing, evaluate again and keep it. After `tries` tries keep
++all. `ev` gets the tries for evaluations inside this one: one, or none if this run keeps all. So nested
++evaluations add their runs and do not multiply them. -/
++def attempt {d n : Nat} (tries : Nat) (ev : Nat → Heap d n → Res d n) : CheckOutcome (Tm d n) :=
++  go tries ∅
++where
++  go : Nat → Std.HashSet Nat → CheckOutcome (Tm d n)
++    | 0, _ => match ev 0 (.empty ∅) with
++      | .ok v h => .ok (h.val v).1
++      | .retry _ => .outOfFuel .whnf
++      | .outOfFuel s => .outOfFuel s
++      | .error e => .error e
++    | tries + 1, want => match ev 1 (.empty want) with
++      | .ok v h =>
++          let (t, h) := h.val v
++          if h.failed then go tries (want.insertMany h.missing) else .ok t
++      | .retry l => go tries (want.insertMany l)
++      | .outOfFuel s => .outOfFuel s
++      | .error e => .error e
++
++/-- A constructor that a rule on terms returned: delay its arguments, so that uses share them. -/
++def Res.view {d n : Nat} (r : Res d n) : Res d n :=
++  match r with
++  | .ok (.mk t ρ []) h =>
++    match t with
++    | .succ a => let (a, h) := h.delay a ρ; .ok (.con1 .succ a) h
++    | .inl a => let (a, h) := h.delay a ρ; .ok (.con1 .inl a) h
++    | .inr a => let (a, h) := h.delay a ρ; .ok (.con1 .inr a) h
++    | .inTrunc a => let (a, h) := h.delay a ρ; .ok (.con1 .inTrunc a) h
++    | .quotIn a => let (a, h) := h.delay a ρ; .ok (.con1 .quotIn a) h
++    | .inlP a => let (a, h) := h.delay a ρ; .ok (.con1 .inlP a) h
++    | .inrP a => let (a, h) := h.delay a ρ; .ok (.con1 .inrP a) h
++    | .pair a b => let (a, h) := h.delay a ρ; let (b, h) := h.delay b ρ; .ok (.con2 .pair a b) h
++    | .cons a b => let (a, h) := h.delay a ρ; let (b, h) := h.delay b ρ; .ok (.con2 .cons a b) h
++    | t => .ok (.mk t ρ []) h
++  | r => r
++
++/-- Bind the arguments of a spine to the leading `λ`s of its head. -/
++def bindArgs {d n : Nat} : {k : Nat} → Tm d (n + k) → Env d n k → List (Delayed d n) →
++    (Σ k', Tm d (n + k') × Env d n k') × List (Delayed d n)
++  | _, .lam _ b, ρ, u :: us => bindArgs (k := _ + 1) b (ρ.cons u) us
++  | k, t, ρ, us => (⟨k, t, ρ⟩, us)
++
++/-- What stays the same while a term is evaluated, in one object. -/
++structure Cx (d n : Nat) where
++  /-- How often an evaluation inside this one may drop sources. With 0, this one drops none either. -/
++  tries : Nat
++  S : Sig
++  Φ : FaceCtx d
++  Γ : Ctx d n
++
++/-- Terms that are weak-head normal as they stand. -/
++def isIntro {d n : Nat} : Tm d n → Bool
++  | .tt | .true | .false | .zero | .natLit _ | .succ _ | .inl _ | .inr _ | .lam _ _ | .pair _ _
++  | .plam _ | .nil | .cons _ _ | .inTrunc _ | .idIn _ _ | .quotIn _ | .inlP _ | .inrP _
++  | .cSum _ _ | .cPi _ _ | .cSigma _ _ | .cPathP _ _ _ | .cEmpty _ | .cUnit _ | .cBool _ | .cNat _
++  | .cU _ _ | .cList _ => true
++  | _ => false
++
++/-! ## Trial copy Face-Aware Weak-Head Normalizers (`whnfTyS`, `whnfTmS`) -/
+ 
+ variable [cmp : GlueCmp]
+ 
++/-- One step of a rule that works on terms: all rules but those of `evalA`. `W` and `WT` evaluate. -/
++@[nospecialize] def whnfRule (fuel : Nat) (WT : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n))
++    (W : Bool → {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n))
++    (unfoldConst : Bool) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) : CheckOutcome (Tm d n) :=
++    match t with
++    | .emptyRec C s =>
++        (W true Φ Γ s).bind fun s' =>
++          .ok (.emptyRec C s')
++    | .loop r =>
++        if entailsDec d Φ (.ceq r .zero) then .ok .base
++        else if entailsDec d Φ (.ceq r .one) then .ok .base
++        else .ok (.loop r)
++    | .s1Rec C b l x =>
++        (W true Φ Γ x).bind fun x' =>
++          match x' with
++          | .base => W unfoldConst Φ Γ b
++          | .loop r => W unfoldConst Φ Γ (l.dsubst1Fast r)
++          | .fhcom .s1 r r' φ u a => W unfoldConst Φ Γ (s1RecFhcomReductFast C b l r r' φ u a)
++          | _ => .ok (.s1Rec C b l x')
++    | .merid a r =>
++        if entailsDec d Φ (.ceq r .zero) then .ok .north
++        else if entailsDec d Φ (.ceq r .one) then .ok .south
++        else .ok (.merid a r)
++    | .suspRec C nTerm sTerm m x =>
++        (W true Φ Γ x).bind fun x' =>
++          match x' with
++          | .north => W unfoldConst Φ Γ nTerm
++          | .south => W unfoldConst Φ Γ sTerm
++          | .merid a r => W unfoldConst Φ Γ ((m.dsubst1Fast r).tsubst1Fast a)
++          | .fhcom (.susp A0) r r' φ u a =>
++              W unfoldConst Φ Γ (suspRecFhcomReductFast A0 C nTerm sTerm m r r' φ u a)
++          | _ => .ok (.suspRec C nTerm sTerm m x')
++    | .coeSusp A r r' b =>
++        if entailsDec d Φ (.ceq r r') then
++          W unfoldConst Φ Γ b
++        else
++          (W true Φ Γ b).bind fun b' =>
++            match b' with
++            | .north => .ok .north
++            | .south => .ok .south
++            | .merid a s => W unfoldConst Φ Γ (.merid (Tm.coe A r r' a) s)
++            | .fhcom (.susp _) s s' ψ v c =>
++                W unfoldConst Φ Γ (coeSuspFhcomReductFast A r r' s s' ψ v c)
++            | _ => .ok (.coeSusp A r r' b')
++    | .squash x y r =>
++        if entailsDec d Φ (.ceq r .zero) then W unfoldConst Φ Γ x
++        else if entailsDec d Φ (.ceq r .one) then W unfoldConst Φ Γ y
++        else .ok (.squash x y r)
++    | .truncRec C f sq x =>
++        (W true Φ Γ x).bind fun x' =>
++          match x' with
++          | .inTrunc a => W unfoldConst Φ Γ (f.tsubst1Fast a)
++          | .squash x0 y0 r =>
++              W unfoldConst Φ Γ (truncRecSquashReduct C f sq x0 y0 r)
++          | .fhcom (.trunc A0) r r' φ u a =>
++              W unfoldConst Φ Γ (truncRecFhcomReductFast A0 C f sq r r' φ u a)
++          | _ => .ok (.truncRec C f sq x')
++    | .coeTrunc A r r' b =>
++        if entailsDec d Φ (.ceq r r') then
++          W unfoldConst Φ Γ b
++        else
++          (W true Φ Γ b).bind fun b' =>
++            match b' with
++            | .inTrunc a => .ok (.inTrunc (Tm.coe A r r' a))
++            | .squash x y s =>
++                W unfoldConst Φ Γ (.squash (.coeTrunc A r r' x) (.coeTrunc A r r' y) s)
++            | .fhcom (.trunc _) s s' ψ v c =>
++                W unfoldConst Φ Γ (coeTruncFhcomReductFast A r r' s s' ψ v c)
++            | _ => .ok (.coeTrunc A r r' b')
++    | .idRec A a0 C dTerm e =>
++        (W true Φ Γ e).bind fun e' =>
++          match e' with
++          | .idIn φ p =>
++              if entailsDec d Φ φ then
++                W unfoldConst Φ Γ dTerm
++              else
++                W unfoldConst Φ Γ (idRecIdInReductFast A a0 C dTerm φ p)
++          | .fhcom (.id _ _ a1) r r' φ u a =>
++              W unfoldConst Φ Γ (idRecFhcomReductFast A a0 a1 C dTerm r r' φ u a)
++          | _ => .ok (.idRec A a0 C dTerm e')
++    | .coeId A a0 a1 r r' b =>
++        if entailsDec d Φ (.ceq r r') then
++          W unfoldConst Φ Γ b
++        else
++          (W true Φ Γ b).bind fun b' =>
++            match b' with
++            | .idIn φ p =>
++                W unfoldConst Φ Γ (coeIdIdInReductFast A a0 a1 r r' φ p)
++            | .fhcom (.id _ _ _) s s' ψ v c =>
++                W unfoldConst Φ Γ (coeIdFhcomReductFast A a0 a1 r r' s s' ψ v c)
++            | _ => .ok (.coeId A a0 a1 r r' b')
++    | .quotEq a0 a1 rel r =>
++        if entailsDec d Φ (.ceq r .zero) then .ok (.quotIn a0)
++        else if entailsDec d Φ (.ceq r .one) then .ok (.quotIn a1)
++        else .ok (.quotEq a0 a1 rel r)
++    | .quotTrunc x y p q r s =>
++        if entailsDec d Φ (.ceq r .zero) then W unfoldConst Φ Γ (.papp p s)
++        else if entailsDec d Φ (.ceq r .one) then W unfoldConst Φ Γ (.papp q s)
++        else if entailsDec d Φ (.ceq s .zero) then W unfoldConst Φ Γ x
++        else if entailsDec d Φ (.ceq s .one) then W unfoldConst Φ Γ y
++        else .ok (.quotTrunc x y p q r s)
++    | .quotRec C f eq tr x =>
++        (W true Φ Γ x).bind fun x' =>
++          match x' with
++          | .quotIn a => W unfoldConst Φ Γ (f.tsubst1Fast a)
++          | .quotEq a0 a1 rel r =>
++              W unfoldConst Φ Γ (quotRecEqReduct eq a0 a1 rel r)
++          | .quotTrunc x0 y0 p q r s =>
++              W unfoldConst Φ Γ (quotRecTruncReductFast C f eq tr x0 y0 p q r s)
++          | .fhcom (.quot A0 R0) r r' φ u a =>
++              W unfoldConst Φ Γ (quotRecFhcomReductFast A0 R0 C f eq tr r r' φ u a)
++          | _ => .ok (.quotRec C f eq tr x')
++    | .coeQuot A R r r' b =>
++        if entailsDec d Φ (.ceq r r') then
++          W unfoldConst Φ Γ b
++        else
++          (W true Φ Γ b).bind fun b' =>
++            match b' with
++            | .quotIn a => .ok (.quotIn (Tm.coe A r r' a))
++            | .quotEq a0 a1 rel s =>
++                W unfoldConst Φ Γ (coeQuotEqReductFast A R r r' a0 a1 rel s)
++            | .quotTrunc x y p q s1 s2 =>
++                W unfoldConst Φ Γ (coeQuotTruncReductFast A R r r' x y p q s1 s2)
++            | .fhcom (.quot _ _) s s' ψ v c =>
++                W unfoldConst Φ Γ (coeQuotFhcomReductFast A R r r' s s' ψ v c)
++            | _ => .ok (.coeQuot A R r r' b')
++    | .glueP f g c r =>
++        if entailsDec d Φ (.ceq r .zero) then .ok (.inlP (.app f c))
++        else if entailsDec d Φ (.ceq r .one) then .ok (.inrP (.app g c))
++        else .ok (.glueP f g c r)
++    | .pushoutRec M fl fr fg x =>
++        (W true Φ Γ x).bind fun x' =>
++          match x' with
++          | .inlP a => W unfoldConst Φ Γ (fl.tsubst1Fast a)
++          | .inrP b => W unfoldConst Φ Γ (fr.tsubst1Fast b)
++          | .glueP _ _ c r => W unfoldConst Φ Γ ((fg.dsubst1Fast r).tsubst1Fast c)
++          | .fhcom (.pushout A0 B0 C0 f0 g0) r r' φ u a =>
++              W unfoldConst Φ Γ (pushoutRecFhcomReductFast A0 B0 C0 f0 g0 M fl fr fg r r' φ u a)
++          | _ => .ok (.pushoutRec M fl fr fg x')
++    | .coePushout A B C f g r r' b =>
++        if entailsDec d Φ (.ceq r r') then
++          W unfoldConst Φ Γ b
++        else
++          (W true Φ Γ b).bind fun b' =>
++            match b' with
++            | .inlP a => .ok (.inlP (Tm.coe A r r' a))
++            | .inrP b0 => .ok (.inrP (Tm.coe B r r' b0))
++            | .glueP _ _ c s =>
++                W unfoldConst Φ Γ (coePushoutGlueReductFast A B C f g r r' c s)
++            | .fhcom (.pushout _ _ _ _ _) s s' ψ v c =>
++                W unfoldConst Φ Γ (coePushoutFhcomReductFast A B C f g r r' s s' ψ v c)
++            | _ => .ok (.coePushout A B C f g r r' b')
++    | .coeHit A r r' b => .ok (.coeHit A r r' b)
++    | .split φ u ψ v =>
++        if entailsDec d Φ φ then
++          W unfoldConst Φ Γ u
++        else if entailsDec d Φ ψ then
++          W unfoldConst Φ Γ v
++        else
++          .ok (.split φ u ψ v)
++    | .com A r r' φ u b =>
++        if entailsDec d Φ (.ceq r r') then
++          W unfoldConst Φ Γ b
++        else if entailsDec d Φ φ then
++          W unfoldConst Φ Γ (u.dsubst1Fast r')
++        else
++          (WT Φ.dshiftFast Γ.dshiftFast A).bind fun A' =>
++            match A' with
++            | .unit => .ok .tt
++            | .empty => W unfoldConst Φ Γ (.fhcom .empty r r' φ u b)
++            | .bool => W unfoldConst Φ Γ (.fhcom .bool r r' φ u b)
++            | .nat => W unfoldConst Φ Γ (.fhcom .nat r r' φ u b)
++            | .s1 => W unfoldConst Φ Γ (.fhcom .s1 r r' φ u b)
++            | .susp A0 => W unfoldConst Φ Γ (comSuspReductFast A0 r r' φ u b)
++            | .trunc A0 => W unfoldConst Φ Γ (comTruncReductFast A0 r r' φ u b)
++            | .id A0 a0 a1 => W unfoldConst Φ Γ (comIdReductFast A0 a0 a1 r r' φ u b)
++            | .quot A0 R0 => W unfoldConst Φ Γ (comQuotReductFast A0 R0 r r' φ u b)
++            | .pushout A0 B0 C0 f0 g0 =>
++                W unfoldConst Φ Γ (comPushoutReductFast A0 B0 C0 f0 g0 r r' φ u b)
++            | .pi Dom Cod => W unfoldConst Φ Γ (comPiReductFast Dom Cod r r' φ u b)
++            | .sigma Dom Cod => W unfoldConst Φ Γ (comSigmaReductFast Dom Cod r r' φ u b)
++            | .pathP Body a0 a1 => W unfoldConst Φ Γ (comPathPReductFast Body a0 a1 r r' φ u b)
++            | .sum A0 B0 =>
++                let fallback : Unit → CheckOutcome (Tm d _) := fun _ =>
++                  match tyDown0 (.sum A0 B0) with
++                  | some (.sum A1 B1) =>
++                      W unfoldConst Φ Γ (.fhcom (.sum A1 B1) r r' φ u b)
++                  | _ => .ok (.com (.sum A0 B0) r r' φ u b)
++                (W true Φ Γ b).bind fun b' =>
++                  match b' with
++                  | .inl b0 =>
++                      if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                        W unfoldConst Φ Γ (.inl (.com A0 r r' φ .abort b0))
++                      else
++                        (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                          match u' with
++                          | .inl u0 => W unfoldConst Φ Γ (.inl (.com A0 r r' φ u0 b0))
++                          | _ => fallback ()
++                  | .inr b0 =>
++                      if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                        W unfoldConst Φ Γ (.inr (.com B0 r r' φ .abort b0))
++                      else
++                        (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                          match u' with
++                          | .inr u0 => W unfoldConst Φ Γ (.inr (.com B0 r r' φ u0 b0))
++                          | _ => fallback ()
++                  | _ => fallback ()
++            | .list A0 =>
++                let fallback : Unit → CheckOutcome (Tm d _) := fun _ =>
++                  match tyDown0 (.list A0) with
++                  | some (.list A1) =>
++                      W unfoldConst Φ Γ (.fhcom (.list A1) r r' φ u b)
++                  | _ => .ok (.com (.list A0) r r' φ u b)
++                (W true Φ Γ b).bind fun b' =>
++                  match b' with
++                  | .nil =>
++                      if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                        .ok .nil
++                      else
++                        (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .list Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                          match u' with
++                          | .nil => .ok .nil
++                          | _ => fallback ()
++                  | .cons bh bt =>
++                      if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                        W unfoldConst Φ Γ (.cons (.com A0 r r' φ .abort bh) (.com (.list A0) r r' φ .abort bt))
++                      else
++                        (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .list Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                          match u' with
++                          | .cons uh ut =>
++                              W unfoldConst Φ Γ (.cons (.com A0 r r' φ uh bh) (.com (.list A0) r r' φ ut bt))
++                          | _ => fallback ()
++                  | _ => fallback ()
++            | .u _ => W unfoldConst Φ Γ (comUReductFast r r' φ u b)
++            | .glue α T0 f0 B0 =>
++                W unfoldConst Φ Γ (comGlueReductFast α T0 f0 B0 r r' φ (liveTube Φ φ u) b)
++            | .el a => .ok (.com (.el a) r r' φ u b)
++    | .fhcom A r r' φ u b =>
++        if entailsDec d Φ (.ceq r r') then
++          W unfoldConst Φ Γ b
++        else if entailsDec d Φ φ then
++          W unfoldConst Φ Γ (u.dsubst1Fast r')
++        else
++          match A with
++          | .bool =>
++              (W true Φ Γ b).bind fun b' =>
++                match b' with
++                | .true =>
++                    if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                      .ok .true
++                    else
++                      (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .bool Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                        match u' with
++                        | .true => .ok .true
++                        | _ => .ok (.fhcom .bool r r' φ u b)
++                | .false =>
++                    if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                      .ok .false
++                    else
++                      (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .bool Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                        match u' with
++                        | .false => .ok .false
++                        | _ => .ok (.fhcom .bool r r' φ u b)
++                | _ => .ok (.fhcom .bool r r' φ u b)
++          | .nat =>
++              (W true Φ Γ b).bind fun b' =>
++                -- With no face holding, composition at `Nat` is its cap: a literal cap is returned
++                -- whole rather than peeled one `succ` per step (`fhcom_nat_natLit_bot`).
++                if isNatLit b' && entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then .ok b'
++                else
++                match natCanon b' with
++                | .zero =>
++                    if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                      .ok .zero
++                    else
++                      (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .nat Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                        match natCanon u' with
++                        | .zero => .ok .zero
++                        | _ => .ok (.fhcom .nat r r' φ u b)
++                | .succ b0 =>
++                    if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                      W unfoldConst Φ Γ (.succ (.fhcom .nat r r' φ .abort b0))
++                    else
++                      (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .nat Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                        match natCanon u' with
++                        | .succ u0 => W unfoldConst Φ Γ (.succ (.fhcom .nat r r' φ u0 b0))
++                        | _ => .ok (.fhcom .nat r r' φ u b)
++                | _ => .ok (.fhcom .nat r r' φ u b)
++          | .sum A0 B0 =>
++              (W true Φ Γ b).bind fun b' =>
++                match b' with
++                | .inl b0 =>
++                    if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                      W unfoldConst Φ Γ (.inl (.com A0.dshiftFast r r' φ .abort b0))
++                    else
++                      (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                        match u' with
++                        | .inl u0 => W unfoldConst Φ Γ (.inl (.com A0.dshiftFast r r' φ u0 b0))
++                        | _ => .ok (.fhcom (.sum A0 B0) r r' φ u b)
++                | .inr b0 =>
++                    if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                      W unfoldConst Φ Γ (.inr (.com B0.dshiftFast r r' φ .abort b0))
++                    else
++                      (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                        match u' with
++                        | .inr u0 => W unfoldConst Φ Γ (.inr (.com B0.dshiftFast r r' φ u0 b0))
++                        | _ => .ok (.fhcom (.sum A0 B0) r r' φ u b)
++                | _ => .ok (.fhcom (.sum A0 B0) r r' φ u b)
++          | .list A0 =>
++              (W true Φ Γ b).bind fun b' =>
++                match b' with
++                | .nil =>
++                    if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                      .ok .nil
++                    else
++                      (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .list Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                        match u' with
++                        | .nil => .ok .nil
++                        | _ => .ok (.fhcom (.list A0) r r' φ u b)
++                | .cons bh bt =>
++                    if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
++                      W unfoldConst Φ Γ (.cons (.com A0.dshiftFast r r' φ .abort bh) (.fhcom (.list A0) r r' φ .abort bt))
++                    else
++                      (whnfSideWith (fun Φ' t => W true Φ' Γ.dshiftFast t) .list Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
++                        match u' with
++                        | .cons uh ut =>
++                            W unfoldConst Φ Γ (.cons (.com A0.dshiftFast r r' φ uh bh) (.fhcom (.list A0) r r' φ ut bt))
++                        | _ => .ok (.fhcom (.list A0) r r' φ u b)
++                | _ => .ok (.fhcom (.list A0) r r' φ u b)
++          | _ => .ok (.fhcom A r r' φ u b)
++    | .cGlue φ u e b =>
++        if entailsDec d Φ φ then
++          W unfoldConst Φ Γ u
++        else
++          .ok (.cGlue φ u e b)
++    | .glueTm φ U e B u a =>
++        if entailsDec d Φ φ then
++          W unfoldConst Φ Γ u
++        else
++          .ok (.glueTm φ U e B u a)
++    | .unglue φ e B g =>
++        if entailsDec d Φ φ then
++          W unfoldConst Φ Γ (.app (.fst e) g)
++        else
++          (W true Φ Γ g).bind fun g' =>
++            match g' with
++            | .glueTm φ' _ e' B' _ a' =>
++                ifSameGlue (fun Φ' Γ' A => WT Φ' Γ' A)
++                  (fun Φ' Γ' t => W true Φ' Γ' t) fuel Φ Γ φ e B φ' e' B'
++                  (fun _ => W unfoldConst Φ Γ a') (fun _ => .ok (.unglue φ e B g'))
++            | _ => .ok (.unglue φ e B g')
++    | .lift a =>
++        (W true Φ Γ a).bind fun a' =>
++          match a' with
++          | .cEmpty l => .ok (.cEmpty (.succ l))
++          | .cUnit l => .ok (.cUnit (.succ l))
++          | .cBool l => .ok (.cBool (.succ l))
++          | .cNat l => .ok (.cNat (.succ l))
++          | .cU l j => .ok (.cU (.succ l) j)
++          | .cSum x y => .ok (.cSum (.lift x) (.lift y))
++          | .cPi x y => .ok (.cPi (.lift x) (.lift y))
++          | .cSigma x y => .ok (.cSigma (.lift x) (.lift y))
++          | .cPathP x x0 x1 => .ok (.cPathP (.lift x) x0 x1)
++          | .cGlue φ u e b => W unfoldConst Φ Γ (.cGlue φ (.lift u) e (.lift b))
++          | .cList x => .ok (.cList (.lift x))
++          | .cS1 l => .ok (.cS1 (.succ l))
++          | .cSusp x => .ok (.cSusp (.lift x))
++          | .cTrunc x => .ok (.cTrunc (.lift x))
++          | .cId x x0 x1 => .ok (.cId (.lift x) x0 x1)
++          | .cQuot x y => .ok (.cQuot (.lift x) (.lift y))
++          | .cPushout a b c f g => .ok (.cPushout (.lift a) (.lift b) (.lift c) f g)
++          | _ => .ok (.lift a')
++    | t => .ok t
++
++mutual
++  /-- Fuel-bounded face-aware weak-head normalizer for `F3` types.
++      Decodes `El` on canonical universe codes (`cEmpty`..`cGlue`, `lift`)
++      and reduces `Glue φ T e B` to `T` when `Φ ⊢ φ`. -/
++  @[nospecialize] def whnfTyS (tries : Nat) : Nat → Sig → {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n)
++    | 0, _, _, _, _, _, _ => .outOfFuel .whnf
++    | fuel + 1, S, d, _, Φ, Γ, A =>
++        match A with
++        | .el a =>
++            (attempt tries fun tries h => evalA fuel true ⟨tries, S, Φ, Γ⟩ (k := 0) a .nil [] none [] h).bind fun a' =>
++              match a' with
++              | .cEmpty _ => .ok .empty
++              | .cUnit _ => .ok .unit
++              | .cBool _ => .ok .bool
++              | .cNat _ => .ok .nat
++              | .cU _ j => .ok (.u j)
++              | .cSum x y => .ok (.sum (.el x) (.el y))
++              | .cPi x y => .ok (.pi (.el x) (.el y))
++              | .cSigma x y => .ok (.sigma (.el x) (.el y))
++              | .cPathP x x0 x1 => .ok (.pathP (.el x) x0 x1)
++              | .cGlue φ t e b => whnfTyS tries fuel S Φ Γ (.glue φ (.el t) e (.el b))
++              | .cList x => .ok (.list (.el x))
++              | .cS1 _ => .ok .s1
++              | .cSusp x => .ok (.susp (.el x))
++              | .cTrunc x => .ok (.trunc (.el x))
++              | .cId x x0 x1 => .ok (.id (.el x) x0 x1)
++              | .cQuot x y => .ok (.quot (.el x) (.el y))
++              | .cPushout a b c f g => .ok (.pushout (.el a) (.el b) (.el c) f g)
++              | .lift x => whnfTyS tries fuel S Φ Γ (.el x)
++              | _ => .ok (.el a')
++        | .glue φ T e B =>
++            if entailsDec d Φ φ then
++              whnfTyS tries fuel S Φ Γ T
++            else
++              .ok (.glue φ T e B)
++        | .empty | .unit | .bool | .nat | .sum _ _ | .pi _ _ | .sigma _ _
++        | .pathP _ _ _ | .u _ | .list _ | .s1 | .susp _ | .trunc _ | .id _ _ _ | .quot _ _
++        | .pushout _ _ _ _ _ => .ok A
++
++  /-- Evaluate `t` in the environment `ρ`, applied to `args`. If `sc` is given, `t` is a recursor and
++      `sc` takes the place of its scrutinee. -/
++  @[nospecialize] def evalA : Nat → Bool → {d n : Nat} → Cx d n → {k : Nat} → Tm d (n + k) →
++      Env d n k → List (Delayed d n) → Option (Delayed d n) → List (Root d n) → Heap d n → Res d n
++    | 0, _, _, _, _, _, _, _, _, _, _, _ => .outOfFuel .whnf
++    | fuel + 1, unf, d, n, cx, k, t, ρ, args, sc, rs, h =>
++        if h.failed then .retry h.missing else
++        let h := if h.free.isEmpty && h.cells.size ≥ h.limit then
++            h.collect (cx.tries == 0) (.code (.mk fun _ => needOf t sc.isSome) ρ :: .args (match sc with | some p => p :: args | none => args) :: rs)
++          else h
++        let unfold (c : DeclId) (ls : List Lvl) (rs : List (Root d n)) (h : Heap d n) : Res d n :=
++          match h.getDef? c ls with
++          | some v => .ok v h
++          | none =>
++            match cx.S.lookup c with
++            | some ⟨_, .defDecl body, u⟩ =>
++                if ls.length = u then
++                  match evalA fuel true cx (k := 0) (body.lsubst ls).closedShiftFast .nil [] none rs h with
++                  | .ok v h => .ok v (h.setDef c ls v)
++                  | r => r
++                else .ok (.ofTm (.const c ls)) h
++            | _ => .ok (.ofTm (.const c ls)) h
++        let force (unf : Bool) (v : Delayed d n) (rs : List (Root d n)) (h : Heap d n) : Res d n :=
++          match v with
++          | .tm t => .ok (.ofTm t) h
++          | .ref a =>
++            let r : Res d n := match h.cells[a]? with
++              | none => .outOfFuel .whnf
++              | some c => match c.val with
++                | some v => .ok v h
++                | none =>
++                  match c.src with
++                  | .tm t ρ sc =>
++                    match evalA fuel false cx t ρ [] sc (.upd a :: rs) h with
++                    | .ok v h => .ok v (h.setVal a v)
++                    | r => r
++                  | _ => .retry [c.id]
++            match r with
++            | .ok (.const c ls) h => if unf then unfold c ls rs h else .ok (.const c ls) h
++            | r => r
++        -- A variable takes no step of its own, as with substitution.
++        let run {k' : Nat} (unf : Bool) (u : Tm d (n + k')) (ρ' : Env d n k') (rs : List (Root d n)) (h : Heap d n) : Res d n :=
++          match u with
++          | .var x => if hx : x.val < k' then force unf (ρ'.nth x.val hx) rs h else evalA fuel unf cx u ρ' [] none rs h
++          | u => evalA fuel unf cx u ρ' [] none rs h
++        let ofRule (r : Unit → CheckOutcome (Tm d n)) (h : Heap d n) : Res d n :=
++          if h.failed then .retry h.missing else
++          match r () with
++          | .ok t => .ok (.ofTm t) h
++          | .outOfFuel s => .outOfFuel s
++          | .error e => .error e
++        let spine (hd : Tm d (n + k)) (args : List (Delayed d n)) (h : Heap d n) : Res d n :=
++            match (run true hd ρ (.args args :: rs) h).view with
++            | .ok (.mk (.lam A b) ρh []) h =>
++                match bindArgs (.lam A b) ρh args with
++                | (⟨_, b, ρb⟩, []) => run unf b ρb rs h
++                | (⟨_, b, ρb⟩, rem) => evalA fuel unf cx b ρb rem none rs h
++            | .ok (.mk hd ρh as) h => .ok (.mk hd ρh (as ++ args)) h
++            | .ok v h => let (t, h) := h.val v; .ok (.mk (k := 0) t .nil args) h
++            | r => r
++        match args with
++        | _ :: _ =>
++          let sp := peelApps t []
++          let (us, h) := h.delayAll ρ sp.2 args
++          spine sp.1 us h
++        | [] =>
++        match t with
++        | .app .. =>
++          let sp := peelApps t []
++          let (us, h) := h.delayAll ρ sp.2 []
++          spine sp.1 us h
++        | .var x =>
++            if hx : x.val < k then force unf (ρ.nth x.val hx) rs h
++            else let (t, h) := h.app ρ (.var x); .ok (.ofTm t) h
++        | .const c ls => if unf then unfold c ls rs h else .ok (.const c ls) h
++        | .ann e _ => run unf e ρ rs h
++        | .fst p =>
++            match (run true p ρ rs h).view with
++              | .ok (.con2 .pair a _) h => force unf a rs h
++              | .ok v h => let (t, h) := h.val v; .ok (.ofTm (.fst t)) h
++              | r => r
++        | .snd p =>
++            match (run true p ρ rs h).view with
++              | .ok (.con2 .pair _ b) h => force unf b rs h
++              | .ok v h => let (t, h) := h.val v; .ok (.ofTm (.snd t)) h
++              | r => r
++        | .papp p r =>
++            match (run true p ρ rs h).view with
++              | .ok (.mk (.plam body) ρ' []) h => run unf (body.dsubst1Fast r) ρ' rs h
++              | .ok v h =>
++                let (p', h) := h.val v
++                let stuck (h : Heap d n) : Res d n := .ok (.ofTm (.papp p' r)) h
++                let at0 := entailsDec d cx.Φ (.ceq r .zero)
++                if at0 || entailsDec d cx.Φ (.ceq r .one) then
++                  match (synthNeutralTyWith (whnfTyS cx.tries fuel cx.S cx.Φ cx.Γ) cx.S cx.Γ p').bind fun
++                    | some Tp => (decodeIfF3Ty (whnfTyS cx.tries fuel cx.S cx.Φ cx.Γ) Tp).bind fun T => .ok (some T)
++                    | none => .ok none with
++                  | .ok (some (.pathP _ a0 a1)) => evalA fuel unf cx (k := 0) (if at0 then a0 else a1) .nil [] none rs h
++                  | .ok _ => stuck h
++                  | .outOfFuel s => .outOfFuel s
++                  | .error e => .error e
++                else stuck h
++              | r => r
++        | .boolRec C s u0 u1 =>
++            match (run true s ρ (.code (.mk fun _ => needOf t true) ρ :: rs) h).view with
++              | .ok (.mk .true _ []) h => run unf u0 ρ rs h
++              | .ok (.mk .false _ []) h => run unf u1 ρ rs h
++              | .ok v h =>
++                let (s', h) := h.val v
++                let (t, h) := h.app ρ (.boolRec C .tt u0 u1)
++                .ok (.ofTm (match t with | .boolRec C' _ a b => .boolRec C' s' a b | t => t)) h
++              | r => r
++        | .natRec C z step s =>
++            let go (p : Delayed d n) (h : Heap d n) : Res d n :=
++              let (ih, h) := h.alloc ⟨.tm t ρ (some p), none, none, 0, 0, 0⟩
++              run (k' := k + 2) unf step ((ρ.cons p).cons ih) rs h
++            match (match sc with | some p => force true p (.code (.mk fun _ => needOf t true) ρ :: rs) h | none => run true s ρ (.code (.mk fun _ => needOf t true) ρ :: rs) h).view with
++              | .ok (.mk .zero _ []) h => run unf z ρ rs h
++              | .ok (.mk (.natLit 0) _ []) h => run unf z ρ rs h
++              | .ok (.mk (.natLit (j + 1)) _ []) h => go (.tm (.natLit j)) h
++              | .ok (.con1 .succ m) h => go m h
++              | .ok v h =>
++                let (s', h) := h.val v
++                let (t, h) := h.app ρ (.natRec C z step .tt)
++                .ok (.ofTm (withScrut s' t)) h
++              | r => r
++        | .listRec C z c xs =>
++            match (match sc with | some p => force true p (.code (.mk fun _ => needOf t true) ρ :: rs) h | none => run true xs ρ (.code (.mk fun _ => needOf t true) ρ :: rs) h).view with
++              | .ok (.mk .nil _ []) h => run unf z ρ rs h
++              | .ok (.con2 .cons hd p) h =>
++                  let (ih, h) := h.alloc ⟨.tm t ρ (some p), none, none, 0, 0, 0⟩
++                  run (k' := k + 3) unf c (((ρ.cons hd).cons p).cons ih) rs h
++              | .ok v h =>
++                let (s', h) := h.val v
++                let (t, h) := h.app ρ (.listRec C z c .tt)
++                .ok (.ofTm (withScrut s' t)) h
++              | r => r
++        | .sumRec C u v s =>
++            match (run true s ρ (.code (.mk fun _ => needOf t true) ρ :: rs) h).view with
++              | .ok (.con1 .inl a) h => run (k' := k + 1) unf u (ρ.cons a) rs h
++              | .ok (.con1 .inr b) h => run (k' := k + 1) unf v (ρ.cons b) rs h
++              | .ok w h =>
++                let (s', h) := h.val w
++                let (t, h) := h.app ρ (.sumRec C u v .tt)
++                .ok (.ofTm (match t with | .sumRec C' a b _ => .sumRec C' a b s' | t => t)) h
++              | r => r
++        | .truncRec C f sq x =>
++            match (run true x ρ (.code (.mk fun _ => needOf t true) ρ :: rs) h).view with
++              | .ok (.con1 .inTrunc a) h => run (k' := k + 1) unf f (ρ.cons a) rs h
++              | .ok w h =>
++                let (x', h) := h.val w
++                let (t, h) := h.app ρ (.truncRec C f sq .tt)
++                ofRule (fun _ => (whnfRule fuel (whnfTyS cx.tries fuel cx.S)
++              (fun u {_ _} Φ Γ t => if isIntro t && fuel != 0 then .ok t else (attempt cx.tries fun tries h => evalA fuel u ⟨tries, cx.S, Φ, Γ⟩ (k := 0) t .nil [] none [] h))
++              unf cx.Φ cx.Γ (match t with | .truncRec C' f' sq' _ => .truncRec C' f' sq' x' | t => t))) h
++              | r => r
++        | .quotRec C f eq tr x =>
++            match (run true x ρ (.code (.mk fun _ => needOf t true) ρ :: rs) h).view with
++              | .ok (.con1 .quotIn a) h => run (k' := k + 1) unf f (ρ.cons a) rs h
++              | .ok w h =>
++                let (x', h) := h.val w
++                let (t, h) := h.app ρ (.quotRec C f eq tr .tt)
++                ofRule (fun _ => (whnfRule fuel (whnfTyS cx.tries fuel cx.S)
++              (fun u {_ _} Φ Γ t => if isIntro t && fuel != 0 then .ok t else (attempt cx.tries fun tries h => evalA fuel u ⟨tries, cx.S, Φ, Γ⟩ (k := 0) t .nil [] none [] h))
++              unf cx.Φ cx.Γ (match t with | .quotRec C' f' eq' tr' _ => .quotRec C' f' eq' tr' x' | t => t))) h
++              | r => r
++        | .pushoutRec M fl fr fg x =>
++            match (run true x ρ (.code (.mk fun _ => needOf t true) ρ :: rs) h).view with
++              | .ok (.con1 .inlP a) h => run (k' := k + 1) unf fl (ρ.cons a) rs h
++              | .ok (.con1 .inrP a) h => run (k' := k + 1) unf fr (ρ.cons a) rs h
++              | .ok w h =>
++                let (x', h) := h.val w
++                let (t, h) := h.app ρ (.pushoutRec M fl fr fg .tt)
++                ofRule (fun _ => (whnfRule fuel (whnfTyS cx.tries fuel cx.S)
++              (fun u {_ _} Φ Γ t => if isIntro t && fuel != 0 then .ok t else (attempt cx.tries fun tries h => evalA fuel u ⟨tries, cx.S, Φ, Γ⟩ (k := 0) t .nil [] none [] h))
++              unf cx.Φ cx.Γ (match t with | .pushoutRec M' a b c _ => .pushoutRec M' a b c x' | t => t))) h
++              | r => r
++        | .inTrunc _ | .quotIn _ | .inlP _ | .inrP _ | .pair _ _ | .cons _ _ | .succ _ | .inl _ | .inr _ =>
++            (Res.ok (.mk t ρ []) h).view
++        | t =>
++            if isIntro t then .ok (.mk t ρ []) h
++            else
++              let (t, h) := h.app ρ t
++              ofRule (fun _ => (whnfRule fuel (whnfTyS cx.tries fuel cx.S)
++              (fun u {_ _} Φ Γ t => if isIntro t && fuel != 0 then .ok t else (attempt cx.tries fun tries h => evalA fuel u ⟨tries, cx.S, Φ, Γ⟩ (k := 0) t .nil [] none [] h))
++              unf cx.Φ cx.Γ t)) h
++end
++
++/-- The evaluator on terms. -/
++@[nospecialize] def whnfTmS (fuel : Nat) (unf : Bool) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
++    CheckOutcome (Tm d n) := if isIntro t && fuel != 0 then .ok t else (attempt 3 fun tries h => evalA fuel unf ⟨tries, S, Φ, Γ⟩ (k := 0) t .nil [] none [] h)
++
++@[nospecialize] def whnfTyT (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n) :
++    CheckOutcome (Ty d n) := whnfTyS 3 fuel S Φ Γ A
++
++/-! ## 2. Mutual Fuel-Bounded Face-Aware Weak-Head Normalizers (`whnfTy`, `whnfTm`) -/
++
++
+ mutual
+   /-- Fuel-bounded face-aware weak-head normalizer for `F3` types.
+       Decodes `El` on canonical universe codes (`cEmpty`..`cGlue`, `lift`)
+       and reduces `Glue φ T e B` to `T` when `Φ ⊢ φ`. -/
+-  def whnfTy : Nat → Sig → {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n)
++  @[implemented_by whnfTyT, nospecialize] def whnfTy : Nat → Sig → {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n)
+     | 0, _, _, _, _, _, _ => .outOfFuel .whnf
+     | fuel + 1, S, d, _, Φ, Γ, A =>
+         match A with
+@@ -502,7 +1542,7 @@ mutual
+   /-- Fuel-bounded face-aware weak-head normalizer for `F3` terms.
+       When `unfoldConst = true`, transparent `defDecl` constants unfold;
+       eliminator heads always reduce with `unfoldConst = true`. -/
+-  def whnfTm : Nat → Bool → Sig → {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n)
++  @[implemented_by whnfTmS, nospecialize] def whnfTm : Nat → Bool → Sig → {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Tm d n)
+     | 0, _, _, _, _, _, _, _ => .outOfFuel .whnf
+     | fuel + 1, unfoldConst, S, _, _, Φ, Γ, .const c ls =>
+         if unfoldConst then
+diff --git a/tests/boundaries.sh b/tests/boundaries.sh
+index c99f40e..49ec99f 100755
+--- a/tests/boundaries.sh
++++ b/tests/boundaries.sh
+@@ -526,7 +526,7 @@ XDG_RUNTIME_DIR="$scratch/rt" python3 tools/feijoa-lsp-ctl.py --json status > /d
+ echo "  -> [D10] --fuel bounds depth, --timeout-ms bounds time"
+ python3 - "$scratch/Blow.fj" <<'PY'
+ import sys
+-n = 30
++n = 100
+ num = "succ (" * n + "zero" + ")" * n
+ open(sys.argv[1], "w").write(f"""module Blow
+ 
+@@ -536,13 +536,13 @@ def andb (a b : Bool) : Bool :=
+   | false => false
+   end
+ 
+-def blow (n : Nat) : Bool :=
+-  match n with
+-  | zero => true
+-  | succ k => andb (blow k) (blow k)
++def blow (n : Nat) : Bool -> Bool :=
++  match n return (k. Bool -> Bool) with
++  | zero => fun b => true
++  | succ k => fun b => andb (blow k true) (blow k b)
+   end
+ 
+-theorem t : blow ({num}) = true := <i> true
++theorem t : blow ({num}) true = true := <i> true
+ """)
+ PY
+ start=$(date +%s)
+@@ -2763,12 +2763,12 @@ def andb (a b : Bool) : Bool :=
+   | true => b
+   | false => false
+   end
+-def blow (n : Nat) : Bool :=
+-  match n with
+-  | zero => true
+-  | succ k => andb (blow k) (blow k)
++def blow (n : Nat) : Bool -> Bool :=
++  match n return (k. Bool -> Bool) with
++  | zero => fun b => true
++  | succ k => fun b => andb (blow k true) (blow k b)
+   end
+-theorem t : blow ({num}) = true := <i> true
++theorem t : blow ({num}) true = true := <i> true
+ """
+ def wBlow(n):  # negative control: D10's blow n does 2^n work at any fuel
+     return (BLOW.replace("{n}", str(n)).replace("{num}", "succ (" * n + "zero" + ")" * n), [], 0)
+@@ -2877,7 +2877,7 @@ for name, wl in (("#493p", w493("decodePos", "inl")), ("#493n", w493("decodeNeg"
+     assert why is None, why
+ 
+ # 4. Negative controls. D10's blow n does 2^n work, and the counter must see it. A planted quadratic,
+-# declared linear (p = 1), passes the N-vs-2N check this block ran before #365 at N = 32 but fails the
++# declared linear (p = 1), passes the N-vs-2N check this block ran before #365 at N = 16 but fails the
+ # ladder on its 2N-to-4N ratio. blow declared with a loose bound (p = 5) stays under the ratio bound
+ # from 3 to 12, and fails only for its rising exponent.
+ b1, b2 = allocations("Blow", wBlow, 8), allocations("Blow", wBlow, 16)
+@@ -2892,8 +2892,8 @@ def wQuad(n):  # planted: quad n calls lin k for every k <= n, so n^2/2 steps
+             "  | succ k => andb (lin (succ k)) (quad k)\n  end\n"
+             f"theorem t : quad ({lit}) = true := <i> true\n", [], 0)
+ 
+-q = [(n, allocations("Quad", wQuad, n)) for n in (32, 64, 128)]
+-assert q[1][1] <= 2.5 * q[0][1], f"planted quadratic: the old N-vs-2N check should pass at N = 32: {q}"
++q = [(n, allocations("Quad", wQuad, n)) for n in (16, 32, 64)]
++assert q[1][1] <= 2.5 * q[0][1], f"planted quadratic: the old N-vs-2N check should pass at N = 16: {q}"
+ why = ladder_failure("Quad", q, 1)
+ assert why is not None and why.startswith("Quad: ratio ") and "from 2N to 4N exceeds the bound 2.5" in why, (why, q)
+ why = ladder("Blow", wBlow, 3, 5)

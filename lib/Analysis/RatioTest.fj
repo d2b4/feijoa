@@ -1,0 +1,191 @@
+-- Ported from Quince: theories/Analysis/RatioTest.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The ratio test (d'Alembert). If from some index `N` on each term is at most `k` times the one
+-- before, with `0 < k < 1`, the terms are bounded by `C * k^n` for the constant `C` that covers the
+-- first `N` terms, and the series converges absolutely by comparison with the geometric series. If
+-- the ratios `|f (succ n)| / |f n|` of nonzero terms tend to `L < 1`, the bound holds from some index
+-- on with `k = (L + 1) / 2`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- before the variables `f`, `N`, `k`, `k0` and `k1` of Quince's section, and `Univalence` is dropped
+-- (Feijoa proves it). Each theorem takes those of the variables that it uses. `x - y` is
+-- `Rplus x (Ropp y)`, `x / y` is `Rmult x (Rinv lem y)` and `2` is `Rplus R1 R1`. Every declaration
+-- but `ratio_const` is a proof (`Qed`, or an `Example`) in Quince, so a `theorem` here.
+
+module Analysis.RatioTest
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.Dist
+import Analysis.Sequences
+import Reals.Pow
+import Reals.PartSum
+import Analysis.LimitOrder
+import Analysis.CauchyComplete
+import Analysis.Series
+import Analysis.GeometricSeries
+import Analysis.AbsoluteSeries
+import Analysis.Derivatives
+
+-- ============================================================================
+-- 1. A term below a sum of non-negative terms; midpoints
+-- ============================================================================
+
+theorem sum_term_le (g : Nat -> R) (h : Pi (j : Nat) -> Rle R0 (g j)) (N i : Nat) :
+    leq i N -> Rle (g i) (sum_f_R0 g N) :=
+  match N return (N. leq i N -> Rle (g i) (sum_f_R0 g N)) with
+  | zero => fun p =>
+      match leq_lt_or_eq i 0 p return (_. Rle (g i) (sum_f_R0 g 0)) with
+      | inl l => emptyRec _ l
+      | inr e =>
+          transport.{0, 1} (fun (j : Nat) => Rle (g j) (sum_f_R0 g 0)) (sym.{0} e) (inr (sym.{1} (Rplus_0_l (g 0))))
+      end
+  | succ M => fun p =>
+      match leq_lt_or_eq i (succ M) p return (_. Rle (g i) (sum_f_R0 g (succ M))) with
+      | inl l =>
+          Rle_trans (g i) (sum_f_R0 g M) (sum_f_R0 g (succ M)) (sum_term_le g h M i l)
+            (Rle_plus_nonneg (sum_f_R0 g M) (g (succ M)) (h (succ M)))
+      | inr e =>
+          transport.{0, 1} (fun (j : Nat) => Rle (g j) (sum_f_R0 g (succ M))) (sym.{0} e)
+            (Rle_rewrite_l (Rplus_0_l (g (succ M)))
+              (Rplus_le_compat_r R0 (sum_f_R0 g M) (g (succ M)) (cond_pos_sum g M h)))
+      end
+  end
+
+theorem Rmid_gt (lem : ExcludedMiddle.{1}) (L M : R) :
+    Rlt L M -> Rlt L (Rmult (Rplus L M) (Rinv lem (Rplus R1 R1))) :=
+  fun h => by { linarith (R_ordered_field lem) }
+
+theorem Rmid_lt (lem : ExcludedMiddle.{1}) (L M : R) :
+    Rlt L M -> Rlt (Rmult (Rplus L M) (Rinv lem (Rplus R1 R1))) M :=
+  fun h => by { linarith (R_ordered_field lem) }
+
+-- ============================================================================
+-- 2. The bound form
+-- ============================================================================
+
+theorem ratio_iter (lem : ExcludedMiddle.{1}) (f : Nat -> R) (N : Nat) (k : R) (k0 : Rlt R0 k)
+    (h : Pi (n : Nat) -> leq N n -> Rle (Rabs lem (f (succ n))) (Rmult k (Rabs lem (f n)))) (i : Nat) :
+    Rle (Rabs lem (f (add N i))) (Rmult (Rabs lem (f N)) (pow k i)) :=
+  let a : R := Rabs lem (f N) in
+  match i return (i. Rle (Rabs lem (f (add N i))) (Rmult (Rabs lem (f N)) (pow k i))) with
+  | zero =>
+      inr (trans.{1} (ap.{0, 1} (fun (m : Nat) => Rabs lem (f m)) (nat_add_zero_r N)) (sym.{1} (Rmult_1_r a)))
+  | succ j =>
+      let p : R := pow k j in
+      let u : R := Rabs lem (f (add N j)) in
+      let r : Rmult k (Rmult a p) = Rmult a (Rmult k p) := by { ring R_cring } in
+      Rle_rewrite_l (ap.{0, 1} (fun (m : Nat) => Rabs lem (f m)) (sym.{0} (nat_add_succ_r N j)))
+        (Rle_trans (Rabs lem (f (succ (add N j)))) (Rmult k u) (Rmult a (pow k (succ j))) (h (add N j) (leq_add_r N j))
+          (Rle_rewrite_r r (Rmult_le_compat_l k u (Rmult a p) (Rlt_le_incl R0 k k0) (ratio_iter lem f N k k0 h j))))
+  end
+
+def ratio_const (lem : ExcludedMiddle.{1}) (f : Nat -> R) (N : Nat) (k : R) : R :=
+  sum_f_R0 (fun i => Rmult (Rabs lem (f i)) (Rinv lem (pow k i))) N
+
+theorem ratio_term_nonneg (lem : ExcludedMiddle.{1}) (f : Nat -> R) (k : R) (k0 : Rlt R0 k) (i : Nat) :
+    Rle R0 (Rmult (Rabs lem (f i)) (Rinv lem (pow k i))) :=
+  Rmult_le_pos (Rabs lem (f i)) (Rinv lem (pow k i)) (Rabs_pos lem (f i))
+    (Rlt_le_incl R0 (Rinv lem (pow k i)) (Rinv_pos lem (pow k i) (pow_lt k i k0)))
+
+theorem ratio_unscale (lem : ExcludedMiddle.{1}) (f : Nat -> R) (k : R) (k0 : Rlt R0 k) (i : Nat) :
+    Rabs lem (f i) = Rmult (Rmult (Rabs lem (f i)) (Rinv lem (pow k i))) (pow k i) :=
+  sym.{1} (Rdiv_mult_cancel lem (Rabs lem (f i)) (pow k i) (Rlt_neq (pow k i) (pow_lt k i k0)))
+
+theorem ratio_geometric_bound (lem : ExcludedMiddle.{1}) (f : Nat -> R) (N : Nat) (k : R) (k0 : Rlt R0 k)
+    (h : Pi (n : Nat) -> leq N n -> Rle (Rabs lem (f (succ n))) (Rmult k (Rabs lem (f n)))) (n : Nat) :
+    Rle (Rabs lem (f n)) (Rmult (ratio_const lem f N k) (pow k n)) :=
+  let C : R := ratio_const lem f N k in
+  let c : Nat -> R := fun (i : Nat) => Rmult (Rabs lem (f i)) (Rinv lem (pow k i)) in
+  let pn : Rle R0 (pow k n) := Rlt_le_incl R0 (pow k n) (pow_lt k n k0) in
+  -- Each term up to `N` is one of those that `C` adds up.
+  let below : Pi (i : Nat) -> leq i N -> Rle (Rmult (c i) (pow k n)) (Rmult C (pow k n)) :=
+    fun (i : Nat) (p : leq i N) =>
+      Rmult_le_compat_r (pow k n) (c i) C pn (sum_term_le c (ratio_term_nonneg lem f k k0) N i p) in
+  match leq_dichotomy n N return (_. Rle (Rabs lem (f n)) (Rmult C (pow k n))) with
+  | inl nN => Rle_rewrite_l (sym.{1} (ratio_unscale lem f k k0 n)) (below n nN)
+  | inr Nn =>
+      let m : Nat := sub n N in
+      let s : add N m = n := nat_add_sub_r_cancel N n (leq_succ_l N n Nn) in
+      let P : R := pow k N in
+      let Q : R := pow k m in
+      let u : R := c N in
+      let r : Rmult (Rmult u P) Q = Rmult u (Rmult P Q) := by { ring R_cring } in
+      let e : Rmult (Rabs lem (f N)) Q = Rmult u (pow k n) :=
+        trans.{1} (ap.{1, 1} (fun (w : R) => Rmult w Q) (ratio_unscale lem f k k0 N))
+          (trans.{1} r
+            (ap.{1, 1} (Rmult u) (trans.{1} (sym.{1} (pow_plus k N m)) (ap.{0, 1} (pow k) s)))) in
+      Rle_trans (Rabs lem (f n)) (Rmult u (pow k n)) (Rmult C (pow k n))
+        (Rle_rewrite_r e
+          (transport.{0, 1} (fun (j : Nat) => Rle (Rabs lem (f j)) (Rmult (Rabs lem (f N)) Q)) s
+            (ratio_iter lem f N k k0 h m)))
+        (below N (leq_refl N))
+  end
+
+theorem ratio_cauchy (lem : ExcludedMiddle.{1}) (f : Nat -> R) (N : Nat) (k : R) (k0 : Rlt R0 k) (k1 : Rlt k R1)
+    (h : Pi (n : Nat) -> leq N n -> Rle (Rabs lem (f (succ n))) (Rmult k (Rabs lem (f n)))) :
+    Cauchy_crit lem (fun n => sum_f_R0 f n) :=
+  let C : R := ratio_const lem f N k in
+  let s : R := Rinv lem (Rplus R1 (Ropp k)) in
+  sum_cauchy_compare lem f (fun (i : Nat) => Rmult C (pow k i)) (ratio_geometric_bound lem f N k k0 h) (Rmult C s)
+    (infinite_sum_scal lem C (fun (i : Nat) => pow k i) s
+      (GP_infinite lem k (Rlt_rewrite_l (sym.{1} (Rabs_pos_eq lem k (Rlt_le_incl R0 k k0))) k1)))
+
+theorem ratio_test_bound (lem : ExcludedMiddle.{1}) (f : Nat -> R) (N : Nat) (k : R) (k0 : Rlt R0 k) (k1 : Rlt k R1)
+    (h : Pi (n : Nat) -> leq N n -> Rle (Rabs lem (f (succ n))) (Rmult k (Rabs lem (f n)))) :
+    Sigma (s : R) * infinite_sum lem f s :=
+  R_complete lem (fun (n : Nat) => sum_f_R0 f n) (ratio_cauchy lem f N k k0 k1 h)
+
+-- ============================================================================
+-- 3. The limit form
+-- ============================================================================
+
+theorem ratio_test (lem : ExcludedMiddle.{1}) (f : Nat -> R) (hnz : Pi (n : Nat) -> f n = R0 -> Empty) (L : R)
+    (hL : Un_cv lem (fun n => Rmult (Rabs lem (f (succ n))) (Rinv lem (Rabs lem (f n)))) L) (L1 : Rlt L R1) :
+    Sigma (s : R) * infinite_sum lem f s :=
+  let a : Nat -> R := fun (n : Nat) => Rabs lem (f n) in
+  let pa : Pi (n : Nat) -> Rlt R0 (a n) := fun (n : Nat) => Rabs_pos_lt lem (f n) (hnz n) in
+  let ratio : Nat -> R := fun (n : Nat) => Rmult (a (succ n)) (Rinv lem (a n)) in
+  let L0 : Rle R0 L :=
+    Un_cv_ge_const lem ratio L R0 hL
+      (fun (n : Nat) =>
+        Rmult_le_pos (a (succ n)) (Rinv lem (a n)) (Rabs_pos lem (f (succ n)))
+          (Rlt_le_incl R0 (Rinv lem (a n)) (Rinv_pos lem (a n) (pa n)))) in
+  let k : R := Rmult (Rplus L R1) (Rinv lem (Rplus R1 R1)) in
+  let Lk : Rlt L k := Rmid_gt lem L R1 L1 in
+  let k1 : Rlt k R1 := Rmid_lt lem L R1 L1 in
+  let d : R := Rplus k (Ropp L) in
+  let ed : Rplus L (Rplus k (Ropp L)) = k := by { ring R_cring } in
+  R_complete lem (fun (n : Nat) => sum_f_R0 f n)
+    (cauchy_merely lem (fun (n : Nat) => sum_f_R0 f n)
+      (truncRecProp.{1, 1} isPropTrunc.{1}
+        (fun (w : cv_index lem ratio L d) =>
+          inTrunc
+            (ratio_cauchy lem f (fst w) k (Rle_lt_trans R0 L k L0 Lk) k1
+              (fun (n : Nat) (hn : leq (fst w) n) =>
+                let r : Rlt (ratio n) k := Rlt_rewrite_r ed (snd (Rdist_lt_bounds lem (ratio n) L d (snd w n hn))) in
+                Rlt_le_incl (a (succ n)) (Rmult k (a n))
+                  (Rlt_rewrite_l (Rdiv_mult_cancel lem (a (succ n)) (a n) (Rlt_neq (a n) (pa n)))
+                    (Rmult_lt_compat_r (a n) (ratio n) k (pa n) r)))))
+        (hL d (Rlt_minus_pos L k Lk))))
+
+theorem ratio_const_unfold (lem : ExcludedMiddle.{1}) (f : Nat -> R) (N : Nat) (k : R) :
+    ratio_const lem f N k = sum_f_R0 (fun i => Rmult (Rabs lem (f i)) (Rinv lem (pow k i))) N :=
+  <i> ratio_const lem f N k

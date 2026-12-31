@@ -1,6 +1,6 @@
 # `lib/`: the library ported from Quince
 
-`lib/` holds mathematics written in Feijoa's surface language, ported from Quince (Rocq on Coq-HoTT) under Phase 12 of [PLAN.md](../PLAN.md). The verified core never imports it. The library should eventually replace Quince ([vision](../docs/vision.md#the-libraries)). Until it does, Quince stays in Rocq and stays the source of truth: a file here is a port of a Quince file at a named commit, or a file written for Feijoa, and says which.
+`lib/` holds mathematics written in Feijoa's surface language, ported from Quince (Rocq on Coq-HoTT) under Phase 12 of [PLAN.md](../PLAN.md), and [data structures for certified programs](#data-structures-for-programs). The verified core never imports it. The library should eventually replace Quince ([vision](../docs/vision.md#the-libraries)). Until it does, Quince stays in Rocq and stays the source of truth: a file here is a port of a Quince file at a named commit, or a file written for Feijoa, and says which.
 
 **State:** owned by the ledger and by `M12.1` in [PLAN.md](../PLAN.md). `Foundations/` holds the prelude and the equivalence module, moved from `examples/v2/`, now `examples/surface/` (`V2.Prelude` and `V2.Equiv` became `Foundations.Prelude` and `Foundations.Equiv`); they carry the h-level definitions (`isContr`, `isProp`, `isSet`, `HProp`, `HSet`) and are written for Feijoa, not ported.
 
@@ -24,7 +24,7 @@ It prints Feijoa lines and declarations for each module, and with `--bench` also
 
 **Deferred modules.** A module whose ledger row's `Defects` cell says `deferred: Dnn` is not checked by `feijoa check` while defect `Dnn` is open in [docs/capability-map.md §4](../docs/capability-map.md#4-open-defects); its header and ledger row are still checked, and the gate names it in its output. The deferral fails the gate (`DEFERRAL`) as soon as the defect is no longer open, when the defect is not listed, and when a checked module (`Lib.fj` included) imports the deferred one. `bash scripts/verify-lib.sh --include-deferred` checks it anyway. This mechanism was added for `SyntheticHomotopy.EckmannHiltonSquares` while `D17` was open (~900 s per check) and is currently unused now that `M10.0d` closed `D17`. A deferral is not a way to keep a module that fails its checks.
 
-**Reviewed statements.** The gate does not notice when a later edit changes the statement of a reviewed declaration: compare it with its source again and update the ledger row. Until #480 a generated file per module under `lib/statements/` recorded every statement and failed the gate on such a change. The owner dropped those files as waste (2026-12-26): nobody read them, the command that fixed a failure also rewrote the file, and the two rewrites of existing statements they had recorded were harmless. A statement change that goes unnoticed and does harm would reopen the question.
+**Reviewed statements.** The gate does not notice when a later edit changes the statement of a reviewed declaration: compare it with its source again and update the ledger row. Until #480 a generated file per module under `lib/statements/` recorded every statement and failed the gate on such a change. The sponsor dropped those files as waste (2026-12-26): nobody read them, the command that fixed a failure also rewrote the file, and the two rewrites of existing statements they had recorded were harmless. A statement change that goes unnoticed and does harm would reopen the question.
 
 ## Layout and names
 
@@ -32,7 +32,7 @@ It prints Feijoa lines and declarations for each module, and with `--bench` also
 - A segment of a module name cannot be a keyword of the language. `Pilot.Nat` does not parse (`Nat` is a type former), so a Quince file `Nat.v` needs another name here; record the rename in the ledger row.
 - Identifiers cannot contain `'`: a Rocq name `x'` becomes `x_prime` (`ineq_sub'` is `ineq_sub_prime`). Rocq's `n > m` is written `lt m n`. Other renames are recorded in the ledger row.
 - A hypothesis that a case split must refine is taken after the split variable (either in a `Pi` after the colon or in a helper), and the statement as Quince writes it is then one line that calls the helper when needed.
-- Instance arguments (`` `{IsSurjection f} ``, `` `{DecidablePaths X} ``) use Feijoa's restricted instance binders `[R : C ...]` and `instance def` where they fit ([ADR-19](../docs/decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower), used in `M12.4`), and explicit structure arguments in the earlier `M12.1`–`M12.3` ports and wherever search cannot fill a slot. A `Context` of an axiom that Feijoa proves (`Funext`) is dropped; the ledger row says so.
+- Instance arguments (`` `{IsSurjection f} ``, `` `{DecidablePaths X} ``) use Feijoa's restricted instance binders `[R : C ...]` and `instance def` where they fit ([ADR-19](../docs/decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower), used in `M12.4`), and explicit structure arguments in the earlier `M12.1`–`M12.3` ports and wherever search cannot fill a slot. A `Context` of an axiom that Feijoa proves (`Funext`, `Univalence`) is dropped; the module's header or its ledger row says so.
 - Shared `Section` variables use `section ... end` with `universe`/`variable`/`include` (`M10.3s`); earlier files that predate `section` repeat them on each declaration. A variable that no argument determines is passed with `@` at the uses.
 - Rocq's `Type` is `U u`, with one universe parameter per independent `Type` of the original. `~ A` is `A -> Empty`, `merely` is `Trunc` and `tr` is `inTrunc` ([Foundations/Truncation.fj](Foundations/Truncation.fj)).
 - Coq-HoTT's set truncation `Tr 0 A` is `SetTrunc A`, the set quotient of `A` by its own paths, and its `tr` is `tr0` ([Foundations/SetTruncation.fj](Foundations/SetTruncation.fj)). Feijoa has no truncation above the level of sets. `Trunc_rec` into a set is `SetTrunc_rec`, or `SetTrunc_map` when it applies a map, and `strip_truncations` before a proposition is `SetTrunc_ind_hprop`.
@@ -50,6 +50,16 @@ It prints Feijoa lines and declarations for each module, and with `--bench` also
 - One module per file, with qualified references across files ([ADR-18](../docs/decisions.md#adr-18-no-ml-style-modules-or-functors-for-now)).
 - `Lib.fj` imports every module that is not deferred, so `feijoa check --root lib lib/Lib.fj` checks the whole library apart from those.
 
+## Data structures for programs
+
+`Programs/` holds data structures for people and agents who write certified programs ([ADR-34](../docs/decisions/adr-34-program-library.md)). They are written for Feijoa and follow these conventions:
+
+- The interface is a `structure` with the operations and their laws, such as `FiniteMap` in [Programs/FiniteMap.fj](Programs/FiniteMap.fj). A program or a theorem takes a value of it as an explicit argument, `(D : FiniteMap E)`, and calls `D.find`. An implementation is a value of the structure, such as `hash_map nat_keys nat_hash`, and only the entry that is extracted names one.
+- A field takes the type of the values as an explicit argument, `D.find V k m`, because Feijoa refuses an implicit argument there. The functions derived from the interface take it implicitly, `put D k v m`.
+- A test that a program branches on is a `Bool` with laws, not a decision that carries a proof. Use `nat_leqb` for `leq` ([#648](https://github.com/d2b4/feijoa/issues/648)), and a `KeyEq` for equal keys. [Programs/BoolTest.fj](Programs/BoolTest.fj) has the lemmas for proofs about them.
+- An operation goes through a recursive result once and calls the function it is given once. Reading the old value in two places doubled the time with each change in a trial.
+- The clients and the deliberately wrong implementations are in [`examples/finite_maps/`](../examples/finite_maps/README.md), and the growth of the running time is tested in `tests/extraction.sh`.
+
 ## Provenance header
 
 A ported file starts with exactly these two lines before `module` (other comment lines may follow them):
@@ -59,7 +69,7 @@ A ported file starts with exactly these two lines before `module` (other comment
 -- Upstream source: <the original source that Quince's own provenance header names, or "none, original to Quince"> (license: <that source's license>)
 ```
 
-A file written for Feijoa (for example a lemma the port needed and Quince proves elsewhere) starts with `-- Origin: written for Feijoa` and the reason. Quince's provenance headers and its `docs/sources/` give the upstream source and license; copy them, do not infer them. Choosing a license for this repository is a prerequisite for distributing the library, not for writing it (PLAN.md Phase 12).
+A file written for Feijoa (for example a lemma the port needed and Quince proves elsewhere) starts with `-- Origin: written for Feijoa` and the reason. Quince's provenance headers and its `docs/sources/` give the upstream source and license; copy them, do not infer them. A file written for Feijoa is under Feijoa's own [MIT license](../LICENSE), and its ledger row says so. If it takes names, definitions or statements from another library, the row also names that library's license. A source under a license that [NOTICE](../NOTICE) does not list needs its notice in `licenses/` and an entry there.
 
 ## Ledger
 
@@ -74,6 +84,6 @@ These rules shape the commits a pull request is developed and reviewed in:
 - One ported file per commit, with its ledger row, so that each port can be reviewed on its own.
 - A commit to `lib/` touches no file under `Feijoa/` or `Main.lean`. A front-end fix that a port needs is a separate commit under Feijoa's own rules ([AGENTS.md](../AGENTS.md)), with its own tests, and `scripts/verify.sh` before it.
 
-When it lands, a pull request may be squashed into one commit on `main` (the owner's choice for PR #1, 2026-11-27); its review history stays on the pull request. Documents therefore do not cite a pull request's intermediate commits by hash.
+When it lands, a pull request may be squashed into one commit on `main` (the sponsor's choice for PR #1, 2026-11-27); its review history stays on the pull request. Documents therefore do not cite a pull request's intermediate commits by hash.
 - Pilot defects `D13`–`D17` and `D19` are all closed ([docs/defect-history.md](../docs/defect-history.md)); if a new port hits an open defect, record it in the [open-defect table](../docs/capability-map.md#4-open-defects) and work around it rather than mixing front-end fixes into a `lib/` commit.
 - License notices of upstream sources that `lib/` files derive from are kept verbatim in [licenses/](licenses/).

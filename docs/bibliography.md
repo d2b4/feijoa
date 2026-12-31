@@ -2,7 +2,7 @@
 
 This document lists the papers, theses, systems and standards that Feijoa's design draws on. Each entry gives the work's details, a stable link, and a line on what the work means for Feijoa, naming the decision, rule-sheet section or module it informs where there is one. Other documents cite a work by linking to its entry here, so a work's details live in one place. [Terminology](terminology.md) uses these works to choose Feijoa's names.
 
-An entry added after 2026-12-12 says how much of the work was read. Where an entry gives a stored copy, the file is in the owner's private store under that digest. The digest lets anyone who has the work check that it is the same file. For each entry present on that date, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
+An entry added after 2026-12-12 says how much of the work was read. Where an entry gives a stored copy, the file is in the sponsor's private store under that digest. The digest lets anyone who has the work check that it is the same file. For each entry present on that date, we checked the bibliographic details against the work or its publisher's record and the description against the work's text and the Feijoa files it names.
 
 Entries are grouped by topic and ordered by year within a group. To add one, check its link and its details against the work or its publisher's record rather than from memory, give a DOI or arXiv identifier where one exists, and mark preprints and theses as such.
 
@@ -502,13 +502,13 @@ An extraction pipeline from Coq (now Rocq) to OCaml, implemented and verified in
 
 Mario Carneiro. *Lean4Lean: Verifying a Typechecker for Lean, in Lean.* TYPES 2025, LIPIcs 384, pp. 2:1–2:23, 2026. [doi:10.4230/LIPIcs.TYPES.2025.2](https://doi.org/10.4230/LIPIcs.TYPES.2025.2) · [arXiv:2403.14064](https://arxiv.org/abs/2403.14064) (full version) · [GitHub](https://github.com/digama0/lean4lean)
 
-A complete typechecker for Lean 4 written in Lean, with a proof of correctness for parts of the kernel; the partial verification [vision](vision.md) lists for Lean 4.
+A complete typechecker for Lean 4 written in Lean, with a proof of correctness for parts of the kernel; the partial verification [vision](vision.md) lists for Lean 4. For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we read the tables of results in `Lean4Lean/TypeChecker.lean` at commit `d0d21c1`. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
 
 ### MetaRocq
 
 Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM 72(1), pp. 1–74, 2025. [doi:10.1145/3706056](https://doi.org/10.1145/3706056) · [GitHub](https://github.com/MetaRocq/metarocq)
 
-A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq. Its erasure reduces types with the checker's verified reduction, a precedent for [ADR-30](decisions/adr-30-one-evaluator.md). For that we read sections 6.4 and 7 to 7.2 in the submitted version (stored copy: `sha256:d3c7dcb0096dfe85e463ad998c20019076512644a2a110231d206b573c9b2183`), and in the [source](https://github.com/MetaRocq/metarocq/tree/c8cd460) of the 9.1 branch at commit `c8cd460` the imports of the checker and erasure modules and the statements `erase_correct` and `erase_correct_strong` (stored copy: `sha256:b69dec80f664c0d83627d7c82a5d55cb624f0b68ceb6f2b4ec7a601d5cbb0a6b`).
+A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq. Its erasure reduces types with the checker's verified reduction, a precedent for [ADR-30](decisions/adr-30-one-evaluator.md). For that we read sections 6.4 and 7 to 7.2 in the submitted version (stored copy: `sha256:d3c7dcb0096dfe85e463ad998c20019076512644a2a110231d206b573c9b2183`), and in the [source](https://github.com/MetaRocq/metarocq/tree/c8cd460) of the 9.1 branch at commit `c8cd460` the imports of the checker and erasure modules and the statements `erase_correct` and `erase_correct_strong` (stored copy: `sha256:b69dec80f664c0d83627d7c82a5d55cb624f0b68ceb6f2b4ec7a601d5cbb0a6b`). For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we searched `safechecker/theories/PCUICSafeReduce.v` on the branch `coq-8.20`, at commit `0fae53f`, and read its reduction machine (stored with [Lean's evaluator](#lean-4-kernel-evaluator)).
 
 ### Agda compiler
 
@@ -576,6 +576,24 @@ The Rocq development team. *Primitive objects,* in the reference manual of Rocq 
 
 63-bit machine integers are a type of their own, declared by axioms that `Print Assumptions` lists, and dedicated rules reduce their operations: the third way that Feijoa's [arithmetic on numerals](design/numerals.md#arithmetic-recognized-by-its-definition-594) is compared with. Read: the section on primitive integers. Stored copy: `sha256:f3f3230196defdea13b342a7e7a9da2ae68816980e93941346db87abf21f1cec`.
 
+### Lean 4 kernel evaluator
+
+The Lean developers. The kernel of Lean 4.36.0, `src/kernel/type_checker.cpp` and `instantiate.cpp`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/kernel/type_checker.cpp)
+
+Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables. The files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
+
+### Rocq lazy reduction
+
+The Rocq development team. The kernel's lazy reduction in Rocq 9.1.1, `kernel/cClosure.ml`. [Source](https://github.com/rocq-prover/rocq/blob/V9.1.1/kernel/cClosure.ml)
+
+Terms with delayed substitutions (`FCLOS`, `FLIFT`), which are overwritten with their result (`Zupdate`). The model for [ADR-36](decisions/adr-36-shared-evaluation.md), with Agda's. Read: the interface, and the parts of the code about sharing. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
+
+### Agda fast reduction
+
+The Agda team. `Agda.TypeChecking.Reduce.Fast` in Agda 2.8.0. [Source](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Reduce/Fast.hs)
+
+A "call-by-need environment machine with an implicit heap", used for reduction during checking ([comparison](design/shared-evaluation.md#what-others-do)). Read: the introduction, and the comments on the machine and its closures. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
+
 ### Lean 4 natural numbers
 
 The Lean developers. The type `Nat` of Lean 4.36.0, in `Init/Prelude.lean`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Init/Prelude.lean)
@@ -622,7 +640,7 @@ The Idris developers. `TTImp/ProcessData.idr` of Idris 2 0.8.0. [Source](https:/
 
 Junyoung Jang, Antoine Gaulin, Jason Z. S. Hu and Brigitte Pientka. *McTT: A Verified Kernel for a Proof Assistant.* Proceedings of the ACM on Programming Languages 9(ICFP), pp. 190–221, 2025. [doi:10.1145/3747511](https://doi.org/10.1145/3747511)
 
-A kernel for Martin-Löf type theory verified in Rocq with normalization by evaluation, from which an OCaml checker is extracted.
+A kernel for Martin-Löf type theory verified in Rocq with normalization by evaluation, from which an OCaml checker is extracted. For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we read §§3.2–3.3 and §6, and the definition of evaluation in the source at commit `2643df3`. Stored copies: `sha256:de901c706df6cba12d165b000983ae0b65e793ca4ed8dc54a3ff8e0bd035a53b` (paper) and `sha256:74eda2254f8ee19a986428e37675cede6db32353a2f5dc3c219938949c6f3144` (source).
 
 ### Theocharis and Brady 2025
 
@@ -850,7 +868,19 @@ A checker for Cartesian cubical type theory that implements [Cavallo and Harper'
 
 RedPRL. *cooltt.* Source repository. [GitHub](https://github.com/RedPRL/cooltt)
 
-An implementation of normalization by evaluation and elaboration for Cartesian cubical type theory.
+An implementation of normalization by evaluation and elaboration for Cartesian cubical type theory. For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we read the parts of `src/core/Semantics.ml` about application and closures, at commit `b39bf29`. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
+
+### cctt
+
+András Kovács. *cctt.* Source repository, at commit `fa00f7d`. [README](https://github.com/AndrasKovacs/cctt/blob/fa00f7d6f743b4ec8d6bee57e83b2e95469c6694/README.md)
+
+A checker for a Cartesian cubical type theory, built for speed. Its notes explain why substitution for interval variables cannot be avoided and destroys sharing, and where laziness is needed ([comparison](design/shared-evaluation.md#what-others-do)). Read: the README's parts on evaluation. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
+
+### smalltt
+
+András Kovács. *smalltt.* Source repository, at commit `ea99b0f`. [README](https://github.com/AndrasKovacs/smalltt/blob/ea99b0f478e50dcb81ea19e40bfb4262339b22aa/README.md)
+
+A demonstration of fast elaboration with dependent types. Definitions are evaluated when needed and most arguments at once ([comparison](design/shared-evaluation.md#what-others-do)). The source of the name *glued evaluation* ([terminology](terminology.md#glued-evaluation)). Read: the sections on glued evaluation and on strict and lazy evaluation. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
 
 ### Loquat
 
@@ -874,7 +904,7 @@ Describes a parser that looks for a precise error only in a second run, after th
 
 How three provers record where an argument was left out, read on 2026-12-30 in the files named here only: [Lean 4](#lean-4) `v4.36.0`, [`TermElabM.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Elab/Term/TermElabM.lean) (`MVarErrorInfo`: the metavariable, the syntax and the kind of argument); [Rocq](#rocq) `V9.1.0`, [`evar_kinds.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/engine/evar_kinds.ml) (`ImplicitArg`: the function and the parameter) and [`himsg.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/vernac/himsg.ml), whose message, "the implicit parameter ... of ... whose type is ...", Feijoa's follows; Agda `v2.7.0.1`, [`MetaVars.hs`](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Monad/MetaVars.hs) (`createMetaInfo`: the source range). Stored copy, with CPython's file: `sha256:57d531b1eb49b1807d4ee1102db6f9b3b932d8221900d47081e91d0a4bcda7bf`.
 
-How they report a type that differs from the expected one, in the same versions: Lean says "has type ... but is expected to have type ..." ([`Check.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Meta/Check.lean), `mkHasTypeButIsExpectedMsg`); Rocq says "The term ... has type ... while it is expected to have type ..." (`himsg.ml`); Agda shows the two that differ and then "when checking that the expression ... has type ..." ([`Errors.hs`](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Errors.hs), [`Call.hs`](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Pretty/Call.hs)). Stored copy of the files not in the first: `sha256:57f92e460dc4d37f42f0aa62b8399b56f3f9264ad721e22395d5c424c5a6a60a`.
+How they report a type that differs from the expected one, in the same versions: Lean says "has type ... but is expected to have type ..." ([`Check.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Meta/Check.lean), `mkHasTypeButIsExpectedMsg`), after writing out what the notation hides where the two differ (`addPPExplicitToExposeDiff`); Rocq says "The term ... has type ... while it is expected to have type ..." (`himsg.ml`), and prints the two types again with implicit arguments, universes or coercions written out until the texts differ (`explicit_flags`, `pr_explicit`); Agda shows the two that differ and then "when checking that the expression ... has type ..." ([`Errors.hs`](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Errors.hs), [`Call.hs`](https://github.com/agda/agda/blob/v2.7.0.1/src/full/Agda/TypeChecking/Pretty/Call.hs)). Stored copy of the files not in the first: `sha256:57f92e460dc4d37f42f0aa62b8399b56f3f9264ad721e22395d5c424c5a6a60a`.
 
 ### Sources on bound variables and suspensions
 
@@ -909,6 +939,12 @@ A benchmark of 43 modules from real repositories, each with a specification in L
 The Lean developers. *Maps and Sets*, in the Lean Language Reference, accessed 2026-12-30, and `Std.Data.ExtHashMap.Basic` at commit `67213c7`. [Manual](https://lean-lang.org/doc/reference/latest/Basic-Types/Maps-and-Sets/) · [code](https://github.com/leanprover/lean4/blob/67213c7801874adb382e3bc79551f8fe7c1dad95/src/Std/Data/ExtHashMap/Basic.lean)
 
 Verified hash and tree maps as concrete types, and extensional variants as quotients ([comparison](design/program-library.md#what-others-do)). Read: the chapter's introduction, and what it says of the extensional types. Stored: `sha256:2df9059597dc677c0d4d2dec7e5fa8ab57d18f4d580bfda030ef52bdd9c27ed4` (manual), `sha256:7fd6ba490503b0a8fdb9ffa202343ec0af14a03fe2760f026104a48b82a88966` (code).
+
+### Lean persistent hash map
+
+Leonardo de Moura. `Lean.Data.PersistentHashMap`, in Lean 4.36.0, commit `611c117`, 2019 and later. [Code](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/Lean/Data/PersistentHashMap.lean)
+
+A map as a hash trie (also called a hash array mapped trie), a tree over the digits of a hash, with 32 places in each node, at most seven levels, and a pair of arrays, of keys and of values, where hashes agree. `Programs.HashMap` has this shape with lists in place of the arrays. Read: the types and constants at the start of the file, which is in the Lean release that this repository pins. The idea is usually credited to Phil Bagwell's *Ideal Hash Trees*, EPFL, 2001 ([record](https://infoscience.epfl.ch/record/64398)), which we have not read.
 
 ### Rocq finite map interface
 
@@ -1013,6 +1049,18 @@ The authors look back on their method for finding what can defeat a requirement 
 Swarat Chaudhuri, Andrew Ferraiuolo, Anton Kovsharov, Tej Chajed, Sam Schlesinger, Karn Seth, Jonathan Katz, Charles Sutton and Pushmeet Kohli. *Formally Verifying Signal's Security at the Machine-Code Level.* Preprint, 2026. [arXiv:2612.26424](https://arxiv.org/abs/2612.26424)
 
 Agents prove a Lean specification of Signal's library, and a separate agent that does not see their work decides each proposed change to the specification by three criteria: necessity, security preservation and minimality. Changes to what is trusted need a person's approval. It is the closest precedent for the same section. Read: every passage on amendments, and supplement S1.3. Stored copy: `sha256:25f3382956919dd5839ed163f739d531f72ff2a8f359b321c9e8a3afe0c1c5a7`.
+
+### Apache sponsorship
+
+Ross Gardler. *The ASF @ 15: Sponsorship and Stewardship.* The Apache Software Foundation, 5 November 2014. [Blog post](https://news.apache.org/foundation/entry/the_asf_15_sponsorship_and) · [source](https://github.com/apache/infrastructure-blogs-archive/blob/8c06c7e52cba38a5289d3a8a06c8c5806e43f2e6/_posts/2014-11-05-the_asf_15_sponsorship_and.html)
+
+The Foundation's president says that sponsorship buys no influence over the Foundation or its projects, and that influence in a project is earned by contributing to it. The page's byline names Sally Khudairi, and Gardler signs the text. [ADR-37](decisions/adr-37-no-owner.md) follows it on what a sponsor's guidance is worth. Read: in full, in the source file. Its digest is `sha256:e6c58b171775b7c42d561ffe6ea61adad5c467bf926c77171fc5b39fde3412b8`. No copy is in the store, because the session that added this entry could not reach it.
+
+### Rust leadership council
+
+*Leadership Council.* Rust RFC 3392, started 2022. [RFC](https://github.com/rust-lang/rfcs/blob/8d5464536b47165c6ddc2d51e5667a482b5c164a/text/3392-leadership-council.md) · [Rust's governance page](https://rust-lang.org/governance)
+
+A council delegates much of the project's authority to teams, which decide what lies in their field, and keeps a listed part itself. The governance page adds that each major decision starts as a request for comments that everybody may discuss. [ADR-37](decisions/adr-37-no-owner.md) compares Feijoa's design proposals with both. Read: the RFC's summary, its section on the Rust Foundation and its note on the core team, and the text of the page in [its source](https://github.com/rust-lang/www.rust-lang.org/blob/4625b4c7d072e3a00b28c74370f3b1022565ca00/locales/en-US/governance.ftl). The RFC's digest is `sha256:9e25477a8dd5d04d721834597b913d9b8fc18376cd92051c7efd15799c3991c1`. No copy is in the store, because the session that added this entry could not reach it.
 
 ### Parnas and Clements 1986
 

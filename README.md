@@ -92,7 +92,13 @@ Fragments `F1`–`F6b`, the surface front end, agent tooling, and Phase 8 harden
 
 *Untrusted input:* `--fuel` bounds recursion depth, not time. Use `--timeout-ms N` when checking files you did not write.
 
-*Distribution note:* Feijoa is currently a source-built research repository, verified by `bash scripts/verify.sh` locally or on GitHub Actions ([docs/testing.md §4](docs/testing.md#4-full-integration-gate--benchmarks)); binary release packaging and a repository license file are not yet configured.
+*Distribution note:* Feijoa is currently a source-built research repository, verified by `bash scripts/verify.sh` locally or on GitHub Actions ([docs/testing.md §4](docs/testing.md#4-full-integration-gate--benchmarks)); binary release packaging is not yet configured.
+
+## License
+
+Feijoa is under the [MIT license](LICENSE). Much of `lib/` is ported from Quince, which adapts parts of Coq-HoTT, UniMath and agda-unimath. Those files keep the license of their source, and [NOTICE](NOTICE) says which files they are and where the license texts are.
+
+A program that `feijoa extract` writes contains Feijoa's runtime code, so include the text of `LICENSE` when you pass such a program on.
 
 ## Documentation map
 
@@ -103,6 +109,7 @@ Fragments `F1`–`F6b`, the surface front end, agent tooling, and Phase 8 harden
 | [Project plan](PLAN.md) | Active scope, open questions with the hypothesis being tested, and the risk register; concluded phases are in [docs/plan-history.md](docs/plan-history.md) |
 | [Capability map](docs/capability-map.md) | Current verification state of fragments, subsystems, PoCs, and defects |
 | [Research log](docs/research-log.md) | Living log of open questions, empirical trials, reproducible benchmarks, and revised hypotheses |
+| [Who decides](docs/governance.md) | How each kind of choice is settled, and what the sponsor decides |
 | [Organization](docs/organization.md) | Lean module DAG, modular test layout, verification gates (`scripts/verify.sh`), and workflow |
 | [Testing guide](docs/testing.md) | Layer-to-fast-test routing, CLI exit codes, standalone compile recipe, and gate self-tests |
 | [Decisions](docs/decisions.md) | Architectural decision records (ADRs), each a working hypothesis with what would change it |

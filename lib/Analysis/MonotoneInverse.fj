@@ -1,0 +1,205 @@
+-- Ported from Quince: theories/Analysis/MonotoneInverse.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The inverse of a continuous strictly increasing function. If `f` is continuous and strictly
+-- increasing on `[a, b]`, it reflects the order there and is injective; by the intermediate value
+-- theorem every `y` in `[f a, f b]` has a preimage in `[a, b]`, and `finv` chooses it after clamping
+-- `y` into `[f a, f b]`. The inverse undoes `f` on both sides, is strictly increasing, and is
+-- continuous at every point strictly between `f a` and `f b`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- before the arguments of Quince's section (`f`, `a`, `b` and `inc`), and `Univalence` is dropped
+-- (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`. Every `Qed` proof and `Example` of
+-- Quince is a `theorem` here; `strict_incr_on`, `fab`, `finv_spec` and `finv` are `def`s as
+-- in Quince.
+
+module Analysis.MonotoneInverse
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.MinMax
+import Reals.Dist
+import Reals.Clamp
+import Analysis.Continuity
+import Analysis.ExtremeValue
+import Analysis.IntermediateValue
+
+-- ============================================================================
+-- 1. Strictly increasing functions
+-- ============================================================================
+
+theorem Rle_minus_swap (lem : ExcludedMiddle.{1}) (x u e : R) : Rle e (Rplus x (Ropp u)) -> Rle u (Rplus x (Ropp e)) :=
+  fun h =>
+    let k : Rle e (Rplus x (Ropp u)) := h in
+    let p : Rle u (Rplus x (Ropp e)) := by { linarith (R_ordered_field lem) } in
+    p
+
+theorem Rle_plus_swap (lem : ExcludedMiddle.{1}) (x u e : R) : Rle e (Rplus u (Ropp x)) -> Rle (Rplus x e) u :=
+  fun h =>
+    let k : Rle e (Rplus u (Ropp x)) := h in
+    let p : Rle (Rplus x e) u := by { linarith (R_ordered_field lem) } in
+    p
+
+def strict_incr_on (f : R -> R) (a b : R) : U 1 := Pi (x y : R) -> Rle a x -> Rlt x y -> Rle y b -> Rlt (f x) (f y)
+
+theorem strict_incr_on_id (a b : R) : strict_incr_on (fun x => x) a b := fun x y _ h _ => h
+
+theorem incr_le (f : R -> R) (a b : R) (inc : strict_incr_on f a b) (x y : R) :
+    Rle a x -> Rle x y -> Rle y b -> Rle (f x) (f y) :=
+  fun ax xy yb =>
+    match xy return (_. Rle (f x) (f y)) with
+    | inl h => Rlt_le_incl (f x) (f y) (inc x y ax h yb)
+    | inr e => Rle_of_eq (f x) (f y) (ap.{1, 1} f e)
+    end
+
+theorem incr_reflect (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (inc : strict_incr_on f a b) (x y : R) :
+    Rle a x -> Rle x b -> Rle a y -> Rle y b -> Rlt (f x) (f y) -> Rlt x y :=
+  fun ax xb ay yb h =>
+    match Rlt_trichotomy lem x y return (_. Rlt x y) with
+    | inl s =>
+        match s return (_. Rlt x y) with
+        | inl l => l
+        | inr e => emptyRec _ (Rlt_irrefl (f y) (Rlt_rewrite_l (ap.{1, 1} f e) h))
+        end
+    | inr g => emptyRec _ (Rlt_asym (f x) (f y) h (inc y x ay g xb))
+    end
+
+theorem incr_inj (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (inc : strict_incr_on f a b) (x y : R) :
+    Rle a x -> Rle x b -> Rle a y -> Rle y b -> f x = f y -> x = y :=
+  fun ax xb ay yb e =>
+    match Rlt_trichotomy lem x y return (_. x = y) with
+    | inl s =>
+        match s return (_. x = y) with
+        | inl l => emptyRec _ (Rlt_irrefl (f y) (Rlt_rewrite_l e (inc x y ax l yb)))
+        | inr p => p
+        end
+    | inr g => emptyRec _ (Rlt_irrefl (f y) (Rlt_rewrite_r e (inc y x ay g xb)))
+    end
+
+-- ============================================================================
+-- 2. The inverse and its laws
+-- ============================================================================
+
+def fab (f : R -> R) (a b : R) (inc : strict_incr_on f a b) (hab : Rle a b) : Rle (f a) (f b) :=
+  incr_le f a b inc a b (Rle_refl a) hab (Rle_refl b)
+
+-- A point of `[a, b]` that `f` sends to `y` clamped into `[f a, f b]`.
+def finv_spec (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (inc : strict_incr_on f a b) (hab : Rle a b)
+    (hc : continuous_on lem f a b) (y : R) :
+    Sigma (x : R) * ((Rle a x * Rle x b) * (f x = clamp lem (f a) (f b) y)) :=
+  ivt_value lem f a b (clamp lem (f a) (f b) y) hab hc (clamp_lo lem (f a) (f b) y)
+    (clamp_hi lem (f a) (f b) y (fab f a b inc hab))
+
+def finv (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (inc : strict_incr_on f a b) (hab : Rle a b)
+    (hc : continuous_on lem f a b) (y : R) : R :=
+  fst (finv_spec lem f a b inc hab hc y)
+
+theorem finv_bounds (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (inc : strict_incr_on f a b) (hab : Rle a b)
+    (hc : continuous_on lem f a b) (y : R) :
+    Rle a (finv lem f a b inc hab hc y) * Rle (finv lem f a b inc hab hc y) b :=
+  fst (snd (finv_spec lem f a b inc hab hc y))
+
+theorem f_finv (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (inc : strict_incr_on f a b) (hab : Rle a b)
+    (hc : continuous_on lem f a b) (y : R) :
+    Rle (f a) y -> Rle y (f b) -> f (finv lem f a b inc hab hc y) = y :=
+  fun h1 h2 => trans.{1} (snd (snd (finv_spec lem f a b inc hab hc y))) (clamp_id lem (f a) (f b) y h1 h2)
+
+theorem finv_f (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (inc : strict_incr_on f a b) (hab : Rle a b)
+    (hc : continuous_on lem f a b) (x : R) : Rle a x -> Rle x b -> finv lem f a b inc hab hc (f x) = x :=
+  fun ax xb =>
+    let g : R -> R := finv lem f a b inc hab hc in
+    let w : Rle a (g (f x)) * Rle (g (f x)) b := finv_bounds lem f a b inc hab hc (f x) in
+    incr_inj lem f a b inc (g (f x)) x (fst w) (snd w) ax xb
+      (f_finv lem f a b inc hab hc (f x) (incr_le f a b inc a x (Rle_refl a) ax xb)
+        (incr_le f a b inc x b ax xb (Rle_refl b)))
+
+theorem finv_incr (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (inc : strict_incr_on f a b) (hab : Rle a b)
+    (hc : continuous_on lem f a b) (y y_prime : R) :
+    Rle (f a) y -> Rlt y y_prime -> Rle y_prime (f b) ->
+      Rlt (finv lem f a b inc hab hc y) (finv lem f a b inc hab hc y_prime) :=
+  fun h1 h h2 =>
+    let g : R -> R := finv lem f a b inc hab hc in
+    let le : Rle y y_prime := Rlt_le_incl y y_prime h in
+    let w : Rle a (g y) * Rle (g y) b := finv_bounds lem f a b inc hab hc y in
+    let v : Rle a (g y_prime) * Rle (g y_prime) b := finv_bounds lem f a b inc hab hc y_prime in
+    incr_reflect lem f a b inc (g y) (g y_prime) (fst w) (snd w) (fst v) (snd v)
+      (Rlt_rewrite_l (sym.{1} (f_finv lem f a b inc hab hc y h1 (Rle_trans y y_prime (f b) le h2)))
+        (Rlt_rewrite_r (sym.{1} (f_finv lem f a b inc hab hc y_prime (Rle_trans (f a) y y_prime h1 le) h2)) h))
+
+-- ============================================================================
+-- 3. Continuity of the inverse
+-- ============================================================================
+
+-- `f` maps a bracket `[x0 - e, x0 + e]` around the preimage onto a neighbourhood of `y`.
+theorem finv_continuous (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (inc : strict_incr_on f a b) (hab : Rle a b)
+    (hc : continuous_on lem f a b) (y : R) (h1 : Rlt (f a) y) (h2 : Rlt y (f b)) :
+    continuity_pt lem (finv lem f a b inc hab hc) y :=
+  let g : R -> R := finv lem f a b inc hab hc in
+  continuity_pt_of_full lem g y
+    (fun eps peps =>
+      let x0 : R := g y in
+      let w : Rle a x0 * Rle x0 b := finv_bounds lem f a b inc hab hc y in
+      let fx0 : f x0 = y := f_finv lem f a b inc hab hc y (Rlt_le_incl (f a) y h1) (Rlt_le_incl y (f b) h2) in
+      let lax0 : Rlt a x0 :=
+        incr_reflect lem f a b inc a x0 (Rle_refl a) hab (fst w) (snd w) (Rlt_rewrite_r (sym.{1} fx0) h1) in
+      let lx0b : Rlt x0 b :=
+        incr_reflect lem f a b inc x0 b (fst w) (snd w) hab (Rle_refl b) (Rlt_rewrite_l (sym.{1} fx0) h2) in
+      let r1 : R := Rplus x0 (Ropp a) in
+      let r2 : R := Rplus b (Ropp x0) in
+      let m : R := Rmin lem r1 r2 in
+      let e : R := Rmin lem eps m in
+      let pe : Rlt R0 e :=
+        Rmin_pos lem eps m peps (Rmin_pos lem r1 r2 (Rlt_minus_pos a x0 lax0) (Rlt_minus_pos x0 b lx0b)) in
+      let lo : R := Rplus x0 (Ropp e) in
+      let hi : R := Rplus x0 e in
+      let alo : Rle a lo := Rle_minus_swap lem x0 a e (Rle_trans e m r1 (Rmin_r lem eps m) (Rmin_l lem r1 r2)) in
+      let hib : Rle hi b := Rle_plus_swap lem x0 b e (Rle_trans e m r2 (Rmin_r lem eps m) (Rmin_r lem r1 r2)) in
+      let lox0 : Rlt lo x0 := Rminus_lt_self x0 e pe in
+      let x0hi : Rlt x0 hi := Rlt_plus_pos x0 e pe in
+      let lohi : Rle lo hi := Rlt_le_incl lo hi (Rlt_trans lo x0 hi lox0 x0hi) in
+      let ahi : Rle a hi := Rle_trans a lo hi alo lohi in
+      let lob : Rle lo b := Rle_trans lo hi b lohi hib in
+      let flo : Rlt (f lo) y := Rlt_rewrite_r fx0 (inc lo x0 alo lox0 (snd w)) in
+      let fhi : Rlt y (f hi) := Rlt_rewrite_l fx0 (inc x0 hi (fst w) x0hi hib) in
+      let d1 : R := Rplus y (Ropp (f lo)) in
+      let d2 : R := Rplus (f hi) (Ropp y) in
+      let d : R := Rmin lem d1 d2 in
+      inTrunc (d, (Rmin_pos lem d1 d2 (Rlt_minus_pos (f lo) y flo) (Rlt_minus_pos y (f hi) fhi),
+        fun (t : R) (ht : Rlt (Rdist lem t y) d) =>
+          let v : Rlt (Rplus y (Ropp d)) t * Rlt t (Rplus y d) := Rdist_lt_bounds lem t y d ht in
+          let lt1 : Rlt (f lo) t :=
+            Rle_lt_trans (f lo) (Rplus y (Ropp d)) t (Rle_minus_swap lem y (f lo) d (Rmin_l lem d1 d2)) (fst v) in
+          let lt2 : Rlt t (f hi) :=
+            Rlt_le_trans t (Rplus y d) (f hi) (snd v) (Rle_plus_swap lem y (f hi) d (Rmin_r lem d1 d2)) in
+          let fat : Rle (f a) t :=
+            Rle_trans (f a) (f lo) t (incr_le f a b inc a lo (Rle_refl a) alo lob) (Rlt_le_incl (f lo) t lt1) in
+          let ftb : Rle t (f b) :=
+            Rle_trans t (f hi) (f b) (Rlt_le_incl t (f hi) lt2) (incr_le f a b inc hi b ahi hib (Rle_refl b)) in
+          let ft : f (g t) = t := f_finv lem f a b inc hab hc t fat ftb in
+          let u : Rle a (g t) * Rle (g t) b := finv_bounds lem f a b inc hab hc t in
+          Rlt_le_trans (Rdist lem (g t) x0) e eps
+            (Rdist_lt_of_bounds lem (g t) x0 e
+              (incr_reflect lem f a b inc lo (g t) alo lob (fst u) (snd u) (Rlt_rewrite_r (sym.{1} ft) lt1))
+              (incr_reflect lem f a b inc (g t) hi (fst u) (snd u) ahi hib (Rlt_rewrite_l (sym.{1} ft) lt2)))
+            (Rmin_l lem eps m))))
+
+-- ============================================================================
+-- 4. Examples
+-- ============================================================================
+
+theorem finv_identity (lem : ExcludedMiddle.{1}) (a b : R) (hab : Rle a b) (x : R) (ax : Rle a x) (xb : Rle x b) :
+    finv lem (fun x => x) a b (strict_incr_on_id a b) hab (fun x _ _ => continuity_pt_id lem x) x = x :=
+  finv_f lem (fun x => x) a b (strict_incr_on_id a b) hab (fun x _ _ => continuity_pt_id lem x) x ax xb

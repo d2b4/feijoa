@@ -69,6 +69,15 @@ So all of these use "core" in this sense, and the name for the other half varies
 
 **Sources:** the name is from [Mokhov, Mitchell and Peyton Jones](bibliography.md#mokhov-mitchell-and-peyton-jones-2020), §2.3. [Salsa](bibliography.md#salsa) calls its version "backdating".
 
+## Glued evaluation
+
+**Use:** *glued evaluation* for an evaluator that keeps a definition's folded form together with what it unfolds to, and computes the second only when it is needed.
+
+**Sources:**
+- [smalltt](bibliography.md#smalltt)'s notes, "Glued evaluation": "We call the implementation **glued evaluation**, where the evaluator lazily computes two different values on each unfolding choice." In smalltt only top-level definitions have the two forms.
+
+**In Feijoa:** the evaluator that [ADR-36](decisions/adr-36-shared-evaluation.md) adopts works in this way ([design](design/shared-evaluation.md#the-design)). It has nothing to do with `Glue` types.
+
 ## Static argument transformation
 
 **Use:** *static argument transformation* for rewriting a recursion so that an argument which every recursive call passes on unchanged is no longer an argument of the recursion.

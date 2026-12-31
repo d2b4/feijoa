@@ -1,0 +1,127 @@
+-- Ported from Quince: theories/Analysis/PowLimit.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The powers of a real of absolute value below one tend to zero (`pow_lt_1_zero`). For a positive
+-- base `a < 1`, write `a (1 + h) = 1` with `h > 0`; Bernoulli's inequality bounds `pow a (succ n)`
+-- by `1 / h * 1 / INR (succ n)`, which tends to zero, and the squeeze theorem concludes. The general
+-- base reduces to its absolute value, and a zero base to the constant sequence.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. Every declaration is a `Lemma ... Qed` in Quince, so a `theorem` here.
+-- `pow_mult_inv` follows from two laws of powers, where Quince repeats the induction.
+
+module Analysis.PowLimit
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Hierarchy.OrderedSquares
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.Dist
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Hierarchy.DecField
+import Analysis.LimitOrder
+import Reals.Archimedean
+import Reals.Pow
+
+-- ============================================================================
+-- 1. Bounds from Bernoulli's inequality
+-- ============================================================================
+
+-- With `a (1 + h) = 1`: `a^m (m h) <= a^m (1 + m h) <= a^m (1 + h)^m = 1`.
+theorem pow_mult_bound (a h : R) (m : Nat) (ha : Rle R0 a) (hh : Rle R0 h) (E : Rmult a (Rplus R1 h) = R1) :
+    Rle (Rmult (pow a m) (Rmult (INR m) h)) R1 :=
+  let mh : R := Rmult (INR m) h in
+  let b : Rle mh (pow (Rplus R1 h) m) :=
+    Rle_trans mh (Rplus R1 mh) (pow (Rplus R1 h) m)
+      (Rle_rewrite_l (Rplus_0_l mh) (Rplus_le_compat_r R0 R1 mh (Rlt_le_incl R0 R1 Rlt_0_1)))
+      (pow_bernoulli h m hh) in
+  Rle_rewrite_r
+    (trans.{1} (sym.{1} (pow_mult_distrib a (Rplus R1 h) m))
+      (trans.{1} (ap.{1, 1} (fun (w : R) => pow w m) E) (pow_1_l m)))
+    (Rmult_le_compat_l (pow a m) mh (pow (Rplus R1 h) m) (pow_le a m ha) b)
+
+-- ============================================================================
+-- 2. `pow_lt_1_zero`
+-- ============================================================================
+
+theorem pow_mult_inv (lem : ExcludedMiddle.{1}) (x r : R) (hr : Rlt R0 r) (n : Nat) :
+    Rmult (pow x n) (Rinv lem (pow r n)) = pow (Rmult x (Rinv lem r)) n :=
+  trans.{1} (ap.{1, 1} (Rmult (pow x n)) (decfield_inv_npow.{1} (R_decfield lem) r (Rlt_neq r hr) n))
+    (sym.{1} (pow_mult_distrib x (Rinv lem r) n))
+
+theorem pow_lt_1_zero_pos (lem : ExcludedMiddle.{1}) (a : R) (ha : Rlt R0 a) (ha1 : Rlt a R1) :
+    Un_cv lem (fun n => pow a n) R0 :=
+  let ia : R := Rinv lem a in
+  let h : R := Rplus ia (Ropp R1) in
+  let i1 : Rlt R1 ia := Rlt_rewrite_l (decfield_inv_one.{1} (R_decfield lem)) (Rinv_lt_contravar lem a R1 ha ha1) in
+  let hh : Rlt R0 h := Rlt_minus_pos R1 ia i1 in
+  let E0 : Rmult a (Rplus R1 h) = Rmult a ia := by { ring R_cring } in
+  let E : Rmult a (Rplus R1 h) = R1 := trans.{1} E0 (Rinv_l lem a (Rlt_neq a ha)) in
+  let q : Rmult (Rinv lem h) R0 = R0 := by { ring R_cring } in
+  Un_cv_unshift_S lem (fun (n : Nat) => pow a n) R0
+    (Un_cv_squeeze lem (fun _ => R0) (fun (n : Nat) => pow a (succ n))
+      (fun (n : Nat) => Rmult (Rinv lem h) (Rinv lem (INR (succ n)))) R0
+      (Un_cv_const lem R0)
+      (transport.{1, 1} (Un_cv lem (fun (n : Nat) => Rmult (Rinv lem h) (Rinv lem (INR (succ n))))) q
+        (CV_scal lem (Rinv lem h) (fun (n : Nat) => Rinv lem (INR (succ n))) R0 (Un_cv_inv_INR lem)))
+      (fun (n : Nat) => pow_le a (succ n) (Rlt_le_incl R0 a ha))
+      (fun (n : Nat) =>
+        let N : R := INR (succ n) in
+        let P : R := pow a (succ n) in
+        let hN : Rlt R0 N := INR_S_pos n in
+        let b : Rle (Rmult (Rmult N h) P) R1 :=
+          Rle_rewrite_l (Rmult_comm P (Rmult N h))
+            (pow_mult_bound a h (succ n) (Rlt_le_incl R0 a ha) (Rlt_le_incl R0 h hh) E) in
+        let c : Rle P (Rmult R1 (Rinv lem (Rmult N h))) :=
+          le_div_of_mult {{R_ordered_field lem}} P R1 (Rmult N h) (Rmult_lt_0_compat N h hN hh) b in
+        Rle_rewrite_r
+          (trans.{1} (Rmult_1_l (Rinv lem (Rmult N h)))
+            (trans.{1} (decfield_inv_mult.{1} (R_decfield lem) N h (Rlt_neq N hN) (Rlt_neq h hh))
+              (Rmult_comm (Rinv lem N) (Rinv lem h)))) c))
+
+theorem Un_cv_abs_0 (lem : ExcludedMiddle.{1}) (u : Nat -> R) :
+    Un_cv lem (fun n => Rabs lem (u n)) R0 -> Un_cv lem u R0 :=
+  fun hu eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : cv_index lem (fun (n : Nat) => Rabs lem (u n)) R0 eps) =>
+        inTrunc (fst w, fun (n : Nat) (hn : leq (fst w) n) =>
+          Rlt_rewrite_l
+            (trans.{1} (Rdist_0_r lem (Rabs lem (u n)))
+              (trans.{1} (Rabs_Rabsolu lem (u n)) (sym.{1} (Rdist_0_r lem (u n)))))
+            (snd w n hn)))
+      (hu eps he)
+
+theorem pow_lt_1_zero (lem : ExcludedMiddle.{1}) (x : R) :
+    Rlt (Rabs lem x) R1 -> Un_cv lem (fun n => pow x n) R0 :=
+  fun hx =>
+    let a : R := Rabs lem x in
+    let c : Un_cv lem (fun (n : Nat) => pow a n) R0 :=
+      match Rabs_pos lem x return (_. Un_cv lem (fun (n : Nat) => pow a n) R0) with
+      | inl hpos => pow_lt_1_zero_pos lem a hpos hx
+      | inr hzero =>
+          Un_cv_unshift_S lem (fun (n : Nat) => pow a n) R0
+            (Un_cv_ext lem (fun _ => R0) (fun (n : Nat) => pow a (succ n)) R0
+              (fun (n : Nat) =>
+                let z : R0 = Rmult R0 (pow a n) := by { ring R_cring } in
+                trans.{1} z (ap.{1, 1} (fun (w : R) => Rmult w (pow a n)) hzero))
+              (Un_cv_const lem R0))
+      end in
+    Un_cv_abs_0 lem (fun (n : Nat) => pow x n)
+      (Un_cv_ext lem (fun (n : Nat) => pow a n) (fun (n : Nat) => Rabs lem (pow x n)) R0
+        (fun (n : Nat) => sym.{1} (pow_abs lem x n)) c)

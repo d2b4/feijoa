@@ -1,0 +1,131 @@
+-- Ported from Quince: theories/Reals/Pow.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Natural-number powers of a real: `pow` is `Hierarchy.Power`'s `npow` at `R`, and its first laws
+-- are those of `npow`. Then powers of a product and of an absolute value, monotonicity in the base
+-- and, between 0 and 1, in the exponent, and Bernoulli's inequality.
+--
+-- The `ExcludedMiddle` instance argument of `pow_abs` is an explicit first argument
+-- `lem : ExcludedMiddle.{1}`; nothing else here needs it. `Univalence` is dropped (Feijoa proves
+-- it). `Definition` is `def`, `Qed` and the `Example` are `theorem`. `pow_le_pow_le_one` is an
+-- induction on `i <= k` in Quince; here it is one on the difference, `pow_add_le_pow`, which is not
+-- in Quince. `Rmult_le_self`, the step of that induction, is not in Quince either.
+
+module Reals.Pow
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Hierarchy.OrderedRing
+import Hierarchy.Power
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+
+-- ============================================================================
+-- 1. The powers of a monoid, at `R`
+-- ============================================================================
+
+def pow : R -> Nat -> R := npow.{1} Rmult R1
+
+theorem pow_two (x : R) : pow x 2 = Rmult x (Rmult x R1) := <i> Rmult x (Rmult x R1)
+
+theorem pow_0 (x : R) : pow x 0 = R1 := <i> R1
+
+theorem pow_S (x : R) (n : Nat) : pow x (succ n) = Rmult x (pow x n) := <i> Rmult x (pow x n)
+
+theorem pow_1 (x : R) : pow x 1 = x := npow_one_r.{1} R_mult_monoid x
+
+theorem pow_1_l (n : Nat) : pow R1 n = R1 := npow_one_l.{1} R_mult_monoid n
+
+theorem pow_plus (x : R) (n m : Nat) : pow x (add n m) = Rmult (pow x n) (pow x m) :=
+  npow_add.{1} R_mult_monoid x n m
+
+theorem pow_mult (x : R) (n m : Nat) : pow x (mul n m) = pow (pow x m) n := npow_mul.{1} R_mult_monoid x n m
+
+theorem pow_lt (x : R) (n : Nat) : Rlt R0 x -> Rlt R0 (pow x n) := npow_pos.{1, 1, 0} R_strict_ordered_ring x n
+
+theorem pow_le (x : R) (n : Nat) : Rle R0 x -> Rle R0 (pow x n) := npow_nonneg.{1, 1} R_ordered_ring x n
+
+-- ============================================================================
+-- 2. Products, absolute values, order
+-- ============================================================================
+
+theorem pow_mult_distrib (x y : R) (n : Nat) : pow (Rmult x y) n = Rmult (pow x n) (pow y n) :=
+  npow_mult_distrib.{1} (iscommutativemonoid_mult_iscommutativering.{1} R_cring) x y n
+
+theorem pow_abs (lem : ExcludedMiddle.{1}) (x : R) (n : Nat) : Rabs lem (pow x n) = pow (Rabs lem x) n :=
+  npow_map.{1, 1} Rmult R1 Rmult R1 (Rabs lem) (Rabs_mult lem) (Rabs_R1 lem) x n
+
+theorem pow_incr (x y : R) (n : Nat) : Rle R0 x -> Rle x y -> Rle (pow x n) (pow y n) :=
+  match n with
+  | zero => fun _ _ => Rle_refl R1
+  | succ k => fun hx hxy =>
+      Rle_trans (Rmult x (pow x k)) (Rmult x (pow y k)) (Rmult y (pow y k))
+        (Rmult_le_compat_l x (pow x k) (pow y k) hx (pow_incr x y k hx hxy))
+        (Rmult_le_compat_r (pow y k) x y (pow_le y k (Rle_trans R0 x y hx hxy)) hxy)
+  end
+
+theorem pow_R1_Rle (x : R) (n : Nat) : Rle R1 x -> Rle R1 (pow x n) :=
+  match n with
+  | zero => fun _ => Rle_refl R1
+  | succ k => fun hx =>
+      let ih : Rle R1 (pow x k) := pow_R1_Rle x k hx in
+      Rle_trans R1 (Rmult R1 (pow x k)) (Rmult x (pow x k))
+        (Rle_rewrite_r (sym.{1} (Rmult_1_l (pow x k))) ih)
+        (Rmult_le_compat_r (pow x k) R1 x (Rle_trans R0 R1 (pow x k) (Rlt_le_incl R0 R1 Rlt_0_1) ih) hx)
+  end
+
+-- A factor of at most 1 does not increase a nonnegative real (part of a proof in Quince).
+theorem Rmult_le_self (x p : R) (hp : Rle R0 p) (h1 : Rle x R1) : Rle (Rmult x p) p :=
+  Rle_rewrite_r (Rmult_1_l p) (Rmult_le_compat_r p x R1 hp h1)
+
+theorem pow_add_le_pow (x : R) (i d : Nat) (h0 : Rle R0 x) (h1 : Rle x R1) : Rle (pow x (add d i)) (pow x i) :=
+  match d with
+  | zero => Rle_refl (pow x i)
+  | succ e =>
+      Rle_trans (Rmult x (pow x (add e i))) (pow x (add e i)) (pow x i)
+        (Rmult_le_self x (pow x (add e i)) (pow_le x (add e i) h0) h1) (pow_add_le_pow x i e h0 h1)
+  end
+
+-- Between 0 and 1, a power shrinks as the exponent grows.
+theorem pow_le_pow_le_one (x : R) (i k : Nat) (h0 : Rle R0 x) (h1 : Rle x R1) (hik : leq i k) :
+    Rle (pow x k) (pow x i) :=
+  let w : Sigma (d : Nat) * (add d i = k) := leq_exists_add i k hik in
+  Rle_rewrite_l (ap.{0, 1} (pow x) (snd w)) (pow_add_le_pow x i (fst w) h0 h1)
+
+-- Between 0 and 1, every power is at most 1.
+theorem pow_le_one (x : R) (n : Nat) (h0 : Rle R0 x) (h1 : Rle x R1) : Rle (pow x n) R1 :=
+  pow_le_pow_le_one x 0 n h0 h1 tt
+
+theorem pow_succ_le (x : R) (n : Nat) (h0 : Rle R0 x) (h1 : Rle x R1) : Rle (pow x (succ n)) (pow x n) :=
+  pow_le_pow_le_one x n (succ n) h0 h1 (leq_succ_r n n (leq_refl n))
+
+-- Bernoulli's inequality.
+theorem pow_bernoulli (h : R) (n : Nat) : Rle R0 h -> Rle (Rplus R1 (Rmult (INR n) h)) (pow (Rplus R1 h) n) :=
+  match n with
+  | zero => fun _ =>
+      let e : Rplus R1 (Rmult R0 h) = R1 := by { ring R_cring } in
+      inr e
+  | succ k => fun hh =>
+      let b : R := Rplus R1 h in
+      let q : R := Rmult (INR k) (Rmult h h) in
+      let e : Rplus (Rplus R1 (Rmult (Rplus R1 (INR k)) h)) (Rmult (INR k) (Rmult h h))
+          = Rmult (Rplus R1 h) (Rplus R1 (Rmult (INR k) h)) := by { ring R_cring } in
+      let hq : Rle R0 q := Rmult_le_pos (INR k) (Rmult h h) (INR_nonneg k) (Rmult_le_pos h h hh hh) in
+      Rle_trans (Rplus R1 (Rmult (Rplus R1 (INR k)) h)) (Rmult b (Rplus R1 (Rmult (INR k) h))) (Rmult b (pow b k))
+        (Rle_rewrite_r e (Rle_plus_nonneg (Rplus R1 (Rmult (Rplus R1 (INR k)) h)) q hq))
+        (Rmult_le_compat_l b (Rplus R1 (Rmult (INR k) h)) (pow b k)
+          (Rplus_le_0_compat R1 h (Rlt_le_incl R0 R1 Rlt_0_1) hh) (pow_bernoulli h k hh))
+  end

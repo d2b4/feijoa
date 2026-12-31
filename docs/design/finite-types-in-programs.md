@@ -53,7 +53,7 @@ So passing from `Fin k` to `Fin (succ k)` costs nothing. This is also the number
 - **An element of `Empty`** never exists when a program without assumptions runs. The case `n = 0` of most functions on `Fin n` eliminates one. It becomes a default value of the result's type. Today it is refused with `UNSUPPORTED_EMPTY_TYPE`. This replaces the [recommendation of #410](extraction.md#empty-refutations-and-decisions-410) to keep refusing it:
   - That section names what would change it: a library entry that needs the case. Every library function by recursion on `Fin n` does, for `n = 0`.
   - It gives two reasons for the refusal. An axiom could give `Empty` an element, also where `--allow-erased-assumptions` accepts the axiom. Here files with an axiom [extract as today](#what-does-not-change). And the proof needs the model's consistency, which the proofs will [import](#why-it-can-be-proved).
-  - It leaves to the owner whether the theorems about extraction may get consistency as a hypothesis. They get none, because consistency is a theorem, so that question does not arise.
+  - It leaves to the sponsor whether the theorems about extraction may get consistency as a hypothesis. They get none, because consistency is a theorem, so that question does not arise.
 - **A type passed as an argument** has no use at run time and is dropped. If the general form of a function and its use at one type then disagree about what a value looks like, the extractor evaluates the function's body as it does today.
 - **A proof whose type is a recursion** in which every case is `Empty`, `Unit` or again such a type, such as `leq n m`, is dropped. With this, programs over `FinNat n`, the library's pairs of a number and a proof, also run with `n` as an input.
 

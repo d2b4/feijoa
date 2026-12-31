@@ -1,0 +1,181 @@
+-- Origin: written for Feijoa. The interface of finite maps, and what follows from it.
+--
+-- A program takes a map as an argument `D : FiniteMap E` and uses its operations. A proof about the
+-- program uses the laws, so both stay as they are when another implementation takes the place of `D`.
+-- `Programs.ListMap` is the simplest implementation and `Programs.HashMap` a fast one. A client also
+-- imports `Programs.AssocList`, for the words in which the laws speak about a list of entries.
+--
+-- The laws fix every look-up, and fix the list of entries up to its order. They leave two things open:
+-- * The order of the entries. It depends on the implementation and on how the map was built, so what a
+--   program returns should not depend on it. A total in a commutative monoid does not (section 3).
+--   The laws also do not say that maps with the same entries are equal.
+-- * The cost. A slow implementation satisfies the laws too.
+--
+-- As in std++'s `FinMap`, one operation `alter` stands for every change at one key.
+
+module Programs.FiniteMap
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+
+structure FiniteMap {K : U 0} (E : KeyEq K) : U 1 where
+  Map : U 0 -> U 0;                                       -- the maps with values of a given type
+  empty : Pi (V : U 0) -> Map V;
+  find : Pi (V : U 0) -> K -> Map V -> Option V;
+  alter : Pi (V : U 0) -> K -> (Option V -> Option V) -> Map V -> Map V;
+  entries : Pi (V : U 0) -> Map V -> List (K * V);
+  find_empty : Pi (V : U 0) -> Pi (j : K) -> find V j (empty V) = none;
+  find_alter : Pi (V : U 0) -> Pi (j k : K) -> Pi (f : Option V -> Option V) -> Pi (m : Map V) ->
+    find V j (alter V k f m) = cond (E.eqb j k) (f (find V j m)) (find V j m);
+  look_entries : Pi (V : U 0) -> Pi (j : K) -> Pi (m : Map V) -> look E j (entries V m) = find V j m;
+  once_entries : Pi (V : U 0) -> Pi (m : Map V) -> once E (entries V m) = true
+end
+
+def value_or {V : U 0} (d : V) (r : Option V) : V := match r with | inl v => v | inr _ => d end
+
+section Facts
+variable {K : U 0} {E : KeyEq K} (D : FiniteMap E) {V : U 0}
+include D
+
+-- 1. Writing and deleting
+
+def put (k : K) (v : V) (m : D.Map V) : D.Map V := D.alter V k (fun _ => some v) m
+
+def drop (k : K) (m : D.Map V) : D.Map V := D.alter V k (fun _ => none) m
+
+theorem find_put (j k : K) (v : V) (m : D.Map V) :
+    D.find V j (put D k v m) = cond (E.eqb j k) (some v) (D.find V j m) :=
+  D.find_alter V j k (fun _ => some v) m
+
+theorem find_drop (j k : K) (m : D.Map V) :
+    D.find V j (drop D k m) = cond (E.eqb j k) none (D.find V j m) :=
+  D.find_alter V j k (fun _ => none) m
+
+-- The next six do not mention the test for equal keys, so they would fail if the laws let the test
+-- mean something else.
+theorem find_alter_same (k : K) (f : Option V -> Option V) (m : D.Map V) :
+    D.find V k (D.alter V k f m) = f (D.find V k m) :=
+  trans (D.find_alter V k k f m) (<i> cond ((E.eqb_refl k) @ i) (f (D.find V k m)) (D.find V k m))
+
+theorem find_alter_other (j k : K) (f : Option V -> Option V) (m : D.Map V) (n : j = k -> Empty) :
+    D.find V j (D.alter V k f m) = D.find V j m :=
+  let e : E.eqb j k = false := false_of_not (fun p => n (E.eqb_path j k p)) in
+  trans (D.find_alter V j k f m) (<i> cond (e @ i) (f (D.find V j m)) (D.find V j m))
+
+theorem find_put_same (k : K) (v : V) (m : D.Map V) : D.find V k (put D k v m) = some v :=
+  find_alter_same D k (fun _ => some v) m
+
+theorem find_put_other (j k : K) (v : V) (m : D.Map V) (n : j = k -> Empty) :
+    D.find V j (put D k v m) = D.find V j m :=
+  find_alter_other D j k (fun _ => some v) m n
+
+theorem find_drop_same (k : K) (m : D.Map V) : D.find V k (drop D k m) = none :=
+  find_alter_same D k (fun _ => none) m
+
+theorem find_drop_other (j k : K) (m : D.Map V) (n : j = k -> Empty) :
+    D.find V j (drop D k m) = D.find V j m :=
+  find_alter_other D j k (fun _ => none) m n
+
+-- 2. The list of entries
+
+-- An entry is in the list exactly when the map has it.
+theorem inlist_entries (k : K) (v : V) (m : D.Map V) (e : D.find V k m = some v) :
+    InList (k, v) (D.entries V m) :=
+  inlist_look E k v (D.entries V m) (trans (D.look_entries V k m) e)
+
+theorem find_inlist (k : K) (v : V) (m : D.Map V) (i : InList (k, v) (D.entries V m)) :
+    D.find V k m = some v :=
+  trans (sym (D.look_entries V k m)) (look_inlist E k v (D.entries V m) (D.once_entries V m) i)
+
+-- 3. Totals over the entries, in a commutative monoid
+
+section Total
+universe u
+variable {A : U u} (op : A -> A -> A) (unit : A) (g : K -> V -> A)
+include op unit g
+
+def map_total (m : D.Map V) : A := total op unit g (D.entries V m)
+
+variable [M : IsCommutativeMonoid.{u} op unit]
+include M
+
+-- Maps that answer every look-up alike have the same total, also when they come from two implementations.
+theorem map_total_same (C : FiniteMap E) (m : D.Map V) (n : C.Map V)
+    (s : Pi (j : K) -> D.find V j m = C.find V j n) :
+    map_total D op unit g m = map_total C op unit g n :=
+  total_same E op unit g (D.entries V m) (C.entries V n) (D.once_entries V m) (C.once_entries V n)
+    (fun j => trans (D.look_entries V j m) (trans (s j) (sym (C.look_entries V j n))))
+
+theorem map_total_empty : map_total D op unit g (D.empty V) = unit :=
+  total_same E op unit g (D.entries V (D.empty V)) nil (D.once_entries V (D.empty V)) (<i> true)
+    (fun j => trans (D.look_entries V j (D.empty V)) (D.find_empty V j))
+
+-- The total is what `k` contributes and the total without `k`.
+theorem map_total_split (k : K) (m : D.Map V) :
+    map_total D op unit g m = op (part op unit g k (D.find V k m)) (map_total D op unit g (drop D k m)) :=
+  let l : List (K * V) := alter E k (fun _ => none) (D.entries V m) in
+  let same : Pi (j : K) -> look E j l = look E j (D.entries V (drop D k m)) := fun j =>
+    trans (look_alter E j k (fun _ => none) (D.entries V m) (D.once_entries V m))
+      (trans (<i> cond (E.eqb j k) none ((D.look_entries V j m) @ i))
+        (sym (trans (D.look_entries V j (drop D k m)) (find_drop D j k m)))) in
+  let rest : total op unit g l = map_total D op unit g (drop D k m) :=
+    total_same E op unit g l (D.entries V (drop D k m))
+      (once_alter E k (fun _ => none) (D.entries V m) (D.once_entries V m)) (D.once_entries V (drop D k m)) same in
+  trans (total_split E op unit g k (D.entries V m))
+    (<i> op (part op unit g k ((D.look_entries V k m) @ i)) (rest @ i))
+
+-- A change at `k` replaces what `k` contributes and leaves the rest alone.
+theorem map_total_alter (k : K) (f : Option V -> Option V) (m : D.Map V) :
+    map_total D op unit g (D.alter V k f m)
+      = op (part op unit g k (f (D.find V k m))) (map_total D op unit g (drop D k m)) :=
+  let n : D.Map V := D.alter V k f m in
+  let same : Pi (j : K) -> D.find V j (drop D k n) = D.find V j (drop D k m) := fun j =>
+    trans (find_drop D j k n)
+      (trans (<i> cond (E.eqb j k) none ((D.find_alter V j k f m) @ i))
+        (trans
+          (match E.eqb j k return (b. cond b none (cond b (f (D.find V j m)) (D.find V j m))
+              = cond b none (D.find V j m)) with
+           | true => <i> none
+           | false => <i> D.find V j m
+           end)
+          (sym (find_drop D j k m)))) in
+  trans (map_total_split D op unit g k n)
+    (<i> op (part op unit g k ((find_alter_same D k f m) @ i))
+           ((map_total_same D op unit g D (drop D k n) (drop D k m) same) @ i))
+end Total
+
+-- 4. A default for the keys that are not in the map, as counters and balances need
+
+def find_or (d : V) (k : K) (m : D.Map V) : V := value_or d (D.find V k m)
+
+-- Change the value at `k`, starting from `d` if there is none.
+def update_or (d : V) (k : K) (g : V -> V) (m : D.Map V) : D.Map V :=
+  D.alter V k (fun r => some (g (value_or d r))) m
+
+theorem find_or_update (d : V) (j k : K) (g : V -> V) (m : D.Map V) :
+    find_or D d j (update_or D d k g m) = cond (E.eqb j k) (g (find_or D d j m)) (find_or D d j m) :=
+  trans (<i> value_or d ((D.find_alter V j k (fun r => some (g (value_or d r))) m) @ i))
+    (ap_cond (value_or d) (E.eqb j k) (some (g (find_or D d j m))) (D.find V j m))
+
+theorem find_or_empty (d : V) (j : K) : find_or D d j (D.empty V) = d :=
+  <i> value_or d ((D.find_empty V j) @ i)
+
+-- 5. A map from a list of entries. If a key is there twice, the first entry counts.
+
+def of_list (l : List (K * V)) : D.Map V :=
+  match l with | nil => D.empty V | cons x t => put D (fst x) (snd x) (of_list D t) end
+
+theorem find_of_list (j : K) (l : List (K * V)) : D.find V j (of_list D l) = look E j l :=
+  match l with
+  | nil => D.find_empty V j
+  | cons x t => trans (find_put D j (fst x) (snd x) (of_list D t))
+      (<i> cond (E.eqb j (fst x)) (some (snd x)) ((find_of_list D j t) @ i))
+  end
+end Facts

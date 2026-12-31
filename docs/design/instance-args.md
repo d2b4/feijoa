@@ -10,13 +10,13 @@ Design note (2026-12-19, issue #350) for the trial that [ADR-19](../decisions.md
 
 ## Recommendation
 
-**Build it.** The order is: binders and slots, then methods, then declared instances. The validator rule needed the owner's approval, as ADR-19 point 3 and [organization.md](../organization.md#how-preferences-and-decisions-evolve) require. The owner gave it on 2026-12-19 (#351), and [ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower) records the decision.
+**Build it.** The order is: binders and slots, then methods, then declared instances. The validator rule needed the sponsor's approval, as ADR-19 point 3 and [organization.md](../organization.md#how-preferences-and-decisions-evolve) require. The sponsor gave it on 2026-12-19 (#351), and [ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower) records the decision.
 
 - **It removes the hierarchy paths in lemma proofs.** In the three modules, outside the `ishprop_*` proofs and two constructor arguments, hand-written paths fall from 59 to 5. In `OrderedField` they fall from 23 to 0. Code lines go from 620 to 575, which is 1.42 to 1.32 per Rocq line.
 - **It needs no kernel change.** The spike's output is today's `.fj`. Every statement in its emitted core is identical to the original's. All of `lib/` checks over the resolved modules, with no assumptions. Check time is unchanged.
 - **The trusted change is one binder mode in the validator.** That change is a new case of `SurfaceArgsMatch` with a proved Boolean check, described [below](#the-trusted-change).
 
-The owner set two results that would stop this: a slot check that needs a kernel change, or a hierarchy-path share that barely moves (#350). The spike found neither.
+The sponsor set two results that would stop this: a slot check that needs a kernel change, or a hierarchy-path share that barely moves (#350). The spike found neither.
 
 ## The restricted form
 
@@ -62,7 +62,7 @@ Nothing changes in `Feijoa/Kernel/`. The fills are ordinary core terms, and the 
   *As built (#384):* `SurfaceMatches.methodApp`. `f` is no binder, `let` or global, not even an ambiguous one (`noGlobalUnqual`). Exactly one structure in the current or an imported module declares `f` as an own or parent field (`resolveMethod`, beside `resolveStructField` in `Feijoa/Frontend/Surface/Struct.lean`). The core head is that structure's projection, with the arity `projStepArity?` gives it. Its arguments match under the projection's binder modes with the receiver turned into `.inst` (`methodModes`), so the receiver holds `{{e}}` or a `SurfaceInstFill` fill. The core spine must reach the receiver: without that, `f M` could match `S_f ps M`, an author argument in the receiver's place, through `noImpApp`.
 - **Costs.** None beyond the soundness case: `checkSurfaceArgs` is plain code since #362.
 
-**The theorem.** `checkSurfaceArgs_sound` keeps its statement and gains a case. It needs `checkSurfaceInstFill_sound : checkSurfaceInstFill ctx a = true → SurfaceInstFill ctx a`, which must print `[propext, Quot.sound]`. Through the unchanged statement of `checkSurfaceCharModules_sound`, every instance slot of an accepted module then holds a hypothesis, a parent projection of an admitted term, or a declared instance applied to admitted terms. The statement's text in `Feijoa/Audit.lean` does not change, but its meaning does, because `SurfaceArgsMatch` is part of the specification. That is why ADR-19 sends the change to the owner.
+**The theorem.** `checkSurfaceArgs_sound` keeps its statement and gains a case. It needs `checkSurfaceInstFill_sound : checkSurfaceInstFill ctx a = true → SurfaceInstFill ctx a`, which must print `[propext, Quot.sound]`. Through the unchanged statement of `checkSurfaceCharModules_sound`, every instance slot of an accepted module then holds a hypothesis, a parent projection of an admitted term, or a declared instance applied to admitted terms. The statement's text in `Feijoa/Audit.lean` does not change, but its meaning does, because `SurfaceArgsMatch` is part of the specification. That is why ADR-19 sends the change to the sponsor.
 
 **What the validator does not check.**
 

@@ -64,7 +64,7 @@ The projection row cannot be proved for the current rule, because `ValCtx` holds
 
    #230 strengthened `nameMatchable` and #231 added a premise to `noImpApp`. Both kept the theorem on binders of that time and the checker's soundness proof, and each added negative tests and theorems about the relation (`FeijoaTests/Surface.lean` §62, §63).
 3. **Nominal projections (#154's option 1), deferred.** `ValCtx` would record each binder's surface type, and `SurfaceMatches.proj` would require the receiver's structure. Measured exposure in the corpus is zero (above). It is worth its cost, several batches, when the library or a user has two visible structures with the same layout. A cheaper syntactic rule is not sound: a parameterized structure can match another's layout at one instantiation.
-4. **The characterization theorem (formulation above), on request.** Its content would be that the table is complete, which the review of this note audited rule by rule. It is built if the owner wants that pinned.
+4. **The characterization theorem (formulation above), on request.** Its content would be that the table is complete, which the review of this note audited rule by rule. It is built if the sponsor wants that pinned.
 5. **Hints, separately.** Since ADR-23 cached objects are trusted files, so reading them as hints again is a speed question (ADR-16, 2026-12-04 entry), not one for this note.
 
 ## Decisions
@@ -79,4 +79,4 @@ The projection row cannot be proved for the current rule, because `ValCtx` holds
 
 - **Two visible structures with the same layout appear in the library or in user code.** Then the projection row has exposure, and step 3 comes next.
 - **A step-2 premise rejects an honest declaration.** Then the elaborator emits that reading on purpose, and the rule needs the case named rather than closed.
-- **The owner wants the table's completeness proved.** Then step 4 is built. Its cheaper alternative is a provenance theorem: every global constant at a position the source names resolves from that name.
+- **The sponsor wants the table's completeness proved.** Then step 4 is built. Its cheaper alternative is a provenance theorem: every global constant at a position the source names resolves from that name.

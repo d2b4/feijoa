@@ -1,0 +1,83 @@
+-- Ported from Quince: theories/Analysis/GeometricSeries.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The geometric series: the finite sum of the powers of `x` up to `n`, times `x - 1`, is
+-- `pow x (succ n) - 1` (`GP_finite`); off `x = 1` the finite sum is
+-- `(1 - pow x (succ n)) / (1 - x)` (`GP_sum`); and for `Rabs x < 1` the series sums to `1 / (1 - x)`
+-- (`GP_infinite`).
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. Every ported declaration is a `Lemma ... Qed` in Quince, so a `theorem`
+-- here. `one_minus_neq_0` is not in Quince, which proves it in place.
+
+module Analysis.GeometricSeries
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Inequalities
+import Reals.Abs
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Hierarchy.DecField
+import Analysis.PowLimit
+import Analysis.Series
+import Reals.PartSum
+import Reals.Pow
+
+theorem GP_finite (x : R) (n : Nat) :
+    Rmult (sum_f_R0 (fun i => pow x i) n) (Rplus x (Ropp R1)) = Rplus (pow x (succ n)) (Ropp R1) :=
+  match n return (n. Rmult (sum_f_R0 (fun i => pow x i) n) (Rplus x (Ropp R1)) = Rplus (pow x (succ n)) (Ropp R1)) with
+  | zero =>
+      let p : Rmult (Rplus R0 R1) (Rplus x (Ropp R1)) = Rplus (Rmult x R1) (Ropp R1) := by { ring R_cring } in
+      p
+  | succ k =>
+      let S : R := sum_f_R0 (fun (i : Nat) => pow x i) k in
+      let P : R := pow x (succ k) in
+      let d : R := Rplus x (Ropp R1) in
+      let p : Rmult (Rplus S P) d = Rplus (Rmult S d) (Rmult P d) := by { ring R_cring } in
+      let q : Rplus (Rplus P (Ropp R1)) (Rmult P (Rplus x (Ropp R1))) = Rplus (Rmult x P) (Ropp R1) :=
+        by { ring R_cring } in
+      trans.{1} p (trans.{1} (ap.{1, 1} (fun (w : R) => Rplus w (Rmult P d)) (GP_finite x k)) q)
+  end
+
+theorem one_minus_neq_0 (x : R) (hx : x = R1 -> Empty) : Rplus R1 (Ropp x) = R0 -> Empty :=
+  fun e =>
+    let p : x = Rplus R1 (Ropp (Rplus R1 (Ropp x))) := by { ring R_cring } in
+    let q : Rplus R1 (Ropp R0) = R1 := by { ring R_cring } in
+    hx (trans.{1} p (trans.{1} (ap.{1, 1} (fun (w : R) => Rplus R1 (Ropp w)) e) q))
+
+theorem GP_sum (lem : ExcludedMiddle.{1}) (x : R) (n : Nat) :
+    (x = R1 -> Empty) ->
+      sum_f_R0 (fun i => pow x i) n = Rmult (Rplus R1 (Ropp (pow x (succ n)))) (Rinv lem (Rplus R1 (Ropp x))) :=
+  fun hx =>
+    let S : R := sum_f_R0 (fun (i : Nat) => pow x i) n in
+    let P : R := pow x (succ n) in
+    let p : Rmult (Rplus R1 (Ropp x)) S = Ropp (Rmult S (Rplus x (Ropp R1))) := by { ring R_cring } in
+    let q : Ropp (Rplus P (Ropp R1)) = Rplus R1 (Ropp P) := by { ring R_cring } in
+    decfield_div_unique.{1} (R_decfield lem) (Rplus R1 (Ropp x)) (Rplus R1 (Ropp P)) S (one_minus_neq_0 x hx)
+      (trans.{1} p (trans.{1} (ap.{1, 1} Ropp (GP_finite x n)) q))
+
+theorem GP_infinite (lem : ExcludedMiddle.{1}) (x : R) :
+    Rlt (Rabs lem x) R1 -> infinite_sum lem (fun i => pow x i) (Rinv lem (Rplus R1 (Ropp x))) :=
+  fun hx =>
+    let hne : x = R1 -> Empty :=
+      fun (e : x = R1) => Rlt_irrefl x (Rlt_rewrite_r (sym.{1} e) (fst (Rabs_def2 lem x R1 hx))) in
+    let i : R := Rinv lem (Rplus R1 (Ropp x)) in
+    let u : Nat -> R := fun (n : Nat) => Rplus R1 (Ropp (pow x (succ n))) in
+    let q : Rmult i (Rplus R1 (Ropp R0)) = i := by { ring R_cring } in
+    Un_cv_ext lem (fun (n : Nat) => Rmult i (u n)) (fun (n : Nat) => sum_f_R0 (fun (i : Nat) => pow x i) n) i
+      (fun (n : Nat) => trans.{1} (Rmult_comm i (u n)) (sym.{1} (GP_sum lem x n hne)))
+      (transport.{1, 1} (Un_cv lem (fun (n : Nat) => Rmult i (u n))) q
+        (CV_scal lem i u (Rplus R1 (Ropp R0))
+          (CV_minus lem (fun _ => R1) (fun (n : Nat) => pow x (succ n)) R1 R0 (Un_cv_const lem R1)
+            (Un_cv_shift_S lem (fun (n : Nat) => pow x n) R0 (pow_lt_1_zero lem x hx)))))
