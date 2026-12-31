@@ -205,3 +205,4 @@ import Analysis.ChainRule
 import Analysis.Rolle
 import Analysis.MonotoneInverse
 import Analysis.MeanValue
+import Analysis.TaylorPoly
