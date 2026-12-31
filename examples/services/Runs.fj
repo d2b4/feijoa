@@ -79,3 +79,9 @@ def ticks (n : Nat) : List (Nat * Nat) -> List (Nat * Nat) :=
 def ticks_tree (limit window n : Nat) : Nat :=
   length (serve (limiter_server limit window by_name (two_list_queue Nat))
     (requests (pair_of number number) (ticks n nil)))
+
+-- 4. The rate limiter on requests that were read before, over a map that is a list. `LimiterCost.fj` proves how many
+-- steps it takes.
+
+def limits_list (limit window : Nat) (l : List (Nat * Nat)) : List ServiceExamples.RateLimiter.Reply :=
+  run (limiter limit window (list_map_of nat_keys) (two_list_queue Nat)) l

@@ -53,9 +53,6 @@ theorem half_above : leq x (succ (add (half x) (half x))) :=
       (leq_add_mono_l q (nat_mod x 2) 1 (nat_mod_lt_r x 2 tt)))
 end Half
 
-theorem leq_add_cancel (k a b : Nat) : leq (add k a) (add k b) -> leq a b :=
-  match k with | zero => fun h => h | succ m => fun h => leq_add_cancel m a b h end
-
 theorem add_two (q : Nat) : add q (succ (succ q)) = succ (succ (add q q)) :=
   trans (nat_add_succ_r q (succ q)) (<i> succ ((nat_add_succ_r q q) @ i))
 

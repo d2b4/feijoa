@@ -421,6 +421,15 @@ fj_counted_test(
     module = "//examples:CostExamples.QueueCost",
 )
 
+# The same for the rate limiter of examples/services, a whole service with a map and a queue.
+fj_counted_test(
+    name = "limiter_counted_test",
+    size = "small",
+    counter = "ServiceExamples.LimiterSteps.limits_list_steps",
+    entry = "ServiceExamples.Runs.limits_list",
+    module = "//examples:ServiceExamples.LimiterCost",
+)
+
 # The counting functions that `feijoa extract --steps-module` writes, and which ones `--counted-by` refuses.
 gate_test(
     name = "counted_test",
@@ -430,6 +439,7 @@ gate_test(
     fj_modules = [
         "//examples:CostExamples.QueueCost",
         "//examples:MapExamples.Distinct",
+        "//examples:ServiceExamples.LimiterCost",
         "//examples:Surface.LetSharing",
         "//examples:Surface.ListRecursion",
         "//examples:Surface.Primes",
