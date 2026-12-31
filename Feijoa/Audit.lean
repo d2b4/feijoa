@@ -1102,6 +1102,12 @@ example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isTypeVar.steps t ≤ t.s
 example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.isFixedLine.steps A ≤ 10 * A.size :=
   @Feijoa.Extract.isFixedLine_steps_le
 
+example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.finIndex?.steps A ≤ 8 :=
+  @Feijoa.Extract.finIndex?_steps_le
+
+example : ∀ (fin : Bool) {d n : Nat} (A : Ty d n), Feijoa.Extract.isNormTy.steps fin A ≤ 20 * A.size :=
+  @Feijoa.Extract.isNormTy_steps_le
+
 example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.holdsType.steps A ≤ A.size :=
   @Feijoa.Extract.holdsType_steps_le
 
@@ -1111,6 +1117,9 @@ example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasProof.steps 
 example : ∀ (s : Feijoa.Extract.EShape) (inPart : Bool) (s' : Feijoa.Extract.EShape),
     Feijoa.Extract.EShape.agrees.steps inPart s s' ≤ s.size + s'.size + 1 :=
   @Feijoa.Extract.EShape.agrees_steps_le
+
+example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasFin.steps s ≤ s.size :=
+  @Feijoa.Extract.EShape.hasFin_steps_le
 
 example : ∀ (T : Feijoa.Extract.IRTy) {Γ : List Feijoa.Extract.IRTy}, Feijoa.Extract.dflt.steps (Γ := Γ) T ≤ T.size :=
   @Feijoa.Extract.dflt_steps_le
@@ -1525,9 +1534,12 @@ example :
 #print axioms Feijoa.Extract.isShaped_steps_le
 #print axioms Feijoa.Extract.isTypeVar_steps_le
 #print axioms Feijoa.Extract.isFixedLine_steps_le
+#print axioms Feijoa.Extract.finIndex?_steps_le
+#print axioms Feijoa.Extract.isNormTy_steps_le
 #print axioms Feijoa.Extract.holdsType_steps_le
 #print axioms Feijoa.Extract.EShape.hasProof_steps_le
 #print axioms Feijoa.Extract.EShape.agrees_steps_le
+#print axioms Feijoa.Extract.EShape.hasFin_steps_le
 #print axioms Feijoa.Extract.dflt_steps_le
 #print axioms Feijoa.Extract.EShape.recast_steps_le
 #print axioms Feijoa.Extract.IRTy.counted_steps_le

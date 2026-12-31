@@ -65,6 +65,7 @@ Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitIRMemASTAcc
 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitIRTyASTAcc
 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitIRTyAcc
 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.lookupVarName
+Feijoa.Extract.Reduce.Defs: Feijoa.Extract.exposeFin
 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.extCofSatIdBool
 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.extNormTyAux
 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.ECtx.lookup
@@ -75,6 +76,7 @@ Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.instDecidableEqEShape.decEq
 Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToDataTy
 Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToExportSig
 Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.lowerTm
+Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.sameFin
 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callHead
 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callTy
 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.headStep

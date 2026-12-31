@@ -139,59 +139,80 @@ theorem extSameGlue_beta {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d
         (fun ht h => headTm_sound (cmp := .evaluated) hSig fuel true ht h) hw ht
   · cases h
 
-private theorem extNormTyAux_sound {S : Sig} (hSig : SigWf S) {stop : {d n : Nat} → Ty d n → Bool} : ∀ (fuel : Nat) {d n : Nat}
-    {Γ : Ctx d n} {A A' : Ty d n}, TyWf S [] Γ A → extNormTyAux stop fuel S Γ A = some A' →
-    TyEq S [] Γ A A'
-  | 0, _, _, _, _, _, _, h => nomatch h
-  | fuel + 1, _, _, _, A, A', hA, h => by
-      simp only [extNormTyAux] at h
-      split at h
-      · cases h; exact .refl hA
-      · obtain ⟨W, hW, h⟩ := Option.bind_eq_some_iff.mp h
-        obtain ⟨hAW, hWwf⟩ := extWhnfTy_sound hSig hA hW
-        refine hAW.trans ?_
-        split at h
-        · cases hWwf with | sum h1 h2 =>
-          obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
-          obtain ⟨B2, hB2, h⟩ := Option.bind_eq_some_iff.mp h
-          cases h
-          exact .sum (extNormTyAux_sound hSig fuel h1 hB1) (extNormTyAux_sound hSig fuel h2 hB2)
-        · cases hWwf with | pi h1 h2 =>
-          obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
-          obtain ⟨B2, hB2, h⟩ := Option.bind_eq_some_iff.mp h
-          cases h
-          exact .pi h1 (extNormTyAux_sound hSig fuel h1 hB1) (extNormTyAux_sound hSig fuel h2 hB2)
-        · cases hWwf with | sigma h1 h2 =>
-          obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
-          obtain ⟨B2, hB2, h⟩ := Option.bind_eq_some_iff.mp h
-          cases h
-          exact .sigma h1 (extNormTyAux_sound hSig fuel h1 hB1)
-            (extNormTyAux_sound hSig fuel h2 hB2)
-        · obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
-          cases h
-          exact .list (extNormTyAux_sound hSig fuel hWwf.inv_list hB1)
-        · cases h; exact .refl hWwf
+/-! ### The types `Fin i` -/
 
-theorem extNormTy_sound {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d n} {A A' : Ty d n}
-    (h : extNormTy fuel S Γ A = some A') (hA : TyWf S [] Γ A) :
-    TyEq S [] Γ A A' ∧ TyWf S [] Γ A' := by
-  have hEq : TyEq S [] Γ A A' := by
-    unfold extNormTy at h
-    split at h
-    · cases h; exact .refl hA
-    · exact extNormTyAux_sound hSig fuel hA h
-  exact ⟨hEq, (hEq.tyWfs hSig).2⟩
-
-theorem extEntryTy_of_f2 (fuel : Nat) (S : Sig) {A : Ty 0 0} (hf2 : A.isF2Skeleton = true) :
-    extEntryTy fuel S A = some A := by
-  simp [extEntryTy, hf2]
-
-theorem extEntryTy_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {A A' : Ty 0 0}
-    (h : extEntryTy fuel S A = some A') (hA : TyWf S [] .nil A) : TyEq S [] .nil A A' := by
-  unfold extEntryTy at h
+theorem finLvls?_eq {d n : Nat} {C : Ty d (n + 1)} {z : Tm d n} {s : Tm d (n + 2)} {L : Lvl × Lvl × Lvl}
+    (h : finLvls? C z s = some L) : C = .u L.1 ∧ z = .cEmpty L.2.1 ∧ s = .cSum (.var 0) (.cUnit L.2.2) := by
+  unfold finLvls? at h
   split at h
-  · cases h; exact .refl hA
-  · exact extNormTyAux_sound hSig fuel hA h
+  · next hC hz hs =>
+      cases h
+      unfold uLvl? at hC; split at hC <;> cases hC
+      unfold cEmptyLvl? at hz; split at hz <;> cases hz
+      unfold finStepLvl? at hs
+      split at hs
+      · split at hs
+        · next a _ ha =>
+            unfold cUnitLvl? at hs; split at hs <;> cases hs
+            cases a with
+            | var x =>
+                obtain ⟨_ | _, _⟩ := x
+                · exact ⟨rfl, rfl, rfl⟩
+                · cases ha
+            | _ => cases ha
+        · cases hs
+      · cases hs
+  · cases h
+
+theorem finIndex?_eq {d n : Nat} {A : Ty d n} {L : Lvl × Lvl × Lvl} {i : Tm d n}
+    (h : finIndex? A = some (L, i)) : A = finTy L i := by
+  unfold finIndex? at h
+  split at h
+  · next C z s j =>
+      cases hL : finLvls? C z s with
+      | none => rw [hL] at h; cases h
+      | some L' =>
+          rw [hL] at h; cases h
+          obtain ⟨rfl, rfl, rfl⟩ := finLvls?_eq hL
+          rfl
+  · cases h
+
+theorem finIndex?_finTy {d n : Nat} (L : Lvl × Lvl × Lvl) (i : Tm d n) : finIndex? (finTy L i) = some (L, i) := rfl
+
+section
+variable {S : Sig} (hSig : SigWf S) {d n : Nat} {Γ : Ctx d n} {L : Lvl × Lvl × Lvl} {i j : Tm d n}
+include hSig
+
+theorem finTy_index (h : TyWf S [] Γ (finTy L i)) : HasType S [] Γ i .nat := by
+  obtain ⟨l, h⟩ := h.inv_el
+  exact (h.inv_natRec hSig).2.2.2.1
+
+/-- The type depends only on the number. -/
+theorem finTy_congr (h : TyWf S [] Γ (finTy L i)) (hij : TmEq S [] Γ i j .nat) :
+    TyEq S [] Γ (finTy L i) (finTy L j) := by
+  obtain ⟨l, h⟩ := h.inv_el
+  obtain ⟨hC, hz, hs, hi, hEq⟩ := h.inv_natRec hSig
+  exact .el_cong ((TmEq.natRec_cong hC (.refl hC) (.refl hz) (.refl hs) hij).conv hEq)
+
+theorem finTy_zero (h : TyWf S [] Γ (finTy L i)) (hi0 : TmEq S [] Γ i .zero .nat) :
+    TyEq S [] Γ (finTy L i) .empty := by
+  have h0 := finTy_congr hSig h hi0
+  refine h0.trans ?_
+  obtain ⟨l, h'⟩ := (h0.tyWfs hSig).2.inv_el
+  obtain ⟨hC, hz, hs, hi, hEq⟩ := h'.inv_natRec hSig
+  exact .trans (.el_cong ((TmEq.natRec_zero hC hz hs).conv hEq)) (.el_cEmpty _ hi.ctxWf)
+
+theorem finTy_succ (h : TyWf S [] Γ (finTy L (.succ j))) :
+    TyWf S [] Γ (finTy L j) ∧ TyEq S [] Γ (finTy L (.succ j)) (.sum (finTy L j) .unit) := by
+  obtain ⟨l, h'⟩ := h.inv_el
+  obtain ⟨hC, hz, hs, hi, hEq⟩ := h'.inv_natRec hSig
+  have hj : HasType S [] Γ j .nat := (hi.inv_succ hSig).1
+  have hu : HasType S [] Γ (.natRec (.u L.1) (.cEmpty L.2.1) (.cSum (.var 0) (.cUnit L.2.2)) j) (.u l) :=
+    .conv (.natRec hC hz hs hj) hEq
+  refine ⟨.el hu, .trans (.el_cong ((TmEq.natRec_succ hC hz hs hj).conv hEq)) ?_⟩
+  exact .trans (.el_cSum hu (.cUnit _ hj.ctxWf)) (.sum (.refl (.el hu)) (.el_cUnit _ hj.ctxWf))
+
+end
 
 /-! ## 4. The rewritings that lowering does itself
 
@@ -348,5 +369,164 @@ theorem tmEq_fhcom_face {A : Ty d n} {r r' : Dim d} {φ : Cof d} {t : Tm (d + 1)
   exact (TmEq.fhcom_face (r' := r') hd hφ hA ht1 hb hcap).conv hEq
 
 end Rewriting
+
+/-! ## 5. Evaluating a type -/
+
+theorem foldFin_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Γ : Ctx d n} {A B : Ty d n}
+    (hA : TyWf S [] Γ A) (hB : TyWf S [] Γ B) : TyEq S [] Γ (.sum A B) (foldFin A B) := by
+  have hS : TyWf S [] Γ (.sum A B) := .sum hA hB
+  unfold foldFin
+  split
+  · split
+    · -- `Sum Empty Unit` is `Fin 1`
+      have hu : TyWf S [] Γ (.u .zero) := .u _ hA.ctxWf
+      have hz : HasType S [] Γ (.cEmpty .zero) ((Ty.u .zero).tsubst1 (.zero : Tm d n)) := .cEmpty _ hA.ctxWf
+      have hC : TyWf S [] (.snoc Γ .nat) (.u .zero : Ty d (n + 1)) := .u _ (.snoc hA.ctxWf (.nat hA.ctxWf))
+      have w : CtxWf S [] (.snoc (.snoc Γ .nat) (.u .zero)) := .snoc hC.ctxWf hC
+      have hs : HasType S [] (.snoc (.snoc Γ .nat) (.u .zero)) (.cSum (.var 0) (.cUnit .zero))
+          ((.u .zero : Ty d (n + 1)).tsubst TSub.natStep) :=
+        .conv (.cSum (.var w 0) (.cUnit .zero w)) (.u_cong w (by intro ρ; simp [Lvl.eval]))
+      have h1 : TyWf S [] Γ (finTy (.zero, .zero, .zero) (.succ .zero)) :=
+        .el (l := .zero) (.natRec hC hz hs (.succ (.zero hA.ctxWf)))
+      obtain ⟨h0, h2⟩ := finTy_succ hSig h1
+      exact (h2.trans (.sum (finTy_zero hSig h0 (.refl (.zero hA.ctxWf))) (.refl hB))).sym
+    · split
+      · next L i hi =>
+          obtain rfl := finIndex?_eq hi
+          have hin := finTy_index hSig hA
+          obtain ⟨l, h'⟩ := hA.inv_el
+          obtain ⟨hC, hz, hs, _, hEq⟩ := h'.inv_natRec hSig
+          exact (finTy_succ hSig (.el (.conv (.natRec hC hz hs (.succ hin)) hEq))).2.sym
+      · exact .refl hS
+  · exact .refl hS
+
+theorem exposeFin_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Γ : Ctx d n} : ∀ {c : Tm d n} {A : Ty d n},
+    TyWf S [] Γ (.el c) → exposeFin fuel S Γ c = some A → TyEq S [] Γ (.el c) A
+  | .app g i, A, h, hE => by
+      obtain ⟨l, hc⟩ := h.inv_el
+      unfold exposeFin at hE
+      split at hE
+      · next D b hg =>
+          split at hE
+          · next hD =>
+              split at hE
+              · next c' hb =>
+                  split at hE
+                  · next L x hF =>
+                      split at hE <;> cases hE
+                      next hx =>
+                      obtain rfl : x = 0 := Fin.ext hx
+                      have h1 := tmEq_app_fun hSig hc fun hf => (extWhnfTm_sound hSig hf hg).1
+                      have h2 := h1.trans (tmEq_app_lam hSig (h1.hasTypes hSig).2)
+                      obtain ⟨D0, B, hlam, hi, hB⟩ := (h1.hasTypes hSig).2.inv_app hSig
+                      obtain ⟨B', hDwf, hbTy, hpi⟩ := hlam.inv_lam hSig
+                      obtain ⟨hDD0, hBB'⟩ := hpi.pi_inj hSig
+                      have hDn := (extWhnfTy_sound hSig hDwf hD).1
+                      have hbTy' := hbTy.ctxConv1 (.nat hDwf.ctxWf) hDn.sym
+                      have hin : HasType S [] Γ i .nat := .conv hi (hDD0.sym.trans hDn)
+                      have h3 := (extWhnfTm_sound hSig hbTy' hb).1
+                      obtain rfl : c' = .natRec (.u L.1) (.cEmpty L.2.1) (.cSum (.var 0) (.cUnit L.2.2)) (.var 0) := by
+                        have := finIndex?_eq hF; unfold finTy at this; cases this; rfl
+                      exact .el_cong (h2.trans ((h3.tsubst1 h.ctxWf hin).conv
+                        ((hBB'.tsubst1 h.ctxWf (.conv hi hDD0.sym)).trans hB)))
+                  · cases hE
+              · cases hE
+          · cases hE
+      · cases hE
+  | .lift a, A, h, hE => by
+      obtain ⟨l, hc⟩ := h.inv_el
+      obtain ⟨l', ha, _⟩ := hc.inv_lift hSig
+      have hl : TyEq S [] Γ (.el (.lift a)) (.el a) := .el_lift ha
+      unfold exposeFin at hE
+      split at hE
+      · cases hE; exact hl
+      · exact hl.trans (exposeFin_sound hSig fuel (.el ha) hE)
+
+private theorem extNormTyAux_sound {S : Sig} (hSig : SigWf S) {stop : {d n : Nat} → Ty d n → Bool} {fin : Bool} :
+    ∀ (fuel : Nat) {d n : Nat} {Γ : Ctx d n} {A A' : Ty d n}, TyWf S [] Γ A → extNormTyAux stop fin fuel S Γ A = some A' →
+    TyEq S [] Γ A A'
+  | 0, _, _, _, _, _, _, h => nomatch h
+  | fuel + 1, _, _, _, A, A', hA, h => by
+      simp only [extNormTyAux] at h
+      split at h
+      · cases h; exact .refl hA
+      split at h
+      · next F hF =>
+          cases h
+          split at hF
+          · split at hF
+            · exact exposeFin_sound hSig _ hA hF
+            · cases hF
+          · cases hF
+      · obtain ⟨W, hW, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨hAW, hWwf⟩ := extWhnfTy_sound hSig hA hW
+        refine hAW.trans ?_
+        split at h
+        · cases hWwf with | sum h1 h2 =>
+          obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨B2, hB2, h⟩ := Option.bind_eq_some_iff.mp h
+          cases h
+          have e1 := extNormTyAux_sound hSig fuel h1 hB1
+          have e2 := extNormTyAux_sound hSig fuel h2 hB2
+          split
+          · exact (TyEq.sum e1 e2).trans (foldFin_sound hSig (e1.tyWfs hSig).2 (e2.tyWfs hSig).2)
+          · exact .sum e1 e2
+        · cases hWwf with | pi h1 h2 =>
+          obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨B2, hB2, h⟩ := Option.bind_eq_some_iff.mp h
+          cases h
+          exact .pi h1 (extNormTyAux_sound hSig fuel h1 hB1) (extNormTyAux_sound hSig fuel h2 hB2)
+        · cases hWwf with | sigma h1 h2 =>
+          obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨B2, hB2, h⟩ := Option.bind_eq_some_iff.mp h
+          cases h
+          exact .sigma h1 (extNormTyAux_sound hSig fuel h1 hB1)
+            (extNormTyAux_sound hSig fuel h2 hB2)
+        · obtain ⟨B1, hB1, h⟩ := Option.bind_eq_some_iff.mp h
+          cases h
+          exact .list (extNormTyAux_sound hSig fuel hWwf.inv_list hB1)
+        · cases h; exact .refl hWwf
+
+theorem extNormTy_sound {S : Sig} (hSig : SigWf S) {fin : Bool} {fuel d n : Nat} {Γ : Ctx d n}
+    {A A' : Ty d n} (h : extNormTy fin fuel S Γ A = some A') (hA : TyWf S [] Γ A) :
+    TyEq S [] Γ A A' ∧ TyWf S [] Γ A' := by
+  have hEq : TyEq S [] Γ A A' := by
+    unfold extNormTy at h
+    split at h
+    · cases h; exact .refl hA
+    · exact extNormTyAux_sound hSig fuel hA h
+  exact ⟨hEq, (hEq.tyWfs hSig).2⟩
+
+theorem extEntryTy_of_f2 (fuel : Nat) (S : Sig) {A : Ty 0 0} (hf2 : A.isF2Skeleton = true) :
+    extEntryTy fuel S A = some A := by
+  simp [extEntryTy, hf2]
+
+theorem extEntryTy_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {A A' : Ty 0 0}
+    (h : extEntryTy fuel S A = some A') (hA : TyWf S [] .nil A) : TyEq S [] .nil A A' := by
+  unfold extEntryTy at h
+  split at h
+  · cases h; exact .refl hA
+  · exact extNormTyAux_sound hSig fuel hA h
+
+theorem predIndex?_sound {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d n} {i j : Tm d n}
+    (h : predIndex? fuel S Γ i = some j) (hi : HasType S [] Γ i .nat) : TmEq S [] Γ i (.succ j) .nat := by
+  unfold predIndex? at h
+  split at h
+  · next hw => cases h; exact (extWhnfTm_sound hSig hi hw).1
+  · next hw => cases h; exact (extWhnfTm_sound hSig hi hw).1.trans (.natLit_succ _ hi.ctxWf)
+  · cases h
+
+theorem isFinZero_sound {S : Sig} (hSig : SigWf S) {fuel d n : Nat} {Γ : Ctx d n} {A : Ty d n}
+    (h : isFinZero fuel S Γ A = true) (hA : TyWf S [] Γ A) : TyEq S [] Γ A .empty := by
+  unfold isFinZero at h
+  split at h
+  · next hF =>
+      obtain rfl := finIndex?_eq hF
+      have hi := finTy_index hSig hA
+      split at h
+      · next hw => exact finTy_zero hSig hA (extWhnfTm_sound hSig hi hw).1
+      · next hw => exact finTy_zero hSig hA ((extWhnfTm_sound hSig hi hw).1.trans (.natLit_zero hi.ctxWf))
+      · cases h
+  · cases h
 
 end Feijoa.Extract

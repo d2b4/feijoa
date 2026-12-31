@@ -311,7 +311,7 @@ Object-level HoTT propositions (`isProp P := Π x y : P, PathP (_. P) x y`) expr
 1. **`PathP` & `Id` erasure and verified caller-obligation metadata (`F1`–`F6b`, `M4.7b`/`M6.12` verified):** `eraseCoreShape` computes the decoded `EShape` on the evaluated entry type `A'` (`extEntryTy`), stripping `PathP` and Swan `Id` witnesses from `Σ` pairs (e.g., `certAdd`, `certAddComm`, `certIdAdd`) and dropping `PathP`/`Id` parameters from `Π` types (e.g., `transportCert`) when no live cubical `papp`/`idRec` observes them. `ExtractedProg.hasErasedInputPreconds := shape.hasErasedInput` derives caller-obligation metadata from that exact decoded shape (so `El (cPi ...)` and direct `Pi` spellings agree, nested `.piDrop` inside returned `Sigma`s is flagged, and `El (cBool 0) -> Bool` is not false-flagged), and **`extractToIRWith_noPreconds_sound`** (threaded into `extractSurfaceFromFiles_sound`) proves its meaning:
    - *Verified zero-precondition exports (`hasErasedInputPreconds = false`, header `erased-input-preconditions: none`):* `add`, `certAdd`, `certAddComm`, `negByUA`, `negByUARev`, `natAddViaParity`, `dynUA`, `ListOps.*`, `Circle.wind*`, `Surface.Identity.certIdAdd`/`certIdNotByUA`, and `El`-decoded equivalents (`boolIdIndirect`, `boolIdCode`). By `extractToIRWith_noPreconds_sound`, **every** valid runtime JSON input tuple applies via `ApplyNoPrecond` with zero caller proof obligations and matches `CoreIR` via `ExtRelSh`.
    - *Erased-precondition exports (`hasErasedInputPreconds = true`, header `erased-input-preconditions: yes`):* `transportCert`, `Review.direct`, `Review.indirect` (`El (cPi ...)`), and `Review.sneaky` (nested `.piDrop` inside `Sigma`). Warns that the runtime JSON interface cannot check erased proof arguments; callers remain responsible for supplying inputs for which those proofs exist.
-2. **Dependent `coe`/refutable-tube erasure (`F2`–`F6b` verified):** `com_refutable_extRelSh` proves that every `com`/`fhcom` with `isRefutable0 φ = true` preserves `ExtRelSh` identically at the shape of its type line. The extractor uses it where a program keeps the same shape at both ends of the line (`isFixedLine A'`). It refuses a line `El (p @ i)` with an unknown path `p`, whose ends can be known types—erasing both constant-type and dependent-type `F2` `coe` at zero runtime cost without equality reflection, while `F3` universe/`Glue` lines (`El (ua e @ i)`) reduce through `comGlueReduct` / `comPiReduct` / `comSigmaReduct` / `comUReduct` so computational univalence is preserved faithfully.
+2. **Dependent `coe`/refutable-tube erasure (`F2`–`F6b` verified):** `com_refutable_extRelSh` proves that every `com`/`fhcom` with `isRefutable0 φ = true` preserves `ExtRelSh` identically at the shape of its type line. The extractor uses it where a program keeps the same shape at both ends of the line (`isFixedLine A'`, and `sameFin` for finite types). It refuses a line `El (p @ i)` with an unknown path `p`, whose ends can be known types—erasing both constant-type and dependent-type `F2` `coe` at zero runtime cost without equality reflection, while `F3` universe/`Glue` lines (`El (ua e @ i)`) reduce through `comGlueReduct` / `comPiReduct` / `comSigmaReduct` / `comUReduct` so computational univalence is preserved faithfully.
 3. **General parametricity / `isProp` erasure (v2+):** Dropping arbitrary non-`PathP`/non-`Id` `isProp` fields remains deferred until justified by a parametricity proof.
 
 ### `Empty`, refutations and decisions (#410)
@@ -350,7 +350,33 @@ Object-level HoTT propositions (`isProp P := Π x y : P, PathP (_. P) x y`) expr
 
 **Alternatives.** *Ask the author to mark proofs as irrelevant,* as Agda and Rocq's `SProp` do. That needs a rule in the kernel. *Hold a proof as a value of an unknown type,* as Lean does. Every value of `CoreIR` has a type, and the proofs use it.
 
-**What it does not do.** A type by recursion that holds data in some case, such as vectors, stays refused for an unknown number. So does a proof type that fits neither of the two ways: one with both `Unit` and a path among its cases, a recursion with a pair of two unit values such as `Unit * P k`, or a function into a type with `Unit` among its cases. Two more kinds stay refused, although a program could treat their proofs in one of the two ways. A case that names another definition is not read, as in `succ k => A k`, even if `A k` is `Unit`: `proofForm` looks at the type as it stands and unfolds nothing. And where some case is `Unit`, a pair counts only if the part that is left out is a path or another type without a recursion or a case split on a number or a list. Written with such a recursion, as in `(match k with zero => Path Nat 0 0 | succ j => Path Nat j j end) * Unit`, it is refused.
+**What it does not do.** A type by recursion that holds data in some case, such as vectors, stays refused for an unknown number. `Fin n` is the exception ([next section](#an-element-of-fin-n-is-a-number-adr-35)). So does a proof type that fits neither of the two ways: one with both `Unit` and a path among its cases, a recursion with a pair of two unit values such as `Unit * P k`, or a function into a type with `Unit` among its cases. Two more kinds stay refused, although a program could treat their proofs in one of the two ways. A case that names another definition is not read, as in `succ k => A k`, even if `A k` is `Unit`: `proofForm` looks at the type as it stands and unfolds nothing. And where some case is `Unit`, a pair counts only if the part that is left out is a path or another type without a recursion or a case split on a number or a list. Written with such a recursion, as in `(match k with zero => Path Nat 0 0 | succ j => Path Nat j j end) * Unit`, it is refused.
+
+### An element of `Fin n` is a number (ADR-35)
+
+`Fin n` is defined by recursion: `Empty` for zero, and `Sum (Fin k) Unit` for the successor of `k`. A program holds an element of it as a number below `n`, so the program needs no list of the cases and `n` may be an input. [Running Programs over Finite Types](finite-types-in-programs.md) has the reasons and the alternatives.
+
+| In the source | In the program |
+| --- | --- |
+| `inl x : Fin (succ k)` | the number of `x` |
+| `inr tt : Fin (succ k)` | `k` |
+| a case split on `x : Fin (succ k)` | the second case if `x` is `k`, otherwise the first with `x` unchanged (`finCase`) |
+| any `x : Fin 0` | 0, in code that no run reaches |
+
+**How the type is found.** `finIndex?` compares the type with the recursion above and returns `i` for `Fin i`. It looks at the definition and not at the name, so an author's own copy counts. For a function applied to `i`, `exposeFin` evaluates the function's body with a variable for `i`. Evaluating `Fin 1000` itself would give a sum of 1,000 types.
+
+**One type must always be held in one way.** `Fin 1` evaluates to `Sum Empty Unit`, whose elements could also be held as a sum. So `foldFin` writes `Sum Empty Unit` as `Fin 1` and `Sum (Fin i) Unit` as `Fin (succ i)` wherever `extNormTy` meets them.
+
+**A transport keeps the number** if each `Fin i` in the type line has the same `i` at every point (`sameFin`), as in `coe (i. Sum Nat (Fin 1)) 0 1 x`. If `i` changes along the line, as in a transport from `Fin m` to `Fin n` along a proof of `m = n`, the program is still refused with `LIVE_CUBICAL_OP`.
+
+**When it is off.** The parameter `fin` of `lowerTmWith` is false in two cases, and the extractor then works as before:
+
+- **The file declares or imports an axiom** (`Sig.hasAxiom`). An axiom could make two of these types equal, or give `Fin 0` an element, and the number would then mean nothing.
+- **The entry's own type mentions such a type,** as in `Fin 3 -> Nat`. Callers read and write a sum there, as JSON.
+
+**What is proved.** `EShape.fin` is the shape. `ExtRelSh` relates a term `t` of type `A` to the number `v` when, for some `n`, `A` equals `Fin n`, `v < n`, and `t` equals the element that has `v` elements before it (`finVal n v`). Only one `n` is possible: `finCl_inj` proves that `Fin n = Fin m` gives `n = m` if `Empty` has no closed element, which is the model's consistency theorem.
+
+**What Feijoa promises about a program stays the same.** The numbers are inside only. `ExtRel`, the relation in the theorems about extracted programs, excludes this case (`EShape.hasFin`), as it does proofs (`EShape.hasProof`), and so does `EShape.hasErasedInput` in the theorem about programs without conditions on their inputs. Without that, the theorems would also allow a program of type `Fin 3` that returns a number.
 
 #### One type in two forms
 
