@@ -260,3 +260,4 @@ import LinearAlgebra.EuclideanNorm
 import Hierarchy.HPropLattice
 import Hierarchy.CompleteLattice
 import Hierarchy.Subsets
+import Topology.Space
