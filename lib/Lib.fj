@@ -240,3 +240,4 @@ import Algebra.MatrixTranspose
 import Programs.MatrixProduct
 import LinearAlgebra.VectorSpace
 import LinearAlgebra.LinearMap
+import LinearAlgebra.DotProduct
