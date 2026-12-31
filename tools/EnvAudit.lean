@@ -20,8 +20,9 @@ source-text scanning:
    - `<parent>._unsafe_rec` generated for total `.defnInfo` declarations (`0`
      allowlisted `partial`/`unsafe` exceptions, issue #137).
 3. With `--replay`, replays every audited constant through
-   `Lean.Kernel.Environment.replay` starting from `Init`, re-checking stored
-   terms inside the Lean kernel regardless of how source files were compiled.
+   `Lean.Kernel.Environment.replay` starting from the modules outside the audited ones that they
+   import (`replayBase`), re-checking stored terms inside the Lean kernel regardless of how source
+   files were compiled.
 4. Runs the **cost audit** (issue #100, Stage 1 Tier 3). Proofs are skipped throughout: they
    never run.
    - **Strict roots:** the transitive closure of each root over audited constants must not
@@ -1004,6 +1005,16 @@ def isPanickingCallee (n : Name) : Bool :=
 def isNativeEvalAxiom (n : Name) : Bool :=
   n.components.any (· == `_native)
 
+/-- The modules that the audited ones import from outside, such as `Init` and `Std.Data.HashMap`. The
+    replay starts from them, because the audited constants use what they declare (issue #607). -/
+def replayBase (env : Environment) (selected : Name → Bool) : Array Name := Id.run do
+  let mut out : NameSet := NameSet.empty.insert `Init
+  for h : i in [0:env.header.moduleNames.size] do
+    if selected env.header.moduleNames[i] then
+      for imp in env.header.moduleData[i]!.imports do
+        unless selected imp.module do out := out.insert imp.module
+  return out.toArray
+
 unsafe def main (args : List String) : IO UInt32 := do
   let cfg ←
     match parseArgs args {} >>= validateConfig with
@@ -1127,12 +1138,13 @@ unsafe def main (args : List String) : IO UInt32 := do
     IO.println s!"    OK: Cost audit: {costSummary}"
     return 0
   if cfg.replay then
-    let base ← importModules #[{ module := `Init }] {}
+    let outside := replayBase env (moduleSelected cfg)
+    let base ← importModules (outside.map fun m => { module := m }) {}
     let t0 ← IO.monoMsNow
     try
       let _ ← base.toKernelEnv.replay consts
       let dt := (← IO.monoMsNow) - t0
-      IO.println s!"    OK: Kernel replay verified {consts.size} constants in {dt} ms"
+      IO.println s!"    OK: Kernel replay verified {consts.size} constants over {", ".intercalate (outside.toList.map toString)} in {dt} ms"
     catch ex =>
       IO.eprintln s!"KERNEL REPLAY FAILED: {ex}"
       return 1

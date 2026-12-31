@@ -380,6 +380,13 @@ example : ServerStateInv [] memoSt := by
 #guard memoSt.elabMemo.length == 2
 #guard memoSt.declPrefixCache.map (·.checkpoints.length) == [2]
 
+-- The server's loop can't go on in a state of its own making: Lean asks for a proof that it is reached.
+example {objects : List ElabMemo} (s : Session objects) : True := by
+  have : Session objects := { s with st := s.st }
+  fail_if_success have : Session objects := { s with st := { s.st with objects := [] } }
+  fail_if_success have : Session objects := ⟨{ initServerState with useDiskResolution := true }, .start 1024⟩
+  trivial
+
 -- 3a'''. Object files (`--objects`) spare the first check the elaboration of the imports.
 section Objects
 open Feijoa.Frontend (CoreDecl CoreModule)
