@@ -22,6 +22,7 @@ import Programs.Queue
 import Programs.Service
 import Programs.Format
 import Programs.NumberFormat
+import Programs.LimitFormat
 import Programs.Wire
 
 -- 1. What is said
@@ -557,34 +558,55 @@ theorem first_come_first_served (B : U 0) (D : FiniteMap nat_keys) (C : Queue Na
     <i> app (all_of gives l (same @ i)) (fst f @ i) in
   trans p1 (trans (order_from l (nil, nil)) (<i> all_of joins l ((sym same) @ i)))
 
--- 6. The same on bytes. A name is a number, and the content is read and written by a format that the program is
--- given. A request comes in a frame of two bytes that give its length. The reply needs no frame, because each
--- format says itself where it ends.
+-- 6. The same on bytes. A name is a number below 2^63, and the content is read and written by a format that the
+-- program is given. A request comes in a frame of two bytes that give its length. The reply needs no frame,
+-- because each format says itself where it ends.
+
+def Name : U 0 := Passing (below 8)
+def name : Format Name := number_upto 8
+
+-- What a client can send, and the request that it means.
+def Sent (B : U 0) : U 0 := Sum (Name * B) (Sum Unit (Sum Name (Sum Name Name)))
+
+def heard {B : U 0} (r : Sent B) : Request B :=
+  match r with
+  | inl j => inl (fst (fst j), snd j)
+  | inr r1 =>
+      inr (match r1 with
+      | inl _ => inl tt
+      | inr r2 =>
+          inr (match r2 with
+          | inl n => inl (fst n)
+          | inr r3 => inr (match r3 with | inl n => inl (fst n) | inr n => inr (fst n) end)
+          end)
+      end)
+  end
+
 section Bytes
 variable {B : U 0} (F : Format B)
 include F
 
-def job_format : Format (Job B) := pair_of number F
+def request_format : Format (Sent B) :=
+  either (pair_of name F) (either nothing (either name (either name name)))
 
-def request_format : Format (Request B) :=
-  either (job_format F) (either nothing (either number (either number number)))
-
-def reply_format : Format (Reply B) := either (job_format F) (either nothing (either nothing nothing))
+def reply_format : Format (Reply B) := either (pair_of number F) (either nothing (either nothing nothing))
 
 def job_server (D : FiniteMap nat_keys) (C : Queue Nat) : Service Nat (List Nat) :=
-  on_bytes (job_queue B D C) (request_format F) (reply_format F) not_a_request
+  on_bytes (before heard (job_queue B D C)) (request_format F) (reply_format F) not_a_request
 
-def plain_server : Service Nat (List Nat) := on_bytes (plain B) (request_format F) (reply_format F) not_a_request
+def plain_server : Service Nat (List Nat) :=
+  on_bytes (before heard (plain B)) (request_format F) (reply_format F) not_a_request
 
 -- For every input, also one that no proper client would send.
 theorem job_server_right (D : FiniteMap nat_keys) (C : Queue Nat) (l : List Nat) :
     serve (job_server F D C) l = serve (plain_server F) l :=
-  same_serve (in_step D C) (request_format F) (reply_format F) not_a_request l
+  same_serve (before_alike heard (in_step D C)) (request_format F) (reply_format F) not_a_request l
 
 -- A client that writes its requests in the format gets the replies of the two lists.
-theorem job_server_answers (D : FiniteMap nat_keys) (C : Queue Nat) (l : List (Request B)) :
+theorem job_server_answers (D : FiniteMap nat_keys) (C : Queue Nat) (l : List (Sent B)) :
     serve (job_server F D C) (requests (request_format F) l)
-      = concat (list_map (reply_format F).enc (run (plain B) l)) :=
+      = concat (list_map (reply_format F).enc (run (plain B) (list_map heard l))) :=
   trans (job_server_right F D C (requests (request_format F) l))
-    (serve_requests (plain B) (request_format F) (reply_format F) not_a_request l)
+    (trans (serve_requests (before heard (plain B)) (request_format F) (reply_format F) not_a_request l)
+      (<i> concat (list_map (reply_format F).enc ((run_before heard (plain B) l) @ i))))
 end Bytes

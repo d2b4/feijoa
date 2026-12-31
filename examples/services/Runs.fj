@@ -12,19 +12,21 @@ import Programs.Queue
 import Programs.Service
 import Programs.Format
 import Programs.NumberFormat
+import Programs.LimitFormat
 import Programs.Wire
 import ServiceExamples.JobQueue
 import ServiceExamples.RateLimiter
 
--- 1. Bytes in, bytes out. The content of a job is a string of bytes.
+-- 1. Bytes in, bytes out. The content of a job is a string of at most 2,097,151 bytes, and
+-- the frame allows fewer.
 
-def Text : U 0 := List Byte
+def text : Format (Passing (few Byte 2)) := text_upto 2
 
-def jobs (D : FiniteMap nat_keys) (C : Queue Nat) : Service Nat (List Nat) := job_server byte_string D C
+def jobs (D : FiniteMap nat_keys) (C : Queue Nat) : Service Nat (List Nat) := job_server text D C
 
 def jobs_hash : List Nat -> List Nat := serve (jobs (hash_map nat_keys nat_hash) (two_list_queue Nat))
 def jobs_list : List Nat -> List Nat := serve (jobs (list_map_of nat_keys) (list_queue Nat))
-def jobs_plain : List Nat -> List Nat := serve (ServiceExamples.JobQueue.plain_server byte_string)
+def jobs_plain : List Nat -> List Nat := serve (ServiceExamples.JobQueue.plain_server text)
 
 def limits_hash (limit window : Nat) : List Nat -> List Nat :=
   serve (limiter_server limit window (hash_map nat_keys nat_hash) (two_list_queue Nat))
@@ -50,8 +52,12 @@ def work (n : Nat) : List Ask -> List Ask :=
 -- `n` jobs come in, and all of them wait at once. Then a worker takes each one, looks at it and finishes it.
 def day (n : Nat) : List Ask := puts n (work n nil)
 
+-- The bytes of a request. They are those of `request_format`, which is a format of the same requests with a proof
+-- that the names are small.
+def asks : Format Ask := either (pair_of number number) (either nothing (either number (either number number)))
+
 def day_on (D : FiniteMap nat_keys) (C : Queue Nat) (n : Nat) : Nat :=
-  length (serve (job_server number D C) (requests (ServiceExamples.JobQueue.request_format number) (day n)))
+  length (serve (job_server number D C) (requests asks (day n)))
 
 def day_hash : Nat -> Nat := day_on (hash_map nat_keys nat_hash) (two_list_queue Nat)
 

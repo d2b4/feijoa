@@ -30,6 +30,7 @@ import Programs.Queue
 import Programs.Service
 import Programs.Format
 import Programs.NumberFormat
+import Programs.LimitFormat
 import Programs.Wire
 
 -- 1. What is said
@@ -420,28 +421,34 @@ theorem by_clock_in_order (l : List Request) : Pi (clock : Nat) -> in_order l cl
       trans p (<i> cons r ((by_clock_in_order t (snd r) (snd h)) @ i))
   end
 
--- 7. The same on bytes. A request comes in a frame of two bytes that give its length, and then the two numbers. The
--- reply is 0 for `allowed`, 1 0 for `refused` and 1 1 for `not_a_request`. A message that is not a request
--- changes nothing.
+-- 7. The same on bytes. A request comes in a frame of two bytes that give its length, and then the two numbers,
+-- which are below 2^63. The reply is 0 for `allowed`, 1 0 for `refused` and 1 1 for `not_a_request`. A message
+-- that is not a request changes nothing.
 
-def request_format : Format Request := pair_of number number
+-- What a client can send, and the request that it means.
+def Sent : U 0 := Passing (below 8) * Passing (below 8)
+
+def heard (r : Sent) : Request := (fst (fst r), fst (snd r))
+
+def request_format : Format Sent := pair_of (number_upto 8) (number_upto 8)
 
 def reply_format : Format Reply := either nothing (either nothing nothing)
 
 def limiter_server (limit window : Nat) (D : FiniteMap nat_keys) (C : Queue Nat) : Service Nat (List Nat) :=
-  on_bytes (limiter limit window D C) request_format reply_format not_a_request
+  on_bytes (before heard (limiter limit window D C)) request_format reply_format not_a_request
 
 def plain_server (limit window : Nat) : Service Nat (List Nat) :=
-  on_bytes (plain limit window) request_format reply_format not_a_request
+  on_bytes (before heard (plain limit window)) request_format reply_format not_a_request
 
 -- For every input, also one that no proper client would send.
 theorem limiter_server_right (limit window : Nat) (D : FiniteMap nat_keys) (C : Queue Nat) (l : List Nat) :
     serve (limiter_server limit window D C) l = serve (plain_server limit window) l :=
-  same_serve (in_step limit window D C) request_format reply_format not_a_request l
+  same_serve (before_alike heard (in_step limit window D C)) request_format reply_format not_a_request l
 
 -- A client that writes its requests in the format gets the replies of the specification.
-theorem limiter_server_answers (limit window : Nat) (D : FiniteMap nat_keys) (C : Queue Nat) (l : List Request) :
+theorem limiter_server_answers (limit window : Nat) (D : FiniteMap nat_keys) (C : Queue Nat) (l : List Sent) :
     serve (limiter_server limit window D C) (requests request_format l)
-      = concat (list_map reply_format.enc (run (plain limit window) l)) :=
+      = concat (list_map reply_format.enc (run (plain limit window) (list_map heard l))) :=
   trans (limiter_server_right limit window D C (requests request_format l))
-    (serve_requests (plain limit window) request_format reply_format not_a_request l)
+    (trans (serve_requests (before heard (plain limit window)) request_format reply_format not_a_request l)
+      (<i> concat (list_map reply_format.enc ((run_before heard (plain limit window) l) @ i))))

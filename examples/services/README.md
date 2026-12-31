@@ -1,6 +1,6 @@
 # Two small services
 
-Programs that answer requests one after another and remember something in between. Each takes its map and its queue as arguments, so its theorems hold for every implementation, and one line chooses the implementations that run. Requests and replies are values in the program, and [`Programs.Wire`](../../lib/Programs/Wire.fj) makes a service on bytes from it.
+Programs that answer requests one after another and remember something in between. Each takes its map and its queue as arguments, so its theorems hold for every implementation, and one line chooses the implementations that run. The numbers in a request are below 2<sup>63</sup>, so that nobody can keep a service busy with a very long one. Requests and replies are values in the program, and [`Programs.Wire`](../../lib/Programs/Wire.fj) makes a service on bytes from it.
 
 | File | What it has |
 | --- | --- |
@@ -20,6 +20,6 @@ roots="--root lib --root examples/services"
 
 Each request has two bytes for its length and then its message. The first puts in job 7 with the content `hi`, the bytes 104 and 105. Two workers then ask for a job, and the last message is not a request. The answer is `[1,0,0,7,2,104,105,1,1,0,1,1,1]`: yes, job 7 with its content, no, and "not a request". A client can tell the replies apart without lengths, because each says itself where it ends.
 
-**What these programs don't do.** They take the whole input as one list and return one list. A program that reads from a socket needs a loop around the service, which [programs with input and output](../../docs/design/programs-with-effects.md) proposes and nobody has built. No bound on time or memory is proved. A message with one number of 65,000 digits takes half a second ([#716](https://github.com/d2b4/feijoa/issues/716)).
+**What these programs don't do.** They take the whole input as one list and return one list. A program that reads from a socket needs a loop around the service, which [programs with input and output](../../docs/design/programs-with-effects.md) proposes and nobody has built. No bound on time or memory is proved.
 
 The [report](../../docs/experiments/m12-14-small-service.md) says what is proved, what is only tested, and how fast the services are.

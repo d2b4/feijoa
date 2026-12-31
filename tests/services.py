@@ -26,7 +26,7 @@ def number(n):
 
 
 def read_number(m, i):
-    """The number at `i` and the place after it, or None. A number of several digits may not end in 0."""
+    """The number at `i` and the place after it, or None. It has at most 9 digits, and the last of several is not 0."""
     n = shift = 0
     start = i
     while i < len(m):
@@ -35,6 +35,8 @@ def read_number(m, i):
         i += 1
         if m[i - 1] < 128:
             return None if m[i - 1] == 0 and i - start > 1 else (n, i)
+        if i - start == 9:
+            return None
     return None
 
 
@@ -137,19 +139,27 @@ def stream(messages):
     return data[:len(data) - R.choice([0, 0, 1, 3])]
 
 
-def compare(name, args, expected):
-    p = subprocess.run([f"{sys.argv[1]}/{name}"], input=json.dumps(args), capture_output=True, text=True, timeout=30)
+def compare(name, args, expected, limit=30):
+    p = subprocess.run([f"{sys.argv[1]}/{name}"], input=json.dumps(args), capture_output=True, text=True, timeout=limit)
     if p.returncode != 0 or json.loads(p.stdout) != expected:
         sys.exit(f"ERROR: native {name} on {str(args)[:300]} gave exit {p.returncode}, {p.stdout[:200]} {p.stderr[:200]}, not {str(expected)[:200]}")
 
 
 for size in [0, 1, 5] + [60] * 12 + [3000]:
-    data = stream([spoil(job_message(R.choice([3, 40, 10 ** 9]))) for _ in range(size)])
+    data = stream([spoil(job_message(R.choice([3, 40, 10 ** 9, 2 ** 65]))) for _ in range(size)])
     compare("jobs_hash", [data], job_queue(data))
     clock, messages = 0, []
     for _ in range(size):
         clock += R.choice([0, 0, 1, 1, 7])
-        messages.append(spoil(number(R.randrange(4)) + number(max(0, clock - R.choice([0, 0, 0, 5])))))
+        messages.append(spoil(number(R.randrange(4)) + number(max(0, clock - R.choice([0, 0, 0, 5])) + R.choice([0] * 200 + [2 ** 63 - 1000, 2 ** 63]))))
     data, limit, window = stream(messages), R.choice([0, 1, 3, 50]), R.choice([0, 1, 10, 400])
     compare("limits_hash", [limit, window, data], limiter(limit, window, data))
-print("     two services agree with their models on", 32, "streams of bytes")
+
+# Messages with one very long number each. They are refused after a few digits. Reading them to the end would take
+# half a second for each, and miss the limit of 8 seconds (#716). They take 2 to 3.
+long = [255] * 65000 + [1]
+data = stream([[0] + long] * 20)
+compare("jobs_hash", [data], job_queue(data), 8)
+data = stream([[0, 1] + long, long + [1]] * 10)
+compare("limits_hash", [3, 10, data], limiter(3, 10, data), 8)
+print("     two services agree with their models on", 32, "streams of bytes, and refuse long numbers early")
