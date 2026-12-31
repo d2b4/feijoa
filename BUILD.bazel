@@ -397,7 +397,7 @@ lean_env(
 # How the steps of extracted programs grow, and what `feijoa extract --run --steps` prints.
 gate_test(
     name = "steps_test",
-    size = "small",
+    size = "medium",  # extracts two large services four times each
     args = [".bazel/bin/bin/feijoa"],
     data = ["tests/growth.py"],
     feijoa = ":feijoa",
