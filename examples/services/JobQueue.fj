@@ -1,0 +1,590 @@
+-- A job queue as a service. Clients put jobs in, and workers take them out, first come first served. A worker
+-- that has done its job says so, and one that gives up releases the job, which then waits again at the end.
+--
+-- The program keeps a map from the name of a job to its content, and a queue of the names that wait. Both are
+-- arguments, so the theorems hold for every implementation. `plain` is the same service with two lists, and
+-- it is the specification: read it, and the theorems at the end, and leave the program to the proof.
+--
+-- The commands are those of beanstalkd, a job queue in wide use, without its times and priorities.
+
+module ServiceExamples.JobQueue
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.Queue
+import Programs.Service
+import Programs.Format
+import Programs.NumberFormat
+import Programs.Wire
+
+-- 1. What is said
+
+-- `B` is the type of the content of a job. The name of a job is a number.
+def Job (B : U 0) : U 0 := Nat * B
+
+-- put j | take | finish n | release n | peek n
+def Request (B : U 0) : U 0 := Sum (Job B) (Sum Unit (Sum Nat (Sum Nat Nat)))
+
+-- a job | yes | no | not a request
+def Reply (B : U 0) : U 0 := Sum (Job B) (Sum Unit (Sum Unit Unit))
+
+section Say
+variable {B : U 0}
+include B
+def job (j : Job B) : Reply B := inl j
+def yes : Reply B := inr (inl tt)
+def no : Reply B := inr (inr (inl tt))
+def not_a_request : Reply B := inr (inr (inr tt))
+end Say
+
+-- 2. The specification: two lists of jobs, those that wait, in order, and those that a worker has
+
+section Plain
+variable (B : U 0)
+include B
+
+def Jobs : U 0 := List (Job B) * List (Job B)
+
+def look_up (n : Nat) (l : List (Job B)) : Option B := look nat_keys n l
+
+def without (n : Nat) (l : List (Job B)) : List (Job B) := alter nat_keys n (fun _ => none) l
+
+def plain_put (j : Job B) (s : Jobs B) : Jobs B * Reply B :=
+  match look_up B (fst j) (app (fst s) (snd s)) with
+  | inl _ => (s, no)
+  | inr _ => ((app (fst s) (cons j nil), snd s), yes)
+  end
+
+def plain_take (s : Jobs B) : Jobs B * Reply B :=
+  match fst s with
+  | nil => (s, no)
+  | cons j t => ((t, cons j (snd s)), job j)
+  end
+
+def plain_finish (n : Nat) (s : Jobs B) : Jobs B * Reply B :=
+  match look_up B n (snd s) with
+  | inl _ => ((fst s, without B n (snd s)), yes)
+  | inr _ => (s, no)
+  end
+
+def plain_release (n : Nat) (s : Jobs B) : Jobs B * Reply B :=
+  match look_up B n (snd s) with
+  | inl b => ((app (fst s) (cons (n, b) nil), without B n (snd s)), yes)
+  | inr _ => (s, no)
+  end
+
+def plain_peek (n : Nat) (s : Jobs B) : Jobs B * Reply B :=
+  match look_up B n (app (fst s) (snd s)) with
+  | inl b => (s, job (n, b))
+  | inr _ => (s, no)
+  end
+
+def plain : Service (Request B) (Reply B) := Service_mk
+  (Jobs B) (nil, nil)
+  (fun r s =>
+    match r with
+    | inl j => plain_put B j s
+    | inr r1 =>
+        match r1 with
+        | inl _ => plain_take B s
+        | inr r2 =>
+            match r2 with
+            | inl n => plain_finish B n s
+            | inr r3 => match r3 with | inl n => plain_release B n s | inr n => plain_peek B n s end
+            end
+        end
+    end)
+end Plain
+
+-- 3. The program
+
+-- The entry of a job: whether a worker has it, and its content.
+def Entry (B : U 0) : U 0 := Option (Bool * B)
+
+-- What a request does, given the entry of the job that it is about: a reply, and a new entry if there is a
+-- change, with `true` if the job joins the queue. So each request takes one look at the map, at most one
+-- change of it, and at most one `pop` and one `push`.
+def Decision (B : U 0) : U 0 := Option (Bool * Entry B) * Reply B
+
+section Program
+variable {B : U 0}
+include B
+
+def refuse : Decision B := (none, no)
+
+def if_running (e : Entry B) (d : B -> Decision B) : Decision B :=
+  match e with | inl p => match fst p with | true => d (snd p) | false => refuse end | inr _ => refuse end
+
+def decide (r : Request B) (n : Nat) (e : Entry B) : Decision B :=
+  match r with
+  | inl j => match e with | inl _ => refuse | inr _ => (some (true, some (false, snd j)), yes) end
+  | inr r1 =>
+      match r1 with
+      | inl _ => match e with | inl p => (some (false, some (true, snd p)), job (n, snd p)) | inr _ => refuse end
+      | inr r2 =>
+          match r2 with
+          | inl _ => if_running e (fun _ => (some (false, none), yes))
+          | inr r3 =>
+              match r3 with
+              | inl _ => if_running e (fun b => (some (true, some (false, b)), yes))
+              | inr _ => match e with | inl p => (none, job (n, snd p)) | inr _ => refuse end
+              end
+          end
+      end
+  end
+
+variable (D : FiniteMap nat_keys) (C : Queue Nat)
+include C
+
+-- The job that a request is about, and the queue without it if it is taken.
+def about (r : Request B) (q : C.Q) : Option (Nat * C.Q) :=
+  match r with
+  | inl j => some (fst j, q)
+  | inr r1 =>
+      match r1 with
+      | inl _ => C.pop q
+      | inr r2 => match r2 with | inl n => some (n, q) | inr r3 => match r3 with | inl n => some (n, q) | inr n => some (n, q) end end
+      end
+  end
+
+include D
+
+def Held : U 0 := D.Map (Bool * B) * C.Q
+
+def carry_out (m : D.Map (Bool * B)) (n : Nat) (q : C.Q) (d : Decision B) : @Held B D C * Reply B :=
+  (match fst d with
+   | inl c => (D.alter (Bool * B) n (fun _ => snd c) m, match fst c with | true => C.push n q | false => q end)
+   | inr _ => (m, q)
+   end, snd d)
+
+def answer (r : Request B) (s : @Held B D C) : @Held B D C * Reply B :=
+  match about C r (snd s) with
+  | inl p => carry_out D C (fst s) (fst p) (snd p) (decide r (fst p) (D.find (Bool * B) (fst p) (fst s)))
+  | inr _ => (s, no)
+  end
+end Program
+
+def job_queue (B : U 0) (D : FiniteMap nat_keys) (C : Queue Nat) : Service (Request B) (Reply B) :=
+  Service_mk (@Held B D C) (D.empty (Bool * B), C.empty) (@answer B D C)
+
+-- 4. The proof. The two states fit if the queue has the names of the jobs that wait, in the same order, and
+-- the map answers for each name what the two lists say. No name is there twice.
+
+section Proof
+variable {B : U 0}
+include B
+
+-- The entry of a job that is found, or not, among those that wait and among those that run.
+def entry (a c : Option B) : Entry B :=
+  match a with
+  | inl b => some (false, b)
+  | inr _ => match c with | inl b => some (true, b) | inr _ => none end
+  end
+
+def Apart (a c : Option B) : U 0 := Sum (a = none) (c = none)
+
+def Known (E : Nat -> Entry B) (w r : List (Job B)) : U 0 :=
+  (Pi (j : Nat) -> (E j = entry (look_up B j w) (look_up B j r)) * Apart (look_up B j w) (look_up B j r))
+    * ((once nat_keys w = true) * (once nat_keys r = true))
+
+-- A change at `n` alone, in the lists and in the map.
+theorem known_change (E F : Nat -> Entry B) (w r w1 r1 : List (Job B)) (n : Nat) (a c : Option B)
+    (k : Known E w r)
+    (f : Pi (j : Nat) -> F j = cond (nat_keys.eqb j n) (entry a c) (E j))
+    (lw : Pi (j : Nat) -> look_up B j w1 = cond (nat_keys.eqb j n) a (look_up B j w))
+    (lr : Pi (j : Nat) -> look_up B j r1 = cond (nat_keys.eqb j n) c (look_up B j r))
+    (ow : once nat_keys w1 = true) (or1 : once nat_keys r1 = true) (d : Apart a c) : Known F w1 r1 :=
+  (fun j =>
+     let old := fst k j in
+     let new : (cond (nat_keys.eqb j n) (entry a c) (E j)
+           = entry (cond (nat_keys.eqb j n) a (look_up B j w)) (cond (nat_keys.eqb j n) c (look_up B j r)))
+         * Apart (cond (nat_keys.eqb j n) a (look_up B j w)) (cond (nat_keys.eqb j n) c (look_up B j r)) :=
+       match nat_keys.eqb j n return (b. (cond b (entry a c) (E j)
+           = entry (cond b a (look_up B j w)) (cond b c (look_up B j r)))
+         * Apart (cond b a (look_up B j w)) (cond b c (look_up B j r))) with
+       | true => (<i> entry a c, d)
+       | false => old
+       end in
+     let same : (F j = entry (look_up B j w1) (look_up B j r1)) :=
+       trans (f j) (trans (fst new) (<i> entry ((sym (lw j)) @ i) ((sym (lr j)) @ i))) in
+     (same, at_answers Apart (lw j) (lr j) (snd new)),
+   (ow, or1))
+
+-- A list that says nothing new about `n`.
+theorem look_same (l : List (Job B)) (n : Nat) (a : Option B) (e : look_up B n l = a) (j : Nat) :
+    look_up B j l = cond (nat_keys.eqb j n) a (look_up B j l) :=
+  by_test (nat_keys.eqb j n)
+    (fun p => trans (trans (<i> look_up B ((nat_keys.eqb_path j n p) @ i) l) e) (sym (cond_true a (look_up B j l) p)))
+    (fun p => sym (cond_false a (look_up B j l) p))
+
+theorem apart_none (a c : Option B) (b : B) (d : Apart a c) (e : c = some b) : a = none :=
+  match d with | inl p => p | inr p => emptyRec _ (some_ne_none (trans (sym e) p)) end
+
+theorem apart_none_r (a c : Option B) (b : B) (d : Apart a c) (e : a = some b) : c = none :=
+  match d with | inl p => emptyRec _ (some_ne_none (trans (sym e) p)) | inr p => p end
+
+def names (l : List (Job B)) : List Nat := list_map (fun (j : Job B) => fst j) l
+
+theorem either_as (w r : List (Job B)) (n : Nat) (a c : Option B) (ew : look_up B n w = a) (er : look_up B n r = c) :
+    look_up B n (app w r) = or_else a c :=
+  trans (look_app nat_keys n w r) (<i> or_else (ew @ i) (er @ i))
+
+variable (D : FiniteMap nat_keys) (C : Queue Nat)
+include C
+
+theorem names_end (n : Nat) (b : B) (q : C.Q) (w : List (Job B)) (e : C.items q = names w) :
+    C.items (C.push n q) = names (app w (cons (n, b) nil)) :=
+  trans (C.items_push n q)
+    (trans (<i> app (e @ i) (cons n nil)) (sym (list_map_app (fun (j : Job B) => fst j) w (cons (n, b) nil))))
+
+include D
+
+def Fits (h : @Held B D C) (s : Jobs B) : U 0 :=
+  (C.items (snd h) = names (fst s)) * Known (fun j => D.find (Bool * B) j (fst h)) (fst s) (snd s)
+
+-- The same reply, and states that fit.
+def Agree (x : @Held B D C * Reply B) (y : Jobs B * Reply B) : U 0 := (snd x = snd y) * Fits D C (fst x) (fst y)
+
+section Cases
+variable (m : D.Map (Bool * B)) (q : C.Q) (w r : List (Job B)) (n : Nat) (h : Fits D C (m, q) (w, r))
+include m q w r n h
+
+theorem found_as (a c : Option B) (ew : look_up B n w = a) (er : look_up B n r = c) :
+    D.find (Bool * B) n m = entry a c :=
+  trans (fst (fst (snd h) n)) (<i> entry (ew @ i) (er @ i))
+
+theorem parted_at : Apart (look_up B n w) (look_up B n r) := snd (fst (snd h) n)
+
+-- After a change of the entry of `n` alone.
+theorem fits_change (a c : Option B) (d : Apart a c) (q1 : C.Q) (w1 r1 : List (Job B)) (e : C.items q1 = names w1)
+    (lw : Pi (j : Nat) -> look_up B j w1 = cond (nat_keys.eqb j n) a (look_up B j w))
+    (lr : Pi (j : Nat) -> look_up B j r1 = cond (nat_keys.eqb j n) c (look_up B j r))
+    (ow : once nat_keys w1 = true) (or1 : once nat_keys r1 = true) :
+    Fits D C (D.alter (Bool * B) n (fun _ => entry a c) m, q1) (w1, r1) :=
+  (e, known_change (fun j => D.find (Bool * B) j m)
+        (fun j => D.find (Bool * B) j (D.alter (Bool * B) n (fun _ => entry a c) m))
+        w r w1 r1 n a c (snd h) (fun j => D.find_alter (Bool * B) j n (fun _ => entry a c) m) lw lr ow or1 d)
+
+theorem put_agrees (b : B) :
+    Agree D C (carry_out D C m n q (decide (inl (n, b)) n (D.find (Bool * B) n m))) (plain_put B (n, b) (w, r)) :=
+  let G : Entry B -> Option B -> U 0 := fun e o =>
+    Agree D C (carry_out D C m n q (decide (inl (n, b)) n e))
+      (match o with | inl _ => ((w, r), no) | inr _ => ((app w (cons (n, b) nil), r), yes) end) in
+  let known : Pi (a c : Option B) -> look_up B n w = a -> look_up B n r = c -> G (entry a c) (or_else a c) ->
+      G (D.find (Bool * B) n m) (look_up B n (app w r)) := fun a c ew er g =>
+    at_answers G (found_as D C m q w r n h a c ew er) (either_as w r n a c ew er) g in
+  by_option (look_up B n w)
+    (fun x ew => known (some x) (look_up B n r) ew (<i> look_up B n r) (<i> no, h))
+    (fun ew => by_option (look_up B n r)
+      (fun x er => known none (some x) ew er (<i> no, h))
+      (fun er => known none none ew er
+        (<i> yes, fits_change D C m q w r n h (some b) none (inr (<i> none)) (C.push n q) (app w (cons (n, b) nil)) r
+          (names_end C n b q w (fst h))
+          (fun j => look_end nat_keys j n b w ew)
+          (look_same r n none er)
+          (once_end nat_keys n b w (fst (snd (snd h))) ew)
+          (snd (snd (snd h))))))
+
+theorem gone (j : Nat) : look_up B j (without B n r) = cond (nat_keys.eqb j n) none (look_up B j r) :=
+  look_alter nat_keys j n (fun _ => none) r (snd (snd (snd h)))
+
+theorem once_gone : once nat_keys (without B n r) = true :=
+  once_alter nat_keys n (fun _ => none) r (snd (snd (snd h)))
+
+-- A request about a job that a worker has. If no worker has it, nothing happens.
+theorem running_agrees (d : B -> Decision B) (p : B -> Jobs B * Reply B)
+    (g : Pi (b : B) -> look_up B n w = none -> look_up B n r = some b -> Agree D C (carry_out D C m n q (d b)) (p b)) :
+    Agree D C (carry_out D C m n q (if_running (D.find (Bool * B) n m) d))
+      (match look_up B n r with | inl b => p b | inr _ => ((w, r), no) end) :=
+  let G : Entry B -> Option B -> U 0 := fun e o =>
+    Agree D C (carry_out D C m n q (if_running e d)) (match o with | inl b => p b | inr _ => ((w, r), no) end) in
+  by_option (look_up B n r)
+    (fun b er =>
+      let ew : look_up B n w = none := apart_none (look_up B n w) (look_up B n r) b (parted_at D C m q w r n h) er in
+      at_answers G (found_as D C m q w r n h none (some b) ew er) er (g b ew er))
+    (fun er => by_option (look_up B n w)
+      (fun x ew => at_answers G (found_as D C m q w r n h (some x) none ew er) er (<i> no, h))
+      (fun ew => at_answers G (found_as D C m q w r n h none none ew er) er (<i> no, h)))
+
+theorem finish_agrees :
+    Agree D C (carry_out D C m n q (decide (inr (inr (inl n))) n (D.find (Bool * B) n m))) (plain_finish B n (w, r)) :=
+  running_agrees D C m q w r n h (fun _ => (some (false, none), yes)) (fun _ => ((w, without B n r), yes))
+    (fun b ew er =>
+      (<i> yes, fits_change D C m q w r n h none none (inr (<i> none)) q w (without B n r) (fst h)
+        (look_same w n none ew) (gone D C m q w r n h) (fst (snd (snd h))) (once_gone D C m q w r n h)))
+
+theorem release_agrees :
+    Agree D C (carry_out D C m n q (decide (inr (inr (inr (inl n)))) n (D.find (Bool * B) n m)))
+      (plain_release B n (w, r)) :=
+  running_agrees D C m q w r n h (fun b => (some (true, some (false, b)), yes))
+    (fun b => ((app w (cons (n, b) nil), without B n r), yes))
+    (fun b ew er =>
+      (<i> yes, fits_change D C m q w r n h (some b) none (inr (<i> none)) (C.push n q) (app w (cons (n, b) nil))
+        (without B n r) (names_end C n b q w (fst h))
+        (fun j => look_end nat_keys j n b w ew) (gone D C m q w r n h)
+        (once_end nat_keys n b w (fst (snd (snd h))) ew) (once_gone D C m q w r n h)))
+
+theorem peek_agrees :
+    Agree D C (carry_out D C m n q (decide (inr (inr (inr (inr n)))) n (D.find (Bool * B) n m)))
+      (plain_peek B n (w, r)) :=
+  let G : Entry B -> Option B -> U 0 := fun e o =>
+    Agree D C (carry_out D C m n q (decide (inr (inr (inr (inr n)))) n e))
+      (match o with | inl b => ((w, r), job (n, b)) | inr _ => ((w, r), no) end) in
+  let known : Pi (a c : Option B) -> look_up B n w = a -> look_up B n r = c -> G (entry a c) (or_else a c) ->
+      G (D.find (Bool * B) n m) (look_up B n (app w r)) := fun a c ew er g =>
+    at_answers G (found_as D C m q w r n h a c ew er) (either_as w r n a c ew er) g in
+  by_option (look_up B n w)
+    (fun x ew => known (some x) (look_up B n r) ew (<i> look_up B n r) (<i> job (n, x), h))
+    (fun ew => by_option (look_up B n r)
+      (fun x er => known none (some x) ew er (<i> job (n, x), h))
+      (fun er => known none none ew er (<i> no, h)))
+end Cases
+
+-- The first job that waits goes to a worker.
+theorem take_some (m : D.Map (Bool * B)) (q q1 : C.Q) (n : Nat) (b : B) (t r : List (Job B))
+    (h : Fits D C (m, q) (cons (n, b) t, r)) (e : C.items q1 = names t) :
+    Agree D C (carry_out D C m n q1 (decide (inr (inl tt)) n (D.find (Bool * B) n m)))
+      ((t, cons (n, b) r), job (n, b)) :=
+  let w : List (Job B) := cons (n, b) t in
+  let ew : look_up B n w = some b := cond_true (some b) (look_up B n t) (nat_keys.eqb_refl n) in
+  let er : look_up B n r = none := apart_none_r (look_up B n w) (look_up B n r) b (parted_at D C m q w r n h) ew in
+  let ow : once nat_keys w = true := fst (snd (snd h)) in
+  let nt : fresh nat_keys n t = true := andb_left (fresh nat_keys n t) (once nat_keys t) ow in
+  let et : look_up B n t = none := is_none_path (look_up B n t) nt in
+  let lt : Pi (j : Nat) -> look_up B j t = cond (nat_keys.eqb j n) none (look_up B j w) := fun j =>
+    (match nat_keys.eqb j n return (c. (look_up B j t = cond c none (look_up B j t)) ->
+        look_up B j t = cond c none (cond c (some b) (look_up B j t))) with
+    | true => fun p => p
+    | false => fun p => p
+    end) (look_same t n none et j) in
+  let fr : fresh nat_keys n r = true := <i> is_none (er @ i) in
+  let f : D.find (Bool * B) n m = some (false, b) := found_as D C m q w r n h (some b) none ew er in
+  coe (i. Agree D C (carry_out D C m n q1 (decide (inr (inl tt)) n (f @ i))) ((t, cons (n, b) r), job (n, b))) 1 0
+    (<i> job (n, b), fits_change D C m q w r n h none (some b) (inl (<i> none)) q1 t (cons (n, b) r) e
+      lt (fun j => <i> look_up B j (cons (n, b) r))
+      (andb_right (fresh nat_keys n t) (once nat_keys t) ow)
+      (andb_intro (fresh nat_keys n r) (once nat_keys r) fr (snd (snd (snd h)))))
+
+theorem take_agrees (m : D.Map (Bool * B)) (q : C.Q) (w r : List (Job B)) :
+    Fits D C (m, q) (w, r) -> Agree D C (answer D C (inr (inl tt)) (m, q)) (plain_take B (w, r)) :=
+  match w return (w0. Fits D C (m, q) (w0, r) ->
+      Agree D C (answer D C (inr (inl tt)) (m, q)) (plain_take B (w0, r))) with
+  | nil => fun h =>
+      let e : C.pop q = none := pop_nil C q (fst h) in
+      let G : Option (Nat * C.Q) -> U 0 := fun p =>
+        Agree D C (match p with
+          | inl p0 => carry_out D C m (fst p0) (snd p0) (decide (inr (inl tt)) (fst p0) (D.find (Bool * B) (fst p0) m))
+          | inr _ => ((m, q), no) end) ((nil, r), no) in
+      coe (i. G (e @ i)) 1 0 (<i> no, h)
+  | cons j t => fun h =>
+      let p := pop_cons C q (fst j) (names t) (fst h) in
+      let e : C.pop q = some (fst j, fst p) := fst (snd p) in
+      let G : Option (Nat * C.Q) -> U 0 := fun p0 =>
+        Agree D C (match p0 with
+          | inl p1 => carry_out D C m (fst p1) (snd p1) (decide (inr (inl tt)) (fst p1) (D.find (Bool * B) (fst p1) m))
+          | inr _ => ((m, q), no) end) ((t, cons j r), job j) in
+      coe (i. G (e @ i)) 1 0 (take_some D C m q (fst p) (fst j) (snd j) t r h (snd (snd p)))
+  end
+
+theorem fits_at_start : Fits D C (D.empty (Bool * B), C.empty) (nil, nil) :=
+  (C.items_empty, (fun j => (D.find_empty (Bool * B) j, inl (<i> none)), (<i> true, <i> true)))
+
+theorem answer_agrees (a : Request B) (x : @Held B D C) (s : Jobs B) (h : Fits D C x s) :
+    Agree D C (answer D C a x) ((plain B).step a s) :=
+  match a return (a0. Agree D C (answer D C a0 x) ((plain B).step a0 s)) with
+  | inl j => put_agrees D C (fst x) (snd x) (fst s) (snd s) (fst j) h (snd j)
+  | inr r1 =>
+      match r1 return (a0. Agree D C (answer D C (inr a0) x) ((plain B).step (inr a0) s)) with
+      | inl _ => take_agrees D C (fst x) (snd x) (fst s) (snd s) h
+      | inr r2 =>
+          match r2 return (a0. Agree D C (answer D C (inr (inr a0)) x) ((plain B).step (inr (inr a0)) s)) with
+          | inl n => finish_agrees D C (fst x) (snd x) (fst s) (snd s) n h
+          | inr r3 =>
+              match r3 return (a0. Agree D C (answer D C (inr (inr (inr a0))) x) ((plain B).step (inr (inr (inr a0))) s)) with
+              | inl n => release_agrees D C (fst x) (snd x) (fst s) (snd s) n h
+              | inr n => peek_agrees D C (fst x) (snd x) (fst s) (snd s) n h
+              end
+          end
+      end
+  end
+
+def in_step : InStep (job_queue B D C) (plain B) := InStep_mk (Fits D C) (fits_at_start D C) (answer_agrees D C)
+end Proof
+
+-- 5. What the theorems say. Whatever map and queue the program is given, it answers any requests as the two
+-- lists would.
+
+theorem job_queue_right (B : U 0) (D : FiniteMap nat_keys) (C : Queue Nat) (l : List (Request B)) :
+    run (job_queue B D C) l = run (plain B) l := same_run (in_step D C) l
+
+-- First come, first served. `joins` are the names that a request puts at the end of the queue, and `gives` are
+-- the names that it hands to a worker.
+section Order
+variable {B : U 0}
+include B
+
+def if_yes (n : Nat) (y : Reply B) : List Nat :=
+  match y with
+  | inl _ => nil
+  | inr y1 => match y1 with | inl _ => cons n nil | inr _ => nil end
+  end
+
+def joins (r : Request B) (y : Reply B) : List Nat :=
+  match r with
+  | inl j => if_yes (fst j) y
+  | inr r1 =>
+      match r1 with
+      | inl _ => nil
+      | inr r2 => match r2 with | inl _ => nil | inr r3 => match r3 with | inl n => if_yes n y | inr _ => nil end end
+      end
+  end
+
+def gives (r : Request B) (y : Reply B) : List Nat :=
+  match r with
+  | inl _ => nil
+  | inr r1 =>
+      match r1 with
+      | inl _ => match y with | inl j => cons (fst j) nil | inr _ => nil end
+      | inr _ => nil
+      end
+  end
+
+-- Over all requests and their replies.
+def all_of (f : Request B -> Reply B -> List Nat) (l : List (Request B)) : List (Reply B) -> List Nat :=
+  match l with
+  | nil => fun _ => nil
+  | cons r t => fun ys => match ys with | nil => nil | cons y u => app (f r y) (all_of f t u) end
+  end
+
+def one_step (r : Request B) (s : Jobs B) (x : Jobs B * Reply B) : U 0 :=
+  app (gives r (snd x)) (names (fst (fst x))) = app (names (fst s)) (joins r (snd x))
+
+theorem joins_end (n : Nat) (b : B) (w : List (Job B)) :
+    names (app w (cons (n, b) nil)) = app (names w) (cons n nil) :=
+  list_map_app (fun (j : Job B) => fst j) w (cons (n, b) nil)
+
+theorem nothing_moves (w : List (Job B)) : names w = app (names w) nil := sym (app_nil (names w))
+
+theorem order_step (r : Request B) (s : Jobs B) : one_step r s ((plain B).step r s) :=
+  match r return (a. one_step a s ((plain B).step a s)) with
+  | inl j =>
+      match look_up B (fst j) (app (fst s) (snd s)) return (o. one_step (inl j) s
+          (match o with | inl _ => (s, no) | inr _ => ((app (fst s) (cons j nil), snd s), yes) end)) with
+      | inl _ => nothing_moves (fst s)
+      | inr _ => joins_end (fst j) (snd j) (fst s)
+      end
+  | inr r1 =>
+      match r1 return (a. one_step (inr a) s ((plain B).step (inr a) s)) with
+      | inl _ =>
+          match fst s return (w. one_step (inr (inl tt)) (w, snd s) (plain_take B (w, snd s))) with
+          | nil => <i> nil
+          | cons j t => nothing_moves (cons j t)
+          end
+      | inr r2 =>
+          match r2 return (a. one_step (inr (inr a)) s ((plain B).step (inr (inr a)) s)) with
+          | inl n =>
+              match look_up B n (snd s) return (o. one_step (inr (inr (inl n))) s
+                  (match o with | inl _ => ((fst s, without B n (snd s)), yes) | inr _ => (s, no) end)) with
+              | inl _ => nothing_moves (fst s)
+              | inr _ => nothing_moves (fst s)
+              end
+          | inr r3 =>
+              match r3 return (a. one_step (inr (inr (inr a))) s ((plain B).step (inr (inr (inr a))) s)) with
+              | inl n =>
+                  match look_up B n (snd s) return (o. one_step (inr (inr (inr (inl n)))) s
+                      (match o with
+                       | inl b => ((app (fst s) (cons (n, b) nil), without B n (snd s)), yes)
+                       | inr _ => (s, no)
+                       end)) with
+                  | inl b => joins_end n b (fst s)
+                  | inr _ => nothing_moves (fst s)
+                  end
+              | inr n =>
+                  match look_up B n (app (fst s) (snd s)) return (o. one_step (inr (inr (inr (inr n)))) s
+                      (match o with | inl b => (s, job (n, b)) | inr _ => (s, no) end)) with
+                  | inl _ => nothing_moves (fst s)
+                  | inr _ => nothing_moves (fst s)
+                  end
+              end
+          end
+      end
+  end
+
+theorem order_from (l : List (Request B)) : Pi (s : Jobs B) ->
+    app (all_of gives l (replies (plain B) l s)) (names (fst (state_after (plain B) l s)))
+      = app (names (fst s)) (all_of joins l (replies (plain B) l s)) :=
+  match l with
+  | nil => fun s => nothing_moves (fst s)
+  | cons r t => fun s =>
+      let x : Jobs B * Reply B := (plain B).step r s in
+      let g : List Nat := gives r (snd x) in
+      let j : List Nat := joins r (snd x) in
+      let gs : List Nat := all_of gives t (replies (plain B) t (fst x)) in
+      let js : List Nat := all_of joins t (replies (plain B) t (fst x)) in
+      let w : List Nat := names (fst (state_after (plain B) t (fst x))) in
+      let p1 : app (app g gs) w = app g (app gs w) := sym (app_assoc g gs w) in
+      let p2 : app g (app gs w) = app g (app (names (fst (fst x))) js) := <i> app g ((order_from t (fst x)) @ i) in
+      let p3 : app g (app (names (fst (fst x))) js) = app (app g (names (fst (fst x)))) js :=
+        app_assoc g (names (fst (fst x))) js in
+      let p4 : app (app g (names (fst (fst x)))) js = app (app (names (fst s)) j) js :=
+        <i> app ((order_step r s) @ i) js in
+      let p5 : app (app (names (fst s)) j) js = app (names (fst s)) (app j js) := sym (app_assoc (names (fst s)) j js) in
+      trans p1 (trans p2 (trans p3 (trans p4 p5)))
+  end
+end Order
+
+-- After any requests: the names that workers got, in the order in which they got them, and then the names that
+-- still wait, are the names that joined, in the order in which they joined. So no job is lost or passed over, and
+-- none is given out twice, unless it was released in between.
+theorem first_come_first_served (B : U 0) (D : FiniteMap nat_keys) (C : Queue Nat) (l : List (Request B)) :
+    app (all_of gives l (run (job_queue B D C) l))
+        (C.items (snd (state_after (job_queue B D C) l (job_queue B D C).start)))
+      = all_of joins l (run (job_queue B D C) l) :=
+  let s : Jobs B := state_after (plain B) l (nil, nil) in
+  let f := still_in_step (in_step D C) l (D.empty (Bool * B), C.empty) (nil, nil) (fits_at_start D C) in
+  let same : run (job_queue B D C) l = replies (plain B) l (nil, nil) :=
+    trans (job_queue_right B D C l) (run_right (plain B) l) in
+  let p1 : app (all_of gives l (run (job_queue B D C) l))
+        (C.items (snd (state_after (job_queue B D C) l (job_queue B D C).start)))
+      = app (all_of gives l (replies (plain B) l (nil, nil))) (names (fst s)) :=
+    <i> app (all_of gives l (same @ i)) (fst f @ i) in
+  trans p1 (trans (order_from l (nil, nil)) (<i> all_of joins l ((sym same) @ i)))
+
+-- 6. The same on bytes. A name is a number, and the content is read and written by a format that the program is
+-- given. A request comes in a frame of two bytes that give its length. The reply needs no frame, because each
+-- format says itself where it ends.
+section Bytes
+variable {B : U 0} (F : Format B)
+include F
+
+def job_format : Format (Job B) := pair_of number F
+
+def request_format : Format (Request B) :=
+  either (job_format F) (either nothing (either number (either number number)))
+
+def reply_format : Format (Reply B) := either (job_format F) (either nothing (either nothing nothing))
+
+def job_server (D : FiniteMap nat_keys) (C : Queue Nat) : Service Nat (List Nat) :=
+  on_bytes (job_queue B D C) (request_format F) (reply_format F) not_a_request
+
+def plain_server : Service Nat (List Nat) := on_bytes (plain B) (request_format F) (reply_format F) not_a_request
+
+-- For every input, also one that no proper client would send.
+theorem job_server_right (D : FiniteMap nat_keys) (C : Queue Nat) (l : List Nat) :
+    serve (job_server F D C) l = serve (plain_server F) l :=
+  same_serve (in_step D C) (request_format F) (reply_format F) not_a_request l
+
+-- A client that writes its requests in the format gets the replies of the two lists.
+theorem job_server_answers (D : FiniteMap nat_keys) (C : Queue Nat) (l : List (Request B)) :
+    serve (job_server F D C) (requests (request_format F) l)
+      = concat (list_map (reply_format F).enc (run (plain B) l)) :=
+  trans (job_server_right F D C (requests (request_format F) l))
+    (serve_requests (plain B) (request_format F) (reply_format F) not_a_request l)
+end Bytes
