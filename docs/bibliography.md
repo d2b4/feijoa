@@ -972,7 +972,7 @@ What `.vo`, `.vos` and `.vok` files hold, the digests that tie a library to thos
 
 Andrej Bauer, Jason Gross, Peter LeFanu Lumsdaine, Michael Shulman, Matthieu Sozeau and Bas Spitters. *The HoTT library: a formalization of homotopy type theory in Coq.* CPP 2017, pp. 164–172, 2017. [doi:10.1145/3018610.3018615](https://doi.org/10.1145/3018610.3018615) · [arXiv:1610.04591](https://arxiv.org/abs/1610.04591) · [GitHub](https://github.com/HoTT/Coq-HoTT)
 
-The Rocq homotopy type theory library that Quince builds on; many `lib/` modules port Quince files that come from it ([library ledger](../lib/LEDGER.md)). Its homotopy groups are the set truncations of iterated loop spaces ([`Pi`](https://github.com/HoTT/Coq-HoTT/blob/fd312335d7949eb2b29aa33ad8552d5f49018a32/theories/Homotopy/HomotopyGroup.v#L96) and [`ppi_ptr_iterated_loops`](https://github.com/HoTT/Coq-HoTT/blob/fd312335d7949eb2b29aa33ad8552d5f49018a32/theories/Homotopy/HomotopyGroup.v#L177), read at commit `fd312335`), and `lib/` defines them in the same way.
+The Rocq homotopy type theory library that Quince builds on; many `lib/` modules port Quince files that come from it ([library ledger](../lib/LEDGER.md)). Its homotopy groups are the set truncations of iterated loop spaces ([`Pi`](https://github.com/HoTT/Coq-HoTT/blob/fd312335d7949eb2b29aa33ad8552d5f49018a32/theories/Homotopy/HomotopyGroup.v#L96) and [`ppi_ptr_iterated_loops`](https://github.com/HoTT/Coq-HoTT/blob/fd312335d7949eb2b29aa33ad8552d5f49018a32/theories/Homotopy/HomotopyGroup.v#L177), read at commit `fd312335`), and `lib/` defines them in the same way. The [comparison of matrices](design/program-library.md#matrices-are-lists-of-rows) describes its matrices from a review, and we have not read those files.
 
 ### UniMath
 
@@ -1139,6 +1139,12 @@ An interface for maps in order, with a method for each of the four nearest keys 
 The Haskell containers developers. `Data.Map.Internal`, in containers 0.7, commit `4fda06c`. [Code](https://github.com/haskell/containers/blob/4fda06c43ea14f808748aa8988158946c3ce0caf/containers/src/Data/Map/Internal.hs)
 
 Maps in order as size balanced binary trees. `takeWhileAntitone` takes any test that goes down with the keys, and leaves that condition to the user. `Programs.OrderedMap` has the same general form and asks for a proof ([comparison](experiments/m12-12-ordered-maps.md#how-others-offer-it)). Read: the comments on `lookupGE` and `takeWhileAntitone` and the note on the implementation. Stored copy: `sha256:541dd92c62307a6543edbc0269af44d95973b4de647149a75c5660697e5c2e56`.
+
+### Cohen, Dénès and Mörtberg 2013
+
+Cyril Cohen, Maxime Dénès and Anders Mörtberg. *Refinements for Free!* CPP 2013, LNCS 8307, pp. 147–162, 2013. [doi:10.1007/978-3-319-03545-1_10](https://doi.org/10.1007/978-3-319-03545-1_10)
+
+CoqEAL, a Rocq library that proves an algorithm correct on MathComp's types and carries the proof over to data that computes, matrices among them ([comparison](design/program-library.md#matrices-are-lists-of-rows)). Not read: neither the paper nor the library. What we say about its matrices comes from the review that the comparison names.
 
 ### Kellison et al. 2023
 

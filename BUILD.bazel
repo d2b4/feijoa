@@ -387,6 +387,7 @@ gate_test(
     data = ["tests/growth.py"],
     feijoa = ":feijoa",
     fj_modules = [
+        "//examples:MatrixExamples.Product",
         "//examples:Surface.LetSharing",
         "//examples:Surface.ListRecursion",
         "//examples:Surface.Primes",
