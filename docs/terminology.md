@@ -76,7 +76,7 @@ So all of these use "core" in this sense, and the name for the other half varies
 **Sources:**
 - [smalltt](bibliography.md#smalltt)'s notes, "Glued evaluation": "We call the implementation **glued evaluation**, where the evaluator lazily computes two different values on each unfolding choice." In smalltt only top-level definitions have the two forms.
 
-**In Feijoa:** the evaluator that [ADR-36](decisions/adr-36-shared-evaluation.md) adopts works in this way ([design](design/shared-evaluation.md#the-design)). It has nothing to do with `Glue` types.
+**In Feijoa:** the kernel's evaluator ([ADR-36](decisions/adr-36-shared-evaluation.md)) works in this way ([design](design/shared-evaluation.md#the-design)). It has nothing to do with `Glue` types.
 
 ## Static argument transformation
 

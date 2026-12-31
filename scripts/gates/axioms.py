@@ -168,6 +168,15 @@ RFL_SHAPE_THEOREMS = {
 
 # Required headline theorem inventory (omitting any entry fails Gate [4/7]).
 REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
+    # Issue #623: the evaluator that computes each argument once agrees with the one it replaces (ADR-36)
+    "Feijoa.Kernel.Shared.whnfTy_ok",
+    "Feijoa.Kernel.Shared.whnfTm_ok",
+    "Feijoa.Kernel.Shared.whnfTy_of_ok",
+    "Feijoa.Kernel.Shared.whnfTm_of_ok",
+    "Feijoa.Kernel.Shared.whnfTy_mono",
+    "Feijoa.Kernel.Shared.whnfTm_mono",
+    "Feijoa.Kernel.checkDeclHead_shared",
+    "Feijoa.Kernel.checkDeclHead_ev",
     # Issue #207: the pure LSP frame header scanner
     "Feijoa.LSP.decimalValue_natDecimalBytes",
     "Feijoa.LSP.scanHeader_lspFrameOf",
@@ -211,6 +220,37 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Surface.Numbered.Placed.key_lt",
     "Feijoa.Frontend.Surface.Numbered.Placed.same_eq",
     "Feijoa.Frontend.Surface.Numbered.Placed.same_self",
+    "Feijoa.Syntax.Ty.used_steps_le",
+    "Feijoa.Syntax.Tm.used_steps_le",
+    "Feijoa.Kernel.Shared.Env.get_steps_le",
+    "Feijoa.Kernel.Shared.Tree.find_steps_le",
+    "Feijoa.Kernel.Shared.Tree.insert_steps_le",
+    # and of looking up a term that the extractor could not translate
+    "Feijoa.Syntax.Ty.fold_steps_le",
+    "Feijoa.Syntax.Tm.fold_steps_le",
+    "Feijoa.Syntax.Ty.renumber_steps_le",
+    "Feijoa.Syntax.Tm.renumber_steps_le",
+    "Feijoa.Syntax.Tm.shape_steps_le",
+    "Feijoa.Syntax.Tm.waits_steps_le",
+    "Feijoa.Syntax.Tm.callee?_steps_le",
+    "Feijoa.Syntax.Tm.args_steps_le",
+    "Feijoa.Extract.placeIn_steps_le",
+    "Feijoa.Extract.FailedTerms.add_steps_le",
+    "Feijoa.Extract.FailedTerms.find?_steps_le",
+    "Feijoa.Syntax.Ctx.lookupFastAux_steps_le",
+    "Feijoa.Extract.usedFrom_steps_le",
+    "Feijoa.Extract.ExtractErr.reason_steps_le",
+    # and of the functions around the counter of a program's steps (ADR-33)
+    "Feijoa.Extract.IRTy.counted_steps_le",
+    "Feijoa.Extract.EnvC.get_steps_le",
+    "Feijoa.Extract.natPowLoopC_steps_le",
+    "Feijoa.Extract.natFoldLoopC_steps_le",
+    "Feijoa.Extract.listFoldLoopC_steps_le",
+    "Feijoa.Extract.DataTy.toCounted_steps_le",
+    "Feijoa.Extract.DataTy.ofCounted_steps_le",
+    # a term that the extractor could not translate is found again
+    "Feijoa.Extract.Failed.why?_inTerm",
+    "Feijoa.Extract.Failed.why?_inTerm_of_isSome",
     "Feijoa.Frontend.Surface.zonk_ok_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_body_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_retTy_zonked",
@@ -356,6 +396,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.CLI.extractSurfaceFromFiles_sound",
     # `feijoa extract --run` (issue #216): the in-process evaluation of an extracted entry
     "Feijoa.CLI.runExtracted_ok",
+    # `feijoa extract --run --steps` (ADR-33)
+    "Feijoa.CLI.runExtractedSteps_eq",
     # Issue #411: the pure part of every extracted program's `main`, which `evalExtracted` also runs
     "Feijoa.Extract.runExportedChars_ok",
     "Feijoa.Extract.runExportedChars_error",
@@ -474,6 +516,8 @@ PRODUCTION_ENTRY_THEOREMS = {
     "extractSurfaceFromFiles": "Feijoa.CLI.extractSurfaceFromFiles_sound",
     # `feijoa extract --run` (issue #216) prints this function's result with exit 0.
     "runExtracted": "Feijoa.CLI.runExtracted_ok",
+    # The same with `--steps` (ADR-33).
+    "runExtractedSteps": "Feijoa.CLI.runExtractedSteps_eq",
 }
 # Entry points that never report acceptance on their own (goal display re-checks via checkSurfaceFiles).
 NON_ACCEPTING_ENTRY_POINTS = {"inspectSurfaceFileGoals"}

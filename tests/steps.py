@@ -1,0 +1,119 @@
+"""`feijoa extract --run --steps`: what it prints, and how the steps of a few programs grow (ADR-33).
+
+    python3 tests/steps.py .bazel/bin/bin/feijoa      from the repository root, in a few seconds
+
+FeijoaTests/Steps.lean compares the counts of small programs with counts made by hand. This runs whole
+programs from examples/. Each runs at the sizes N, 2N and 4N and fails
+
+- when its steps grow faster than the declared power of N, by the rule in tests/growth.py, or
+- when it takes more steps for each unit of N^p than its ceiling, which is about a quarter above the count at
+  the time of writing. A change that makes a program take more has to say why it raises the ceiling. A change
+  that makes it take much less should lower it.
+
+The counts are the same on every machine, so a failure is never noise."""
+import json, os, pathlib, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from growth import ladder_failure
+
+FEIJOA = sys.argv[1]
+COUNTS, LISTS, NUMBERS, SHARING = (f"examples/surface/{f}.fj" for f in
+                                   ("StepCounts", "ListRecursion", "Primes", "LetSharing"))
+MATRICES = "examples/matrices/Product.fj"
+
+def feijoa(file, entry, args, *flags):
+    return subprocess.run([FEIJOA, "extract", "--root", "lib", file, "--entry", entry, *flags, "--run", "-"],
+                          input=json.dumps(args), capture_output=True, text=True, timeout=120)
+
+def counted(file, entry, args, *flags):
+    r = feijoa(file, entry, args, "--steps", *flags)
+    assert r.returncode == 0, (entry, r.returncode, r.stderr)
+    out = json.loads(r.stdout)
+    assert list(out) == ["result", "steps"], (entry, r.stdout[:200])
+    return out
+
+def fibonacci(n):  # two neighbours, for which Euclid's algorithm takes about n turns
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return [b, a]
+
+evens_odds = lambda n: [list(range(0, 2 * n, 2)), list(range(1, 2 * n, 2))]
+def matrices(n):  # two of n by n
+    return [n, [[i + j for j in range(n)] for i in range(n)], [[i * j for j in range(n)] for i in range(n)]]
+
+jobs = [[1, 3], [2, 0], [3, 9], [4, 20], [5, 2]]
+
+# file, entry, arguments for the size n, N, p, ceiling on the steps for each unit of n^p
+CASES = [
+    (COUNTS, "Surface.StepCounts.alternate", lambda n: [n, 3], 50, 1, 20),
+    (COUNTS, "Surface.StepCounts.merged", evens_odds, 50, 1, 75),
+    (COUNTS, "Surface.StepCounts.answers", lambda n: [[1] * n + [0] * n], 50, 1, 78),
+    (COUNTS, "Surface.StepCounts.schedule", lambda n: [n, jobs], 50, 1, 55),
+    (COUNTS, "Surface.StepCounts.reverse_slowly", lambda n: [list(range(n))], 50, 2, 2.6),
+    (LISTS, "Surface.ListRecursion.merged", evens_odds, 50, 1, 75),
+    (LISTS, "Surface.ListRecursion.merged_picked", evens_odds, 50, 1, 80),
+    (LISTS, "Surface.ListRecursion.union", evens_odds, 50, 1, 95),
+    (LISTS, "Surface.ListRecursion.last_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 85),
+    (LISTS, "Surface.ListRecursion.passed_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 90),
+    (NUMBERS, "Surface.Primes.gcd", fibonacci, 50, 1, 90),
+    # Looking up each entry of a list of rows by its position would take the fourth power (#691).
+    (MATRICES, "MatrixExamples.Product.product", matrices, 5, 3, 32),
+    # Each would take far more steps if a value named with `let` were computed again at each use (#593).
+    (SHARING, "Surface.LetSharing.halve_often", lambda n: [n], 50, 1, 105),
+    (SHARING, "Surface.LetSharing.count_from_zero", lambda n: [n], 50, 1, 15),
+    (SHARING, "Surface.LetSharing.add_half", lambda n: [n, list(range(n))], 50, 1, 20),
+]
+
+def failure(case, counts):
+    _, entry, _, _, p, ceiling = case
+    why = ladder_failure(entry, counts, p)
+    if why:
+        return why
+    n, steps = counts[-1]
+    if steps > ceiling * n ** p:
+        return f"{entry}: {steps} steps at {n} are {steps / n ** p:.1f} for each unit of N^{p}, above the ceiling {ceiling}"
+    return None
+
+with ThreadPoolExecutor(os.cpu_count()) as pool:
+    tasks = [[(case[3] * k, pool.submit(counted, case[0], case[1], case[2](case[3] * k))) for k in (1, 2, 4)]
+             for case in CASES]
+    plain = [pool.submit(feijoa, case[0], case[1], case[2](case[3])) for case in CASES]
+    again = pool.submit(counted, *CASES[1][:2], evens_odds(50), "--timeout-ms", "60000")
+    # A loop this long ran out of stack while a turn's call was not the last thing that the turn did.
+    long_loops = [
+        pool.submit(counted, COUNTS, "Surface.StepCounts.alternate", [12 * 10 ** 6, 3]),
+        pool.submit(counted, LISTS, "Surface.ListRecursion.last_multiple", [10 ** 9 + 7, 10 ** 6]),
+    ]
+    results = [[(n, t.result()) for n, t in row] for row in tasks]
+    ladders = [[(n, r["steps"]) for n, r in row] for row in results]
+
+    # The result is the one that --run prints without --steps, and the count is the same in each run.
+    for case, row, run in zip(CASES, results, plain):
+        assert run.result().returncode == 0 and json.loads(run.result().stdout) == row[0][1]["result"], case[1]
+    assert again.result() == results[1][0][1], (again.result()["steps"], ladders[1])
+    assert [r.result()["result"] for r in long_loops] == [3, 0]
+
+for case, counts in zip(CASES, ladders):
+    n, steps = counts[-1]
+    print(f"  {case[1]:42} {' '.join(f'{s:>9}' for _, s in counts)}   {steps / n ** case[4]:6.1f} of {case[5]} for each N^{case[4]}")
+failures = [why for case, counts in zip(CASES, ladders) if (why := failure(case, counts))]
+assert not failures, "\n".join(failures)
+
+# Negative controls: a quadratic program declared linear, and one that takes twice the steps.
+slow = next(i for i, c in enumerate(CASES) if c[1].endswith("reverse_slowly"))
+why = failure((*CASES[slow][:4], 1, 10 ** 9), ladders[slow])
+assert why and "exceeds the bound 2.5" in why, why
+why = failure(CASES[1], [(n, 2 * s) for n, s in ladders[1]])
+assert why and "above the ceiling" in why, why
+
+# Errors are those of --run, and --steps needs it.
+for flags in ([], ["--json"]):
+    bad = [feijoa(COUNTS, "Surface.StepCounts.alternate", [1], *flags, *more) for more in ([], ["--steps"])]
+    assert bad[0].returncode == bad[1].returncode == 1 and bad[0].stdout == bad[1].stdout == "", bad
+    assert "INVALID_RUN_INPUT" in bad[0].stderr and bad[0].stderr == bad[1].stderr, bad
+    r = subprocess.run([FEIJOA, "extract", COUNTS, "--entry", "Surface.StepCounts.alternate", "--steps", *flags],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 2 and r.stdout == "" and "USAGE_ERROR" in r.stderr and "--steps requires --run" in r.stderr, r
+print("OK: the steps of extracted programs grow as declared")

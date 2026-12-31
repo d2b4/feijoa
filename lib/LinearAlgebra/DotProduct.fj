@@ -1,0 +1,175 @@
+-- Ported from Quince: theories/LinearAlgebra/DotProduct.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The dot product of two vectors over a commutative ring. It is symmetric and linear in each
+-- argument, so it commutes with finite sums and linear combinations. Against a basis vector it reads
+-- off an entry, a matrix moves across it as its transpose, and over an ordered ring non-negative
+-- weights make it monotone in the other argument.
+
+module LinearAlgebra.DotProduct
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Logic
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedSquares
+import Hierarchy.AlgebraStructures
+import Hierarchy.RingTactic
+import Combinatorics.ListSum
+import Combinatorics.FiniteSum
+import Combinatorics.FiniteSumRing
+import Algebra.Module
+import Algebra.FreeModule
+import Algebra.FreeModuleRec
+import Algebra.Matrix
+import Algebra.MatrixRing
+import Algebra.MatrixTranspose
+
+-- 1. The dot product
+
+def dot.{u} {R : U u} (plus : Plus.{u} R) (mult : Mult.{u} R) (z : Zero.{u} R) (n : Nat) (u v : fvec.{u} R n) : R :=
+  sum_fin plus z n (fun i => mult (u i) (v i))
+
+theorem dot_at.{u} {R : U u} (plus : Plus.{u} R) (mult : Mult.{u} R) (z : Zero.{u} R) (n : Nat) (u v : fvec.{u} R n) :
+    dot plus mult z n u v = sum_fin plus z n (fun i => mult (u i) (v i)) :=
+  <t> dot plus mult z n u v
+
+section Dot
+  universe u
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (C : IsCommutativeRing.{u} plus mult z o neg)
+  include C
+
+  theorem dot_comm (n : Nat) (u v : fvec.{u} R n) : dot plus mult z n u v = dot plus mult z n v u :=
+    sum_fin_ext plus z n (fun i => mult (u i) (v i)) (fun i => mult (v i) (u i))
+      (fun i => C.cring_mult_comm (u i) (v i))
+
+  -- 2. Linearity
+
+  theorem dot_plus_l (n : Nat) (u v w : fvec.{u} R n) :
+      dot plus mult z n (plus_fvec.{u} plus n u v) w = plus (dot plus mult z n u w) (dot plus mult z n v w) :=
+    trans
+      (sum_fin_ext plus z n (fun i => mult (plus (u i) (v i)) (w i)) (fun i => plus (mult (u i) (w i)) (mult (v i) (w i)))
+        (fun i => C.ring_distr_r (u i) (v i) (w i)))
+      (sum_fin_plus plus z {{ring_sum_monoid C.toIsRing}} n (fun i => mult (u i) (w i)) (fun i => mult (v i) (w i)))
+
+  theorem dot_plus_r (n : Nat) (u v w : fvec.{u} R n) :
+      dot plus mult z n u (plus_fvec.{u} plus n v w) = plus (dot plus mult z n u v) (dot plus mult z n u w) :=
+    trans
+      (sum_fin_ext plus z n (fun i => mult (u i) (plus (v i) (w i))) (fun i => plus (mult (u i) (v i)) (mult (u i) (w i)))
+        (fun i => C.ring_distr_l (u i) (v i) (w i)))
+      (sum_fin_plus plus z {{ring_sum_monoid C.toIsRing}} n (fun i => mult (u i) (v i)) (fun i => mult (u i) (w i)))
+
+  theorem dot_scalar_l (n : Nat) (r : R) (u v : fvec.{u} R n) :
+      dot plus mult z n (scalar_fvec.{u} mult n r u) v = mult r (dot plus mult z n u v) :=
+    trans
+      (sum_fin_ext plus z n (fun i => mult (mult r (u i)) (v i)) (fun i => mult r (mult (u i) (v i)))
+        (fun i => sym (C.ring_mult_monoid.sg_assoc r (u i) (v i))))
+      (sym (sum_fin_mult_l C.toIsRing r n (fun i => mult (u i) (v i))))
+
+  theorem dot_scalar_r (n : Nat) (r : R) (u v : fvec.{u} R n) :
+      dot plus mult z n u (scalar_fvec.{u} mult n r v) = mult r (dot plus mult z n u v) :=
+    trans (dot_comm C n u (scalar_fvec.{u} mult n r v))
+      (trans (dot_scalar_l C n r v u) (ap (mult r) (dot_comm C n v u)))
+
+  theorem dot_zero_l (n : Nat) (v : fvec.{u} R n) : dot plus mult z n (zero_fvec.{u} z n) v = z :=
+    sum_fin_vanish C.ring_plus_group n (fun i => mult z (v i)) (fun i => ring_mult_0_l C.toIsRing (v i))
+
+  theorem dot_zero_r (n : Nat) (u : fvec.{u} R n) : dot plus mult z n u (zero_fvec.{u} z n) = z :=
+    trans (dot_comm C n u (zero_fvec.{u} z n)) (dot_zero_l C n u)
+
+  theorem dot_neg_l (n : Nat) (u v : fvec.{u} R n) :
+      dot plus mult z n (neg_fvec.{u} neg n u) v = neg (dot plus mult z n u v) :=
+    trans
+      (sum_fin_ext plus z n (fun i => mult (neg (u i)) (v i)) (fun i => neg (mult (u i) (v i)))
+        (fun i => ring_neg_mult_l C.toIsRing (u i) (v i)))
+      (sum_fin_neg C.toIsRing n (fun i => mult (u i) (v i)))
+
+  theorem dot_neg_r (n : Nat) (u v : fvec.{u} R n) :
+      dot plus mult z n u (neg_fvec.{u} neg n v) = neg (dot plus mult z n u v) :=
+    trans (dot_comm C n u (neg_fvec.{u} neg n v)) (trans (dot_neg_l C n v u) (ap neg (dot_comm C n v u)))
+
+  -- 3. Sums and linear combinations
+
+  theorem dot_sum_fin_l (n k : Nat) (f : Fin k -> fvec.{u} R n) (v : fvec.{u} R n) :
+      dot plus mult z n (sum_fin (plus_fvec.{u} plus n) (zero_fvec.{u} z n) k f) v =
+        sum_fin plus z k (fun j => dot plus mult z n (f j) v) :=
+    sum_fin_hom.{u, u} (plus_fvec.{u} plus n) (zero_fvec.{u} z n) plus z (fun w => dot plus mult z n w v)
+      (dot_zero_l C n v) (fun x y => dot_plus_l C n x y v) k f
+
+  theorem dot_fvec_rec_l (n k : Nat) (ws : Fin k -> fvec.{u} R n) (c : fvec.{u} R k) (v : fvec.{u} R n) :
+      dot plus mult z n (fvec_rec (plus_fvec.{u} plus n) (zero_fvec.{u} z n) (scalar_fvec.{u} mult n) k ws c) v =
+        sum_fin plus z k (fun j => mult (c j) (dot plus mult z n (ws j) v)) :=
+    trans (dot_sum_fin_l C n k (fun j => scalar_fvec.{u} mult n (c j) (ws j)) v)
+      (sum_fin_ext plus z k (fun j => dot plus mult z n (scalar_fvec.{u} mult n (c j) (ws j)) v)
+        (fun j => mult (c j) (dot plus mult z n (ws j) v)) (fun j => dot_scalar_l C n (c j) (ws j) v))
+
+  -- 4. The basis and the transpose
+
+  theorem dot_fbasis_r (n : Nat) (u : fvec.{u} R n) (j : Fin n) : dot plus mult z n u (fbasis z o n j) = u j :=
+    sum_kronecker_r C.toIsRing n j u
+
+  -- The square of a multiple of a basis vector is the square of the scalar.
+  theorem dot_scalar_basis (n : Nat) (t : R) (j : Fin n) :
+      dot plus mult z n (scalar_fvec.{u} mult n t (fbasis z o n j)) (scalar_fvec.{u} mult n t (fbasis z o n j)) = mult t t :=
+    trans (dot_scalar_l C n t (fbasis z o n j) (scalar_fvec.{u} mult n t (fbasis z o n j)))
+      (ap (mult t)
+        (trans (dot_scalar_r C n t (fbasis z o n j) (fbasis z o n j))
+          (trans (ap (mult t) (trans (dot_fbasis_r C n (fbasis z o n j) j) (kronecker_refl z o n j)))
+            (C.ring_mult_monoid.monoid_unit_r t))))
+
+  theorem dot_matrix_apply (m n : Nat) (A : matrix.{u} R m n) (v : fvec.{u} R n) (w : fvec.{u} R m) :
+      dot plus mult z m (matrix_apply plus mult z m n A v) w =
+        dot plus mult z n v (matrix_apply plus mult z n m (matrix_transpose m n A) w) :=
+    trans
+      (sum_fin_ext plus z m (fun i => mult (sum_fin plus z n (fun l => mult (A i l) (v l))) (w i))
+        (fun i => sum_fin plus z n (fun l => mult (mult (A i l) (v l)) (w i)))
+        (fun i => sum_fin_mult_r C.toIsRing (w i) n (fun l => mult (A i l) (v l))))
+      (trans (sum_fin_swap plus z {{ring_sum_monoid C.toIsRing}} m n (fun i l => mult (mult (A i l) (v l)) (w i)))
+        (sum_fin_ext plus z n (fun l => sum_fin plus z m (fun i => mult (mult (A i l) (v l)) (w i)))
+          (fun l => mult (v l) (sum_fin plus z m (fun i => mult (A i l) (w i))))
+          (fun l =>
+            trans
+              (sum_fin_ext plus z m (fun i => mult (mult (A i l) (v l)) (w i)) (fun i => mult (v l) (mult (A i l) (w i)))
+                (fun i => trans (sym (C.ring_mult_monoid.sg_assoc (A i l) (v l) (w i))) (cring_mult_swap C (A i l) (v l) (w i))))
+              (sym (sum_fin_mult_l C.toIsRing (v l) m (fun i => mult (A i l) (w i)))))))
+
+  theorem dot_transpose_apply (m n : Nat) (A : matrix.{u} R m n) (w : fvec.{u} R m) (v : fvec.{u} R n) :
+      dot plus mult z n (matrix_apply plus mult z n m (matrix_transpose m n A) w) v =
+        dot plus mult z m w (matrix_apply plus mult z m n A v) :=
+    trans (dot_comm C n (matrix_apply plus mult z n m (matrix_transpose m n A) w) v)
+      (trans (sym (dot_matrix_apply C m n A v w)) (dot_comm C m (matrix_apply plus mult z m n A v) w))
+end Dot
+
+-- 5. Order
+
+section DotOrder
+  universe u v
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    {le : Le.{u, v} R} (OR : IsOrderedRing.{u, v} plus mult z o neg le)
+  include OR
+
+  -- Non-negative weights `y` keep the entrywise order.
+  theorem dot_le_of_le (n : Nat) (y u v : fvec.{u} R n) (hy : Pi (i : Fin n) -> le z (y i))
+      (h : Pi (i : Fin n) -> le (u i) (v i)) : le (dot plus mult z n y u) (dot plus mult z n y v) :=
+    sum_fin_le OR n (fun i => mult (y i) (u i)) (fun i => mult (y i) (v i))
+      (fun i => mult_le_l {{OR}} (y i) (u i) (v i) (hy i) (h i))
+
+  theorem dot_nonneg (n : Nat) (u v : fvec.{u} R n) (hu : Pi (i : Fin n) -> le z (u i))
+      (hv : Pi (i : Fin n) -> le z (v i)) : le z (dot plus mult z n u v) :=
+    sum_fin_nonneg OR n (fun i => mult (u i) (v i))
+      (fun i => OR.ordered_ring_mult_nonneg (u i) (v i) (hu i) (hv i))
+end DotOrder
+
+-- 6. Over the two-element field
+
+theorem dot_bool :
+    dot plus_bool_xor mult_bool_and_prime zero_bool 2 (fun _ => true) (fbasis zero_bool one_bool 2 (inr tt)) = true :=
+  <i> true
+
+theorem dot_bool_ones : dot plus_bool_xor mult_bool_and_prime zero_bool 2 (fun _ => true) (fun _ => true) = false :=
+  <i> false

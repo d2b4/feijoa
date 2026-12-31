@@ -84,6 +84,12 @@ def divisors (k : Nat) : Nat → Nat
   | 0 => 0
   | n + 1 => Nat.gcd k (n + 1) + divisors k n
 
+def halvings (n : Nat) : Nat := if n = 0 then 0 else halvings (n / 2) + 1
+termination_by n
+
+def digits (n : Nat) : Nat := if n = 0 then 0 else digits (n / 2) + n.log2
+termination_by n
+
 /-! A `let` of function type is counted at its calls, so its value must be a `fun`. Otherwise the work of
 making it, here `len xs`, would be missing where no branch calls it. -/
 
@@ -111,6 +117,13 @@ example : funLet.steps [1, 2, 3] true = 6 := rfl
 
 /-- error: count_steps: Nat.gcd has no count. Give it one first -/
 #guard_msgs in count_steps divisors
+
+/-- error: count_steps: Nat.log2 has no count. Give it one first -/
+#guard_msgs in count_steps digits
+
+count_steps halvings
+
+example : halvings.steps 8 = 5 := by simp [halvings.steps]
 
 def countdown (n : Nat) : Nat := if n = 0 then 0 else countdown (n - 1)
 termination_by n

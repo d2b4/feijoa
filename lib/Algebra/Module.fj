@@ -1,0 +1,134 @@
+-- Ported from Quince: theories/Algebra/Module.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Algebra.Rings.Module, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- Left modules over a ring. A scalar action `scalar : R -> M -> M` makes an abelian group `M` a left
+-- module when it distributes over the sums of `R` and of `M`, turns products into composites, and
+-- lets one act as the identity. Then acting by a fixed scalar, and acting on a fixed element, are
+-- group homomorphisms, so zero, negatives and finite sums pass through. A ring is a module over
+-- itself, and the functions from any type into a module form a module pointwise.
+--
+-- The operations are explicit arguments of `IsLeftModule`, first those of the ring and then those of
+-- the module.
+
+module Algebra.Module
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Combinatorics.ListSum
+import Algebra.GroupHom
+
+-- 1. Scalar actions and left modules
+
+def Scalar.{u, v} (R : U u) (M : U v) : U (max u v) := R -> M -> M
+
+structure IsLeftModule.{u, v} {R : U u} {M : U v} (plus : Plus.{u} R) (mult : Mult.{u} R) (o : One.{u} R)
+    (plusM : Plus.{v} M) (zM : Zero.{v} M) (negM : Neg.{v} M) (scalar : Scalar.{u, v} R M) : U (max u v) where
+  lmodule_group : IsAbGroup.{v} plusM zM negM;
+  scalar_plus_l : Pi (r s : R) (m : M) -> scalar (plus r s) m = plusM (scalar r m) (scalar s m);
+  scalar_plus_r : Pi (r : R) (m n : M) -> scalar r (plusM m n) = plusM (scalar r m) (scalar r n);
+  scalar_mult : Pi (r s : R) (m : M) -> scalar (mult r s) m = scalar r (scalar s m);
+  scalar_one : Pi (m : M) -> scalar o m = m
+end
+
+def iscommutativemonoid_abgroup.{u} {M : U u} {plusM : Plus.{u} M} {zM : Zero.{u} M} {negM : Neg.{u} M}
+    (GM : IsAbGroup.{u} plusM zM negM) : IsCommutativeMonoid.{u} plusM zM :=
+  IsCommutativeMonoid_mk GM.toIsMonoid GM.abgroup_comm
+
+-- 2. Zero, negatives and finite sums
+
+section ModuleLemmas
+  universe u v
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
+
+  def isgrouphom_scalar (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) (r : R) :
+      IsGroupHom.{v, v} plusM plusM (scalar r) :=
+    IsGroupHom_mk (L.scalar_plus_r r)
+
+  def isgrouphom_scalar_l (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) (m : M) :
+      IsGroupHom.{u, v} plus plusM (fun r => scalar r m) :=
+    IsGroupHom_mk (fun r s => L.scalar_plus_l r s m)
+
+  theorem scalar_zero_r (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) (r : R) : scalar r zM = zM :=
+    grouphom_unit.{v, v} L.lmodule_group.toIsGroup L.lmodule_group.toIsGroup (scalar r) (isgrouphom_scalar L r)
+
+  theorem scalar_neg_r (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) (r : R) (m : M) :
+      scalar r (negM m) = negM (scalar r m) :=
+    grouphom_inv.{v, v} L.lmodule_group.toIsGroup L.lmodule_group.toIsGroup (scalar r) (isgrouphom_scalar L r) m
+
+  theorem scalar_zero_l (R1 : IsRing.{u} plus mult z o neg) (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar)
+      (m : M) : scalar z m = zM :=
+    grouphom_unit.{u, v} R1.ring_plus_group.toIsGroup L.lmodule_group.toIsGroup (fun r => scalar r m)
+      (isgrouphom_scalar_l L m)
+
+  theorem scalar_neg_l (R1 : IsRing.{u} plus mult z o neg) (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar)
+      (r : R) (m : M) : scalar (neg r) m = negM (scalar r m) :=
+    grouphom_inv.{u, v} R1.ring_plus_group.toIsGroup L.lmodule_group.toIsGroup (fun r => scalar r m)
+      (isgrouphom_scalar_l L m) r
+
+  theorem scalar_sum_fin (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) (r : R) (n : Nat) (u : Fin n -> M) :
+      scalar r (sum_fin.{v} plusM zM n u) = sum_fin.{v} plusM zM n (fun k => scalar r (u k)) :=
+    sum_fin_hom.{v, v} plusM zM plusM zM (scalar r) (scalar_zero_r L r) (L.scalar_plus_r r) n u
+
+  theorem sum_fin_scalar (R1 : IsRing.{u} plus mult z o neg) (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar)
+      (n : Nat) (u : Fin n -> R) (m : M) :
+      scalar (sum_fin.{u} plus z n u) m = sum_fin.{v} plusM zM n (fun k => scalar (u k) m) :=
+    sum_fin_hom.{u, v} plus z plusM zM (fun r => scalar r m) (scalar_zero_l R1 L m)
+      (fun r s => L.scalar_plus_l r s m) n u
+end ModuleLemmas
+
+-- 3. The ring as a module over itself
+
+def scalar_self.{u} {R : U u} (mult : Mult.{u} R) : Scalar.{u, u} R R := mult
+
+theorem scalar_self_mult.{u} {R : U u} (mult : Mult.{u} R) (r s : R) : scalar_self.{u} mult r s = mult r s :=
+  <i> mult r s
+
+theorem isleftmodule_self.{u} {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R}
+    {neg : Neg.{u} R} (R1 : IsRing.{u} plus mult z o neg) :
+    IsLeftModule.{u, u} plus mult o plus z neg (scalar_self.{u} mult) :=
+  IsLeftModule_mk R1.ring_plus_group R1.ring_distr_r R1.ring_distr_l
+    (fun r s m => sym (R1.ring_mult_monoid.sg_assoc r s m)) R1.ring_mult_monoid.monoid_unit_l
+
+-- 4. The pointwise module of functions
+
+section Pointwise
+  universe u v w
+  variable {R : U u} {M : U v} (X : U w)
+
+  def plus_pointwise (plusM : Plus.{v} M) : Plus.{max w v} (X -> M) := fun f g x => plusM (f x) (g x)
+  def zero_pointwise (zM : Zero.{v} M) : Zero.{max w v} (X -> M) := fun _ => zM
+  def neg_pointwise (negM : Neg.{v} M) : Neg.{max w v} (X -> M) := fun f x => negM (f x)
+  def scalar_pointwise (scalar : Scalar.{u, v} R M) : Scalar.{u, max w v} R (X -> M) := fun r f x => scalar r (f x)
+
+  theorem isleftmodule_pointwise {plus : Plus.{u} R} {mult : Mult.{u} R} {o : One.{u} R} {plusM : Plus.{v} M}
+      {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
+      (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) :
+      IsLeftModule.{u, max w v} plus mult o (plus_pointwise.{v, w} X plusM) (zero_pointwise.{v, w} X zM)
+        (neg_pointwise.{v, w} X negM) (scalar_pointwise.{u, v, w} X scalar) :=
+    let G : IsAbGroup.{v} plusM zM negM := L.lmodule_group in
+    IsLeftModule_mk
+      (IsAbGroup_mk
+        (IsGroup_mk
+          (IsMonoid_mk
+            (IsSemiGroup_mk (@isSetPi.{w, v} X (fun _ => M) (fun _ => G.sg_set))
+              (fun f g h => <i> fun x => (G.sg_assoc (f x) (g x) (h x)) @ i))
+            (fun f => <i> fun x => (G.monoid_unit_l (f x)) @ i)
+            (fun f => <i> fun x => (G.monoid_unit_r (f x)) @ i))
+          (fun f => <i> fun x => (G.group_inv_l (f x)) @ i)
+          (fun f => <i> fun x => (G.group_inv_r (f x)) @ i))
+        (fun f g => <i> fun x => (G.abgroup_comm (f x) (g x)) @ i))
+      (fun r s f => <i> fun x => (L.scalar_plus_l r s (f x)) @ i)
+      (fun r f g => <i> fun x => (L.scalar_plus_r r (f x) (g x)) @ i)
+      (fun r s f => <i> fun x => (L.scalar_mult r s (f x)) @ i)
+      (fun f => <i> fun x => (L.scalar_one (f x)) @ i)
+
+  theorem plus_pointwise_at (plusM : Plus.{v} M) (f g : X -> M) (x : X) :
+      plus_pointwise.{v, w} X plusM f g x = plusM (f x) (g x) :=
+    <i> plusM (f x) (g x)
+end Pointwise

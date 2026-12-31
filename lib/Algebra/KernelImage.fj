@@ -1,0 +1,71 @@
+-- Ported from Quince: theories/Algebra/KernelImage.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Algebra.Groups.Subgroup, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The kernel and the image of a group homomorphism are subgroups. A homomorphism is injective
+-- exactly when only the unit is sent to the unit.
+
+module Algebra.KernelImage
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Algebra.GroupHom
+import Algebra.Subgroup
+
+-- 1. The kernel
+
+def kernel.{u, v} {A : U u} {B : U v} (eB : B) (f : A -> B) (x : A) : U v := f x = eB
+
+-- 2. The image
+
+def image.{u, v} {A : U u} {B : U v} (f : A -> B) (y : B) : U (max u v) := Trunc (Sigma (x : A) * (f x = y))
+
+def image_in.{u, v} {A : U u} {B : U v} (f : A -> B) (x : A) : image.{u, v} f (f x) := inTrunc (x, <i> f x)
+
+section KernelImage
+  universe u v
+  variable {A : U u} {opA : A -> A -> A} {eA : A} {invA : A -> A}
+    {B : U v} {opB : B -> B -> B} {eB : B} {invB : B -> B}
+    (GA : IsGroup.{u} opA eA invA) (GB : IsGroup.{v} opB eB invB)
+    (f : A -> B) (hf : IsGroupHom.{u, v} opA opB f)
+  include GA GB hf
+
+  theorem issubgroup_kernel : IsSubgroup.{u, v} opA eA invA (kernel.{u, v} eB f) :=
+    IsSubgroup_mk (fun x => GB.sg_set (f x) eB) (grouphom_unit GA GB f hf)
+      (fun x y px py => trans (trans (hf.grouphom_op x y) (ap011 opB px py)) (GB.monoid_unit_l eB))
+      (fun x px => trans (trans (grouphom_inv GA GB f hf x) (ap invB px)) (group_inv_unit GB))
+
+  theorem kernel_unit : kernel.{u, v} eB f eA := grouphom_unit GA GB f hf
+
+  theorem issubgroup_image : IsSubgroup.{v, max u v} opB eB invB (image.{u, v} f) :=
+    IsSubgroup_mk (fun y => isPropTrunc.{max u v}) (inTrunc (eA, grouphom_unit GA GB f hf))
+      (fun y y_prime py py_prime =>
+        truncRecProp (isPropTrunc.{max u v})
+          (fun (q : Sigma (x : A) * (f x = y)) =>
+            truncRecProp (isPropTrunc.{max u v})
+              (fun (q_prime : Sigma (x : A) * (f x = y_prime)) =>
+                inTrunc (opA (fst q) (fst q_prime),
+                  trans (hf.grouphom_op (fst q) (fst q_prime)) (ap011 opB (snd q) (snd q_prime))))
+              py_prime)
+          py)
+      (fun y py =>
+        truncRecProp (isPropTrunc.{max u v})
+          (fun (q : Sigma (x : A) * (f x = y)) =>
+            inTrunc (invA (fst q), trans (grouphom_inv GA GB f hf (fst q)) (ap invB (snd q))))
+          py)
+
+  -- 3. Injectivity and the kernel
+
+  theorem injective_kernel_trivial :
+      ((Pi (x : A) -> kernel.{u, v} eB f x -> x = eA) -> Pi (x y : A) -> f x = f y -> x = y) *
+      ((Pi (x y : A) -> f x = f y -> x = y) -> Pi (x : A) -> kernel.{u, v} eB f x -> x = eA) :=
+    (fun k x y p =>
+      group_eq_of_op_inv GA x y
+        (k (opA x (invA y))
+          (trans (trans (hf.grouphom_op x (invA y)) (ap011 opB p (grouphom_inv GA GB f hf y))) (GB.group_inv_r (f y)))),
+      fun i x p => i x eA (trans p (sym (grouphom_unit GA GB f hf))))
+end KernelImage
+
+theorem image_in_unit.{u, v} {A : U u} {B : U v} (f : A -> B) (eA : A) : image.{u, v} f (f eA) := image_in.{u, v} f eA

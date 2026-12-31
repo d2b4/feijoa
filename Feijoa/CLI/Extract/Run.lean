@@ -1,5 +1,6 @@
 import Feijoa.Extract.Residualize.EntryDefs
 import Feijoa.Extract.RunExported
+import Feijoa.Extract.CoreIR.Steps
 
 /-!
 # In-process evaluation of an extracted entry (`feijoa extract --run`, issue #216)
@@ -17,6 +18,9 @@ so the printed value is `encodeJsonChars` of `evalArgs … (prog.ir.eval ()) val
 that theorem describes (`RunSound.lean` states and proves that composition). The
 theorem is generic in the extraction result so that it stays free of the `String`-boundary
 `Classical.choice` the file-level extraction functions carry (ADR-05).
+
+`runExtractedSteps` is the function for `--run` with `--steps` (ADR-33). It counts the steps of the program
+during the one evaluation. `RunSteps.lean` proves that everything but the count is what `runExtracted` gives.
 -/
 
 namespace Feijoa.CLI
@@ -45,6 +49,18 @@ def runExtracted {α ε : Type} (progOf : α → ExtractedProg) (r : Except ε �
       match evalExtracted (progOf out) input with
       | .error e => .error (.decode e)
       | .ok s => .ok (out, s)
+
+/-- `runExtracted` with the number of steps, counted by `IRExpr.runSteps`. -/
+def runExtractedSteps {α ε : Type} (progOf : α → ExtractedProg) (r : Except ε α)
+    (input : List Char) : Except (RunErr ε) (α × List Char × Nat) :=
+  match r with
+  | .error e => .error (.extract e)
+  | .ok out =>
+      match decodeArgsChars (progOf out).sig.inputs input with
+      | .error e => .error (.decode e)
+      | .ok vals =>
+          let (n, v) := (progOf out).ir.runSteps (progOf out).sig vals
+          .ok (out, encodeJsonChars (progOf out).sig.output v, n)
 
 /-- **`feijoa extract --run` output (issue #216):** a success came from a successful extraction
     `r = .ok out`, the input decodes as `vals`, and the printed characters are

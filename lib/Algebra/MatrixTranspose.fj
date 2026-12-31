@@ -1,0 +1,159 @@
+-- Ported from Quince: theories/Algebra/MatrixTranspose.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Algebra.Rings.Matrix, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The transpose, the trace and diagonal matrices. Transposing twice, and transposing sums, negatives,
+-- scalar multiples and the zero matrix, hold by computation. Over a commutative ring the transpose of
+-- a product is the product of the transposes in the other order, and the trace of `A B` is that of
+-- `B A`. Diagonal matrices add and multiply entrywise.
+
+module Algebra.MatrixTranspose
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Combinatorics.ListSum
+import Combinatorics.FiniteSum
+import Combinatorics.FiniteSumRing
+import Algebra.Module
+import Algebra.FreeModule
+import Algebra.Matrix
+
+section Transpose
+  universe u
+  variable {R : U u}
+
+  -- 1. The transpose
+
+  def matrix_transpose (m n : Nat) (A : matrix.{u} R m n) : matrix.{u} R n m := fun i j => A j i
+
+  theorem matrix_transpose_at (m n : Nat) (A : matrix.{u} R m n) (i : Fin n) (j : Fin m) :
+      matrix_transpose m n A i j = A j i :=
+    <t> A j i
+
+  def matrix_transpose_transpose (m n : Nat) (A : matrix.{u} R m n) :
+      matrix_transpose n m (matrix_transpose m n A) = A :=
+    <t> A
+
+  def matrix_transpose_plus (plus : Plus.{u} R) (m n : Nat) (A B : matrix.{u} R m n) :
+      matrix_transpose m n (plus_matrix.{u} plus m n A B) =
+        plus_matrix.{u} plus n m (matrix_transpose m n A) (matrix_transpose m n B) :=
+    <t> fun i j => plus (A j i) (B j i)
+
+  def matrix_transpose_neg (neg : Neg.{u} R) (m n : Nat) (A : matrix.{u} R m n) :
+      matrix_transpose m n (neg_matrix.{u} neg m n A) = neg_matrix.{u} neg n m (matrix_transpose m n A) :=
+    <t> fun i j => neg (A j i)
+
+  def matrix_transpose_scalar (mult : Mult.{u} R) (m n : Nat) (r : R) (A : matrix.{u} R m n) :
+      matrix_transpose m n (scalar_matrix.{u} mult m n r A) = scalar_matrix.{u} mult n m r (matrix_transpose m n A) :=
+    <t> fun i j => mult r (A j i)
+
+  def matrix_transpose_zero (z : Zero.{u} R) (m n : Nat) :
+      matrix_transpose m n (zero_matrix.{u} z m n) = zero_matrix.{u} z n m :=
+    <t> fun i j => z
+
+  theorem kronecker_symm (z : Zero.{u} R) (o : One.{u} R) (n : Nat) (i j : Fin n) :
+      kronecker z o n i j = kronecker z o n j i :=
+    match decidablepaths_fin n i j with
+    | inl p => <t> kronecker z o n (p @ t) ((sym p) @ t)
+    | inr q => trans (kronecker_neq z o n i j q) (sym (kronecker_neq z o n j i (fun p => q (sym p))))
+    end
+
+  theorem matrix_transpose_identity (z : Zero.{u} R) (o : One.{u} R) (n : Nat) :
+      matrix_transpose n n (identity_matrix z o n) = identity_matrix z o n :=
+    <t> fun i j => (kronecker_symm z o n j i) @ t
+
+  -- 2. The trace
+
+  def matrix_trace (plus : Plus.{u} R) (z : Zero.{u} R) (n : Nat) (A : matrix.{u} R n n) : R :=
+    sum_fin plus z n (fun i => A i i)
+
+  theorem matrix_trace_at (plus : Plus.{u} R) (z : Zero.{u} R) (n : Nat) (A : matrix.{u} R n n) :
+      matrix_trace plus z n A = sum_fin plus z n (fun i => A i i) :=
+    <t> sum_fin plus z n (fun i => A i i)
+
+  def matrix_trace_transpose (plus : Plus.{u} R) (z : Zero.{u} R) (n : Nat) (A : matrix.{u} R n n) :
+      matrix_trace plus z n (matrix_transpose n n A) = matrix_trace plus z n A :=
+    <t> matrix_trace plus z n A
+
+  -- 3. Diagonal matrices
+
+  def matrix_diag (mult : Mult.{u} R) (z : Zero.{u} R) (o : One.{u} R) (n : Nat) (v : fvec.{u} R n) : matrix.{u} R n n :=
+    fun i j => mult (v i) (kronecker z o n i j)
+
+  theorem matrix_diag_at (mult : Mult.{u} R) (z : Zero.{u} R) (o : One.{u} R) (n : Nat) (v : fvec.{u} R n) (i : Fin n) :
+      matrix_diag mult z o n v i i = mult (v i) (kronecker z o n i i) :=
+    <t> mult (v i) (kronecker z o n i i)
+end Transpose
+
+section TransposeRing
+  universe u
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (R1 : IsRing.{u} plus mult z o neg)
+  include R1
+
+  theorem matrix_trace_plus (n : Nat) (A B : matrix.{u} R n n) :
+      matrix_trace plus z n (plus_matrix.{u} plus n n A B) = plus (matrix_trace plus z n A) (matrix_trace plus z n B) :=
+    sum_fin_plus plus z {{iscommutativemonoid_abgroup R1.ring_plus_group}} n (fun i => A i i) (fun i => B i i)
+
+  theorem matrix_trace_scalar (n : Nat) (r : R) (A : matrix.{u} R n n) :
+      matrix_trace plus z n (scalar_matrix.{u} mult n n r A) = mult r (matrix_trace plus z n A) :=
+    sym (sum_fin_mult_l R1 r n (fun i => A i i))
+
+  theorem matrix_diag_plus (n : Nat) (v w : fvec.{u} R n) :
+      matrix_diag mult z o n (plus_fvec.{u} plus n v w) =
+        plus_matrix.{u} plus n n (matrix_diag mult z o n v) (matrix_diag mult z o n w) :=
+    <t> fun i j => (R1.ring_distr_r (v i) (w i) (kronecker z o n i j)) @ t
+
+  theorem matrix_diag_mult (n : Nat) (v w : fvec.{u} R n) :
+      matrix_mult plus mult z n n n (matrix_diag mult z o n v) (matrix_diag mult z o n w) =
+        matrix_diag mult z o n (fun i => mult (v i) (w i)) :=
+    <t> fun i j =>
+      (trans
+        (sum_fin_ext plus z n (fun l => mult (mult (v i) (kronecker z o n i l)) (mult (w l) (kronecker z o n l j)))
+          (fun l => mult (v i) (mult (kronecker z o n i l) (mult (w l) (kronecker z o n l j))))
+          (fun l => sym (R1.ring_mult_monoid.sg_assoc (v i) (kronecker z o n i l) (mult (w l) (kronecker z o n l j)))))
+        (trans (sym (sum_fin_mult_l R1 (v i) n (fun l => mult (kronecker z o n i l) (mult (w l) (kronecker z o n l j)))))
+          (trans (ap (mult (v i)) (sum_kronecker_l R1 n i (fun l => mult (w l) (kronecker z o n l j))))
+            (R1.ring_mult_monoid.sg_assoc (v i) (w i) (kronecker z o n i j))))) @ t
+
+  theorem matrix_diag_symm (n : Nat) (v : fvec.{u} R n) (i j : Fin n) :
+      matrix_diag mult z o n v j i = matrix_diag mult z o n v i j :=
+    match decidablepaths_fin n i j with
+    | inl p => <s> mult (v ((sym p) @ s)) (kronecker z o n ((sym p) @ s) (p @ s))
+    | inr q =>
+        trans (trans (ap (mult (v j)) (kronecker_neq z o n j i (fun p => q (sym p)))) (ring_mult_0_r R1 (v j)))
+          (sym (trans (ap (mult (v i)) (kronecker_neq z o n i j q)) (ring_mult_0_r R1 (v i))))
+    end
+
+  theorem matrix_diag_transpose (n : Nat) (v : fvec.{u} R n) :
+      matrix_transpose n n (matrix_diag mult z o n v) = matrix_diag mult z o n v :=
+    <t> fun i j => (matrix_diag_symm R1 n v i j) @ t
+end TransposeRing
+
+section Commutative
+  universe u
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (C : IsCommutativeRing.{u} plus mult z o neg)
+  include C
+
+  theorem matrix_transpose_mult (m n k : Nat) (A : matrix.{u} R m n) (B : matrix.{u} R n k) :
+      matrix_transpose m k (matrix_mult plus mult z m n k A B) =
+        matrix_mult plus mult z k n m (matrix_transpose n k B) (matrix_transpose m n A) :=
+    <t> fun i j =>
+      (sum_fin_ext plus z n (fun l => mult (A j l) (B l i)) (fun l => mult (B l i) (A j l))
+        (fun l => C.cring_mult_comm (A j l) (B l i))) @ t
+
+  theorem matrix_trace_mult (m n : Nat) (A : matrix.{u} R m n) (B : matrix.{u} R n m) :
+      matrix_trace plus z m (matrix_mult plus mult z m n m A B) =
+        matrix_trace plus z n (matrix_mult plus mult z n m n B A) :=
+    trans
+      (sum_fin_swap plus z {{iscommutativemonoid_abgroup C.ring_plus_group}} m n (fun i l => mult (A i l) (B l i)))
+      (sum_fin_ext plus z n (fun l => sum_fin plus z m (fun i => mult (A i l) (B l i)))
+        (fun l => sum_fin plus z m (fun i => mult (B l i) (A i l)))
+        (fun l => sum_fin_ext plus z m (fun i => mult (A i l) (B l i)) (fun i => mult (B l i) (A i l))
+          (fun i => C.cring_mult_comm (A i l) (B l i))))
+end Commutative

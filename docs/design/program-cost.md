@@ -1,6 +1,6 @@
 # How a Program Should State and Prove What It Costs
 
-**Status:** proposal, 2026-12-30. [ADR-33](../decisions/adr-33-program-cost.md) adopts it. Nothing in Feijoa has changed yet, and [what to build](#what-to-build) gives the order.
+**Status:** proposal, 2026-12-30. [ADR-33](../decisions/adr-33-program-cost.md) adopts it. The first step of [what to build](#what-to-build) is built: Feijoa counts the steps of a run. It does not write the function that counts yet.
 
 **The question.** How should a certified program in Feijoa state and prove what it costs to run, so that the bound still means something for the extracted program? And how should each program show which claims are proved, which are only tested, and which nobody has made?
 
@@ -26,7 +26,7 @@ A proof that counts the wrong thing is worse than none. We found one of our own.
 
 About 2.9 million of the instructions are start-up. The cause was in the extractor, which turned the recursion into a loop that visits the whole second list for each item of the first. That is [repaired](extraction.md#folds-that-stop-early-592-599) (#592), and two lists of 20,000 now take 0.04 s. No count of comparisons shows that, and neither does reading the source.
 
-Sharing is also lost, in two ways ([#593](https://github.com/d2b4/feijoa/issues/593)). The elaborator puts the value of a `let` in the place of each use that it calls dependent, as it does under `snd` and in the first part of a pair. So a pair of which both parts are used is computed twice, and with nested pairs the number of copies doubles at each level. The extractor does the same with a `let` that builds a pair, when `fst` or `snd` reads that pair. In both, if the use is in a function, each call computes the value again. A cost read off the author's text would have been wrong for both reasons, and is still wrong for the second.
+Sharing was also lost, in the elaborator and in the extractor. A value that the author computed once with `let` could be computed again at each use, and with nested pairs the number of copies doubled at each level. That is [repaired](extraction.md#arguments-computed-once-593) too (#593). A cost read off the author's text would have been wrong for both reasons.
 
 ## The design
 
@@ -40,13 +40,13 @@ What this promises, and what it does not:
 - **It also bounds memory use from above.** Each operation builds at most a number of new cells that is fixed by the program, apart from the digits of numbers. So the steps bound what is allocated in total, though not what is live at once, and not the depth of the stack.
 - **It does not count the size of numbers.** Adding two numbers is one step, however many digits they have. Squaring a number 20 times takes 145 steps and 49 million instructions. So a claim about steps comes with a claim about the largest number, or says that there is none.
 - **One operation may not hide a long computation.** Addition, subtraction, multiplication and division qualify, because the result has at most one digit more than the two inputs together. A power does not: `2^n` has `n` digits. Since #586 power is an operation of `CoreIR`, computed by squaring. So it has to cost one step for each multiplication that it makes, about two for each binary digit of the exponent.
-- **A fold that stops early has to count what it runs.** Since #592 `CoreIR` has such folds. One over numbers computes a step twice when more than a million steps wait for a result, and both runs count.
+- **A fold that stops early has to count what it runs.** Since #592 `CoreIR` has such folds. The turns after the stop cost nothing. A step that waits for the recursive result costs one more when the result arrives. A fold over numbers computes a step twice when more than a million steps wait, and both runs count.
 - **It is not time.** In the programs that we measured on small numbers, one step took between about 20 and 280 native instructions. The proof stops at `CoreIR`, like the proofs that the program is [correct](extraction.md). Lean's compiler, its memory management and the reading and printing of data are trusted, and we measure them.
 
 ### What the author does
 
 1. **Write the program and prove it correct,** as today.
-2. **Ask for its steps on some inputs.** `feijoa extract --run` gets an option that prints them. The count is the same on every machine and in every run, so it can be a test: run growing inputs and compare. This is what "tested" means below, and it is where to begin, because it finds a quadratic program in a second.
+2. **Ask for its steps on some inputs.** `feijoa extract --run` prints them with the option `--steps` ([guide](../guide.md#counting-the-steps-of-a-run---steps)). The count is the same on every machine and in every run, so it can be a test: run growing inputs and compare. This is what "tested" means below, and it is where to begin, because it finds a quadratic program in a second.
 3. **Import the generated function.** For an entry `Queue.answers` the build writes a module with
 
    ```text
@@ -99,6 +99,8 @@ A bound is proved about a term of Feijoa. It is worth something only if that ter
 1. **The count is a program.** `IRExpr.count e` is another `CoreIR` program, and evaluating it gives exactly the count: `e.count.eval ρ = e.steps ρ` (`eval_count`).
 2. **The count returns the program's own result** beside the steps. For data the two are equal, and functions take equal arguments to equal results (`steps_same`).
 3. **Owed: every `CoreIR` program is the value of a core term.** A function `quote` turns a closed `CoreIR` program `c` of type `T` into a core term, and `ExtRel S ⌜T⌝ (quote c) (some T) (c.eval ())` holds, where `⌜T⌝` is the core type for `T`. `ExtRel` is the relation in which [extraction's own theorem](extraction.md) `extractToIR_sound_erased` is stated. That theorem goes from a core term to a program. This one goes back, by induction on `c`.
+
+The count that `--steps` prints has its own proof of the second statement, `IRExpr.runSteps_eq` in [`StepsSound.lean`](../../Feijoa/Extract/CoreIR/StepsSound.lean), for the kinds of expression that `CoreIR` has today. The files of the trial know only those of the commit before #606.
 
 Applied to `e.count`, the three say that for all inputs `quote e.count` equals the steps and the result. **So the theorems are about core terms and not about text.** The text that an author reads is elaborated like any other, and the build then has the kernel check that the result equals `quote e.count` by computation. An error of the printer or the elaborator is caught there, for each program.
 
@@ -180,21 +182,21 @@ Three things follow.
 - **Proofs depend on the extractor.** A change to it can change the constants, or the shape that `parts` states, and the proof has to follow. A slower program should break a proof. A faster one will too, and that is a nuisance. Room in the bound helps with constants and not with shapes.
 - **Generated functions are hard to read.** The one for the scheduler is about 3,700 characters on one line. The author has to find the pieces for `parts`. Giving each loop its own definition would help, and is part of step 2 below.
 - **Bounds are for programs, not for polymorphic functions.** The extractor produces a program only for closed definitions on plain data. The library's counted versions cover any type of item, but each needs an entry that ties it to the extractor.
-- **The generated function is for proofs, not for running, until [#593](https://github.com/d2b4/feijoa/issues/593) is fixed.** Running the scheduler's takes 5 seconds for 4 turns, 12 for 10 and more than two minutes for 12, while the program itself takes 0.03. `bnd` uses its second part twice, and extraction computes such a value again at each use, even when it is named with `let`. So the generator can be tested only on small inputs today. The count in Lean is linear, and is the one to run.
+- **The generated function can be run only if `bnd` names its second part.** As the trial wrote it, `bnd` uses that part twice, and running the scheduler's takes 5 seconds for 4 turns, 12 for 10 and more than two minutes for 12. Since #593 is repaired, a `let` in `bnd` is enough: 4 turns and 1,000 turns both take under 0.1 s. We did not check the proofs of the trial with that `bnd`.
 - **The table is one more thing to keep true.** The script finds a broken link, not a claim that has become too weak.
 
 ## What to build
 
 Each step is useful without the next, and step 3 waits for step 2.
 
-1. **The count.** Move the Lean function that counts into `Feijoa/Extract`, print the steps with `extract --run`, and gate the growth of a few programs, among them the merge above.
+1. **The count. Built** ([log](../research-log/2026-12-30-step-counts.md)). `IRExpr.evalSteps` in [`Steps.lean`](../../Feijoa/Extract/CoreIR/Steps.lean) counts, `extract --run --steps` prints the count, and [`tests/steps.py`](../../tests/steps.py) gates the growth of a list of programs, among them the merge above. The function takes the count so far as an argument, so that a loop whose recursive call is the last thing that a turn does needs no stack for each turn. The trial's function, and the `count` of step 2, return the steps of each part instead. Step 2 has to prove that the two give the same total.
 2. **The generated function,** written by `feijoa extract` and by the Bazel build, with a definition for each loop. Move `count` and its two theorems from the trial into `Feijoa/Extract`, in the order that the text should have, and prove the [third statement](#what-ties-a-bound-to-the-program).
 3. **The library:** `tick`, `bnd` and the loop theorems, then a queue with its operations, their correctness and their bounds, and `lib/PROGRAMS.md` with its script. The queue is the first program with a row. **The library does not start to collect bounds before step 2 has its theorem or its fallback,** because the bounds are what would be costly to redo.
 4. **Arithmetic.** A tactic for inequalities on natural numbers. It would shorten every one of these proofs, and others in the library.
 
 Until the tie is proved, in general or for the program in question, a cell for steps says "tested", even where the bound on the generated function is proved.
 
-The trial found three defects in extraction. #591 and #592 are repaired, and [#593](https://github.com/d2b4/feijoa/issues/593) is open. Fixing it does not depend on this plan. The plan depends on it in two ways. The repair changes counts, so it is best done before many bounds exist. And #593 limits how far the generator can be tested.
+The trial found three defects in extraction, #591, #592 and #593. All are repaired. The repairs changed the counts, so the bounds of the trial have to be measured again, with `--steps`.
 
 ## What is open
 

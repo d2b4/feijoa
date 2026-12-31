@@ -6,6 +6,11 @@ import Feijoa.Kernel.Eval.Sound
 import Feijoa.Kernel.Eval.Mono
 import Feijoa.Kernel.Eval.Lit
 import Feijoa.Kernel.Eval.LitWay
+import Feijoa.Kernel.Eval.Shared.EvalSound
+import Feijoa.Kernel.Eval.Shared.EvalMono
+import Feijoa.Kernel.Eval.Head
+import Feijoa.Kernel.Eval.HeadSound
+import Feijoa.Kernel.Eval.MoreFuel
 
 /-!
 # Fuel-Bounded Weak-Head Reduction & Subject Reduction (`Feijoa.Kernel.Eval`)
@@ -16,4 +21,12 @@ Thin re-export barrel combining:
 - `Feijoa.Kernel.Eval.Mono`: Layer `L5` fuel monotonicity `whnfTy_mono` and `whnfTm_mono`.
 - `Feijoa.Kernel.Eval.Lit`: the literal evaluator `evalNatLit` with `evalNatLit_sound` and `evalNatLit_mono` (`M10.0n`).
 - `Feijoa.Kernel.Eval.LitWay`: closed forms give every answer that unrolling gives (`evalNatLit_le`).
+- `Feijoa.Kernel.Eval.Shared.Eval`: a second `whnfTy`/`whnfTm`, which computes each argument once (ADR-36).
+- `Feijoa.Kernel.Eval.Shared.EvalSound`: it gives the answers of the first one.
+- `Feijoa.Kernel.Eval.Shared.EvalMono`: more fuel changes none of its outcomes.
+- `Feijoa.Kernel.Eval.Head`: `headTy`/`headTm`, which the rest of the kernel and the extractor call. They run
+  the second evaluator, or the first one by `GlueCmp.head`.
+- `Feijoa.Kernel.Eval.HeadSound`: soundness and monotonicity of `headTy` and `headTm`.
+- `Feijoa.Kernel.Eval.MoreFuel`: runs with more fuel or the other evaluator, for `Conv/Mono.lean` and
+  `Complete.lean`.
 -/

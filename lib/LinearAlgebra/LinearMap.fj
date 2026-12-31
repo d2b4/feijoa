@@ -1,0 +1,140 @@
+-- Ported from Quince: theories/LinearAlgebra/LinearMap.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- A linear map is a module homomorphism. It is injective exactly when only zero goes to zero, so a
+-- family is linearly independent exactly when its combination map is injective. Sending a linear map
+-- to the matrix of the images of the basis vectors takes composites to products and the identity to
+-- the identity matrix, and it is an equivalence between matrices and linear maps. A square matrix
+-- has a two-sided inverse exactly when its linear map is an equivalence.
+
+module LinearAlgebra.LinearMap
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Combinatorics.ListSum
+import Algebra.GroupHom
+import Algebra.KernelImage
+import Algebra.Module
+import Algebra.ModuleHom
+import Algebra.FreeModule
+import Algebra.FreeModuleRec
+import Algebra.Matrix
+import Algebra.MatrixRing
+import LinearAlgebra.VectorSpace
+
+-- 1. Linear maps
+
+theorem modulehom_injective.{u, v, w} {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {o : One.{u} R}
+    {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
+    (LM : IsLeftModule.{u, v} plus mult o plusM zM negM scalar)
+    {N : U w} {plusN : Plus.{w} N} {zN : Zero.{w} N} {negN : Neg.{w} N} {scalarN : Scalar.{u, w} R N}
+    (LN : IsLeftModule.{u, w} plus mult o plusN zN negN scalarN)
+    (f : M -> N) (hf : IsModuleHom.{u, v, w} plusM scalar plusN scalarN f) :
+    ((Pi (m : M) -> f m = zN -> m = zM) -> IsInjective.{v, w} f) *
+    (IsInjective.{v, w} f -> Pi (m : M) -> f m = zN -> m = zM) :=
+  injective_kernel_trivial LM.lmodule_group.toIsGroup LN.lmodule_group.toIsGroup f (isgrouphom_modulehom f hf)
+
+-- A family is independent exactly when its combination map is injective.
+theorem lin_indep_injective.{u, v} {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R}
+    {neg : Neg.{u} R} (R1 : IsRing.{u} plus mult z o neg)
+    {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
+    (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) (k : Nat) (vs : Fin k -> M) :
+    (lin_indep z plusM zM scalar k vs -> IsInjective.{u, v} (fvec_rec plusM zM scalar k vs)) *
+    (IsInjective.{u, v} (fvec_rec plusM zM scalar k vs) -> lin_indep z plusM zM scalar k vs) :=
+  modulehom_injective (isleftmodule_fvec R1 k) L (fvec_rec plusM zM scalar k vs) (ismodulehom_fvec_rec L k vs)
+
+-- 2. Matrices of composites
+
+theorem matrix_of_hom_idmap.{u} {R : U u} (z : Zero.{u} R) (o : One.{u} R) (n : Nat) :
+    matrix_of_hom z o n n (fun (v : fvec.{u} R n) => v) = identity_matrix z o n :=
+  <t> identity_matrix z o n
+
+theorem matrix_of_hom_ext.{u} {R : U u} (z : Zero.{u} R) (o : One.{u} R) (m n : Nat)
+    (g g_prime : fvec.{u} R n -> fvec.{u} R m) (p : Pi (v : fvec.{u} R n) -> g v = g_prime v) :
+    matrix_of_hom z o m n g = matrix_of_hom z o m n g_prime :=
+  <t> fun i j => (p (fbasis z o n j) @ t) i
+
+-- 4. Invertible matrices
+
+def matrix_inverse.{u} {R : U u} (plus : Plus.{u} R) (mult : Mult.{u} R) (z : Zero.{u} R) (o : One.{u} R) (n : Nat)
+    (A B : matrix.{u} R n n) : U u :=
+  (matrix_mult plus mult z n n n A B = identity_matrix z o n) * (matrix_mult plus mult z n n n B A = identity_matrix z o n)
+
+section Matrices
+  universe u
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (C : IsCommutativeRing.{u} plus mult z o neg)
+  include C
+
+  theorem matrix_of_hom_compose (m n k : Nat) (g : fvec.{u} R n -> fvec.{u} R m)
+      (hg : IsModuleHom.{u, u, u} (plus_fvec.{u} plus n) (scalar_fvec.{u} mult n) (plus_fvec.{u} plus m)
+        (scalar_fvec.{u} mult m) g) (f : fvec.{u} R k -> fvec.{u} R n) :
+      matrix_of_hom z o m k (fun v => g (f v)) =
+        matrix_mult plus mult z m n k (matrix_of_hom z o m n g) (matrix_of_hom z o n k f) :=
+    <t> fun i j => (matrix_of_hom_apply C m n g hg (f (fbasis z o k j)) @ t) i
+
+  -- 3. Matrices are linear maps
+
+  def equiv_matrix_hom (m n : Nat) :
+      Equiv.{u, u} (matrix.{u} R m n)
+        (Sigma (g : fvec.{u} R n -> fvec.{u} R m) *
+          IsModuleHom.{u, u, u} (plus_fvec.{u} plus n) (scalar_fvec.{u} mult n) (plus_fvec.{u} plus m)
+            (scalar_fvec.{u} mult m) g) :=
+    qinvToEquiv
+      (fun (A : matrix.{u} R m n) => (matrix_apply plus mult z m n A, ismodulehom_matrix_apply C m n A))
+      (fun g => matrix_of_hom z o m n (fst g))
+      (fun g =>
+        @path_sigma_hprop.{u, u} (fvec.{u} R n -> fvec.{u} R m)
+          (IsModuleHom.{u, u, u} (plus_fvec.{u} plus n) (scalar_fvec.{u} mult n) (plus_fvec.{u} plus m)
+            (scalar_fvec.{u} mult m))
+          (ishprop_ismodulehom (plus_fvec.{u} plus n) (scalar_fvec.{u} mult n) (plus_fvec.{u} plus m)
+            (scalar_fvec.{u} mult m) (isleftmodule_fvec C.toIsRing m).lmodule_group.sg_set)
+          (matrix_apply plus mult z m n (matrix_of_hom z o m n (fst g)),
+            ismodulehom_matrix_apply C m n (matrix_of_hom z o m n (fst g)))
+          g (<t> fun v => (sym (matrix_of_hom_apply C m n (fst g) (snd g) v)) @ t))
+      (matrix_apply_of_hom C m n)
+
+  theorem equiv_matrix_hom_apply (m n : Nat) (A : matrix.{u} R m n) :
+      fst (equivFun (equiv_matrix_hom C m n) A) = matrix_apply plus mult z m n A :=
+    <t> matrix_apply plus mult z m n A
+
+  theorem matrix_inverse_identity (n : Nat) :
+      matrix_inverse plus mult z o n (identity_matrix z o n) (identity_matrix z o n) :=
+    (matrix_mult_identity_l C.toIsRing n n (identity_matrix z o n),
+     matrix_mult_identity_l C.toIsRing n n (identity_matrix z o n))
+
+  theorem isequiv_matrix_apply (n : Nat) (A B : matrix.{u} R n n) (p : matrix_inverse plus mult z o n A B) :
+      isEquiv.{u, u} (matrix_apply plus mult z n n A) :=
+    isequiv_adjointify (matrix_apply plus mult z n n A) (matrix_apply plus mult z n n B)
+      (fun v =>
+        trans (sym (matrix_apply_mult C.toIsRing n n n A B v))
+          (trans (ap (fun E => matrix_apply plus mult z n n E v) (fst p)) (matrix_apply_identity C.toIsRing n v)))
+      (fun v =>
+        trans (sym (matrix_apply_mult C.toIsRing n n n B A v))
+          (trans (ap (fun E => matrix_apply plus mult z n n E v) (snd p)) (matrix_apply_identity C.toIsRing n v)))
+
+  theorem matrix_inverse_of_equiv (n : Nat) (A : matrix.{u} R n n) (e : isEquiv.{u, u} (matrix_apply plus mult z n n A)) :
+      matrix_inverse plus mult z o n A (matrix_of_hom z o n n (equivInv.{u, u} (matrix_apply plus mult z n n A, e))) :=
+    let f : fvec.{u} R n -> fvec.{u} R n := matrix_apply plus mult z n n A in
+    let E : Equiv.{u, u} (fvec.{u} R n) (fvec.{u} R n) := (f, e) in
+    let g : fvec.{u} R n -> fvec.{u} R n := equivInv E in
+    let hf := ismodulehom_matrix_apply C n n A in
+    let hg := ismodulehom_inverse E hf in
+    let q := matrix_apply_of_hom C n n A in
+    (trans (ap (fun X => matrix_mult plus mult z n n n X (matrix_of_hom z o n n g)) (sym q))
+       (trans (sym (matrix_of_hom_compose C n n n f hf g)) (matrix_of_hom_ext z o n n (fun v => f (g v)) (fun v => v) (equivSec E))),
+     trans (ap (matrix_mult plus mult z n n n (matrix_of_hom z o n n g)) (sym q))
+       (trans (sym (matrix_of_hom_compose C n n n g hg f)) (matrix_of_hom_ext z o n n (fun v => g (f v)) (fun v => v) (equivRet E))))
+
+  theorem matrix_invertible_iff (n : Nat) (A : matrix.{u} R n n) :
+      ((Sigma (B : matrix.{u} R n n) * matrix_inverse plus mult z o n A B) -> isEquiv.{u, u} (matrix_apply plus mult z n n A)) *
+      (isEquiv.{u, u} (matrix_apply plus mult z n n A) -> Sigma (B : matrix.{u} R n n) * matrix_inverse plus mult z o n A B) :=
+    (fun b => isequiv_matrix_apply C n A (fst b) (snd b),
+     fun e => (matrix_of_hom z o n n (equivInv.{u, u} (matrix_apply plus mult z n n A, e)), matrix_inverse_of_equiv C n A e))
+end Matrices

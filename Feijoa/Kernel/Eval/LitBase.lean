@@ -1,4 +1,4 @@
-import Feijoa.Kernel.Eval.Base
+import Feijoa.Kernel.Eval.Head
 
 /-!
 # Literal Evaluator Definitions (`Feijoa.Kernel.Eval.LitBase`, `M10.0n`)
@@ -374,7 +374,7 @@ def litCall? (S : Sig) {d n : Nat} (t : Tm d n) : Option Nat :=
 /-- The evaluator on a term with no leading `succ`, given the evaluator `ev` one fuel level down.
     A constant, an annotation, or an application whose head reduces to a λ takes one head step and
     is evaluated again by `ev`. A `natRec` with motive `Nat` that a definition unfolds to therefore
-    reaches `litRec`, where `whnfTm` would unroll it lazily, one fuel level per step. -/
+    reaches `litRec`, where `headTm` would unroll it lazily, one fuel level per step. -/
 def litHead (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
     (ev : Nat → Tm d n → LitResult) (b : Nat) : Tm d n → LitResult
   | .natLit k => .ok (some (k, b))
@@ -390,11 +390,11 @@ def litHead (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n)
       | _ => .ok none
   | .ann e _ => ev b e
   | .app f a =>
-      (whnfTm fuel true S Φ Γ f).bind fun
+      (headTm fuel true S Φ Γ f).bind fun
         | .lam _ body => ev b (body.tsubst1Fast a)
         | _ => .ok none
   | t =>
-      (whnfTm fuel true S Φ Γ t).bind fun
+      (headTm fuel true S Φ Γ t).bind fun
         | .natLit k => .ok (some (k, b))
         | .zero => .ok (some (0, b))
         | .succ u => litAdd 1 (ev b u)

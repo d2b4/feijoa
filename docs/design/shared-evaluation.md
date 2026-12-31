@@ -1,6 +1,6 @@
 # Computing Each Value Once in the Checker
 
-**Status:** proposal, 2026-12-30, for [issue 623](https://github.com/d2b4/feijoa/issues/623). [ADR-36](../decisions/adr-36-shared-evaluation.md) adopts it. Nothing is built yet. A trial and a proof on a small model support it ([log](../research-log/2026-12-30-shared-evaluation.md)).
+**Status:** adopted by [ADR-36](../decisions/adr-36-shared-evaluation.md) on 2026-12-30, for [issue 623](https://github.com/d2b4/feijoa/issues/623). Built since 2026-12-31: the evaluator is in [`Feijoa/Kernel/Eval/Shared/`](../../Feijoa/Kernel/Eval/Shared/Eval.lean), with proofs of the [three facts](#why-the-proofs-carry-over) for the full language ([log](../research-log/2026-12-31-shared-evaluator-proofs.md)), and the checker and the extractor call it ([log](../research-log/2026-12-31-shared-evaluator-in-use.md)). The rest of this page is the proposal as it was decided. "Now" and "today" in it mean the time before, and its figures come from a trial ([log](../research-log/2026-12-30-shared-evaluation.md)).
 
 **The recommendation.** The kernel's evaluator should run a term in an environment, keep each value that it computes in a table, and turn the result back into a term. It gives the same answers as the evaluator we have, so every promise of the checker and the extractor stays as it is. Rocq's kernel and Agda work in this way. It needs no more steps than today, so the step limit bounds the depth as it does now.
 
@@ -73,7 +73,7 @@ Now and with the table, it runs out of fuel in 0.00 s. The review of this propos
 
 **What it does not promise:**
 
-- **The evaluator for numbers** ([numerals](numerals.md)) stays as it is. A comparison of numbers with a literal on one side runs it first, and it copies the value of a `let` or a definition to each use. 20 `let`s over numbers, each used twice, take 3.6 s and 182 MB now, and no less with the trial. The same `let`s looked at through a truth value take 1.5 s now and 0.00 s with the trial. Issue 636 holds this case too.
+- **The evaluator for numbers** ([numerals](numerals.md)) stays as it is. A comparison of numbers with a literal on one side runs it first, and it copies the value of a `let` or a definition to each use. 20 `let`s over numbers, each used twice, take 3.6 s and 182 MB now, and no less with the trial (with the evaluator that was built, 7.1 s in place of 4.7 s on another machine). The same `let`s looked at through a truth value take 1.5 s now and 0.00 s with the trial. Issue 636 holds this case too.
 - **As little memory as now.** Values that a later step may read stay, whether or not it does. Today's evaluator keeps none ([costs](#costs)). We have no proof of a bound, only the measurements.
 - **One run for each evaluation.** One with more than 16,384 cells in use may start again, up to three times, and an evaluation inside another one once. Runs of nested evaluations add up and do not multiply.
 - **Diagnostics at a raised step limit.** With `--fuel` in the millions, a deep recursion overflows the stack today ([issue 640](https://github.com/d2b4/feijoa/issues/640)), and it still will, somewhat earlier ([costs](#costs)).
@@ -100,7 +100,7 @@ From these three facts, the kernel's theorems follow for the new evaluator. Soun
 
 **Statements will change.** `BidirDecl` and `BidirSig`, which the completeness theorems are about, are defined with the evaluator. Their meaning stays the same, and the pull request with the code has to prove that, in both directions, as [PR 552](https://github.com/d2b4/feijoa/pull/552) did for its change.
 
-**Not proved yet:** the same for Feijoa's full language, or for the trial. The model has none of the cubical rules. They work on terms, so each should need one step in each part: evaluate, read back, apply the old rule. The model also stores with each cell the term that it stands for, and the trial computes that term when it is needed. That the trial's collection is fair is not proved. In the model, what the later tries keep is fixed in advance, and in the trial it depends on what was missing before. These are expectations and not results.
+**Proved since for the full language.** `Feijoa/Audit.lean` pins the three facts for `Kernel.Shared.whnfTy` and `Kernel.Shared.whnfTm`. They cover the collection, dropped terms and the tries that start again. The cubical rules took what the model suggested: they work on terms, so one argument serves for all of them. The evaluator stores no term with a cell. The proofs carry along which term each cell stands for, and show that reading a cell back gives that term. Not proved: any bound on time or memory.
 
 ## What others do
 
@@ -143,7 +143,7 @@ So the fast checkers either evaluate in an environment or remember results. Of t
 
 - **Proofs.** The evaluator and its proofs of soundness and monotonicity are about 4,500 lines. The old ones stay, and the new evaluator and its three proofs come on top. The model suggests one to three thousand lines more. That is a guess.
 - **Two evaluators in the code.** A new type former needs a rule in the old evaluator, and a line in the new one if it should share.
-- **Programs that share nothing get slower,** by up to 5 times in our tests ([below](#where-sharing-costs-time)).
+- **Programs that share nothing get slower,** by up to 5 times in our tests ([below](#where-sharing-costs-time)), and by 6.6 times on `append` with the evaluator that was built ([log](../research-log/2026-12-31-shared-evaluator-proofs.md)).
 - **The library takes about the same time.** Its 176 modules, from source and side by side, took 91 s to 100 s with the trial in four runs, and 87 s to 98 s without. The means are 95 s and 92 s. The output is the same.
 - **Memory follows what is in use, not the number of steps,** and is a few times what it is today:
 
@@ -197,6 +197,8 @@ Processor time, the best of three runs. The version with `Thunk` was measured on
 2. **The switch:** the comparison, the checker and the extractor call it. This pull request has the changed statements, and tests that keep the gain: allocation counts at `N`, `2N` and `4N` for the first two programs and for the search, and a limit on the memory for reversing and sorting a list.
 
 The trial is a starting point and no more. It is for a version from before [pull request 626](https://github.com/d2b4/feijoa/pull/626), which changed the evaluator for numbers and the files next to this one. It replaces the evaluator with `implemented_by`, which Feijoa forbids because the replacement is not proved.
+
+**How it was built.** Both steps are done. The evaluator that substitutes, `Kernel.whnfTm`, stays as the specification. The literal evaluator, the comparison, the checker and the extractor call [`headTm`](../../Feijoa/Kernel/Eval/Head.lean), which runs `Kernel.Shared.whnfTm`. A field of the class `GlueCmp`, which these functions already carry, can choose the specification instead. No program does that. The proofs do: `checkDeclHead_ev` says that the check of a declaration gives the same outcome with either evaluator, with enough fuel, and the completeness theorems use it.
 
 ## What is open
 

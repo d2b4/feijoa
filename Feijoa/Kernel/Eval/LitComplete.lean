@@ -50,7 +50,7 @@ mutual
         LitEval S e v d i →
         LitEval S (.ann e A) v (d + 1) i
     | app {f a : Tm 0 0} {A : Ty 0 0} {body : Tm 0 1} {fw v d i : Nat} :
-        whnfTm fw true S [] .nil f = .ok (.lam A body) →
+        headTm fw true S [] .nil f = .ok (.lam A body) →
         LitEval S (body.tsubst1 a) v d i →
         LitEval S (.app f a) v (max fw d + 1) i
     | natRec {z m : Tm 0 0} {s : Tm 0 2} {cnt r0 v dm im dz iz dsteps isteps : Nat} :
@@ -470,7 +470,7 @@ private theorem litStep_complete_of_ih {S : Sig} {f : Nat} (hun : cmp.lit = .unr
   | _, _, _, _, .app hwh hbody, budget, hfuel, hbud => by
       have hfw : _ ≤ f := Nat.le_trans (Nat.le_max_left _ _) (Nat.le_of_succ_le_succ hfuel)
       have hdf : _ ≤ f := Nat.le_trans (Nat.le_max_right _ _) (Nat.le_of_succ_le_succ hfuel)
-      have hwh' := whnfTm_mono_ok hfw hwh
+      have hwh' := headTm_mono_ok hfw hwh
       obtain ⟨b', hb', heval⟩ := ih hbody hdf hbud
       refine ⟨b', hb', ?_⟩
       simp only [litAll, litStep, peelSucc, ↓reduceIte, litCall?_unrolled hun, litHead, hwh',
@@ -552,7 +552,7 @@ omit cmp in
 mutual
   /-- The relation depends on the way of evaluating only through weak-head evaluation, which does not
       depend on how numbers are computed. -/
-  private theorem LitEval.way {c₁ c₂ : GlueCmp} [GlueCmp.SameGlue c₁ c₂] {S : Sig} :
+  private theorem LitEval.way {c₁ c₂ : GlueCmp} [GlueCmp.HeadLe c₁ c₂] {S : Sig} :
       ∀ {t : Tm 0 0} {v d i : Nat}, LitEval (cmp := c₁) S t v d i → LitEval (cmp := c₂) S t v d i
     | _, _, _, _, @LitEval.natLit .(c₁) _ k => LitEval.natLit (cmp := c₂) k
     | _, _, _, _, @LitEval.zero .(c₁) _ => LitEval.zero (cmp := c₂)
@@ -560,10 +560,10 @@ mutual
     | _, _, _, _, @LitEval.const .(c₁) _ _ _ _ _ _ _ _ _ hlu hlen h => .const hlu hlen h.way
     | _, _, _, _, @LitEval.ann .(c₁) _ _ _ _ _ _ h => .ann h.way
     | _, _, _, _, @LitEval.app .(c₁) _ _ _ _ _ _ _ _ _ hw h =>
-        .app ((whnfTm_le (c₁ := c₁) (c₂ := c₂) (Nat.le_refl _) true S [] .nil _).ok_eq hw) h.way
+        .app ((headTm_le (c₁ := c₁) (c₂ := c₂) (Nat.le_refl _) true S [] .nil _).ok_eq hw) h.way
     | _, _, _, _, @LitEval.natRec .(c₁) _ _ _ _ _ _ _ _ _ _ _ _ _ hm hz hs => .natRec hm.way hz.way hs.way
 
-  private theorem LitSteps.way {c₁ c₂ : GlueCmp} [GlueCmp.SameGlue c₁ c₂] {S : Sig} :
+  private theorem LitSteps.way {c₁ c₂ : GlueCmp} [GlueCmp.HeadLe c₁ c₂] {S : Sig} :
       ∀ {s : Tm 0 2} {k idx r v d i : Nat}, LitSteps (cmp := c₁) S s k idx r v d i →
         LitSteps (cmp := c₂) S s k idx r v d i
     | _, _, _, _, _, _, _, @LitSteps.zero .(c₁) _ s idx r => LitSteps.zero (cmp := c₂) s idx r
@@ -575,9 +575,9 @@ end
 theorem litAll_complete_budget {S : Sig} {fuel : Nat} {t : Tm 0 0} {v d i : Nat}
     (he : LitEval S t v d i) {budget : Nat} (hfuel : d ≤ fuel) (hbud : i ≤ budget) :
     ∃ b', budget - i ≤ b' ∧ litAll S [] .nil fuel budget t = .ok (some (v, b')) := by
-  let c : GlueCmp := ⟨cmp.glue, .unrolled⟩
-  have hsame : GlueCmp.SameGlue cmp c := ⟨rfl⟩
-  have hc : GlueCmp.Le c cmp := { glue := rfl, lit := fun h => by cases h }
+  let c : GlueCmp := ⟨cmp.glue, .unrolled, cmp.head⟩
+  have hsame : GlueCmp.HeadLe cmp c := { glue := rfl, head := id }
+  have hc : GlueCmp.Le c cmp := { glue := rfl, head := id, lit := fun h => by cases h }
   obtain ⟨b', hb', h⟩ := litAll_complete_unrolled (cmp := c) rfl
     (LitEval.way (c₁ := cmp) (c₂ := c) he) hfuel hbud
   have hle := litAll_le (c₁ := c) (c₂ := cmp) (S := S) (Φ := []) (Γ := .nil) (Nat.le_refl fuel) t
@@ -636,7 +636,8 @@ theorem convTmDirectCore_nat_lit_complete {S : Sig} {ctm : ConvTmFn} {cneut : Co
     convTmDirectCore fuel S ctm cneut [] .nil t u .nat = .ok (decide (a = b)) := by
   have hpos := litEval_depth_pos ht
   obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
-  simp only [convTmDirectCore, whnfTy, CheckOutcome.bind]
+  have hnat : headTy (f + 1) S [] .nil (.nat : Ty 0 0) = .ok .nat := headTy_of_ok rfl
+  simp only [convTmDirectCore, hnat, CheckOutcome.bind]
   exact convNatLit_complete ht hu hguard hdt hdu hit hiu _
 
 end Feijoa.Kernel

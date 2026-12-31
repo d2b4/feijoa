@@ -415,7 +415,7 @@ variable [cmp : GlueCmp] {Φ : FaceCtx d} {Γ : Ctx d n}
 theorem whnfTm_constBody {c : DeclId} {ls : List Lvl} {b : Tm 0 0} (h : constBody? S c ls = some b)
     (f : Nat) : whnfTm (f + 1) true S Φ Γ (.const c ls) = whnfTm f true S Φ Γ b.closedShift := by
   obtain ⟨A, body, u, hlu, hlen, rfl⟩ := constBody_spec h
-  simp only [whnfTm, ↓reduceIte, hlu, hlen, Tm.closedShiftFast_eq]
+  simp only [whnfTm, stepTm, ↓reduceIte, hlu, hlen, Tm.closedShiftFast_eq]
 
 /-- The normalizer at a recursion, from its result at the scrutinee. -/
 theorem whnfTm_natRec_okOr {P : Tm d n → Prop} {C : Ty d (n + 1)} {z m : Tm d n} {s : Tm d (n + 2)}
@@ -424,8 +424,9 @@ theorem whnfTm_natRec_okOr {P : Tm d n → Prop} {C : Ty d (n + 1)} {z m : Tm d 
     (h1 : ∀ u w, k = w + 1 → Arith S u w →
       OkOr P (whnfTm f true S Φ Γ (s.tsubst2 u (.natRec C z s u)))) :
     OkOr P (whnfTm (f + 1) true S Φ Γ (.natRec C z s m)) := by
-  simp only [whnfTm]
+  simp only [whnfTm, stepTm]
   refine hm.bind fun m' hm' => ?_
+  simp only [elimTm]
   cases k with
   | zero => rw [hm'.canon_zero]; exact h0 rfl
   | succ w =>
@@ -440,7 +441,7 @@ theorem whnfTm_app_okOr {P : Tm d n → Prop} {hd y : Tm d n} {f : Nat}
     (hhd : OkOr (fun t => ∃ A b, t = .lam A b ∧ OkOr P (whnfTm f true S Φ Γ (b.tsubst1 y)))
       (whnfTm f true S Φ Γ hd)) :
     OkOr P (whnfTm (f + 1) true S Φ Γ (.app hd y)) := by
-  simp only [whnfTm, hpeel]
+  simp only [whnfTm, stepTm, hpeel]
   refine hhd.bind fun t ht => ?_
   obtain ⟨A, b, rfl, hb⟩ := ht
   simp only [betaSpineStep, mkApps, Tm.tsubstFast_eq, FastTSub.toTSub]
@@ -514,7 +515,7 @@ theorem whnfTm_divModRec {f : Nat} {fst : Bool}
     OkOr (ArithPair S fst (divModQuot xv yv qv uv) (divModRest xv yv uv))
       (whnfTm (f + 1) true S Φ Γ (.app (.app (.app (divModRec x) y) q) u)) := by
   have hpeel : peelApps (Tm.app (.app (divModRec x) y) q) [u] = (divModRec x, [y, q, u]) := rfl
-  simp only [whnfTm, hpeel]
+  simp only [whnfTm, stepTm, hpeel]
   have key : OkOr (fun t => ∃ A B C b, t = .lam A (.lam B (.lam C b)) ∧
       OkOr (ArithPair S fst (divModQuot xv yv qv uv) (divModRest xv yv uv)) (whnfTm f true S Φ Γ
         (((b.tsubst (TSub.lift (TSub.lift (TSub.single y)))).tsubst (TSub.lift (TSub.single q))).tsubst1
@@ -601,7 +602,7 @@ theorem whnfTm_arith_all : ∀ f : Nat,
       | succ f =>
           have hpeel : peelApps (Tm.app (.app (.app (.const c ls) x) y) q) [u] =
               (.const c ls, [x, y, q, u]) := rfl
-          simp only [whnfTm, hpeel]
+          simp only [whnfTm, stepTm, hpeel]
           cases f with
           | zero => trivial
           | succ f =>
@@ -622,11 +623,11 @@ theorem whnfTm_arith_all : ∀ f : Nat,
     | natLit _ => exact .natLit _
     | zero => exact .zero
     | succ h => exact .succ h
-    | ann h => simp only [whnfTm]; exact ih f (Nat.le_refl f) h
+    | ann h => simp only [whnfTm, stepTm]; exact ih f (Nat.le_refl f) h
     | const hc h => rw [whnfTm_constBody hc]; exact ih f (Nat.le_refl f) h
     | @call2 c ls b t x y v hc hb h =>
         have hpeel : peelApps (Tm.app (.const c ls) x) [y] = (.const c ls, [x, y]) := rfl
-        simp only [whnfTm, hpeel]
+        simp only [whnfTm, stepTm, hpeel]
         cases f with
         | zero => trivial
         | succ f =>
@@ -659,19 +660,20 @@ theorem whnfTm_arith_all : ∀ f : Nat,
           rw [litStepOp_tsubst2, LitOp.iter_succ]
           exact ih f (Nat.le_refl f) (.litOp hc ha hrec)
     | @recLit z s k v hc h =>
-        simp only [whnfTm]
+        simp only [whnfTm, stepTm]
         cases f with
         | zero => trivial
         | succ f =>
-            simp only [whnfTm, CheckOutcome.bind, natCanon]
-            unfold_fast
+            have h := ih _ (Nat.le_refl _) h
+            simp only [whnfTm, stepTm, elimTm, CheckOutcome.bind, natCanon] at h ⊢
+            unfold_fast at h ⊢
             rw [Tm.tsubst2] at hc
             rw [hc]
-            exact ih _ (Nat.le_refl _) h
+            exact h
     | @sub fn x y xv yv hf hx hy =>
         obtain ⟨c, ls, rfl, hc⟩ := subArg_spec hf
         have hpeel : peelApps (Tm.app (.const c ls) x) [y] = (.const c ls, [x, y]) := rfl
-        simp only [whnfTm, hpeel]
+        simp only [whnfTm, stepTm, hpeel]
         cases f with
         | zero => trivial
         | succ f =>
@@ -687,13 +689,13 @@ theorem whnfTm_arith_all : ∀ f : Nat,
                   FastTSub.toTSub, hs]
                 exact ih _ (Nat.le_refl _) (.subRec hx hy)
     | divModFst h hx hu hy hq =>
-        simp only [whnfTm]
+        simp only [whnfTm, stepTm]
         refine (hp (fst := true) h hx (fun _ h1 => hy (h1.resolve_right nofun)) (fun _ => hq)
           (fun h1 => hu (h1.resolve_right nofun))).bind fun t ht => ?_
         cases ht with
         | pair ha _ => exact ih f (Nat.le_refl f) (ha rfl)
     | divModSnd h hx hu hy =>
-        simp only [whnfTm]
+        simp only [whnfTm, stepTm]
         refine (hp (fst := false) (qv := 0) h hx (fun h1 _ => hy h1) nofun (fun _ => hu)).bind
           fun t ht => ?_
         cases ht with

@@ -33,13 +33,10 @@ import Numbers.BookOrderedField
 
 -- The HoTT Book's Theorem 11.2.8.
 theorem cut_book_ordered_archimedean :
-    @IsBookOrderedField.{1, 0, 0, 0} Cut plus_cut mult_cut zero_cut one_cut neg_cut apart_cut
+    IsBookOrderedField.{1, 0, 0, 0} plus_cut mult_cut zero_cut one_cut neg_cut apart_cut
         le_cut lt_cut meet_cut join_cut *
-      @IsCofArchimedean.{1, 0, 0, 0} Cut plus_cut mult_cut zero_cut one_cut neg_cut apart_cut
-        recip_cut le_cut lt_cut meet_cut join_cut isconstructiveorderedfield_cut :=
-  (@isbookorderedfield_cof.{1, 0, 0, 0} Cut plus_cut mult_cut zero_cut one_cut neg_cut apart_cut
-     recip_cut le_cut lt_cut meet_cut join_cut isconstructiveorderedfield_cut,
-   iscofarchimedean_cut)
+      IsCofArchimedean.{1, 0, 0, 0} {{isconstructiveorderedfield_cut}} :=
+  (isbookorderedfield_cof.{1, 0, 0, 0} {{isconstructiveorderedfield_cut}}, iscofarchimedean_cut)
 
 -- ============================================================================
 -- 2. Examples

@@ -1,0 +1,739 @@
+-- Origin: written for Feijoa. Lists of entries `(key, value)` whose keys go up.
+--
+-- An ordered map lists its entries this way, and `Programs.OrderedMap` says what each of its operations
+-- does by the operation here with the same purpose. The lemmas about `app` are for trees: an operation
+-- on the entries of a whole tree is an operation on those of the one subtree that a key belongs to.
+-- Mündler and Nipkow prove B+-trees correct this way (docs/bibliography.md).
+
+module Programs.SortedList
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.KeyOrder
+import Programs.AssocList
+
+-- 1. Tests that hold of all keys
+
+section Keys
+variable {K V : U 0} (p : K -> Bool)
+include p
+
+theorem all_keys_app (l m : List (K * V)) : all_keys p l = true -> all_keys p m = true ->
+    all_keys p (app l m) = true :=
+  match l with
+  | nil => fun _ b => b
+  | cons h t => fun a b => andb_intro (p (fst h)) (all_keys p (app t m)) (andb_left (p (fst h)) (all_keys p t) a)
+      (all_keys_app p t m (andb_right (p (fst h)) (all_keys p t) a) b)
+  end
+
+theorem all_keys_app_left (l m : List (K * V)) : all_keys p (app l m) = true -> all_keys p l = true :=
+  match l with
+  | nil => fun _ => <i> true
+  | cons h t => fun a => andb_intro (p (fst h)) (all_keys p t) (andb_left (p (fst h)) (all_keys p (app t m)) a)
+      (all_keys_app_left p t m (andb_right (p (fst h)) (all_keys p (app t m)) a))
+  end
+
+theorem all_keys_app_right (l m : List (K * V)) : all_keys p (app l m) = true -> all_keys p m = true :=
+  match l with
+  | nil => fun a => a
+  | cons h t => fun a => all_keys_app_right p t m (andb_right (p (fst h)) (all_keys p (app t m)) a)
+  end
+
+theorem all_keys_map (q : K -> Bool) (h : Pi (k : K) -> p k = true -> q k = true) (l : List (K * V)) :
+    all_keys p l = true -> all_keys q l = true :=
+  match l with
+  | nil => fun _ => <i> true
+  | cons x t => fun a => andb_intro (q (fst x)) (all_keys q t) (h (fst x) (andb_left (p (fst x)) (all_keys p t) a))
+      (all_keys_map p q h t (andb_right (p (fst x)) (all_keys p t) a))
+  end
+
+theorem all_keys_put_front (E : KeyEq K) (k : K) (r : Option V) (t : List (K * V)) (a : p k = true)
+    (b : all_keys p t = true) : all_keys p (put_front E k r t) = true :=
+  match r return (r0. all_keys p (put_front E k r0 t) = true) with
+  | inl _ => andb_intro (p k) (all_keys p t) a b
+  | inr _ => b
+  end
+end Keys
+
+section Sorted
+variable {K V : U 0} (O : KeyOrder K)
+include O
+
+-- 2. Lists whose keys go up
+
+def sorted (l : List (K * V)) : Bool :=
+  match l with | nil => true | cons h t => andb (all_keys (ltb O (fst h)) t) (sorted O t) end
+
+-- `s` separates the keys of `l` from those of `m`.
+theorem sorted_app (s : K) (l m : List (K * V)) : sorted O l = true -> sorted O m = true ->
+    all_keys (fun k => O.leqb k s) l = true -> all_keys (ltb O s) m = true -> sorted O (app l m) = true :=
+  match l with
+  | nil => fun _ b _ _ => b
+  | cons h t => fun a b c d =>
+      let hs : O.leqb (fst h) s = true := andb_left (O.leqb (fst h) s) (all_keys (fun k => O.leqb k s) t) c in
+      andb_intro (all_keys (ltb O (fst h)) (app t m)) (sorted O (app t m))
+        (all_keys_app (ltb O (fst h)) t m (andb_left (all_keys (ltb O (fst h)) t) (sorted O t) a)
+          (all_keys_map (ltb O s) (ltb O (fst h)) (fun k => leqb_ltb_trans O (fst h) s k hs) m d))
+        (sorted_app O s t m (andb_right (all_keys (ltb O (fst h)) t) (sorted O t) a) b
+          (andb_right (O.leqb (fst h) s) (all_keys (fun k => O.leqb k s) t) c) d)
+  end
+
+-- 3. Look-up and change, which stop at the key
+
+def seek (k : K) (l : List (K * V)) : Option V :=
+  match l with
+  | nil => none
+  | cons h t =>
+      match O.leqb k (fst h) with
+      | true => match O.leqb (fst h) k with | true => some (snd h) | false => none end
+      | false => seek O k t
+      end
+  end
+
+-- The change at `k`, if no key of `cons h t` is below `k`.
+def alter_at (k : K) (f : Option V -> Option V) (h : K * V) (t : List (K * V)) : List (K * V) :=
+  match O.leqb (fst h) k with
+  | true => put_front (order_keys O) (fst h) (f (some (snd h))) t
+  | false => put_front (order_keys O) k (f none) (cons h t)
+  end
+
+def alter_sorted (k : K) (f : Option V -> Option V) (l : List (K * V)) : List (K * V) :=
+  match l with
+  | nil => put_front (order_keys O) k (f none) nil
+  | cons h t => match O.leqb k (fst h) with | true => alter_at O k f h t | false => cons h (alter_sorted O k f t) end
+  end
+
+-- 4. The change keeps the order of the keys
+
+theorem all_keys_alter_at (p : K -> Bool) (k : K) (f : Option V -> Option V) (h : K * V) (t : List (K * V))
+    (a : p k = true) (b : all_keys p (cons h t) = true) : all_keys p (alter_at O k f h t) = true :=
+  match O.leqb (fst h) k return (c. @all_keys K V p (match c with
+      | true => put_front (order_keys O) (fst h) (f (some (snd h))) t
+      | false => put_front (order_keys O) k (f none) (cons h t)
+      end) = true) with
+  | true => all_keys_put_front p (order_keys O) (fst h) (f (some (snd h))) t
+      (andb_left (p (fst h)) (all_keys p t) b) (andb_right (p (fst h)) (all_keys p t) b)
+  | false => all_keys_put_front p (order_keys O) k (f none) (cons h t) a b
+  end
+
+theorem all_keys_alter (p : K -> Bool) (k : K) (f : Option V -> Option V) (a : p k = true) (l : List (K * V)) :
+    all_keys p l = true -> all_keys p (alter_sorted O k f l) = true :=
+  match l with
+  | nil => fun _ => all_keys_put_front p (order_keys O) k (f none) nil a (<i> true)
+  | cons h t => fun b =>
+      match O.leqb k (fst h) return (c. @all_keys K V p (match c with
+          | true => alter_at O k f h t | false => cons h (alter_sorted O k f t) end) = true) with
+      | true => all_keys_alter_at O p k f h t a b
+      | false => andb_intro (p (fst h)) (all_keys p (alter_sorted O k f t)) (andb_left (p (fst h)) (all_keys p t) b)
+          (all_keys_alter O p k f a t (andb_right (p (fst h)) (all_keys p t) b))
+      end
+  end
+
+theorem sorted_put_front (k : K) (r : Option V) (t : List (K * V)) (a : all_keys (ltb O k) t = true)
+    (b : sorted O t = true) : sorted O (put_front (order_keys O) k r t) = true :=
+  match r return (r0. sorted O (put_front (order_keys O) k r0 t) = true) with
+  | inl _ => andb_intro (all_keys (ltb O k) t) (sorted O t) a b
+  | inr _ => b
+  end
+
+-- All keys of a sorted list are above whatever is below its first key.
+theorem all_keys_below (k : K) (h : K * V) (t : List (K * V)) (e : ltb O k (fst h) = true)
+    (o : sorted O (cons h t) = true) : all_keys (ltb O k) (cons h t) = true :=
+  andb_intro (ltb O k (fst h)) (all_keys (ltb O k) t) e
+    (all_keys_map (ltb O (fst h)) (ltb O k) (fun j => ltb_trans O k (fst h) j e) t
+      (andb_left (all_keys (ltb O (fst h)) t) (sorted O t) o))
+
+theorem sorted_alter_at (k : K) (f : Option V -> Option V) (h : K * V) (t : List (K * V))
+    (o : sorted O (cons h t) = true) : sorted O (alter_at O k f h t) = true :=
+  (match O.leqb (fst h) k return (c. O.leqb (fst h) k = c -> @sorted K V O (match c with
+      | true => put_front (order_keys O) (fst h) (f (some (snd h))) t
+      | false => put_front (order_keys O) k (f none) (cons h t)
+      end) = true) with
+   | true => fun _ => sorted_put_front O (fst h) (f (some (snd h))) t
+       (andb_left (all_keys (ltb O (fst h)) t) (sorted O t) o) (andb_right (all_keys (ltb O (fst h)) t) (sorted O t) o)
+   | false => fun e => sorted_put_front O k (f none) (cons h t)
+       (all_keys_below O k h t (not_leqb_ltb O k (fst h) e) o) o
+   end) (<i> O.leqb (fst h) k)
+
+theorem sorted_alter (k : K) (f : Option V -> Option V) (l : List (K * V)) :
+    sorted O l = true -> sorted O (alter_sorted O k f l) = true :=
+  match l with
+  | nil => fun _ => sorted_put_front O k (f none) nil (<i> true) (<i> true)
+  | cons h t => fun o =>
+      (match O.leqb k (fst h) return (c. O.leqb k (fst h) = c -> @sorted K V O (match c with
+          | true => alter_at O k f h t | false => cons h (alter_sorted O k f t) end) = true) with
+       | true => fun _ => sorted_alter_at O k f h t o
+       | false => fun e => andb_intro (all_keys (ltb O (fst h)) (alter_sorted O k f t)) (sorted O (alter_sorted O k f t))
+           (all_keys_alter O (ltb O (fst h)) k f (not_leqb_ltb O (fst h) k e) t
+             (andb_left (all_keys (ltb O (fst h)) t) (sorted O t) o))
+           (sorted_alter O k f t (andb_right (all_keys (ltb O (fst h)) t) (sorted O t) o))
+       end) (<i> O.leqb k (fst h))
+  end
+
+-- 5. In a sorted list, they do what `look` and `alter` of `Programs.AssocList` do
+
+theorem same_key_false (j k : K) (e : O.leqb j k = false) : same_key O j k = false := <i> andb (e @ i) (O.leqb k j)
+
+theorem same_key_above (j k : K) (e : ltb O j k = true) : same_key O j k = false :=
+  false_of_not (fun p => true_ne_false (trans (sym (andb_right (O.leqb j k) (O.leqb k j) p)) (ltb_not_leqb O j k e)))
+
+theorem look_above (k : K) (l : List (K * V)) : all_keys (ltb O k) l = true -> look (order_keys O) k l = none :=
+  match l with
+  | nil => fun _ => <i> none
+  | cons h t => fun a =>
+      let n : same_key O k (fst h) = false :=
+        same_key_above O k (fst h) (andb_left (ltb O k (fst h)) (all_keys (ltb O k) t) a) in
+      trans (<i> cond (n @ i) (some (snd h)) (look (order_keys O) k t))
+        (look_above O k t (andb_right (ltb O k (fst h)) (all_keys (ltb O k) t) a))
+  end
+
+theorem seek_look (k : K) (l : List (K * V)) : sorted O l = true -> seek O k l = look (order_keys O) k l :=
+  match l with
+  | nil => fun _ => <i> none
+  | cons h t => fun o =>
+      (match O.leqb k (fst h) return (c. O.leqb k (fst h) = c ->
+          (match c with
+           | true => match O.leqb (fst h) k with | true => some (snd h) | false => none end
+           | false => seek O k t
+           end) = cond (andb c (O.leqb (fst h) k)) (some (snd h)) (look (order_keys O) k t)) with
+       | true => fun _ =>
+           (match O.leqb (fst h) k return (c. O.leqb (fst h) k = c ->
+               (match c with | true => some (snd h) | false => none end)
+                 = cond c (some (snd h)) (look (order_keys O) k t)) with
+            | true => fun _ => <i> some (snd h)
+            | false => fun e => sym (look_above O k t (andb_right (ltb O k (fst h)) (all_keys (ltb O k) t)
+                (all_keys_below O k h t (not_leqb_ltb O k (fst h) e) o)))
+            end) (<i> O.leqb (fst h) k)
+       | false => fun _ => seek_look O k t (andb_right (all_keys (ltb O (fst h)) t) (sorted O t) o)
+       end) (<i> O.leqb k (fst h))
+  end
+
+-- A new entry for `k` in front of keys that are all above `k`.
+theorem look_put_above (j k : K) (f : Option V -> Option V) (l : List (K * V)) (a : all_keys (ltb O k) l = true) :
+    look (order_keys O) j (put_front (order_keys O) k (f none) l)
+      = cond (same_key O j k) (f (look (order_keys O) j l)) (look (order_keys O) j l) :=
+  let n : look (order_keys O) k l = none := look_above O k l a in
+  trans (look_put_front (order_keys O) j k (f none) l (<i> is_none (n @ i)))
+    ((match same_key O j k return (b. same_key O j k = b ->
+        cond b (f none) (look (order_keys O) j l) = cond b (f (look (order_keys O) j l)) (look (order_keys O) j l)) with
+      | true => fun e => let p : look (order_keys O) j l = none :=
+          trans (<i> look (order_keys O) ((same_key_path O j k e) @ i) l) n in <i> f ((sym p) @ i)
+      | false => fun _ => <i> look (order_keys O) j l
+      end) (<i> same_key O j k))
+
+theorem look_alter_sorted (j k : K) (f : Option V -> Option V) (l : List (K * V)) : sorted O l = true ->
+    look (order_keys O) j (alter_sorted O k f l)
+      = cond (same_key O j k) (f (look (order_keys O) j l)) (look (order_keys O) j l) :=
+  match l with
+  | nil => fun _ => look_put_front (order_keys O) j k (f none) nil (<i> true)
+  | cons h t => fun o =>
+      let a : all_keys (ltb O (fst h)) t = true := andb_left (all_keys (ltb O (fst h)) t) (sorted O t) o in
+      (match O.leqb k (fst h) return (c. O.leqb k (fst h) = c ->
+          @look K V (order_keys O) j (match c with | true => alter_at O k f h t | false => cons h (alter_sorted O k f t) end)
+            = cond (same_key O j k) (f (look (order_keys O) j (cons h t))) (look (order_keys O) j (cons h t))) with
+       | true => fun e =>
+           (match O.leqb (fst h) k return (c. O.leqb (fst h) k = c -> @look K V (order_keys O) j (match c with
+               | true => put_front (order_keys O) (fst h) (f (some (snd h))) t
+               | false => put_front (order_keys O) k (f none) (cons h t)
+               end) = cond (same_key O j k) (f (look (order_keys O) j (cons h t))) (look (order_keys O) j (cons h t))) with
+            | true => fun q =>
+                let p : k = fst h := O.leqb_path k (fst h) e q in
+                trans (<i> look (order_keys O) j (put_front (order_keys O) ((sym p) @ i) (f (some (snd h))) t))
+                  (look_alter_here (order_keys O) j k f h t p
+                    (<i> is_none ((look_above O (fst h) t a) @ i)))
+            | false => fun q => look_put_above O j k f (cons h t) (all_keys_below O k h t (not_leqb_ltb O k (fst h) q) o)
+            end) (<i> O.leqb (fst h) k)
+       | false => fun e => look_alter_there (order_keys O) j k f h (alter_sorted O k f t) t (same_key_false O k (fst h) e)
+           (look_alter_sorted O j k f t (andb_right (all_keys (ltb O (fst h)) t) (sorted O t) o))
+       end) (<i> O.leqb k (fst h))
+  end
+
+theorem once_sorted (l : List (K * V)) : sorted O l = true -> once (order_keys O) l = true :=
+  match l with
+  | nil => fun _ => <i> true
+  | cons h t => fun o => andb_intro (fresh (order_keys O) (fst h) t) (once (order_keys O) t)
+      (<i> is_none ((look_above O (fst h) t (andb_left (all_keys (ltb O (fst h)) t) (sorted O t) o)) @ i))
+      (once_sorted O t (andb_right (all_keys (ltb O (fst h)) t) (sorted O t) o))
+  end
+
+-- Two sorted lists that answer every look-up alike are equal. The first keys agree, because each of them
+-- is found in the other list.
+theorem look_head (h : K * V) (t : List (K * V)) : look (order_keys O) (fst h) (cons h t) = some (snd h) :=
+  <i> cond ((same_key_refl O (fst h)) @ i) (some (snd h)) (look (order_keys O) (fst h) t)
+
+theorem head_leqb (h g : K * V) (t u : List (K * V)) (o : sorted O (cons g u) = true)
+    (e : look (order_keys O) (fst h) (cons h t) = look (order_keys O) (fst h) (cons g u)) :
+    O.leqb (fst g) (fst h) = true :=
+  true_of_not (fun n => some_ne_none (trans (sym (look_head O h t))
+    (trans e (look_above O (fst h) (cons g u) (all_keys_below O (fst h) g u (not_leqb_ltb O (fst h) (fst g) n) o)))))
+
+theorem sorted_same (l : List (K * V)) : Pi (m : List (K * V)) -> sorted O l = true -> sorted O m = true ->
+    (Pi (j : K) -> look (order_keys O) j l = look (order_keys O) j m) -> l = m :=
+  match l with
+  | nil => fun m =>
+      match m return (m0. @sorted K V O nil = true -> sorted O m0 = true ->
+          (Pi (j : K) -> @look K V (order_keys O) j nil = look (order_keys O) j m0) -> nil = m0) with
+      | nil => fun _ _ _ => <i> nil
+      | cons g u => fun _ _ s => emptyRec _ (some_ne_none (trans (sym (look_head O g u)) (sym (s (fst g)))))
+      end
+  | cons h t => fun m =>
+      match m return (m0. sorted O (cons h t) = true -> sorted O m0 = true ->
+          (Pi (j : K) -> look (order_keys O) j (cons h t) = look (order_keys O) j m0) -> cons h t = m0) with
+      | nil => fun _ _ s => emptyRec _ (some_ne_none (trans (sym (look_head O h t)) (s (fst h))))
+      | cons g u => fun o n s =>
+          let k : fst h = fst g := O.leqb_path (fst h) (fst g)
+            (head_leqb O g h u t o (sym (s (fst g)))) (head_leqb O h g t u n (s (fst h))) in
+          let v : snd h = snd g := isinj_some (trans (sym (look_head O h t))
+            (trans (s (fst h)) (trans (<i> look (order_keys O) (k @ i) (cons g u)) (look_head O g u)))) in
+          let at : all_keys (ltb O (fst h)) t = true := andb_left (all_keys (ltb O (fst h)) t) (sorted O t) o in
+          let au : all_keys (ltb O (fst g)) u = true := andb_left (all_keys (ltb O (fst g)) u) (sorted O u) n in
+          let r : t = u := sorted_same O t u (andb_right (all_keys (ltb O (fst h)) t) (sorted O t) o)
+            (andb_right (all_keys (ltb O (fst g)) u) (sorted O u) n) (fun j =>
+              (match same_key O j (fst h) return (c. same_key O j (fst h) = c ->
+                  look (order_keys O) j t = look (order_keys O) j u) with
+               | true => fun e =>
+                   let p : j = fst h := same_key_path O j (fst h) e in
+                   trans (trans (<i> look (order_keys O) (p @ i) t) (look_above O (fst h) t at))
+                     (sym (trans (<i> look (order_keys O) ((trans p k) @ i) u) (look_above O (fst g) u au)))
+               | false => fun e =>
+                   let a : look (order_keys O) j (cons h t) = look (order_keys O) j t :=
+                     <i> cond (e @ i) (some (snd h)) (look (order_keys O) j t) in
+                   let q : same_key O j (fst g) = false := trans (<i> same_key O j ((sym k) @ i)) e in
+                   let b : look (order_keys O) j (cons g u) = look (order_keys O) j u :=
+                     <i> cond (q @ i) (some (snd g)) (look (order_keys O) j u) in
+                   trans (sym a) (trans (s j) b)
+               end) (<i> same_key O j (fst h))) in
+          <i> cons (k @ i, v @ i) (r @ i)
+      end
+  end
+
+-- 6. A look-up or change in `app l m` happens in one of the two, if `s` separates their keys
+
+theorem all_keys_above (k s : K) (e : O.leqb k s = true) (l : List (K * V)) (a : all_keys (ltb O s) l = true) :
+    all_keys (ltb O k) l = true :=
+  all_keys_map (ltb O s) (ltb O k) (fun j => leqb_ltb_trans O k s j e) l a
+
+theorem seek_above (k : K) (l : List (K * V)) (a : all_keys (ltb O k) l = true) : seek O k l = none :=
+  (match l return (l0. all_keys (ltb O k) l0 = true -> seek O k l0 = none) with
+   | nil => fun _ => <i> none
+   | cons h t => fun a0 =>
+       let e : ltb O k (fst h) = true := andb_left (ltb O k (fst h)) (all_keys (ltb O k) t) a0 in
+       <i> match (ltb_leqb O k (fst h) e) @ i with
+           | true => match (ltb_not_leqb O k (fst h) e) @ i with | true => some (snd h) | false => none end
+           | false => seek O k t
+           end
+   end) a
+
+theorem alter_above (k : K) (f : Option V -> Option V) (l : List (K * V)) (a : all_keys (ltb O k) l = true) :
+    alter_sorted O k f l = put_front (order_keys O) k (f none) l :=
+  (match l return (l0. all_keys (ltb O k) l0 = true ->
+       alter_sorted O k f l0 = put_front (order_keys O) k (f none) l0) with
+   | nil => fun _ => <i> put_front (order_keys O) k (f none) nil
+   | cons h t => fun a0 =>
+       let e : ltb O k (fst h) = true := andb_left (ltb O k (fst h)) (all_keys (ltb O k) t) a0 in
+       <i> match (ltb_leqb O k (fst h) e) @ i with
+           | true => match (ltb_not_leqb O k (fst h) e) @ i with
+               | true => put_front (order_keys O) (fst h) (f (some (snd h))) t
+               | false => put_front (order_keys O) k (f none) (cons h t)
+               end
+           | false => cons h (alter_sorted O k f t)
+           end
+   end) a
+
+theorem app_put_front (k : K) (r : Option V) (l m : List (K * V)) :
+    app (put_front (order_keys O) k r l) m = put_front (order_keys O) k r (app l m) :=
+  match r return (r0. app (put_front (order_keys O) k r0 l) m = put_front (order_keys O) k r0 (app l m)) with
+  | inl v => <i> cons (k, v) (app l m)
+  | inr _ => <i> app l m
+  end
+
+theorem seek_left (k s : K) (e : O.leqb k s = true) (m : List (K * V)) (b : all_keys (ltb O s) m = true)
+    (l : List (K * V)) : seek O k (app l m) = seek O k l :=
+  match l with
+  | nil => seek_above O k m (all_keys_above O k s e m b)
+  | cons h t =>
+      match O.leqb k (fst h) return (c.
+          (match c with
+           | true => match O.leqb (fst h) k with | true => some (snd h) | false => none end
+           | false => seek O k (app t m)
+           end) =[Option V]
+          (match c with
+           | true => match O.leqb (fst h) k with | true => some (snd h) | false => none end
+           | false => seek O k t
+           end)) with
+      | true => <i> match O.leqb (fst h) k with | true => some (snd h) | false => none end
+      | false => seek_left O k s e m b t
+      end
+  end
+
+theorem alter_left (k s : K) (f : Option V -> Option V) (e : O.leqb k s = true) (m : List (K * V))
+    (b : all_keys (ltb O s) m = true) (l : List (K * V)) :
+    alter_sorted O k f (app l m) = app (alter_sorted O k f l) m :=
+  match l with
+  | nil => trans (alter_above O k f m (all_keys_above O k s e m b)) (sym (app_put_front O k (f none) nil m))
+  | cons h t =>
+      match O.leqb k (fst h) return (c.
+          (match c with | true => alter_at O k f h (app t m) | false => cons h (alter_sorted O k f (app t m)) end)
+            =[List (K * V)]
+          app (match c with | true => alter_at O k f h t | false => cons h (alter_sorted O k f t) end) m) with
+      | true =>
+          match O.leqb (fst h) k return (c.
+              (match c with
+               | true => put_front (order_keys O) (fst h) (f (some (snd h))) (app t m)
+               | false => put_front (order_keys O) k (f none) (cons h (app t m))
+               end) =[List (K * V)]
+              app (match c with
+               | true => put_front (order_keys O) (fst h) (f (some (snd h))) t
+               | false => put_front (order_keys O) k (f none) (cons h t)
+               end) m) with
+          | true => sym (app_put_front O (fst h) (f (some (snd h))) t m)
+          | false => sym (app_put_front O k (f none) (cons h t) m)
+          end
+      | false => <i> cons h ((alter_left O k s f e m b t) @ i)
+      end
+  end
+
+-- `k` is above all keys of `cons h t`.
+theorem head_above (k s : K) (e : ltb O s k = true) (h : K * V) (t : List (K * V))
+    (a : all_keys (fun j => O.leqb j s) (cons h t) = true) : O.leqb k (fst h) = false :=
+  ltb_not_leqb O (fst h) k
+    (leqb_ltb_trans O (fst h) s k (andb_left (O.leqb (fst h) s) (all_keys (fun j => O.leqb j s) t) a) e)
+
+theorem seek_right (k s : K) (e : ltb O s k = true) (m l : List (K * V)) :
+    all_keys (fun j => O.leqb j s) l = true -> seek O k (app l m) = seek O k m :=
+  match l with
+  | nil => fun _ => <i> seek O k m
+  | cons h t => fun a =>
+      trans (<i> match (head_above O k s e h t a) @ i with
+                 | true => match O.leqb (fst h) k with | true => some (snd h) | false => none end
+                 | false => seek O k (app t m)
+                 end)
+        (seek_right O k s e m t (andb_right (O.leqb (fst h) s) (all_keys (fun j => O.leqb j s) t) a))
+  end
+
+theorem alter_right (k s : K) (f : Option V -> Option V) (e : ltb O s k = true) (m l : List (K * V)) :
+    all_keys (fun j => O.leqb j s) l = true ->
+    alter_sorted O k f (app l m) = app l (alter_sorted O k f m) :=
+  match l with
+  | nil => fun _ => <i> alter_sorted O k f m
+  | cons h t => fun a =>
+      let c : alter_sorted O k f (cons h (app t m)) = cons h (alter_sorted O k f (app t m)) :=
+        <i> match (head_above O k s e h t a) @ i with
+            | true => alter_at O k f h (app t m)
+            | false => cons h (alter_sorted O k f (app t m))
+            end in
+      let r : alter_sorted O k f (app t m) = app t (alter_sorted O k f m) :=
+        alter_right O k s f e m t (andb_right (O.leqb (fst h) s) (all_keys (fun j => O.leqb j s) t) a) in
+      trans c (<i> cons h (r @ i))
+  end
+end Sorted
+
+-- 7. The entries whose keys pass a test
+
+theorem or_else_assoc {A : U 0} (q r s : Option A) : or_else (or_else q r) s = or_else q (or_else r s) :=
+  match q return (q0. or_else (or_else q0 r) s = or_else q0 (or_else r s)) with
+  | inl a => <i> some a
+  | inr _ => <i> or_else r s
+  end
+
+section Where
+variable {K V : U 0} (p : K -> Bool)
+include p
+
+def first_where (l : List (K * V)) : Option (K * V) :=
+  match l with | nil => none | cons h t => match p (fst h) with | true => some h | false => first_where p t end end
+
+def last_where (l : List (K * V)) : Option (K * V) :=
+  match l with
+  | nil => none
+  | cons h t => or_else (last_where p t) (match p (fst h) with | true => some h | false => none end)
+  end
+
+def keep (l : List (K * V)) : List (K * V) :=
+  match l with | nil => nil | cons h t => match p (fst h) with | true => cons h (keep p t) | false => keep p t end end
+
+theorem first_where_app (l m : List (K * V)) : first_where p (app l m) = or_else (first_where p l) (first_where p m) :=
+  match l with
+  | nil => <i> first_where p m
+  | cons h t =>
+      match p (fst h) return (c.
+          (match c with | true => some h | false => first_where p (app t m) end) =[Option (K * V)]
+          or_else (match c with | true => some h | false => first_where p t end) (first_where p m)) with
+      | true => <i> some h
+      | false => first_where_app p t m
+      end
+  end
+
+theorem last_where_app (l m : List (K * V)) : last_where p (app l m) = or_else (last_where p m) (last_where p l) :=
+  match l with
+  | nil => sym (or_else_none (last_where p m))
+  | cons h t =>
+      let r : Option (K * V) := match p (fst h) with | true => some h | false => none end in
+      trans (<i> or_else ((last_where_app p t m) @ i) r) (or_else_assoc (last_where p m) (last_where p t) r)
+  end
+
+theorem keep_app (l m : List (K * V)) : keep p (app l m) = app (keep p l) (keep p m) :=
+  match l with
+  | nil => <i> keep p m
+  | cons h t =>
+      match p (fst h) return (c.
+          (match c with | true => cons h (keep p (app t m)) | false => keep p (app t m) end) =[List (K * V)]
+          app (match c with | true => cons h (keep p t) | false => keep p t end) (keep p m)) with
+      | true => <i> cons h ((keep_app p t m) @ i)
+      | false => keep_app p t m
+      end
+  end
+
+-- No key passes.
+def fails (k : K) : Bool := notBool (p k)
+
+theorem fails_false (k : K) (e : fails p k = true) : p k = false :=
+  trans (sym (notInvol (p k))) (<i> notBool (e @ i))
+
+theorem first_where_none (l : List (K * V)) : all_keys (fails p) l = true -> first_where p l = none :=
+  match l with
+  | nil => fun _ => <i> none
+  | cons h t => fun a =>
+      let n : p (fst h) = false := fails_false p (fst h) (andb_left (fails p (fst h)) (all_keys (fails p) t) a) in
+      trans (<i> match n @ i with | true => some h | false => first_where p t end)
+        (first_where_none p t (andb_right (fails p (fst h)) (all_keys (fails p) t) a))
+  end
+
+theorem last_where_none (l : List (K * V)) : all_keys (fails p) l = true -> last_where p l = none :=
+  match l with
+  | nil => fun _ => <i> none
+  | cons h t => fun a =>
+      let n : p (fst h) = false := fails_false p (fst h) (andb_left (fails p (fst h)) (all_keys (fails p) t) a) in
+      let r : last_where p t = none := last_where_none p t (andb_right (fails p (fst h)) (all_keys (fails p) t) a) in
+      <i> or_else (r @ i) (match n @ i with | true => some h | false => none end)
+  end
+
+theorem keep_none (l : List (K * V)) : all_keys (fails p) l = true -> keep p l = nil :=
+  match l with
+  | nil => fun _ => <i> nil
+  | cons h t => fun a =>
+      let n : p (fst h) = false := fails_false p (fst h) (andb_left (fails p (fst h)) (all_keys (fails p) t) a) in
+      trans (<i> match n @ i with | true => cons h (keep p t) | false => keep p t end)
+        (keep_none p t (andb_right (fails p (fst h)) (all_keys (fails p) t) a))
+  end
+end Where
+
+-- 8. What the entry that `first_where` or `last_where` returns is, and what `keep` keeps
+
+section Meaning
+variable {K V : U 0} (O : KeyOrder K) (p : K -> Bool)
+include O p
+
+-- A key that passes is not equal to one that fails.
+theorem look_skip (j : K) (h : K * V) (t : List (K * V)) (e : p j = true) (n : p (fst h) = false) :
+    look (order_keys O) j (cons h t) = look (order_keys O) j t :=
+  let c : same_key O j (fst h) = false := false_of_not (fun q =>
+    true_ne_false (trans (sym e) (trans (<i> p ((same_key_path O j (fst h) q) @ i)) n))) in
+  <i> cond (c @ i) (some (snd h)) (look (order_keys O) j t)
+
+theorem first_where_pass (x : K * V) (l : List (K * V)) : first_where p l = some x -> p (fst x) = true :=
+  match l with
+  | nil => fun e => emptyRec _ (some_ne_none (sym e))
+  | cons h t => fun e =>
+      (match p (fst h) return (c. p (fst h) = c ->
+          (match c with | true => some h | false => first_where p t end) = some x -> p (fst x) = true) with
+       | true => fun q r => trans (<i> p (fst ((sym (isinj_some r)) @ i))) q
+       | false => fun _ r => first_where_pass O p x t r
+       end) (<i> p (fst h)) e
+  end
+
+theorem first_where_look (x : K * V) (l : List (K * V)) : first_where p l = some x ->
+    look (order_keys O) (fst x) l = some (snd x) :=
+  match l with
+  | nil => fun e => emptyRec _ (some_ne_none (sym e))
+  | cons h t => fun e =>
+      (match p (fst h) return (c. p (fst h) = c ->
+          (match c with | true => some h | false => first_where p t end) = some x ->
+          look (order_keys O) (fst x) (cons h t) = some (snd x)) with
+       | true => fun _ r =>
+           let q : x = h := sym (isinj_some r) in
+           trans (<i> look (order_keys O) (fst (q @ i)) (cons h t))
+             (trans (look_head O h t) (<i> some (snd ((sym q) @ i))))
+       | false => fun n r => trans (look_skip O p (fst x) h t (first_where_pass O p x t r) n) (first_where_look O p x t r)
+       end) (<i> p (fst h)) e
+  end
+
+theorem first_where_empty (j : K) (e : p j = true) (l : List (K * V)) : first_where p l = none ->
+    look (order_keys O) j l = none :=
+  match l with
+  | nil => fun _ => <i> none
+  | cons h t => fun a =>
+      (match p (fst h) return (c. p (fst h) = c ->
+          (match c with | true => some h | false => first_where p t end) =[Option (K * V)] none ->
+          look (order_keys O) j (cons h t) = none) with
+       | true => fun _ r => emptyRec _ (some_ne_none r)
+       | false => fun n r => trans (look_skip O p j h t e n) (first_where_empty O p j e t r)
+       end) (<i> p (fst h)) a
+  end
+
+theorem first_where_first (j : K) (e : p j = true) (x : K * V) (b : ltb O j (fst x) = true) (l : List (K * V)) :
+    sorted O l = true -> first_where p l = some x -> look (order_keys O) j l = none :=
+  match l with
+  | nil => fun _ _ => <i> none
+  | cons h t => fun o a =>
+      (match p (fst h) return (c. p (fst h) = c ->
+          (match c with | true => some h | false => first_where p t end) = some x ->
+          look (order_keys O) j (cons h t) = none) with
+       | true => fun _ r => look_above O j (cons h t)
+           (all_keys_below O j h t (trans (<i> ltb O j (fst ((isinj_some r) @ i))) b) o)
+       | false => fun n r => trans (look_skip O p j h t e n)
+           (first_where_first O p j e x b t (andb_right (all_keys (ltb O (fst h)) t) (sorted O t) o) r)
+       end) (<i> p (fst h)) a
+  end
+
+theorem last_where_pass (x : K * V) (l : List (K * V)) : last_where p l = some x -> p (fst x) = true :=
+  match l with
+  | nil => fun e => emptyRec _ (some_ne_none (sym e))
+  | cons h t => fun e =>
+      (match last_where p t return (r. last_where p t = r ->
+          or_else r (match p (fst h) with | true => some h | false => none end) = some x -> p (fst x) = true) with
+       | inl y => fun q r => last_where_pass O p x t (trans q r)
+       | inr _ => fun _ =>
+           (match p (fst h) return (c. p (fst h) = c ->
+               (match c with | true => some h | false => none end) = some x -> p (fst x) = true) with
+            | true => fun q r => trans (<i> p (fst ((sym (isinj_some r)) @ i))) q
+            | false => fun _ r => emptyRec _ (some_ne_none (sym r))
+            end) (<i> p (fst h))
+       end) (<i> last_where p t) e
+  end
+
+-- A key that is found in `t` is above the first key.
+theorem found_above (j : K) (v : V) (h : K * V) (t : List (K * V)) (o : sorted O (cons h t) = true)
+    (e : look (order_keys O) j t = some v) : ltb O (fst h) j = true :=
+  all_keys_at (order_keys O) (ltb O (fst h)) j t (andb_left (all_keys (ltb O (fst h)) t) (sorted O t) o)
+    (<i> is_none (e @ i))
+
+theorem look_other (j : K) (h : K * V) (t : List (K * V)) (e : ltb O (fst h) j = true) :
+    look (order_keys O) j (cons h t) = look (order_keys O) j t :=
+  <i> cond (andb ((ltb_not_leqb O (fst h) j e) @ i) (O.leqb (fst h) j)) (some (snd h)) (look (order_keys O) j t)
+
+theorem last_where_look (x : K * V) (l : List (K * V)) : sorted O l = true -> last_where p l = some x ->
+    look (order_keys O) (fst x) l = some (snd x) :=
+  match l with
+  | nil => fun _ e => emptyRec _ (some_ne_none (sym e))
+  | cons h t => fun o e =>
+      (match last_where p t return (r. last_where p t = r ->
+          or_else r (match p (fst h) with | true => some h | false => none end) = some x ->
+          look (order_keys O) (fst x) (cons h t) = some (snd x)) with
+       | inl y => fun q r =>
+           let f : look (order_keys O) (fst x) t = some (snd x) :=
+             last_where_look O p x t (andb_right (all_keys (ltb O (fst h)) t) (sorted O t) o) (trans q r) in
+           trans (look_other O p (fst x) h t (found_above O p (fst x) (snd x) h t o f)) f
+       | inr _ => fun _ =>
+           match p (fst h) return (c. (match c with | true => some h | false => none end) = some x ->
+               look (order_keys O) (fst x) (cons h t) = some (snd x)) with
+           | true => fun r =>
+               let q : x = h := sym (isinj_some r) in
+               trans (<i> look (order_keys O) (fst (q @ i)) (cons h t))
+                 (trans (look_head O h t) (<i> some (snd ((sym q) @ i))))
+           | false => fun r => emptyRec _ (some_ne_none (sym r))
+           end
+       end) (<i> last_where p t) e
+  end
+
+theorem last_where_empty (j : K) (e : p j = true) (l : List (K * V)) : last_where p l = none ->
+    look (order_keys O) j l = none :=
+  match l with
+  | nil => fun _ => <i> none
+  | cons h t => fun a =>
+      (match last_where p t return (r. last_where p t = r ->
+          or_else r (match p (fst h) with | true => some h | false => none end) =[Option (K * V)] none ->
+          look (order_keys O) j (cons h t) = none) with
+       | inl y => fun _ r => emptyRec _ (some_ne_none r)
+       | inr _ => fun q =>
+           (match p (fst h) return (c. p (fst h) = c -> (match c with | true => some h | false => none end) =[Option (K * V)] none ->
+               look (order_keys O) j (cons h t) = none) with
+            | true => fun _ r => emptyRec _ (some_ne_none r)
+            | false => fun n _ => trans (look_skip O p j h t e n)
+                (last_where_empty O p j e t q)
+            end) (<i> p (fst h))
+       end) (<i> last_where p t) a
+  end
+theorem last_where_last (j : K) (e : p j = true) (x : K * V) (b : ltb O (fst x) j = true) (l : List (K * V)) :
+    sorted O l = true -> last_where p l = some x -> look (order_keys O) j l = none :=
+  match l with
+  | nil => fun _ _ => <i> none
+  | cons h t => fun o a =>
+      let ot : sorted O t = true := andb_right (all_keys (ltb O (fst h)) t) (sorted O t) o in
+      (match last_where p t return (r. last_where p t = r ->
+          or_else r (match p (fst h) with | true => some h | false => none end) = some x ->
+          look (order_keys O) j (cons h t) = none) with
+       | inl y => fun q r =>
+           let a0 : last_where p t = some x := trans q r in
+           let up : ltb O (fst h) (fst x) = true :=
+             found_above O p (fst x) (snd x) h t o (last_where_look O p x t ot a0) in
+           trans (look_other O p j h t (ltb_trans O (fst h) (fst x) j up b)) (last_where_last O p j e x b t ot a0)
+       | inr _ => fun q =>
+           match p (fst h) return (c. (match c with | true => some h | false => none end) = some x ->
+               look (order_keys O) j (cons h t) = none) with
+           | true => fun r =>
+               let up : ltb O (fst h) j = true := trans (<i> ltb O (fst ((isinj_some r) @ i)) j) b in
+               trans (look_other O p j h t up) (last_where_empty O p j e t q)
+           | false => fun r => emptyRec _ (some_ne_none (sym r))
+           end
+       end) (<i> last_where p t) a
+  end
+
+theorem look_keep (j : K) (l : List (K * V)) :
+    look (order_keys O) j (keep p l) = cond (p j) (look (order_keys O) j l) none :=
+  match l with
+  | nil => match p j return (c. @none V = cond c none none) with | true => <i> none | false => <i> none end
+  | cons h t =>
+      (match same_key O j (fst h) return (c. same_key O j (fst h) = c ->
+          look (order_keys O) j (keep p (cons h t)) = cond (p j) (cond c (some (snd h)) (look (order_keys O) j t)) none) with
+       | true => fun e =>
+           let q : j = fst h := same_key_path O j (fst h) e in
+           (match p (fst h) return (c. p (fst h) = c ->
+               @look K V (order_keys O) j (match c with | true => cons h (keep p t) | false => keep p t end)
+                 = cond (p j) (some (snd h)) none) with
+            | true => fun a =>
+                let c : p j = true := trans (<i> p (q @ i)) a in
+                trans (cond_true (some (snd h)) (look (order_keys O) j (keep p t)) e)
+                  (sym (cond_true (some (snd h)) none c))
+            | false => fun a =>
+                let c : p j = false := trans (<i> p (q @ i)) a in
+                trans (look_keep O p j t) (trans (cond_false (look (order_keys O) j t) none c)
+                  (sym (cond_false (some (snd h)) none c)))
+            end) (<i> p (fst h))
+       | false => fun e =>
+           match p (fst h) return (c.
+               @look K V (order_keys O) j (match c with | true => cons h (keep p t) | false => keep p t end)
+                 = cond (p j) (look (order_keys O) j t) none) with
+           | true => trans (<i> cond (e @ i) (some (snd h)) (look (order_keys O) j (keep p t))) (look_keep O p j t)
+           | false => look_keep O p j t
+           end
+       end) (<i> same_key O j (fst h))
+  end
+
+theorem all_keys_keep (q : K -> Bool) (l : List (K * V)) : all_keys q l = true -> all_keys q (keep p l) = true :=
+  match l with
+  | nil => fun _ => <i> true
+  | cons h t => fun a =>
+      let r : all_keys q (keep p t) = true := all_keys_keep O p q t (andb_right (q (fst h)) (all_keys q t) a) in
+      match p (fst h) return (c. @all_keys K V q (match c with | true => cons h (keep p t) | false => keep p t end) = true) with
+      | true => andb_intro (q (fst h)) (all_keys q (keep p t)) (andb_left (q (fst h)) (all_keys q t) a) r
+      | false => r
+      end
+  end
+
+theorem sorted_keep (l : List (K * V)) : sorted O l = true -> sorted O (keep p l) = true :=
+  match l with
+  | nil => fun _ => <i> true
+  | cons h t => fun o =>
+      let r : sorted O (keep p t) = true := sorted_keep O p t (andb_right (all_keys (ltb O (fst h)) t) (sorted O t) o) in
+      match p (fst h) return (c. @sorted K V O (match c with | true => cons h (keep p t) | false => keep p t end) = true) with
+      | true => andb_intro (all_keys (ltb O (fst h)) (keep p t)) (sorted O (keep p t))
+          (all_keys_keep O p (ltb O (fst h)) t (andb_left (all_keys (ltb O (fst h)) t) (sorted O t) o)) r
+      | false => r
+      end
+  end
+end Meaning

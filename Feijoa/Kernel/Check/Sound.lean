@@ -744,7 +744,7 @@ mutual
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h3⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha.tyWf hSig) hwh
+        obtain ⟨hTaEq, _⟩ := headTy_sound hSig fuel (ha.tyWf hSig) hwh
         split at h3
         · exact .el (.conv ha hTaEq)
         · cases h3
@@ -906,7 +906,7 @@ mutual
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
             | sum A B =>
                 obtain ⟨_, h2, h3⟩ := CheckOutcome.map_ok h1
@@ -924,7 +924,7 @@ mutual
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
             | sum A B =>
                 obtain ⟨_, h2, h3⟩ := CheckOutcome.map_ok h1
@@ -942,7 +942,7 @@ mutual
         obtain ⟨Tt, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tt', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ht0, _⟩ := bidir_sound hSig fuel hΓ t none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTtEq, hTt'⟩ := whnfTy_sound hSig fuel (ht0.tyWf hSig) hwh
+        obtain ⟨hTtEq, hTt'⟩ := headTy_sound hSig fuel (ht0.tyWf hSig) hwh
         cases Tt' with
         | sum A B =>
             have ht : HasType S Φ Γ t (.sum A B) := .conv ht0 hTtEq
@@ -978,7 +978,7 @@ mutual
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withLamExpected] at h
             obtain ⟨E', hwh, h⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             split at h
             · next A' B' =>
                 obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
@@ -1005,7 +1005,7 @@ mutual
         obtain ⟨Tf, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tf', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hf0, _⟩ := bidir_sound hSig fuel hΓ f none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTfEq, hTf'⟩ := whnfTy_sound hSig fuel (hf0.tyWf hSig) hwh
+        obtain ⟨hTfEq, hTf'⟩ := headTy_sound hSig fuel (hf0.tyWf hSig) hwh
         split at h2
         · next A B =>
             have hf : HasType S Φ Γ f (.pi A B) := .conv hf0 hTfEq
@@ -1024,7 +1024,7 @@ mutual
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             unfold_fast at h
             obtain ⟨E', hwh, h⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             split at h
             · next A B =>
                 obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
@@ -1046,7 +1046,7 @@ mutual
         obtain ⟨Tp, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tp', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hp0, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTpEq, _⟩ := whnfTy_sound hSig fuel (hp0.tyWf hSig) hwh
+        obtain ⟨hTpEq, _⟩ := headTy_sound hSig fuel (hp0.tyWf hSig) hwh
         split at h2
         · exact finish_sound hSig fuel expected hExp (.fst (.conv hp0 hTpEq)) h2
         · cases h2
@@ -1056,7 +1056,7 @@ mutual
         obtain ⟨Tp, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tp', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hp0, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTpEq, _⟩ := whnfTy_sound hSig fuel (hp0.tyWf hSig) hwh
+        obtain ⟨hTpEq, _⟩ := headTy_sound hSig fuel (hp0.tyWf hSig) hwh
         split at h2
         · exact finish_sound hSig fuel expected hExp (.snd (.conv hp0 hTpEq)) h2
         · cases h2
@@ -1067,7 +1067,7 @@ mutual
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             unfold_fast at h
             obtain ⟨E', hwh, h⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
             | pathP A a0 a1 =>
                 obtain ⟨_, h1, h2⟩ := CheckOutcome.bind_ok h
@@ -1093,7 +1093,7 @@ mutual
         obtain ⟨Tp, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tp', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hp0, _⟩ := bidir_sound hSig fuel hΓ p none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTpEq, _⟩ := whnfTy_sound hSig fuel (hp0.tyWf hSig) hwh
+        obtain ⟨hTpEq, _⟩ := headTy_sound hSig fuel (hp0.tyWf hSig) hwh
         cases Tp' with
         | pathP A a0 a1 =>
             exact finish_sound hSig fuel expected hExp (.papp (.conv hp0 hTpEq) r) h2
@@ -1209,13 +1209,13 @@ mutual
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        obtain ⟨hTaEq, _⟩ := headTy_sound hSig fuel (ha0.tyWf hSig) hwh
         split at h2
         · have ha := HasType.conv ha0 hTaEq
           obtain ⟨Tb, h3, h4⟩ := CheckOutcome.bind_ok h2
           obtain ⟨Tb', hwhb, h4⟩ := CheckOutcome.bind_ok h4
           obtain ⟨hb0, _⟩ := bidir_sound hSig fuel hΓ b none (fun _ hE => nomatch hE) h3
-          obtain ⟨hTbEq, _⟩ := whnfTy_sound hSig fuel (hb0.tyWf hSig) hwhb
+          obtain ⟨hTbEq, _⟩ := headTy_sound hSig fuel (hb0.tyWf hSig) hwhb
           split at h4
           · have hb := HasType.conv hb0 hTbEq
             exact finish_sound hSig fuel expected hExp (.cSum ha hb) h4
@@ -1226,14 +1226,14 @@ mutual
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        obtain ⟨hTaEq, _⟩ := headTy_sound hSig fuel (ha0.tyWf hSig) hwh
         split at h2
         · have ha := HasType.conv ha0 hTaEq
           have hCtx' : CtxWf S Φ (.snoc Γ (.el a)) := .snoc hΓ (.el ha)
           obtain ⟨Tb, h3, h4⟩ := CheckOutcome.bind_ok h2
           obtain ⟨Tb', hwhb, h4⟩ := CheckOutcome.bind_ok h4
           obtain ⟨hb0, _⟩ := bidir_sound hSig fuel hCtx' b none (fun _ hE => nomatch hE) h3
-          obtain ⟨hTbEq, _⟩ := whnfTy_sound hSig fuel (hb0.tyWf hSig) hwhb
+          obtain ⟨hTbEq, _⟩ := headTy_sound hSig fuel (hb0.tyWf hSig) hwhb
           split at h4
           · have hb := HasType.conv hb0 hTbEq
             exact finish_sound hSig fuel expected hExp (.cPi ha hb) h4
@@ -1244,14 +1244,14 @@ mutual
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        obtain ⟨hTaEq, _⟩ := headTy_sound hSig fuel (ha0.tyWf hSig) hwh
         split at h2
         · have ha := HasType.conv ha0 hTaEq
           have hCtx' : CtxWf S Φ (.snoc Γ (.el a)) := .snoc hΓ (.el ha)
           obtain ⟨Tb, h3, h4⟩ := CheckOutcome.bind_ok h2
           obtain ⟨Tb', hwhb, h4⟩ := CheckOutcome.bind_ok h4
           obtain ⟨hb0, _⟩ := bidir_sound hSig fuel hCtx' b none (fun _ hE => nomatch hE) h3
-          obtain ⟨hTbEq, _⟩ := whnfTy_sound hSig fuel (hb0.tyWf hSig) hwhb
+          obtain ⟨hTbEq, _⟩ := headTy_sound hSig fuel (hb0.tyWf hSig) hwhb
           split at h4
           · have hb := HasType.conv hb0 hTbEq
             exact finish_sound hSig fuel expected hExp (.cSigma ha hb) h4
@@ -1263,7 +1263,7 @@ mutual
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ.dshift a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        obtain ⟨hTaEq, _⟩ := headTy_sound hSig fuel (ha0.tyWf hSig) hwh
         split at h2
         · have ha := HasType.conv ha0 hTaEq
           obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
@@ -1282,7 +1282,7 @@ mutual
         obtain ⟨Tb, h1, h1'⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tb', hwh, h2⟩ := CheckOutcome.bind_ok h1'
         have hb0 := (bidir_sound hSig fuel hΓ b none (fun _ hE => nomatch hE) h1).1
-        have hTbEq := (whnfTy_sound hSig fuel (hb0.tyWf hSig) hwh).1
+        have hTbEq := (headTy_sound hSig fuel (hb0.tyWf hSig) hwh).1
         split at h2
         · have hb := HasType.conv hb0 hTbEq
           obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
@@ -1300,7 +1300,7 @@ mutual
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        obtain ⟨hTaEq, _⟩ := headTy_sound hSig fuel (ha0.tyWf hSig) hwh
         split at h2
         · exact finish_sound hSig fuel expected hExp (.lift (.conv ha0 hTaEq)) h2
         · cases h2
@@ -1339,7 +1339,7 @@ mutual
         obtain ⟨Tg', hwh, h4⟩ := CheckOutcome.bind_ok h4
         have hB := checkTyWf_sound hSig fuel hΓ B h1
         obtain ⟨hg0, _⟩ := bidir_sound hSig fuel hΓ g none (fun _ hE => nomatch hE) h3
-        obtain ⟨hTgEq, hTg'⟩ := whnfTy_sound hSig fuel (hg0.tyWf hSig) hwh
+        obtain ⟨hTgEq, hTg'⟩ := headTy_sound hSig fuel (hg0.tyWf hSig) hwh
         have hg : HasType S Φ Γ g Tg' := .conv hg0 hTgEq
         cases hφDec : entailsDec d Φ φ with
         | true =>
@@ -1390,7 +1390,7 @@ mutual
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             split at h1
             · cases h1
               cases hE' with
@@ -1403,7 +1403,7 @@ mutual
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             split at h1
             · next A =>
                 obtain ⟨_, h2, h3⟩ := CheckOutcome.bind_ok h1
@@ -1425,7 +1425,7 @@ mutual
         obtain ⟨Txs, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Txs', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hxs0, _⟩ := bidir_sound hSig fuel hΓ xs none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTxsEq, hTxs'⟩ := whnfTy_sound hSig fuel (hxs0.tyWf hSig) hwh
+        obtain ⟨hTxsEq, hTxs'⟩ := headTy_sound hSig fuel (hxs0.tyWf hSig) hwh
         split at h2
         · next A =>
             have hxs : HasType S Φ Γ xs (.list A) := .conv hxs0 hTxsEq
@@ -1457,7 +1457,7 @@ mutual
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        obtain ⟨hTaEq, _⟩ := headTy_sound hSig fuel (ha0.tyWf hSig) hwh
         split at h2
         · exact finish_sound hSig fuel expected hExp (.cList (.conv ha0 hTaEq)) h2
         · cases h2
@@ -1514,7 +1514,7 @@ mutual
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             split at h1
             · next A =>
                 obtain ⟨_, h2, h3⟩ := CheckOutcome.map_ok h1
@@ -1532,7 +1532,7 @@ mutual
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             split at h1
             · next A =>
                 obtain ⟨_, h2, h3⟩ := CheckOutcome.bind_ok h1
@@ -1555,7 +1555,7 @@ mutual
         obtain ⟨Tx, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tx', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hx0, _⟩ := bidir_sound hSig fuel hΓ x none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTxEq, hTx'⟩ := whnfTy_sound hSig fuel (hx0.tyWf hSig) hwh
+        obtain ⟨hTxEq, hTx'⟩ := headTy_sound hSig fuel (hx0.tyWf hSig) hwh
         split at h2
         · next A =>
             have hx : HasType S Φ Γ x (.trunc A) := .conv hx0 hTxEq
@@ -1594,7 +1594,7 @@ mutual
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        obtain ⟨hTaEq, _⟩ := headTy_sound hSig fuel (ha0.tyWf hSig) hwh
         split at h2
         · exact finish_sound hSig fuel expected hExp (.cTrunc (.conv ha0 hTaEq)) h2
         · cases h2
@@ -1605,7 +1605,7 @@ mutual
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             unfold_fast at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
             | id A a0 a1 =>
                 obtain ⟨_, h2, h3⟩ := CheckOutcome.bind_ok h1
@@ -1653,7 +1653,7 @@ mutual
           (fun _ hE => by cases hE; exact hCdWf) h7
         rw [hdeq _ rfl] at hd
         obtain ⟨he0, _⟩ := bidir_sound hSig fuel hΓ e none (fun _ hE => nomatch hE) h9
-        obtain ⟨hTeEq, hTe'⟩ := whnfTy_sound hSig fuel (he0.tyWf hSig) hwh
+        obtain ⟨hTeEq, hTe'⟩ := headTy_sound hSig fuel (he0.tyWf hSig) hwh
         cases Te' with
         | id A' a0' a1 =>
             obtain ⟨okA, h11, h12⟩ := CheckOutcome.bind_ok h10
@@ -1699,7 +1699,7 @@ mutual
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0', _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0'.tyWf hSig) hwh
+        obtain ⟨hTaEq, _⟩ := headTy_sound hSig fuel (ha0'.tyWf hSig) hwh
         split at h2
         · have ha := HasType.conv ha0' hTaEq
           obtain ⟨_, h3, h4⟩ := CheckOutcome.bind_ok h2
@@ -1718,7 +1718,7 @@ mutual
         | some E =>
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
             | quot A R =>
                 obtain ⟨_, h2, h3⟩ := CheckOutcome.map_ok h1
@@ -1737,7 +1737,7 @@ mutual
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             unfold_fast at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
             | quot A R =>
                 obtain ⟨_, h2, h3⟩ := CheckOutcome.bind_ok h1
@@ -1766,7 +1766,7 @@ mutual
             rw [bidir_unfold] at h; dsimp only [bidirStep, withExpected] at h
             unfold_fast at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
             | quot A R =>
                 obtain ⟨_, h2, h3⟩ := CheckOutcome.bind_ok h1
@@ -1800,7 +1800,7 @@ mutual
         obtain ⟨Tx, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tx', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hx0, _⟩ := bidir_sound hSig fuel hΓ x none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTxEq, hTx'⟩ := whnfTy_sound hSig fuel (hx0.tyWf hSig) hwh
+        obtain ⟨hTxEq, hTx'⟩ := headTy_sound hSig fuel (hx0.tyWf hSig) hwh
         cases Tx' with
         | quot A R =>
             have hx : HasType S Φ Γ x (.quot A R) := .conv hx0 hTxEq
@@ -1850,7 +1850,7 @@ mutual
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwh
+        obtain ⟨hTaEq, _⟩ := headTy_sound hSig fuel (ha0.tyWf hSig) hwh
         split at h2
         · have ha := HasType.conv ha0 hTaEq
           have hElA : TyWf S Φ Γ (.el a) := .el ha
@@ -1860,7 +1860,7 @@ mutual
           obtain ⟨Tr, h3, h4⟩ := CheckOutcome.bind_ok h2
           obtain ⟨Tr', hwhr, h4⟩ := CheckOutcome.bind_ok h4
           obtain ⟨hr0, _⟩ := bidir_sound hSig fuel hCtx2 r none (fun _ hE => nomatch hE) h3
-          obtain ⟨hTrEq, _⟩ := whnfTy_sound hSig fuel (hr0.tyWf hSig) hwhr
+          obtain ⟨hTrEq, _⟩ := headTy_sound hSig fuel (hr0.tyWf hSig) hwhr
           split at h4
           · have hr := HasType.conv hr0 hTrEq
             exact finish_sound hSig fuel expected hExp (.cQuot ha hr) h4
@@ -1873,7 +1873,7 @@ mutual
         | some E =>
             dsimp only [withExpected] at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
             | pushout A B C f g =>
                 cases hE' with
@@ -1892,7 +1892,7 @@ mutual
         | some E =>
             dsimp only [withExpected] at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
             | pushout A B C f g =>
                 cases hE' with
@@ -1912,7 +1912,7 @@ mutual
         | some E =>
             dsimp only [withExpected] at h
             obtain ⟨E', hwh, h1⟩ := CheckOutcome.bind_ok h
-            obtain ⟨hEEq, hE'⟩ := whnfTy_sound hSig fuel (hExp E rfl) hwh
+            obtain ⟨hEEq, hE'⟩ := headTy_sound hSig fuel (hExp E rfl) hwh
             cases E' with
             | pushout A B C fE gE =>
                 cases hE' with
@@ -1957,7 +1957,7 @@ mutual
         obtain ⟨Tx, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Tx', hwh, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨hx0, _⟩ := bidir_sound hSig fuel hΓ x none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTxEq, hTx'⟩ := whnfTy_sound hSig fuel (hx0.tyWf hSig) hwh
+        obtain ⟨hTxEq, hTx'⟩ := headTy_sound hSig fuel (hx0.tyWf hSig) hwh
         cases Tx' with
         | pushout A B C f g =>
             have hx : HasType S Φ Γ x (.pushout A B C f g) := .conv hx0 hTxEq
@@ -2054,19 +2054,19 @@ mutual
         obtain ⟨Ta, h1, h2⟩ := CheckOutcome.bind_ok h
         obtain ⟨Ta', hwhA, h2⟩ := CheckOutcome.bind_ok h2
         obtain ⟨ha0, _⟩ := bidir_sound hSig fuel hΓ a none (fun _ hE => nomatch hE) h1
-        obtain ⟨hTaEq, _⟩ := whnfTy_sound hSig fuel (ha0.tyWf hSig) hwhA
+        obtain ⟨hTaEq, _⟩ := headTy_sound hSig fuel (ha0.tyWf hSig) hwhA
         split at h2
         · have ha := HasType.conv ha0 hTaEq
           obtain ⟨Tb, h3, h4⟩ := CheckOutcome.bind_ok h2
           obtain ⟨Tb', hwhB, h4⟩ := CheckOutcome.bind_ok h4
           obtain ⟨hb0, _⟩ := bidir_sound hSig fuel hΓ b none (fun _ hE => nomatch hE) h3
-          obtain ⟨hTbEq, _⟩ := whnfTy_sound hSig fuel (hb0.tyWf hSig) hwhB
+          obtain ⟨hTbEq, _⟩ := headTy_sound hSig fuel (hb0.tyWf hSig) hwhB
           split at h4
           · have hb := HasType.conv hb0 hTbEq
             obtain ⟨Tc, h5, h6⟩ := CheckOutcome.bind_ok h4
             obtain ⟨Tc', hwhC, h6⟩ := CheckOutcome.bind_ok h6
             obtain ⟨hc0, _⟩ := bidir_sound hSig fuel hΓ c none (fun _ hE => nomatch hE) h5
-            obtain ⟨hTcEq, _⟩ := whnfTy_sound hSig fuel (hc0.tyWf hSig) hwhC
+            obtain ⟨hTcEq, _⟩ := headTy_sound hSig fuel (hc0.tyWf hSig) hwhC
             split at h6
             · have hc := HasType.conv hc0 hTcEq
               obtain ⟨_, h7, h8⟩ := CheckOutcome.bind_ok h6
@@ -2137,7 +2137,8 @@ theorem CheckOutcome.orElse_ok {o₁ : CheckOutcome Unit} {o₂ : Unit → Check
 
 theorem checkDecl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) (d : Decl)
     (h : checkDecl fuel S d = .ok ()) : SigWf (S.snoc d) :=
-  (CheckOutcome.orElse_ok h).elim (checkDeclWith_sound (cmp := _) hSig fuel d)
+  (CheckOutcome.orElse_ok h).elim (checkDeclWith_sound (cmp := _) hSig fuel d) fun h =>
+    (CheckOutcome.orElse_ok h).elim (checkDeclWith_sound (cmp := _) hSig fuel d)
     (checkDeclWith_sound (cmp := _) hSig fuel d)
 
 theorem checkSigAux_sound (fuel : Nat) :

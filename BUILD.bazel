@@ -103,6 +103,12 @@ lean_binary(
     main = ":FjGoals",
 )
 
+# Whether each statement of //lib and //examples still means the same after a change to the elaborator (docs/testing.md).
+lean_binary(
+    name = "old-types",
+    main = ":OldTypes",
+)
+
 # The assertions run while the modules compile.
 lean_build_test(
     name = "unit_tests",
@@ -188,6 +194,7 @@ env_audit_gate(
         "feijoa-audit",
         "fj-join",
         "fj-goals",
+        "old-types",
         "wind_pos3",
     ],
     script = "scripts/gates/env_audit.sh",
@@ -339,12 +346,17 @@ lean_env(
             [
                 "scripts/bench.sh",
                 "scripts/compare-builds.py",
+                ":old-types",
             ],
             [],
             [":fj-goals"],
             ["//examples:" + m for m in FJ_MODULES["examples"]] + [
                 "//lib:Combinatorics.Cantor",
+                "//lib:Combinatorics.FiniteInjSurj",
+                "//lib:Combinatorics.FiniteType",
                 "//lib:Combinatorics.NatPow",
+                "//lib:Hierarchy.Fin",
+                "//lib:Hierarchy.FinSegments",
             ],
         ),
         (
@@ -378,6 +390,23 @@ lean_env(
         ),
     ]
 ]
+
+# How the steps of extracted programs grow, and what `feijoa extract --run --steps` prints.
+gate_test(
+    name = "steps_test",
+    size = "small",
+    args = [".bazel/bin/bin/feijoa"],
+    data = ["tests/growth.py"],
+    feijoa = ":feijoa",
+    fj_modules = [
+        "//examples:MatrixExamples.Product",
+        "//examples:Surface.LetSharing",
+        "//examples:Surface.ListRecursion",
+        "//examples:Surface.Primes",
+        "//examples:Surface.StepCounts",
+    ],
+    script = "tests/steps.py",
+)
 
 # Gates [1/7], [4/7], [5/7] and [7/7] test themselves: each planted fault must be reported.
 gate_test(

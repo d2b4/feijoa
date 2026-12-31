@@ -1,4 +1,5 @@
 import CountSteps
+import Feijoa.Cost.CountedRun
 import Feijoa.Cost.Search
 import Feijoa.Frontend.Surface.Validate.Check
 
@@ -86,7 +87,7 @@ Before it compares, the matcher numbers each part of the core and of the text, i
 of a question takes at most six steps, and does not depend on how large the question is. -/
 
 count_steps numberAll number
-count_steps List.map List.append Option.toList SurfacePat.names Numbered.letRhsExpr SurfaceExpr.optParts
+count_steps List.append Option.toList SurfacePat.names Numbered.letRhsExpr SurfaceExpr.optParts
   SurfaceExpr.motParts SurfaceExpr.parts SurfaceExpr.kids ETm.kids Part.id Numbered.mix Numbered.scopeKey
   Numbered.Placed.key
 

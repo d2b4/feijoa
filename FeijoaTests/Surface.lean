@@ -5,6 +5,7 @@ import FeijoaTests.Surface.ExpectedApp
 import FeijoaTests.Surface.UninferableElim
 import FeijoaTests.Surface.Hints
 import FeijoaTests.Surface.Hygiene
+import FeijoaTests.Surface.NamedTypes
 import FeijoaTests.Surface.Numbered
 import FeijoaTests.Surface.ImportLocality
 import FeijoaTests.Surface.ObjectFile
@@ -18,6 +19,7 @@ import FeijoaTests.Surface.InstanceMethods
 import FeijoaTests.Surface.InstanceDeclared
 import FeijoaTests.Surface.InstanceClassName
 import FeijoaTests.Surface.ErrorPositions
+import FeijoaTests.Surface.TypeEquations
 
 /-!
 # Surface Front-End Unit & Negative Test Barrel (`FeijoaTests.Surface`)

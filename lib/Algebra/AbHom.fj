@@ -1,0 +1,125 @@
+-- Ported from Quince: theories/Algebra/AbHom.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Algebra.AbGroups.AbHom, commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The abelian group of homomorphisms. The homomorphisms from a type with an operation to an abelian
+-- group are closed under the pointwise operation, since the group is commutative, under the constant
+-- unit and under pointwise inverses, and form an abelian group. Composing with a homomorphism on
+-- either side is a homomorphism between these groups.
+--
+-- Quince's sections also assume that the source is a group, and no definition or proof uses it.
+
+module Algebra.AbHom
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.AlgebraStructures
+import Algebra.GroupHom
+
+-- 1. Pointwise operations on homomorphisms
+
+def hom_carrier.{u, v} {A : U u} {B : U v} (opA : A -> A -> A) (opB : B -> B -> B) : U (max u v) :=
+  Sigma (f : A -> B) * IsGroupHom.{u, v} opA opB f
+
+section Hom
+  universe u v
+  variable {A : U u} {opA : A -> A -> A} {B : U v} {opB : B -> B -> B} {eB : B} {invB : B -> B}
+    (GB : IsAbGroup.{v} opB eB invB)
+  include GB
+
+  def hom_add (f g : hom_carrier.{u, v} opA opB) : hom_carrier.{u, v} opA opB :=
+    (fun x => opB (fst f x) (fst g x),
+      IsGroupHom_mk (fun x y =>
+        trans (ap011 opB ((snd f).grouphom_op x y) ((snd g).grouphom_op x y))
+          (abgroup_interchange GB (fst f x) (fst f y) (fst g x) (fst g y))))
+
+  def hom_zero : hom_carrier.{u, v} opA opB :=
+    (fun _ => eB, IsGroupHom_mk (fun _ _ => sym (GB.monoid_unit_l eB)))
+
+  def hom_neg (f : hom_carrier.{u, v} opA opB) : hom_carrier.{u, v} opA opB :=
+    (fun x => invB (fst f x),
+      IsGroupHom_mk (fun x y =>
+        trans (ap invB ((snd f).grouphom_op x y)) (abgroup_inv_op GB (fst f x) (fst f y))))
+
+  theorem hom_add_apply (f g : hom_carrier.{u, v} opA opB) (x : A) :
+      fst (hom_add GB f g) x = opB (fst f x) (fst g x) :=
+    <i> opB (fst f x) (fst g x)
+
+  theorem hom_zero_apply (x : A) : fst (@hom_zero.{u, v} A opA B opB eB invB GB) x = eB := <i> eB
+
+  theorem hom_neg_apply (f : hom_carrier.{u, v} opA opB) (x : A) :
+      fst (hom_neg GB f) x = invB (fst f x) :=
+    <i> invB (fst f x)
+
+  -- The pointwise sum of two homomorphisms, as a map.
+  def isgrouphom_pointwise_op (f g : A -> B) (hf : IsGroupHom.{u, v} opA opB f)
+      (hg : IsGroupHom.{u, v} opA opB g) : IsGroupHom.{u, v} opA opB (fun x => opB (f x) (g x)) :=
+    snd (hom_add GB (f, hf) (g, hg))
+
+  -- 2. The abelian group of homomorphisms
+
+  def path_hom {f g : hom_carrier.{u, v} opA opB} (h : Pi (x : A) -> fst f x = fst g x) : f = g :=
+    @path_sigma_hprop.{max u v, max u v} (A -> B) (IsGroupHom.{u, v} opA opB) (ishprop_isgrouphom.{u, v} opA opB GB.sg_set) f g
+      (<i> fun x => (h x) @ i)
+
+  theorem isabgroup_hom :
+      IsAbGroup.{max u v} (@hom_add.{u, v} A opA B opB eB invB GB) (hom_zero GB) (hom_neg GB) :=
+    IsAbGroup_mk
+      (IsGroup_mk
+        (IsMonoid_mk
+          (IsSemiGroup_mk
+            (@isSetSigmaProp.{max u v, max u v} (A -> B) (IsGroupHom.{u, v} opA opB) (@isSetPi.{u, v} A (fun _ => B) (fun _ => GB.sg_set))
+              (ishprop_isgrouphom.{u, v} opA opB GB.sg_set))
+            (fun f g h => path_hom GB (fun x => GB.sg_assoc (fst f x) (fst g x) (fst h x))))
+          (fun f => path_hom GB (fun x => GB.monoid_unit_l (fst f x)))
+          (fun f => path_hom GB (fun x => GB.monoid_unit_r (fst f x))))
+        (fun f => path_hom GB (fun x => GB.group_inv_l (fst f x)))
+        (fun f => path_hom GB (fun x => GB.group_inv_r (fst f x))))
+      (fun f g => path_hom GB (fun x => GB.abgroup_comm (fst f x) (fst g x)))
+end Hom
+
+def ab_hom.{u, v} {A : U u} (opA : A -> A -> A) {B : U v} {opB : B -> B -> B} {eB : B} {invB : B -> B}
+    (GB : IsAbGroup.{v} opB eB invB) : AbGroup.{max u v} :=
+  AbGroup_mk (hom_carrier.{u, v} opA opB) (hom_add GB) (hom_zero GB) (hom_neg GB) (isabgroup_hom GB)
+
+theorem ab_hom_unit.{u, v} {A : U u} (opA : A -> A -> A) {B : U v} {opB : B -> B -> B} {eB : B} {invB : B -> B}
+    (GB : IsAbGroup.{v} opB eB invB) :
+    (ab_hom.{u, v} opA GB).abgroup_unit = @hom_zero.{u, v} A opA B opB eB invB GB :=
+  <i> @hom_zero.{u, v} A opA B opB eB invB GB
+
+-- Negation in an abelian group is a homomorphism.
+def isgrouphom_abgroup_neg.{v} {B : U v} {opB : B -> B -> B} {eB : B} {invB : B -> B}
+    (GB : IsAbGroup.{v} opB eB invB) : IsGroupHom.{v, v} opB opB invB :=
+  snd (hom_neg GB (fun (x : B) => x, isgrouphom_id opB))
+
+-- 3. Pre- and postcomposition
+
+section Compose
+  universe u v w
+  variable {A : U u} {opA : A -> A -> A} {B : U v} {opB : B -> B -> B} {C : U w} {opC : C -> C -> C}
+
+  def hom_precompose (h : A -> C) (hh : IsGroupHom.{u, w} opA opC h) (f : hom_carrier.{w, v} opC opB) :
+      hom_carrier.{u, v} opA opB :=
+    (fun x => fst f (h x), isgrouphom_compose h (fst f) hh (snd f))
+
+  theorem hom_precompose_apply (h : A -> C) (hh : IsGroupHom.{u, w} opA opC h)
+      (f : hom_carrier.{w, v} opC opB) (x : A) : fst (hom_precompose h hh f) x = fst f (h x) :=
+    <i> fst f (h x)
+
+  theorem isgrouphom_precompose {eB : B} {invB : B -> B} (GB : IsAbGroup.{v} opB eB invB) (h : A -> C)
+      (hh : IsGroupHom.{u, w} opA opC h) :
+      IsGroupHom.{max w v, max u v} (hom_add GB) (hom_add GB)
+        (@hom_precompose.{u, v, w} A opA B opB C opC h hh) :=
+    IsGroupHom_mk (fun f g => path_hom GB (fun x => <i> opB (fst f (h x)) (fst g (h x))))
+
+  def hom_postcompose (k : B -> C) (hk : IsGroupHom.{v, w} opB opC k) (f : hom_carrier.{u, v} opA opB) :
+      hom_carrier.{u, w} opA opC :=
+    (fun x => k (fst f x), isgrouphom_compose (fst f) k (snd f) hk)
+
+  theorem isgrouphom_postcompose {eB : B} {invB : B -> B} (GB : IsAbGroup.{v} opB eB invB) {eC : C}
+      {invC : C -> C} (GC : IsAbGroup.{w} opC eC invC) (k : B -> C) (hk : IsGroupHom.{v, w} opB opC k) :
+      IsGroupHom.{max u v, max u w} (hom_add GB) (hom_add GC)
+        (@hom_postcompose.{u, v, w} A opA B opB C opC k hk) :=
+    IsGroupHom_mk (fun f g => path_hom GC (fun x => hk.grouphom_op (fst f x) (fst g x)))
+end Compose
