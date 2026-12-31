@@ -934,6 +934,35 @@ sed 's/^module LeftOut$/module LeftOutAx\naxiom ax : Empty/' "$scratch/LeftOut.f
 [[ "$(run_rc extract --json "$scratch/LeftOutAx.fj" --entry LeftOutAx.left)" == 1 ]] \
   && grep -F UNSUPPORTED_EMPTY_TYPE "$scratch/run_rc.err" > /dev/null \
   || { echo "ERROR: with an axiom in the file, LeftOutAx.left must fail with UNSUPPORTED_EMPTY_TYPE:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+# A number with a proof about it. The proof's type is a recursion, so for an unknown n a program holds the number alone,
+# and for a known n it can hold a pair with a unit value. Each program here has the second form where a function or its
+# own type has the first. Two earlier versions refused some of them with IR_TYPE_MISMATCH.
+cat > "$scratch/TwoForms.fj" <<'FJ'
+module TwoForms
+def Holds (n : Nat) : U 0 := match n with | zero => Empty | succ k => Unit end
+def Tagged (n : Nat) : U 0 := Nat * (match n return (k. U 0) with | zero => Empty | succ k => Unit end)
+def Opt (n : Nat) : U 0 := Sum (Tagged n) (match n return (k. U 0) with | zero => Empty | succ k => Unit end)
+def pair : Tagged 2 := (3, tt)
+def next (x : List (Tagged 1)) : List (Tagged 2) := match x with | nil => nil | cons y ys => cons (succ (fst y), tt) (next ys) end
+def ident (n : Nat) (x : Tagged (succ n)) : Tagged (succ n) := x
+def own (x : Tagged 2) : Tagged 2 := ident 1 x
+def inside (k : Nat) : Nat := fst (ident 1 (match k with | zero => (4, tt) | succ j => (j, tt) end : Nat * Unit))
+def idents (n : Nat) (x : List (List (Tagged (succ n)))) : List (List (Tagged (succ n))) := x
+def lists (x : List (List (Nat * Unit))) : List (List (Nat * Unit)) := idents 1 x
+def ident_opt (n : Nat) (x : Opt (succ n)) : Opt (succ n) := x
+def sums (x : Sum (Nat * Unit) Unit) : Sum (Nat * Unit) Unit := ident_opt 1 x
+def twice (n : Nat) (f : Tagged (succ n) -> Tagged (succ n)) (x : Tagged (succ n)) : Tagged (succ n) := f (f x)
+def functions (k : Nat) : Nat * Unit := twice 1 ((fun x => (succ (fst x), tt)) : Nat * Unit -> Nat * Unit) (k, tt)
+def through (n : Nat) (f : Holds (succ n) -> Nat) (g : Nat -> Holds (succ n)) : Nat := f (g 0)
+def proofs (k : Nat) : Nat := through 1 ((fun u => succ k) : Unit -> Nat) ((fun n => tt) : Nat -> Unit)
+FJ
+for row in 'pair|[]|[3,null]' 'next|[[[1,null],[2,null]]]|[[2,null],[3,null]]' 'own|[[4,null]]|[4,null]' 'inside|[6]|5' \
+    'lists|[[[[1,null]],[]]]|[[[1,null]],[]]' 'sums|[{"inl":[5,null]}]|{"inl":[5,null]}' 'sums|[{"inr":null}]|{"inr":null}' \
+    'functions|[5]|[7,null]' 'proofs|[5]|6'; do
+  IFS='|' read -r entry input want <<< "$row"
+  [[ "$(run_rc extract "$scratch/TwoForms.fj" --entry "TwoForms.$entry" --run "$input")" == 0 && "$(cat "$scratch/run_rc.out")" == "$want" ]] \
+    || { echo "ERROR: TwoForms.$entry on $input must be $want:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
 # A function that takes a structure with a type in it has to be unfolded. An earlier version translated it for
 # an unknown type, and then refused the structure that it is used with.
 cat > "$scratch/Structures.fj" <<'FJ'
@@ -3013,6 +3042,27 @@ compile_native_parallel "$scratch" "${num_bins[@]}"
     fi
   done
 )
+
+echo "  -> A program can branch on the library's decision of leq (ADR-35, #648)"
+# Reads lib/.
+cat > "$scratch/LeqDec.fj" <<'FJ'
+module LeqDec
+import Foundations.Prelude
+import Foundations.Naturals
+def small (a b : Nat) : Bool := match nat_leq_dec a b with | inl _ => true | inr _ => false end
+def sub_leq (m n : Nat) : leq m n -> Nat :=
+  match m return (k. leq k n -> Nat) with
+  | zero => fun _ => n
+  | succ k => match n return (j. leq (succ k) j -> Nat) with | zero => fun q => emptyRec _ q | succ j => fun q => sub_leq k j q end
+  end
+def diff (a b : Nat) : Sum Nat Unit := match nat_leq_dec a b with | inl p => inl (sub_leq a b p) | inr _ => inr tt end
+def order (a b : Nat) : Nat * Nat := match leq_dichotomy a b with | inl _ => (a, b) | inr _ => (b, a) end
+FJ
+for row in 'small|[3,5]|true' 'small|[5,3]|false' 'diff|[3,5]|{"inl":2}' 'diff|[5,3]|{"inr":null}' 'order|[7,2]|[2,7]'; do
+  IFS='|' read -r entry input want <<< "$row"
+  got=$("$feijoa_bin" extract --root lib "$scratch/LeqDec.fj" --entry "LeqDec.$entry" --run "$input" 2>&1) || true
+  [[ "$got" == "$want" ]] || { echo "ERROR: LeqDec.$entry on $input must be $want, got $got" >&2; exit 1; }
+done
 
 echo "  -> The gcd and prime_above of examples/surface/Primes.fj, whose specifications are proved over lib/, run natively and under --run"
 # Reads lib/.

@@ -63,12 +63,6 @@ theorem hasEmptyInput_steps_le {d n : Nat} (A : Ty d n) : hasEmptyInput.steps A 
     all_goals (unfold_steps; simp only [Ty.size] at *; omega)
   each_node first | exact True.intro | (unfold_steps; simp only [Ty.size]; omega)
 
-/-- The number of nodes of a shape. -/
-def EShape.size : EShape → Nat
-  | .erased | .unit | .bool | .nat => 1
-  | .list s | .sigL s | .sigR s | .piDrop s => s.size + 1
-  | .sum s1 s2 | .sigB s1 s2 | .piKeep s1 s2 => s1.size + s2.size + 1
-
 theorem EShape.agrees_steps_le (s : EShape) : ∀ (inPart : Bool) (s' : EShape), agrees.steps inPart s s' ≤ s.size := by
   induction s <;> intro inPart s' <;> cases s' <;> unfold_steps <;> simp only [size] <;> use_bounds [] <;> both_branches
 

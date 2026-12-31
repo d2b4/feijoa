@@ -44,6 +44,11 @@ theorem LowerRes.retype_sound {S : Sig} (hSig : SigWf S)
   have hRelD : ∀ γ ρ, SubExtRel S ec γ ρ →
       ExtRelSh S (D.tsubst γ) (t.tsubst γ) (eraseShape res.ty) res.irTy (res.expr.eval ρ) := fun γ ρ hρ =>
     ExtRelSh.conv (hrD.tsubst .nil hρ.subValid) (hRel γ ρ hρ)
+  have hShapes : ∀ γ ρ, SubExtRel S ec γ ρ →
+      HasShape S (D.tsubst γ) (eraseShape res.ty) ∧ HasShape S (D.tsubst γ) (eraseShape D) := fun γ ρ hρ => by
+    have hEq := hrD.tsubst .nil hρ.subValid
+    have hwf := hEq.tyWfs hSig
+    exact ⟨(hasShape_eraseShape hSig res.ty γ hwf.1).conv hEq, hasShape_eraseShape hSig D γ hwf.2⟩
   unfold LowerRes.retype at h
   split at h
   · next hEr =>
@@ -53,33 +58,34 @@ theorem LowerRes.retype_sound {S : Sig} (hSig : SigWf S)
       rw [hEr]
       exact (hRelD γ ρ hρ).hasType
   · split at h
-    · next hU =>
-        cases h
-        refine ⟨by simp only [eraseTyOpt, hU.1, EShape.toIR], hD.sym, hExp, fun γ ρ hρ => ?_⟩
-        have ht := (hRelD γ ρ hρ).hasType
-        have hDU : HasShape S (D.tsubst γ) .unit :=
-          hU.1 ▸ hasShape_eraseShape hSig D γ ((hrD.tsubst .nil hρ.subValid).tyWfs hSig).2
-        dsimp only
-        rw [hU.1]
-        exact ⟨ht, hDU, .unit_eta (.conv ht hDU) (.tt .nil)⟩
+    · next hAg =>
+        split at h
+        · next hT =>
+            cases h
+            refine ⟨rfl, hD.sym, hExp, fun γ ρ hρ => ?_⟩
+            obtain ⟨h1, h2⟩ := hShapes γ ρ hρ
+            have hR := (ExtRelSh.agrees hSig hAg h1 h2 _ _ _).mp (hRelD γ ρ hρ)
+            cases res with
+            | mk rty rir rex =>
+                dsimp only at hT hR ⊢
+                cases hT
+                exact hR
+        · cases h
     · split at h
-      · next hAg =>
+      · cases h
+      · next T e he =>
           split at h
           · next hT =>
               cases h
-              refine ⟨rfl, hD.sym, hExp, fun γ ρ hρ => ?_⟩
-              have hEq := hrD.tsubst .nil hρ.subValid
-              have hwf := hEq.tyWfs hSig
-              have h1 := (hasShape_eraseShape hSig res.ty γ hwf.1).conv hEq
-              have h2 := hasShape_eraseShape hSig D γ hwf.2
-              have hR := (ExtRelSh.agrees hSig hAg h1 h2 _ _ _).mp (hRelD γ ρ hρ)
-              cases res with
-              | mk rty rir rex =>
-                  dsimp only at hT hR ⊢
-                  cases hT
-                  exact hR
+              refine ⟨hT.symm, hD.sym, hExp, fun γ ρ hρ => ?_⟩
+              obtain ⟨h1, h2⟩ := hShapes γ ρ hρ
+              have hR := hRelD γ ρ hρ
+              refine Recast.part_sound hSig (EShape.recast_sound hSig _) he ρ h1 h2 hR.hasType fun T0 e0 h0 => ?_
+              obtain ⟨rty, rir, rex⟩ := res
+              cases rex with
+              | erased => cases h0
+              | kept e1 => cases h0; exact hR
           · cases h
-      · cases h
 
 theorem finishLower_sound {S : Sig} (hSig : SigWf S) {fuel : Nat}
     {n : Nat} {Γ : Ctx 0 n} {irΓ : List IRTy} {ec : ECtx n Γ irΓ}

@@ -1,4 +1,5 @@
 import Feijoa.Extract.Residualize.ExtRel
+import Feijoa.Extract.Residualize.Recast
 
 namespace Feijoa.Extract
 
@@ -308,5 +309,373 @@ theorem ExtRelSh.agrees {S : Sig} (hSig : SigWf S) : ∀ {s s' : EShape}, s.agre
               have hu' := HasType.conv hu.hasType e1.sym
               exact ih2 h.2 (h2 _ hu.hasType) ((h2' _ hu').conv (e2.tsubst1 .nil hu')) _ _ _
           | _ => exact Iff.rfl
+
+/-! ## From one shape to another (`EShape.recast`) -/
+
+/-- `extRelSh_sigB_iff` with the parts of `t` itself. -/
+theorem extRelSh_sigB_iff' {S : Sig} (hSig : SigWf S) {A A1 : Ty 0 0} {A2 : Ty 0 1}
+    (hA : TyEq S [] .nil A (.sigma A1 A2)) {t : Tm 0 0} {s1 s2 : EShape} {T1 T2 : IRTy}
+    {v : (IRTy.pair T1 T2).denote} :
+    ExtRelSh S A t (.sigB s1 s2) (some (.pair T1 T2)) v ↔ HasType S [] .nil t A ∧
+      ExtRelSh S A1 (.fst t) s1 (some T1) v.1 ∧ ExtRelSh S (A2.tsubst1 (.fst t)) (.snd t) s2 (some T2) v.2 := by
+  rw [extRelSh_sigB_iff hSig hA]
+  refine and_congr_right fun ht => ?_
+  have ht' := HasType.conv ht hA
+  constructor
+  · rintro ⟨t1, t2, heq, h1, h2⟩
+    obtain ⟨hA1, hA2⟩ := tyWf_inv_sigma (hA.tyWfs hSig).2
+    have hf := (TmEq.fst_cong heq).trans (.sigma_fst_beta hA1 hA2 h1.hasType h2.hasType)
+    have hf' := TmEq.sigma_fst_beta hA1 hA2 h1.hasType h2.hasType
+    have hB := TyEq.tsubst1_cong .nil hA2 (.fst ht') hf
+    refine ⟨.expand hSig (.fst ht') hf h1, .expand hSig (.snd ht') ?_ (h2.conv hB.sym)⟩
+    exact (TmEq.snd_cong heq).trans (.conv (.sigma_snd_beta hA1 hA2 h1.hasType h2.hasType) hB.sym)
+  · rintro ⟨h1, h2⟩
+    obtain ⟨hA1, hA2⟩ := tyWf_inv_sigma (hA.tyWfs hSig).2
+    have hp : HasType S [] .nil (.pair (.fst t) (.snd t)) (.sigma A1 A2) := .pair hA1 hA2 (.fst ht') (.snd ht')
+    refine ⟨.fst t, .snd t, .sigma_eta ht' hp ?_ ?_, h1, h2⟩
+    · exact (TmEq.sigma_fst_beta hA1 hA2 (.fst ht') (.snd ht')).sym
+    · exact (TmEq.sigma_snd_beta hA1 hA2 (.fst ht') (.snd ht')).sym
+
+theorem hasShape_sigParts {S : Sig} {A : Ty 0 0} {s s1 s2 : EShape} (hp : s.sigParts = some (s1, s2))
+    (h : HasShape S A s) : ∃ A1 A2, TyEq S [] .nil A (.sigma A1 A2) ∧ HasShape S A1 s1 ∧
+      ∀ u, HasType S [] .nil u A1 → HasShape S (A2.tsubst1 u) s2 := by
+  cases s <;> simp only [EShape.sigParts, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hp
+  · obtain ⟨rfl, rfl⟩ := hp; obtain ⟨A1, A2, hA, h1⟩ := h; exact ⟨A1, A2, hA, h1, fun _ _ => trivial⟩
+  · obtain ⟨rfl, rfl⟩ := hp; obtain ⟨A1, A2, hA, h2⟩ := h; exact ⟨A1, A2, hA, trivial, h2⟩
+  · obtain ⟨rfl, rfl⟩ := hp; exact h
+
+/-- A term of a type of which programs keep only unit values has the value that `EShape.unitValue` gives. -/
+theorem EShape.unitValue_sound {S : Sig} (hSig : SigWf S) : ∀ {s : EShape} {Γ : List IRTy} {T : IRTy} {e : IRExpr Γ T},
+    s.unitValue Γ = some ⟨T, e⟩ → ∀ {A : Ty 0 0} {t : Tm 0 0}, HasShape S A s → HasType S [] .nil t A →
+      ∀ ρ, ExtRelSh S A t s (some T) (e.eval ρ) := by
+  intro s
+  induction s with
+  | unit =>
+      intro Γ T e h A t hA ht ρ
+      simp only [unitValue, Option.some.injEq, Sigma.mk.injEq] at h
+      obtain ⟨rfl, h⟩ := h; cases h
+      exact ⟨ht, hA, .unit_eta (.conv ht hA) (.tt .nil)⟩
+  | erased | bool | nat | sum _ _ | list _ => intro _ _ _ h; simp [unitValue] at h
+  | sigL s ih =>
+      rintro Γ T e h A t ⟨A1, A2, hA, h1⟩ ht ρ
+      rw [extRelSh_sigL_iff hSig hA]
+      exact ⟨ht, ih h h1 (.fst (.conv ht hA)) ρ⟩
+  | sigR s ih =>
+      rintro Γ T e h A t ⟨A1, A2, hA, h2⟩ ht ρ
+      rw [extRelSh_sigR_iff hSig hA]
+      exact ⟨ht, ih h (h2 _ (.fst (.conv ht hA))) (.snd (.conv ht hA)) ρ⟩
+  | sigB s1 s2 ih1 ih2 =>
+      rintro Γ T e h A t ⟨A1, A2, hA, h1, h2⟩ ht ρ
+      simp only [unitValue] at h
+      split at h
+      · next T1 e1 T2 e2 he1 he2 =>
+          simp only [Option.some.injEq, Sigma.mk.injEq] at h
+          obtain ⟨rfl, h⟩ := h; cases h
+          rw [extRelSh_sigB_iff' hSig hA]
+          exact ⟨ht, ih1 he1 h1 (.fst (.conv ht hA)) ρ, ih2 he2 (h2 _ (.fst (.conv ht hA))) (.snd (.conv ht hA)) ρ⟩
+      · cases h
+  | piDrop s ih =>
+      rintro Γ T e h A t ⟨A1, A2, hA, h2⟩ ht ρ
+      rw [extRelSh_piDrop_iff hSig hA]
+      exact ⟨ht, fun u hu => ih h (h2 u hu) (.app (.conv ht hA) hu) ρ⟩
+  | piKeep s1 s2 ih1 ih2 =>
+      rintro Γ T e h A t ⟨A1, A2, hA, h1, h2⟩ ht ρ
+      simp only [unitValue] at h
+      split at h
+      · cases h
+      · next T1 hT1 =>
+          split at h
+          · next T2 e2 he2 =>
+              simp only [Option.some.injEq, Sigma.mk.injEq] at h
+              obtain ⟨rfl, h⟩ := h; cases h
+              rw [extRelSh_piKeep_iff hSig hA]
+              exact ⟨ht, fun u x hu => ih2 he2 (h2 u hu.hasType) (.app (.conv ht hA) hu.hasType) (x, ρ)⟩
+          · cases h
+
+theorem SomeExpr.at_eq {Γ : List IRTy} {T : IRTy} {s : SomeExpr Γ} {e : IRExpr Γ T} (h : s.at T = some e) :
+    s = ⟨T, e⟩ := by
+  obtain ⟨T', e'⟩ := s
+  simp only [SomeExpr.at] at h
+  split at h
+  · next hT _ => cases hT; cases h; rfl
+  · cases h
+
+theorem fstOf_sound {S : Sig} (hSig : SigWf S) {A A1 : Ty 0 0} {A2 : Ty 0 1} (hA : TyEq S [] .nil A (.sigma A1 A2))
+    {s s1 s2 : EShape} (hp : s.sigParts = some (s1, s2)) {Γ : List IRTy} {T T1 : IRTy} {e : IRExpr Γ T}
+    {e1 : IRExpr Γ T1} (h : s.fstOf ⟨T, e⟩ = some ⟨T1, e1⟩) (ρ : EnvIR Γ) {t : Tm 0 0}
+    (hv : ExtRelSh S A t s (some T) (e.eval ρ)) : ExtRelSh S A1 (.fst t) s1 (some T1) (e1.eval ρ) := by
+  cases s <;> simp only [EShape.sigParts, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hp
+  · obtain ⟨rfl, rfl⟩ := hp; cases h; exact ((extRelSh_sigL_iff hSig hA).mp hv).2
+  · cases h
+  · obtain ⟨rfl, rfl⟩ := hp
+    cases T <;> first
+      | (cases h; exact ((extRelSh_sigB_iff' hSig hA).mp hv).2.1)
+      | cases h
+
+theorem sndOf_sound {S : Sig} (hSig : SigWf S) {A A1 : Ty 0 0} {A2 : Ty 0 1} (hA : TyEq S [] .nil A (.sigma A1 A2))
+    {s s1 s2 : EShape} (hp : s.sigParts = some (s1, s2)) {Γ : List IRTy} {T T2 : IRTy} {e : IRExpr Γ T}
+    {e2 : IRExpr Γ T2} (h : s.sndOf ⟨T, e⟩ = some ⟨T2, e2⟩) (ρ : EnvIR Γ) {t : Tm 0 0}
+    (hv : ExtRelSh S A t s (some T) (e.eval ρ)) :
+    ExtRelSh S (A2.tsubst1 (.fst t)) (.snd t) s2 (some T2) (e2.eval ρ) := by
+  cases s <;> simp only [EShape.sigParts, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hp
+  · cases h
+  · obtain ⟨rfl, rfl⟩ := hp; cases h; exact ((extRelSh_sigR_iff hSig hA).mp hv).2
+  · obtain ⟨rfl, rfl⟩ := hp
+    cases T <;> first
+      | (cases h; exact ((extRelSh_sigB_iff' hSig hA).mp hv).2.2)
+      | cases h
+
+/-- The relation between the values of the two shapes, for a `Recast`. -/
+def Recast.Sound (S : Sig) (r : Recast) : Prop :=
+  ∀ {s s' : EShape} {T : IRTy} {Γ : List IRTy} {T' : IRTy} {c : IRExpr (T :: Γ) T'}, r s s' T Γ = some ⟨T', c⟩ →
+    ∀ {A : Ty 0 0} {t : Tm 0 0} {v : T.denote} (ρ : EnvIR Γ), HasShape S A s → HasShape S A s' →
+      ExtRelSh S A t s (some T) v → ExtRelSh S A t s' (some T') (c.eval (v, ρ))
+
+namespace Recast
+
+variable {S : Sig} (hSig : SigWf S) {r : Recast} (hr : r.Sound S)
+
+include hSig hr
+
+theorem part_sound {s s' : EShape} {Γ : List IRTy} {e : Option (SomeExpr Γ)} {T' : IRTy} {c : IRExpr Γ T'}
+    (h : r.part s s' e = some ⟨T', c⟩) {A : Ty 0 0} {t : Tm 0 0} (ρ : EnvIR Γ) (hs : HasShape S A s)
+    (hs' : HasShape S A s') (ht : HasType S [] .nil t A)
+    (he : ∀ T e0, e = some ⟨T, e0⟩ → ExtRelSh S A t s (some T) (e0.eval ρ)) :
+    ExtRelSh S A t s' (some T') (c.eval ρ) := by
+  unfold part at h
+  split at h
+  · exact EShape.unitValue_sound hSig h hs' ht ρ
+  · cases h
+  · next T e0 _ =>
+      split at h
+      · cases h
+      · next hr' =>
+          simp only [Option.some.injEq, Sigma.mk.injEq] at h
+          obtain ⟨rfl, h⟩ := h; cases h
+          exact hr hr' ρ hs hs' (he _ _ rfl)
+
+theorem item_sound {s s' : EShape} {T : IRTy} {Γ : List IRTy} {c : IRExpr (T :: Γ) (itemTy s')}
+    (h : r.item s s' T Γ = some c) {A : Ty 0 0} {t : Tm 0 0} {v : T.denote} (ρ : EnvIR Γ) (hs : HasShape S A s)
+    (hs' : HasShape S A s') (hv : PartRel S A t s T v) : PartRel S A t s' (itemTy s') (c.eval (v, ρ)) := by
+  have ht : HasType S [] .nil t A := by
+    unfold PartRel at hv
+    split at hv
+    · exact hv.2
+    · obtain ⟨rfl, hv⟩ := hv; exact hv.hasType
+  unfold item at h
+  split at h
+  · next h0 => simp only [PartRel, h0]; exact ⟨by simp only [itemTy, h0, Option.getD_none], ht⟩
+  · next T0 h0 =>
+      suffices hR : ExtRelSh S A t s' (some (itemTy s')) (c.eval (v, ρ)) by
+        have hT : T0 = itemTy s' := by simp only [itemTy, h0, Option.getD_some]
+        simp only [PartRel, h0]
+        subst hT
+        exact ⟨rfl, hR⟩
+      split at h
+      · split at h
+        · cases h
+        · next e he =>
+            have := SomeExpr.at_eq h
+            subst this
+            exact EShape.unitValue_sound hSig he hs' ht (v, ρ)
+      · next Ts hTs =>
+          split at h
+          · cases h
+          · next e he =>
+              have := SomeExpr.at_eq h
+              subst this
+              simp only [PartRel, hTs] at hv
+              obtain ⟨rfl, hv⟩ := hv
+              exact hr he ρ hs hs' hv
+
+theorem sum_sound {s1 s2 s' : EShape} {T : IRTy} {Γ : List IRTy} {T' : IRTy} {c : IRExpr (T :: Γ) T'}
+    (h : r.sum s1 s2 s' T Γ = some ⟨T', c⟩) {A : Ty 0 0} {t : Tm 0 0} {v : T.denote} (ρ : EnvIR Γ)
+    (hs : HasShape S A (.sum s1 s2)) (hs' : HasShape S A s') (hv : ExtRelSh S A t (.sum s1 s2) (some T) v) :
+    ExtRelSh S A t s' (some T') (c.eval (v, ρ)) := by
+  unfold sum at h
+  split at h
+  · split at h
+    · next c1 c2 h1 h2 =>
+        cases h
+        obtain ⟨A1, A2, hA, hA1, hA2⟩ := hs
+        obtain ⟨B1, B2, hB, hB1, hB2⟩ := hs'
+        obtain ⟨e1, e2⟩ := (hB.sym.trans hA).sum_inj hSig
+        rw [extRelSh_sum_iff hSig hA] at hv ⊢
+        refine ⟨hv.1, ?_⟩
+        obtain ⟨_, hv⟩ := hv
+        cases v with
+        | inl v =>
+            obtain ⟨u, hu, hv⟩ := hv
+            exact ⟨u, hu, item_sound hSig hr h1 (_, ρ) hA1 (hB1.conv e1) hv⟩
+        | inr v =>
+            obtain ⟨u, hu, hv⟩ := hv
+            exact ⟨u, hu, item_sound hSig hr h2 (_, ρ) hA2 (hB2.conv e2) hv⟩
+    · cases h
+  · cases h
+
+theorem list_sound {s1 s' : EShape} {T : IRTy} {Γ : List IRTy} {T' : IRTy} {c : IRExpr (T :: Γ) T'}
+    (h : r.list s1 s' T Γ = some ⟨T', c⟩) {A : Ty 0 0} {t : Tm 0 0} {v : T.denote} (ρ : EnvIR Γ)
+    (hs : HasShape S A (.list s1)) (hs' : HasShape S A s') (hv : ExtRelSh S A t (.list s1) (some T) v) :
+    ExtRelSh S A t s' (some T') (c.eval (v, ρ)) := by
+  unfold list at h
+  split at h
+  · split at h
+    · next c1 h1 =>
+        cases h
+        obtain ⟨A1, hA, hA1⟩ := hs
+        obtain ⟨B1, hB, hB1⟩ := hs'
+        have e1 := (hB.sym.trans hA).list_inj
+        rw [extRelSh_list_iff hA] at hv ⊢
+        refine ⟨hv.1, ?_⟩
+        obtain ⟨_, hv⟩ := hv
+        simp only [IRExpr.eval, EnvIR.get]
+        generalize v = v0 at hv ⊢
+        suffices hL : ∀ (xs : List _) (t : Tm 0 0),
+            ExtRelList S A1 (fun h x => PartRel S A1 h s1 _ x) t xs → ExtRelList S A1 (fun h x => PartRel S A1 h _ _ x) t
+              (listFoldHost [] (fun h tl ih => c1.eval (h, ih, tl, h, v0, ρ) :: ih) xs) from hL _ _ hv
+        intro xs
+        induction xs with
+        | nil => intro t h; exact h
+        | cons x xs ih =>
+            rintro t ⟨h, tl, heq, hx, hxs⟩
+            rw [listFoldHost_cons]
+            exact ⟨h, tl, heq, item_sound hSig hr h1 (_, _, _, _, ρ) hA1 (hB1.conv e1) hx, ih tl hxs⟩
+    · cases h
+  · cases h
+
+theorem sigma_sound {s s' : EShape} {T : IRTy} {Γ : List IRTy} {T' : IRTy} {c : IRExpr (T :: Γ) T'}
+    (h : r.sigma s s' T Γ = some ⟨T', c⟩) {A : Ty 0 0} {t : Tm 0 0} {v : T.denote} (ρ : EnvIR Γ)
+    (hs : HasShape S A s) (hs' : HasShape S A s') (hv : ExtRelSh S A t s (some T) v) :
+    ExtRelSh S A t s' (some T') (c.eval (v, ρ)) := by
+  unfold sigma at h
+  split at h
+  · next s1 s2 s1' s2' hp hp' =>
+      obtain ⟨A1, A2, hA, hA1, hA2⟩ := hasShape_sigParts hp hs
+      obtain ⟨B1, B2, hB, hB1, hB2⟩ := hasShape_sigParts hp' hs'
+      obtain ⟨e1, e2⟩ := (hB.sym.trans hA).sigma_inj hSig
+      have ht := hv.hasType
+      have ht1 : HasType S [] .nil (.fst t) A1 := .fst (.conv ht hA)
+      have ht2 : HasType S [] .nil (.snd t) (A2.tsubst1 (.fst t)) := .snd (.conv ht hA)
+      have h1 : ∀ T1 e1, r.part s1 s1' (s.fstOf ⟨T, .var .here⟩) = some ⟨T1, e1⟩ →
+          ExtRelSh S A1 (.fst t) s1' (some T1) (e1.eval (v, ρ)) := fun T1 e he => by
+        refine part_sound hSig hr he (v, ρ) hA1 (hB1.conv e1) ht1 fun T0 e0 h0 => ?_
+        exact fstOf_sound hSig hA hp h0 (v, ρ) hv
+      have h2 : ∀ T1 e1, r.part s2 s2' (s.sndOf ⟨T, .var .here⟩) = some ⟨T1, e1⟩ →
+          ExtRelSh S (A2.tsubst1 (.fst t)) (.snd t) s2' (some T1) (e1.eval (v, ρ)) := fun T1 e he => by
+        have hf' := HasType.conv ht1 e1.sym
+        refine part_sound hSig hr he (v, ρ) (hA2 _ ht1) ((hB2 _ hf').conv (e2.tsubst1 .nil hf')) ht2 fun T0 e0 h0 => ?_
+        exact sndOf_sound hSig hA hp h0 (v, ρ) hv
+      generalize r.part s1 s1' (s.fstOf ⟨T, .var .here⟩) = o1 at h h1
+      generalize r.part s2 s2' (s.sndOf ⟨T, .var .here⟩) = o2 at h h2
+      cases s' <;> simp only [EShape.sigParts, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at hp'
+      · obtain ⟨rfl, rfl⟩ := hp'
+        rw [extRelSh_sigL_iff hSig hA]
+        exact ⟨ht, h1 _ _ h⟩
+      · obtain ⟨rfl, rfl⟩ := hp'
+        rw [extRelSh_sigR_iff hSig hA]
+        exact ⟨ht, h2 _ _ h⟩
+      · obtain ⟨rfl, rfl⟩ := hp'
+        cases o1 with
+        | none => cases h
+        | some o1 =>
+            cases o2 with
+            | none => cases h
+            | some o2 =>
+                cases h
+                rw [extRelSh_sigB_iff' hSig hA]
+                exact ⟨ht, h1 _ _ rfl, h2 _ _ rfl⟩
+  · cases h
+
+/-- What a function of the shape `s` says, with `arg` as in `Recast.pi`. -/
+theorem pi_sound {arg : Option EShape} {s s2 s' : EShape} {T : IRTy} {Γ : List IRTy} {T' : IRTy}
+    {c : IRExpr (T :: Γ) T'} (hs0 : s = match arg with | none => .piDrop s2 | some s1 => .piKeep s1 s2)
+    (h : r.pi arg s2 s' T Γ = some ⟨T', c⟩) {A : Ty 0 0} {t : Tm 0 0} {v : T.denote} (ρ : EnvIR Γ)
+    (hs : HasShape S A s) (hs' : HasShape S A s') (hv : ExtRelSh S A t s (some T) v) :
+    ExtRelSh S A t s' (some T') (c.eval (v, ρ)) := by
+  have ht := hv.hasType
+  obtain ⟨A1, A2, hA, hA1, hA2⟩ : ∃ A1 A2, TyEq S [] .nil A (.pi A1 A2) ∧ (∀ s1, arg = some s1 → HasShape S A1 s1) ∧
+      ∀ u, HasType S [] .nil u A1 → HasShape S (A2.tsubst1 u) s2 := by
+    subst hs0
+    cases arg with
+    | none => obtain ⟨A1, A2, hA, h2⟩ := hs; exact ⟨A1, A2, hA, (fun _ h => nomatch h), h2⟩
+    | some s1 => obtain ⟨A1, A2, hA, h1, h2⟩ := hs; exact ⟨A1, A2, hA, (fun _ h => by cases h; exact h1), h2⟩
+  -- the function at an argument
+  have hcall : ∀ {Δ : List IRTy} {f : IRExpr Δ T} {ρ' : EnvIR Δ} {g : EShape → Option (SomeExpr Δ)} {w : Tm 0 0},
+      f.eval ρ' = v → HasType S [] .nil w A1 →
+      (∀ s1, arg = some s1 → ∀ T1 e1, g s1 = some ⟨T1, e1⟩ → ExtRelSh S A1 w s1 (some T1) (e1.eval ρ')) →
+      ∀ T2 e2, call arg ⟨T, f⟩ g = some ⟨T2, e2⟩ → ExtRelSh S (A2.tsubst1 w) (.app t w) s2 (some T2) (e2.eval ρ') := by
+    intro Δ f ρ' g w hf hw hg T2 e2 he
+    subst hs0
+    cases arg with
+    | none =>
+        cases he
+        rw [extRelSh_piDrop_iff hSig hA] at hv
+        rw [hf]
+        exact hv.2 w hw
+    | some s1 =>
+        simp only [call] at he
+        split at he
+        · cases he
+        · next u hu =>
+            cases T with
+            | arr T1 T2' =>
+                simp only [appOf] at he
+                split at he
+                · next u' hu' =>
+                    cases he
+                    have := SomeExpr.at_eq hu'
+                    subst this
+                    rw [extRelSh_piKeep_iff hSig hA] at hv
+                    simp only [IRExpr.eval, hf]
+                    exact hv.2 w _ (hg s1 rfl _ _ hu)
+                · cases he
+            | _ => cases he
+  unfold pi at h
+  split at h
+  · next s2' _ =>
+      obtain ⟨B1, B2, hB, hB2⟩ := hs'
+      obtain ⟨e1, e2⟩ := (hB.sym.trans hA).pi_inj hSig
+      rw [extRelSh_piDrop_iff hSig hA]
+      refine ⟨ht, fun u hu => ?_⟩
+      have hu' := HasType.conv hu e1.sym
+      refine part_sound hSig hr h (v, ρ) (hA2 u hu) ((hB2 _ hu').conv (e2.tsubst1 .nil hu')) (.app (.conv ht hA) hu) ?_
+      exact hcall rfl hu fun s1 hs1 _ _ he => EShape.unitValue_sound hSig he (hA1 s1 hs1) hu _
+  · next s1' s2' _ =>
+      obtain ⟨B1, B2, hB, hB1, hB2⟩ := hs'
+      obtain ⟨e1, e2⟩ := (hB.sym.trans hA).pi_inj hSig
+      split at h
+      · cases h
+      · split at h
+        · next T2' c' hc =>
+            cases h
+            rw [extRelSh_piKeep_iff hSig hA]
+            refine ⟨ht, fun u x hux => ?_⟩
+            have hu := hux.hasType
+            have hu' := HasType.conv hu e1.sym
+            refine part_sound hSig hr hc (x, v, ρ) (hA2 u hu) ((hB2 _ hu').conv (e2.tsubst1 .nil hu'))
+              (.app (.conv ht hA) hu) ?_
+            exact hcall rfl hu fun s1 hs1 _ _ he => hr he (v, ρ) (hB1.conv e1) (hA1 s1 hs1) hux
+        · cases h
+  · cases h
+
+end Recast
+
+/-- `EShape.recast` keeps the meaning: a term that has the value before has the new value after. -/
+theorem EShape.recast_sound {S : Sig} (hSig : SigWf S) : ∀ fuel, (EShape.recast fuel).Sound S
+  | 0 => fun h => nomatch h
+  | fuel + 1 => by
+      have ih : (EShape.recast fuel).Sound S := EShape.recast_sound hSig fuel
+      intro h A t v ρ hs hs' hv
+      unfold EShape.recast at h
+      split at h
+      · next hag =>
+          cases h
+          exact (ExtRelSh.agrees hSig hag hs hs' _ _ _).mp hv
+      · split at h
+        · exact Recast.sum_sound hSig ih h ρ hs hs' hv
+        · exact Recast.list_sound hSig ih h ρ hs hs' hv
+        · exact Recast.pi_sound hSig ih rfl h ρ hs hs' hv
+        · exact Recast.pi_sound hSig ih rfl h ρ hs hs' hv
+        · exact Recast.sigma_sound hSig ih h ρ hs hs' hv
 
 end Feijoa.Extract

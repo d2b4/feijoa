@@ -136,27 +136,27 @@ def holdsType {d n : Nat} : Ty d n → Bool
   | .list A => holdsType A
   | _ => false
 
-def extNormTyAux : Nat → Sig → {d n : Nat} → Ctx d n → Ty d n → Option (Ty d n)
+def extNormTyAux (stop : {d n : Nat} → Ty d n → Bool) : Nat → Sig → {d n : Nat} → Ctx d n → Ty d n → Option (Ty d n)
   | 0, _, _, _, _, _ => none
   | fuel + 1, S, _, _, Γ, A =>
-      if isShaped A then some A
+      if stop A then some A
       else
         (extWhnfTy (fuel + 1) S Γ A).bind fun A' =>
           match A' with
           | .sum A1 A2 => do
-              let B1 ← extNormTyAux fuel S Γ A1
-              let B2 ← extNormTyAux fuel S Γ A2
+              let B1 ← extNormTyAux stop fuel S Γ A1
+              let B2 ← extNormTyAux stop fuel S Γ A2
               some (.sum B1 B2)
           | .pi A1 A2 => do
-              let B1 ← extNormTyAux fuel S Γ A1
-              let B2 ← extNormTyAux fuel S (.snoc Γ A1) A2
+              let B1 ← extNormTyAux stop fuel S Γ A1
+              let B2 ← extNormTyAux stop fuel S (.snoc Γ A1) A2
               some (.pi B1 B2)
           | .sigma A1 A2 => do
-              let B1 ← extNormTyAux fuel S Γ A1
-              let B2 ← extNormTyAux fuel S (.snoc Γ A1) A2
+              let B1 ← extNormTyAux stop fuel S Γ A1
+              let B2 ← extNormTyAux stop fuel S (.snoc Γ A1) A2
               some (.sigma B1 B2)
           | .list A1 => do
-              let B1 ← extNormTyAux fuel S Γ A1
+              let B1 ← extNormTyAux stop fuel S Γ A1
               some (.list B1)
           | _ => some A'
 
@@ -164,6 +164,11 @@ def extNormTyAux : Nat → Sig → {d n : Nat} → Ctx d n → Ty d n → Option
     path, identity or `Glue` type stays as it is. A type that already has the shape that erasure
     needs (`isShaped`) is not evaluated. -/
 def extNormTy (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) (A : Ty d n) : Option (Ty d n) :=
-  if isShaped A then some A else extNormTyAux fuel S Γ A
+  if isShaped A then some A else extNormTyAux isShaped fuel S Γ A
+
+/-- Evaluate the type of an entry. Callers must be able to read it, so a recursion in it is evaluated too: `Tagged 2`
+    may be `Nat * Unit`, whose second part a caller writes as `null`. -/
+def extEntryTy (fuel : Nat) (S : Sig) (A : Ty 0 0) : Option (Ty 0 0) :=
+  if A.isF2Skeleton then some A else extNormTyAux Ty.isF2Skeleton fuel S .nil A
 
 end Feijoa.Extract

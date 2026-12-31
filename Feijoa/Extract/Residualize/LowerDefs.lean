@@ -1,4 +1,5 @@
 import Feijoa.Extract.Residualize.PartOfCall
+import Feijoa.Extract.Residualize.Recast
 
 namespace Feijoa.Extract
 
@@ -29,16 +30,25 @@ def dflt {Γ : List IRTy} : (T : IRTy) → IRExpr Γ T
   | .arr _ B => .lam (dflt B)
   | .list _ => .nil
 
-/-- The result at the type `D`, which is equal to its own type but may be written in another way. -/
+/-- The expression of a result, with its type. It is `none` if programs leave the result out. -/
+def LowerRes.someExpr {n : Nat} {irΓ : List IRTy} (res : LowerRes n irΓ) : Option (SomeExpr irΓ) :=
+  match res with
+  | ⟨_, _, .erased⟩ => none
+  | ⟨_, some T, .kept e⟩ => some ⟨T, e⟩
+
+/-- The result at the type `D`, which is equal to its own type but may be written in another way. If the two ways give the
+    values other forms in a program, `EShape.recast` converts them. -/
 def LowerRes.retype {n : Nat} {irΓ : List IRTy} (D : Ty 0 n) (res : LowerRes n irΓ) :
     Except ExtractErr (LowerRes n irΓ) :=
   if eraseShape D = .erased then .ok { ty := D, irTy := none, expr := .erased }
-  else if eraseShape D = .unit ∧ eraseShape res.ty = .erased then
-    .ok { ty := D, irTy := some .unit, expr := .kept .unitLit }
   else if (eraseShape res.ty).agrees false (eraseShape D) then
     if h : res.irTy = eraseTyOpt D then .ok { ty := D, irTy := eraseTyOpt D, expr := castOptIR h res.expr }
     else .error .irTypeMismatch
-  else .error .irTypeMismatch
+  else
+    match (EShape.recast (eraseShape res.ty).size).part (eraseShape res.ty) (eraseShape D) res.someExpr with
+    | none => .error .irTypeMismatch
+    | some ⟨T, e⟩ =>
+        if eraseTyOpt D = some T then .ok { ty := D, irTy := some T, expr := .kept e } else .error .irTypeMismatch
 
 /-- Finish a result: at the expected type, or else at its own type, evaluated. The type can need evaluation when a
     function gets its argument: a proof of `leq n m` is left out, and one of `leq 0 m` is a unit value. -/

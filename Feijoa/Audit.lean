@@ -2,6 +2,7 @@ import Feijoa
 import Feijoa.Cost.Size
 import Feijoa.Cost.FailedTerms
 import Feijoa.Cost.LeftOut
+import Feijoa.Cost.Recast
 import Feijoa.Cost.Steps
 import Feijoa.Cost.ElabLet
 import Feijoa.Syntax.FastSubst.Shape
@@ -1079,6 +1080,11 @@ example : ∀ (s : Feijoa.Extract.EShape) (inPart : Bool) (s' : Feijoa.Extract.E
 example : ∀ (T : Feijoa.Extract.IRTy) {Γ : List Feijoa.Extract.IRTy}, Feijoa.Extract.dflt.steps (Γ := Γ) T ≤ T.size :=
   @Feijoa.Extract.dflt_steps_le
 
+example : ∀ (s s' : Feijoa.Extract.EShape) {T : Feijoa.Extract.IRTy}, s.toIR = some T →
+    ∀ (Γ : List Feijoa.Extract.IRTy),
+      Feijoa.Extract.EShape.recast.steps s.size s s' T Γ ≤ (65 * s.size + 1) * (s.size + s'.size) :=
+  @Feijoa.Extract.EShape.recast_steps_le
+
 end
 
 -- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
@@ -1381,6 +1387,7 @@ example :
 #print axioms Feijoa.Extract.hasEmptyInput_steps_le
 #print axioms Feijoa.Extract.EShape.agrees_steps_le
 #print axioms Feijoa.Extract.dflt_steps_le
+#print axioms Feijoa.Extract.EShape.recast_steps_le
 #print axioms Feijoa.Frontend.Surface.zonk_ok_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked
@@ -3112,6 +3119,25 @@ example :
     ∀ n : Nat, Feijoa.Extract.encodeNatChars n = Feijoa.Extract.encodeNatAux (n + 1) n [] :=
   Feijoa.Extract.encodeNatChars_eq
 
+/-- A value keeps its meaning when it is converted to the form that another way to write its type gives. -/
+example : ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+    ∀ (fuel : Nat) {s s' : Feijoa.Extract.EShape} {T : Feijoa.Extract.IRTy} {Γ : List Feijoa.Extract.IRTy}
+      {T' : Feijoa.Extract.IRTy} {c : Feijoa.Extract.IRExpr (T :: Γ) T'},
+      Feijoa.Extract.EShape.recast fuel s s' T Γ = some ⟨T', c⟩ →
+        ∀ {A : Feijoa.Syntax.Ty 0 0} {t : Feijoa.Syntax.Tm 0 0} {v : T.denote} (ρ : Feijoa.Extract.EnvIR Γ),
+          Feijoa.Extract.HasShape S A s → Feijoa.Extract.HasShape S A s' →
+            Feijoa.Extract.ExtRelSh S A t s (some T) v → Feijoa.Extract.ExtRelSh S A t s' (some T') (c.eval (v, ρ)) :=
+  @Feijoa.Extract.EShape.recast_sound
+
+/-- The conversion is found for two forms that keep the same data. -/
+example : ∀ {n : Nat} {irΓ : List Feijoa.Extract.IRTy} {D : Feijoa.Syntax.Ty 0 n} {res : Feijoa.Extract.LowerRes n irΓ},
+    res.irTy = Feijoa.Extract.eraseTyOpt res.ty →
+      Feijoa.Extract.EShape.Like (Feijoa.Extract.eraseShape res.ty) (Feijoa.Extract.eraseShape D) →
+        ∃ out, res.retype D = .ok out :=
+  @Feijoa.Extract.LowerRes.retype_total
+
+#print axioms Feijoa.Extract.EShape.recast_sound
+#print axioms Feijoa.Extract.LowerRes.retype_total
 #print axioms Feijoa.Extract.extractToIRWith_sound_erased
 #print axioms Feijoa.Extract.extractToIR_sound_erased
 #print axioms Feijoa.Extract.extractWith_sound

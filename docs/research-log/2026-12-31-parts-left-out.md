@@ -26,12 +26,24 @@ Now a function on types is unfolded first, except a recursion on an unknown numb
 
 My comparison of the library's programs had not shown this, because it left out definitions whose files take over 0.6 s to check. The comparison below includes them.
 
+## One value in two forms
+
+The review of [#696](https://github.com/d2b4/feijoa/pull/696) found working programs that this step refused. The example here is `Tagged n := Nat * P n`, where `P n` is `Empty` for 0 and `Unit` otherwise:
+
+- **A type that is evaluated holds more.** For an unknown `n` a program keeps the number of a `Tagged n` and leaves the proof out. `Tagged 2` evaluates to `Nat * Unit`, whose elements are pairs.
+- **The type of an entry was no longer evaluated,** because the new rules can read `Tagged 2` as it stands. `x : Tagged 2 := (3, tt)` stopped with `LIVE_CUBICAL_OP`. Now the type of an entry is evaluated until every part is plain data, as before this step (`extEntryTy`).
+- **The two forms met inside a program,** which I found by trying more programs of this kind. In `ident 1 (k, tt)`, with `ident n` a function on `Tagged (succ n)`, the function takes a number and the argument is a pair. That stopped with `EXTRACT_IR_TYPE_MISMATCH`. The same happened to lists and sums of such pairs.
+
+So the extractor now converts one form to the other ([design](../design/extraction.md#one-type-in-two-forms)). Two theorems rule this kind of defect out: `EShape.recast_sound` says that the value keeps its meaning, and `LowerRes.retype_total` says that the conversion is found whenever both forms keep the same data. The test has 8 such programs (`TwoForms`).
+
+`nat_leq_dec`, the library's decision of `leq`, is also a value with a proof that is left out, so programs can branch on it now ([#648](https://github.com/d2b4/feijoa/issues/648)). It compares 100,000 with 100,001 in 0.1 s, imports included.
+
 ## The library
 
-- **All programs:** I gave 2,232 definitions of `lib/` and `examples/` to the extractor before and after the change. 175 more were left out, because their files take over 5 s to check, and so were 62 files that take over 20 s, most of them about the reals.
-  - 306 give exactly the same program, and 1,910 are refused by both.
+- **All programs:** I gave 2,247 definitions of `lib/` and `examples/` to the extractor before and after the change. 334 more were left out, because their files take over 5 s to check, and so were 73 files that take over 20 s, most of them about the reals.
+  - 306 give exactly the same program, and 1,925 are refused by both.
   - Seven in `Surface.ExtractNumbers`, which add fractions, give another and mostly smaller program, with equal values on the inputs that fit.
-  - No definition takes over twice as long to extract as before, plus 0.5 s.
+  - No definition takes over twice as long to extract as before, plus 0.5 s. The comparison ran next to other work and reported three, which take the same time as before when they run alone.
   - Eight are accepted now: `factorial_three_divides_six`, `nat_divides_factorial_mul_factorial_add` and `nat_divides_factorial_sum` in `Combinatorics.Factorial`, `nat_bezout` and `nat_divides_l_lcm` in `Combinatorics.NatBezoutLcm`, and `divides_l_nat_gcd_r`, `nat_divides_l_gcd` and `nat_divides_l_gcd_l` in `Combinatorics.NatGcd`.
   - One is refused now: `Surface.Hedberg.decEmpty`, whose two inputs have type `Empty`. Nobody can call it.
 - **A proof that is now a useful program:** `nat_bezout n m` gives coefficients of Bézout's identity. The time without the 0.33 s that it takes to check the files:
