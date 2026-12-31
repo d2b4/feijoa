@@ -74,13 +74,13 @@ theorem solve_iff (hq : q ∈ U) (hn : m q < n) : (solve next cost n q {}).1 = t
 
 Here `U` is any set of questions that contains the first one and is closed under `next`, `cost q` is what it takes to list the ways of `q` and go through them, and `m` is a measure that gets smaller from each question to those it leads to. The first theorem says that every question is paid for once, and the second that yes and no are both right. The measure is needed. Two reviewers of an earlier version found that a "no" can be wrong if it is remembered while the question is still open, or because the fuel ran out. So a table comes with three proofs: the measure, a polynomial bound on the length of `U`, and one on `cost`.
 
-**Second: write down a choice that multiplies the questions.** If a choice changes every question after it, `n` such choices make up to `2 ^ n` different questions, and no table helps. In the matcher and in the kernel, an untrusted part has already chosen. It leaves a mark, and the checked part skips the ways that do not fit the mark. The mark is not trusted. It only takes ways away, so a wrong one can lead to a refusal and never to a wrong yes:
+**Second: write down a choice that multiplies the questions.** If a choice changes every question after it, `n` such choices make up to `2 ^ n` different questions, and no table helps. Before the matcher runs, the untrusted elaborator has already chosen. It leaves a mark, and the checked part skips the ways that do not fit the mark. The mark is not trusted. It only takes ways away, so a wrong one can lead to a refusal and never to a wrong yes:
 
 ```lean
 theorem Yes.mono (h : ∀ q, ∀ w ∈ next' q, w ∈ next q) : Yes next' q → Yes next q
 ```
 
-At the far end every choice is written down. Then the checked part does not search at all, needs no table, and makes at most one comparison for each entry of the record (`follow_iff`). We mark only what the table cannot cure, because marks have to be made and stored, and a record of everything is as long as the comparison is without a table.
+At the far end every choice is written down. Then the checked part does not search at all, needs no table, and makes at most one comparison for each entry of the record (`follow_iff`). We mark only what the table cannot cure, because marks have to be made and stored, and a record of everything has an entry for each step of the derivation, also where the same part comes up again.
 
 **Third: treat it like evaluation.** Some searches have no polynomial bound to find. Deciding which faces cover a face can encode satisfiability of formulas (3-SAT). The extractor runs a recursion over a number in the source. For these, and for unification and instance search, we claim what the next part claims.
 
@@ -93,9 +93,9 @@ At the far end every choice is written down. Then the checked part does not sear
 | 10 `let`s, every other one kept, accepted (#673) | 17,701 | 2,874 | 42 | 42 |
 | 6 `let`s that each use the one before twice, accepted | 262 | 22 | 22 | 262 |
 
-The table repairs #668. For #673 it only helps, because the matcher does not know which `let`s the elaborator kept, and each guess gives other questions. The marks in the trial say that and nothing else.
+The table repairs #668. For #673 it only helps, because the matcher does not know which `let`s the elaborator kept, and each guess gives other questions. The marks in the trial say that and nothing else: each names the `let`, and no two have the same name.
 
-**Someone else came to the same repair,** starting from the matcher and not from this proposal. Pull request [#689](https://github.com/d2b4/feijoa/pull/689), open when this was written, gives the matcher a table with the proofs asked for above, except the bound on the number of questions ([#685](https://github.com/d2b4/feijoa/issues/685)). In core, a `let` that is kept carries the size of that `let` in the text. The relation that the matcher's theorems speak about asks for that size, so they still say that the matcher accepts exactly what the relation allows. It also tried the table alone, and reports 2.8 s at 18 `let`s, and less than 0.01 s with the sizes.
+**Someone else came to the same repair,** starting from the matcher and not from this proposal. Pull request [#689](https://github.com/d2b4/feijoa/pull/689), open when this was written, gives the matcher a table with the proofs asked for above, except the bound on the number of questions ([#685](https://github.com/d2b4/feijoa/issues/685)). In core, a `let` that is kept carries the size of that `let` in the text. A `let` never has the size of one inside it. Two others can have the same size, and then the matcher tries both. The relation that the matcher's theorems speak about asks for that size, so they still say that the matcher accepts exactly what the relation allows. It also tried the table alone, and reports 2.8 s at 18 `let`s, and less than 0.01 s with the sizes.
 
 ### 3. Evaluation and the comparison of terms
 

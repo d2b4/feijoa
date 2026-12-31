@@ -58,14 +58,14 @@ They were found by asking of each search and comparison in the code what it repe
 
   | `k` | 1 | 2 | 3 | 4 | 5 |
   | --- | ---: | ---: | ---: | ---: | ---: |
-  | As it was at 7b2e3db | 18 | 124 | 716 | 3,674 | 17,701 |
+  | As it was at e9f2ba9 | 18 | 124 | 716 | 3,674 | 17,701 |
   | With a table | 16 | 60 | 212 | 769 | 2,874 |
   | With a table and marks | 10 | 18 | 26 | 34 | 42 |
   | With a record | 10 | 18 | 26 | 34 | 42 |
 
   An earlier version measured `check`, which compares the terms inside a body, and missed that `checkBody` tries each `let` once more. Where core repeats a part, a table does better than a record: for a chain of 6 `let`s that each use the one before twice, 262 comparisons as it was, 22 with a table and 262 with a record. That is the size of the core term, which is #680. An earlier version of the proposal chose the record. The marks came with [#689](https://github.com/d2b4/feijoa/pull/689), and we then added them to the trial. The proof that the questions of the matcher get smaller, which the table needs, is in #689 and not here.
 - **`Chain.lean`** proves that functions with linear bounds can make a program that takes at least `2 ^ k` steps.
-- **`auto.py`** runs `count_steps`, as it was at d4bd132, and one tactic on each function of `cost_gaps.txt`:
+- **`auto.py`** runs `count_steps`, as it was at d4bd132 (#672), and one tactic on each function of `cost_gaps.txt`:
 
   | Result | Functions |
   | --- | ---: |
