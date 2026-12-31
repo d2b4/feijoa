@@ -10,7 +10,7 @@
 -- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
 -- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
 -- `Rmult x (Rinv lem y)`. `merely` is `Trunc`. Every ported declaration but `block_sum` is a
--- `Lemma` or `Theorem ... Qed` in Quince, so a `theorem` here. `Rdist_block` is not in Quince: the
+-- `Qed` proof or an `Example` in Quince, so a `theorem` here. `Rdist_block` is not in Quince: the
 -- distance between two partial sums, which Quince computes inside `partial_sums_dist_le`.
 
 module Analysis.AbsoluteSeries

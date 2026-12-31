@@ -9,7 +9,7 @@
 --
 -- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
 -- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`. Every ported
--- declaration but `infinite_sum` is a `Lemma ... Qed` in Quince, so a `theorem` here.
+-- declaration but `infinite_sum` is a `Qed` proof or an `Example` in Quince, so a `theorem` here.
 
 module Analysis.Series
 
