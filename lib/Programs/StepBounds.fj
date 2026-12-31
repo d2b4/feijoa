@@ -1,0 +1,31 @@
+-- Origin: written for Feijoa. How to state and prove what a program costs, as a function of the size of its input.
+
+module Programs.StepBounds
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- 1. The statement
+
+-- The steps grow at most like `f` of the size: at most `f (size x) * a + b` for some numbers `a` and `b` and
+-- every input `x`. With `f n = n` the program is linear, and with `f n = mul n n` it is quadratic.
+def GrowsLike {A : U 0} (f : Nat -> Nat) (size steps : A -> Nat) : U 0 :=
+  Sigma (a : Nat) * Sigma (b : Nat) * Pi (x : A) -> leq (steps x) (add (mul (f (size x)) a) b)
+
+-- 2. The potential method (Tarjan, "Amortized computational complexity", 1985)
+
+-- One turn of a loop. The loop has a budget of `k` steps for each turn, and saves what a turn leaves over. The
+-- turn takes `c` steps and brings the savings from `p` to `q`. The rest takes `x` steps, on a budget of `m`.
+-- Then all of it stays within `add k m` and the savings.
+theorem pay (c q k p x m : Nat) (turn : leq (add c q) (add k p)) (rest : leq x (add m (succ q))) :
+    leq (add c x) (add (add k m) (succ p)) :=
+  let e1 : add c (add m (succ q)) = add m (succ (add c q)) :=
+    trans (nat_add_swap c m (succ q)) (ap (fun (z : Nat) => add m z) (nat_add_succ_r c q)) in
+  let e2 : add m (succ (add k p)) = add (add k m) (succ p) :=
+    trans (ap (fun (z : Nat) => add m z) (sym (nat_add_succ_r k p)))
+      (trans (nat_add_swap m k (succ p)) (sym (nat_add_assoc k m (succ p)))) in
+  transport (fun (z : Nat) => leq (add c x) z) e2
+    (leq_trans (add c x) (add c (add m (succ q))) (add m (succ (add k p)))
+      (leq_add_mono_l c x (add m (succ q)) rest)
+      (transport (fun (z : Nat) => leq z (add m (succ (add k p)))) (sym e1)
+        (leq_add_mono_l m (succ (add c q)) (succ (add k p)) turn)))

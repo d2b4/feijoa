@@ -200,6 +200,8 @@ import Programs.BTreeRight
 import Programs.BTreeShape
 import Programs.BTree
 import Programs.BTreeCost
+import Programs.Steps
+import Programs.StepBounds
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean
