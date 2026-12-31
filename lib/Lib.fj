@@ -203,6 +203,7 @@ import Programs.BTreeCost
 import Programs.Queue
 import Programs.Format
 import Programs.NumberFormat
+import Programs.Service
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean
