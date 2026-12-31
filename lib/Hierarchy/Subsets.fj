@@ -1,0 +1,285 @@
+-- Ported from Quince: theories/Hierarchy/Subsets.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Subsets of a type as predicates `X -> HProp`, with the operations of the lattice of propositions
+-- taken pointwise. Inclusion is the pointwise implication `subset`; `preimage f V` holds of the points
+-- that `f` sends into `V`; `complement`, `singleton` and the finite union `union_upto` are subsets.
+-- Two subsets with the same members are equal, so the subsets form a distributive complete lattice,
+-- whose order is inclusion, and meet distributes over suprema.
+--
+-- A subset of `X : U u` has its values in `HProp.{v}`, for any `v`, and its suprema are of families
+-- indexed by a type of level `v`, as for `HProp.{v}` in `Hierarchy.CompleteLattice`. An inclusion may be
+-- between subsets of two levels. The carrier `subset_carrier` is in `Foundations.Relations`. Quince's
+-- subset `U` is `G` here, because `U` is the universe in Feijoa. `Univalence` and `Funext` are dropped
+-- (Feijoa proves them).
+
+module Hierarchy.Subsets
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Relations
+import Foundations.Truncation
+import Foundations.Equivalences
+import Foundations.Naturals
+import Foundations.SetTruncation
+import Hierarchy.Operations
+import Hierarchy.Lattice
+import Hierarchy.LatticeOrder
+import Hierarchy.BoundedLattice
+import Hierarchy.DistributiveLattice
+import Hierarchy.HPropLattice
+import Hierarchy.CompleteLattice
+
+-- 1. The pointwise operations and inclusion
+
+def meet_subset.{u, v} {X : U u} : Meet.{max u (succ v)} (X -> HProp.{v}) := fun G V x => meet_hprop.{v} (G x) (V x)
+def join_subset.{u, v} {X : U u} : Join.{max u (succ v)} (X -> HProp.{v}) := fun G V x => join_hprop.{v} (G x) (V x)
+def top_subset.{u, v} {X : U u} : Top.{max u (succ v)} (X -> HProp.{v}) := fun _ => top_hprop.{v}
+def bot_subset.{u, v} {X : U u} : Bot.{max u (succ v)} (X -> HProp.{v}) := fun _ => bot_hprop.{v}
+def sup_subset.{u, v} {X : U u} : Sup.{max u (succ v), v} (X -> HProp.{v}) :=
+  fun {I : U v} (G : I -> X -> HProp.{v}) (x : X) => @sup_hprop.{v} I (fun i => G i x)
+
+def subset.{u, v, w} {X : U u} (G : X -> HProp.{v}) (V : X -> HProp.{w}) : U (max u (max v w)) :=
+  Pi (x : X) -> fst (G x) -> fst (V x)
+
+def preimage.{u, w, v} {X : U u} {Y : U w} (f : X -> Y) (V : Y -> HProp.{v}) : X -> HProp.{v} := fun x => V (f x)
+
+def complement.{u, v} {X : U u} (G : X -> HProp.{v}) : X -> HProp.{v} :=
+  fun x => (fst (G x) -> Empty, @isPropPi.{v, 0} (fst (G x)) (fun _ => Empty) (fun _ => isPropEmpty))
+
+-- The singleton `{y | x = y}` of a point of a set.
+def singleton.{u} {X : U u} (hX : isSet.{u} X) (x : X) : X -> HProp.{u} := fun y => (x = y, hX x y)
+
+def path_subset_carrier.{u, v} {X : U u} {G : X -> HProp.{v}} (a b : subset_carrier.{u, v} G) (p : fst a = fst b) :
+    a = b :=
+  @path_sigma_hprop.{u, v} X (fun x => fst (G x)) (fun x => snd (G x)) a b p
+
+section Operations
+  universe u v
+  variable {X : U u}
+
+  theorem meet_subset_at (G V : X -> HProp.{v}) (x : X) : meet_subset G V x = hprop_and (G x) (V x) :=
+    <i> hprop_and (G x) (V x)
+
+  theorem sup_subset_at {I : U v} (G : I -> X -> HProp.{v}) (x : X) :
+      @sup_subset.{u, v} X I G x = (Trunc (Sigma (i : I) * fst (G i x)), isPropTrunc) :=
+    <i> (Trunc (Sigma (i : I) * fst (G i x)), isPropTrunc)
+
+  theorem subset_at (G V : X -> HProp.{v}) : subset G V =[U (max u v)] (Pi (x : X) -> fst (G x) -> fst (V x)) :=
+    <i> subset G V
+
+  theorem preimage_at.{w} {Y : U w} (f : X -> Y) (V : Y -> HProp.{v}) (x : X) : preimage f V x = V (f x) :=
+    <i> V (f x)
+
+  theorem complement_at (G : X -> HProp.{v}) (x : X) : fst (complement G x) =[U v] (fst (G x) -> Empty) :=
+    <i> fst (complement G x)
+
+  theorem singleton_self (hX : isSet.{u} X) (x : X) : fst (singleton hX x x) := <i> x
+
+  theorem subset_carrier_pr1 (G : X -> HProp.{v}) (x : X) (g : fst (G x)) :
+      Path X (fst ((x, g) : subset_carrier.{u, v} G)) x :=
+    <i> x
+end Operations
+
+-- 2. Inclusion and suprema
+
+section Inclusion
+  universe u v
+  variable {X : U u}
+
+  def subset_refl (G : X -> HProp.{v}) : subset G G := fun _ g => g
+
+  def subset_trans.{w, w2} (G : X -> HProp.{v}) (V : X -> HProp.{w}) (W : X -> HProp.{w2}) (p : subset G V)
+      (q : subset V W) : subset G W :=
+    fun x g => q x (p x g)
+
+  def subset_meet_l (G V : X -> HProp.{v}) : subset (meet_subset G V) G := fun _ w => fst w
+  def subset_meet_r (G V : X -> HProp.{v}) : subset (meet_subset G V) V := fun _ w => snd w
+
+  def subset_meet.{w} (G V : X -> HProp.{v}) (W : X -> HProp.{w}) (p : subset W G) (q : subset W V) :
+      subset W (meet_subset G V) :=
+    fun x w => (p x w, q x w)
+
+  def subset_sup_in {I : U v} (G : I -> X -> HProp.{v}) (i : I) : subset (G i) (@sup_subset.{u, v} X I G) :=
+    fun x g => inTrunc (i, g)
+
+  theorem subset_sup_least.{w} {I : U v} (G : I -> X -> HProp.{v}) (V : X -> HProp.{w})
+      (h : Pi (i : I) -> subset (G i) V) : subset (@sup_subset.{u, v} X I G) V :=
+    fun x s => truncRecProp (snd (V x)) (fun (w : Sigma (i : I) * fst (G i x)) => h (fst w) x (snd w)) s
+
+  -- `G 0` or ... or `G n`, the finite union of a sequence up to `n`.
+  def union_upto (G : Nat -> X -> HProp.{v}) (n : Nat) : X -> HProp.{v} :=
+    match n with
+    | zero => G 0
+    | succ k => join_subset (union_upto G k) (G (succ k))
+    end
+
+  theorem union_upto_succ (G : Nat -> X -> HProp.{v}) (k : Nat) :
+      union_upto G (succ k) = join_subset (union_upto G k) (G (succ k)) :=
+    <i> union_upto G (succ k)
+
+  def subset_union_upto_in (G : Nat -> X -> HProp.{v}) (n : Nat) : subset (G n) (union_upto G n) :=
+    match n return (m. subset (G m) (union_upto G m)) with
+    | zero => fun _ g => g
+    | succ k => fun _ g => inTrunc (inr g)
+    end
+
+  theorem subset_union_upto_sup (G : Nat -> X -> HProp.{v}) (n : Nat) :
+      subset (union_upto G n) (@sup_subset.{u, v} X Nat G) :=
+    match n with
+    | zero => fun x g => inTrunc (0, g)
+    | succ k => fun x w =>
+        truncRecProp isPropTrunc (fun (z : Sum (fst (union_upto G k x)) (fst (G (succ k) x))) =>
+          match z with
+          | inl y => subset_union_upto_sup G k x y
+          | inr g => inTrunc (succ k, g)
+          end) w
+    end
+
+  -- A point of `union_upto G n` lies in some `G k` with `k <= n`.
+  theorem union_upto_member (G : Nat -> X -> HProp.{v}) (n : Nat) (x : X) (w : fst (union_upto G n x)) :
+      Trunc (Sigma (k : Nat) * (leq k n * fst (G k x))) :=
+    match n with
+    | zero => inTrunc (0, (tt, w))
+    | succ n0 =>
+        truncRecProp isPropTrunc (fun (z : Sum (fst (union_upto G n0 x)) (fst (G (succ n0) x))) =>
+          match z with
+          | inl y => Trunc_functor (fun (s : Sigma (k : Nat) * (leq k n0 * fst (G k x))) =>
+              (fst s, (leq_succ_r (fst s) n0 (fst (snd s)), snd (snd s)))) (union_upto_member G n0 x y)
+          | inr g => inTrunc (succ n0, (leq_refl n0, g))
+          end) w
+    end
+
+  theorem union_upto_mono (G : Nat -> X -> HProp.{v}) (n N : Nat) (l : leq n N) :
+      subset (union_upto G n) (union_upto G N) :=
+    match N with
+    | zero => fun x w => transport.{0, v} (fun (m : Nat) => fst (union_upto G m x)) (leq_antisym n 0 l tt) w
+    | succ M => fun x w =>
+        match leq_lt_or_eq n (succ M) l with
+        | inl h => inTrunc (inl (union_upto_mono G n M h x w))
+        | inr e => transport.{0, v} (fun (m : Nat) => fst (union_upto G m x)) e w
+        end
+    end
+end Inclusion
+
+-- 3. Extensionality
+
+section Extensionality
+  universe u v
+  variable {X : U u}
+
+  theorem path_subset (G V : X -> HProp.{v}) (p : subset G V) (q : subset V G) : G = V :=
+    <i> fun x => (hpropPath.{v} (p x) (q x)) @ i
+
+  theorem path_sup_bool (G V : X -> HProp.{v}) :
+      @sup_subset.{u, v} X Bool (fun b => match b with | true => G | false => V end) = join_subset G V :=
+    let f : Bool -> X -> HProp.{v} := fun (b : Bool) => match b with | true => G | false => V end in
+    path_subset (@sup_subset.{u, v} X Bool f) (join_subset G V)
+      (@subset_sup_least.{u, v, v} X Bool f (join_subset G V) (fun (b : Bool) =>
+        match b return (c. subset (f c) (join_subset G V)) with
+        | true => fun _ g => inTrunc (inl g)
+        | false => fun _ g => inTrunc (inr g)
+        end))
+      (fun x => truncRecProp (snd (@sup_subset.{u, v} X Bool f x)) (fun (s : Sum (fst (G x)) (fst (V x))) =>
+        match s with
+        | inl g => inTrunc (true, g)
+        | inr g => inTrunc (false, g)
+        end))
+
+  theorem path_sup_union_upto (G : Nat -> X -> HProp.{v}) :
+      @sup_subset.{u, v} X Nat (union_upto G) = @sup_subset.{u, v} X Nat G :=
+    path_subset (@sup_subset.{u, v} X Nat (union_upto G)) (@sup_subset.{u, v} X Nat G)
+      (@subset_sup_least.{u, v, v} X Nat (union_upto G) (@sup_subset.{u, v} X Nat G) (subset_union_upto_sup G))
+      (@subset_sup_least.{u, v, v} X Nat G (@sup_subset.{u, v} X Nat (union_upto G))
+        (fun n x g => inTrunc (n, subset_union_upto_in G n x g)))
+
+  theorem path_sup_empty (G : Empty -> X -> HProp.{v}) : @sup_subset.{u, v} X Empty G = bot_subset.{u, v} :=
+    path_subset (@sup_subset.{u, v} X Empty G) bot_subset.{u, v}
+      (@subset_sup_least.{u, v, v} X Empty G bot_subset.{u, v} (fun (e : Empty) => emptyRec _ e)) (fun x e => emptyRec _ e)
+end Extensionality
+
+-- 4. The lattice of subsets
+--
+-- The lattice laws hold pointwise in `HProp`; distributivity, the suprema and the order are checked on
+-- members.
+
+section SubsetLattice
+  universe u v
+  variable {X : U u}
+
+  theorem islattice_subset :
+      @IsLattice.{max u (succ v)} (X -> HProp.{v}) meet_subset.{u, v} join_subset.{u, v} :=
+    islattice_of_absorb (@isSetPi.{u, succ v} X (fun _ => HProp.{v}) (fun _ => isSetHProp.{v}))
+      (fun G V W => <i> fun x => (hprop_and_assoc (G x) (V x) (W x)) @ i)
+      (fun G V => <i> fun x => (hprop_and_comm (G x) (V x)) @ i)
+      (fun G V W => <i> fun x => (hprop_or_assoc (G x) (V x) (W x)) @ i)
+      (fun G V => <i> fun x => (hprop_or_comm (G x) (V x)) @ i)
+      (fun G V => <i> fun x => (hprop_and_absorb (G x) (V x)) @ i)
+      (fun G V => <i> fun x => (hprop_or_absorb (G x) (V x)) @ i)
+
+  theorem isboundedlattice_subset :
+      @IsBoundedLattice.{max u (succ v)} (X -> HProp.{v}) meet_subset.{u, v} join_subset.{u, v} top_subset.{u, v}
+        bot_subset.{u, v} :=
+    IsBoundedLattice_mk (@islattice_subset.{u, v} X)
+      (fun G => <i> fun x => (hprop_or_empty (G x)) @ i) (fun G => <i> fun x => (hprop_and_unit (G x)) @ i)
+
+  theorem isdistributivelattice_subset :
+      @IsDistributiveLattice.{max u (succ v)} (X -> HProp.{v}) meet_subset.{u, v} join_subset.{u, v} :=
+    IsDistributiveLattice_mk (@islattice_subset.{u, v} X)
+      (fun G V W =>
+        path_subset (meet_subset G (join_subset V W)) (join_subset (meet_subset G V) (meet_subset G W))
+          (fun x w => truncRecProp isPropTrunc (fun (s : Sum (fst (V x)) (fst (W x))) =>
+            match s with
+            | inl y => inTrunc (inl (fst w, y))
+            | inr y => inTrunc (inr (fst w, y))
+            end) (snd w))
+          (fun x => truncRecProp (snd (meet_subset G (join_subset V W) x))
+            (fun (s : Sum (fst (G x) * fst (V x)) (fst (G x) * fst (W x))) =>
+              match s with
+              | inl y => (fst y, inTrunc (inl (snd y)))
+              | inr y => (fst y, inTrunc (inr (snd y)))
+              end)))
+
+  -- The lattice order is inclusion.
+  def subset_of_le (G V : X -> HProp.{v}) (p : lattice_le.{max u (succ v)} meet_subset.{u, v} G V) : subset G V :=
+    fun x g => snd (transport.{max u (succ v), v} (fun (W : X -> HProp.{v}) => fst (W x)) (sym p) g)
+
+  def le_of_subset (G V : X -> HProp.{v}) (p : subset G V) : lattice_le.{max u (succ v)} meet_subset.{u, v} G V :=
+    path_subset (meet_subset G V) G (fun x w => fst w) (fun x g => (g, p x g))
+
+  theorem iscompletelattice_subset :
+      @IsCompleteLattice.{max u (succ v), v} (X -> HProp.{v}) meet_subset.{u, v} join_subset.{u, v}
+        sup_subset.{u, v} :=
+    IsCompleteLattice_mk (@islattice_subset.{u, v} X)
+      (fun I G i => le_of_subset (G i) (@sup_subset.{u, v} X I G) (subset_sup_in G i))
+      (fun I G V h => le_of_subset (@sup_subset.{u, v} X I G) V
+        (subset_sup_least G V (fun i => subset_of_le (G i) V (h i))))
+
+  -- Meet distributes over suprema.
+  theorem path_sup_meet_r {I : U v} (G : I -> X -> HProp.{v}) (V : X -> HProp.{v}) :
+      meet_subset (@sup_subset.{u, v} X I G) V = @sup_subset.{u, v} X I (fun i => meet_subset (G i) V) :=
+    path_subset (meet_subset (@sup_subset.{u, v} X I G) V) (@sup_subset.{u, v} X I (fun i => meet_subset (G i) V))
+      (fun x w => truncRecProp isPropTrunc (fun (s : Sigma (i : I) * fst (G i x)) =>
+        inTrunc (fst s, (snd s, snd w))) (fst w))
+      (fun x => truncRecProp (snd (meet_subset (@sup_subset.{u, v} X I G) V x))
+        (fun (s : Sigma (i : I) * (fst (G i x) * fst (V x))) => (inTrunc (fst s, fst (snd s)), snd (snd s))))
+end SubsetLattice
+
+-- 5. Examples
+--
+-- On `Bool`, the subset `{true}` is the join of itself with the empty subset, and lies in the top
+-- subset. Quince writes `{true}` out each time.
+
+def subset_true : Bool -> HProp.{0} := fun b => (b = true, isSetBool b true)
+
+theorem subset_top_bool : subset subset_true top_subset.{0, 0} := fun _ _ => tt
+
+theorem join_subset_bool : fst (join_subset subset_true bot_subset.{0, 0} true) := inTrunc (inl (<i> true))
+
+-- The lattice order and inclusion pass into each other: `{true}` lies below the top subset, and so in
+-- it.
+theorem le_subset_top_bool : lattice_le.{1} meet_subset.{0, 0} subset_true top_subset.{0, 0} :=
+  le_of_subset subset_true top_subset.{0, 0} (fun _ _ => tt)
+
+theorem subset_of_le_bool : subset subset_true top_subset.{0, 0} :=
+  subset_of_le subset_true top_subset.{0, 0} le_subset_top_bool

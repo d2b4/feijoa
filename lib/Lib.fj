@@ -259,3 +259,4 @@ import LinearAlgebra.InnerProductNorm
 import LinearAlgebra.EuclideanNorm
 import Hierarchy.HPropLattice
 import Hierarchy.CompleteLattice
+import Hierarchy.Subsets
