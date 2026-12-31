@@ -199,6 +199,7 @@ import Programs.BTreeLevel
 import Programs.BTreeRight
 import Programs.BTreeShape
 import Programs.BTree
+import Programs.BTreeCost
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean
