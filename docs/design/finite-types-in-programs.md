@@ -218,7 +218,7 @@ After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same 
 4. **The three passes,** with a test that a sum and two searches stay near an ordinary program at 1,000 and 10,000.
 5. **Library functions that start from `n`,** so that its own search is fast.
 
-**The checker is slow on these programs too.** Deciding `repeated_in 17` by computation took 12 s and 11 GB. That has another cause, in the kernel: it computes a recursive result again at each use ([#623](https://github.com/d2b4/feijoa/issues/623)). [PR 633](https://github.com/d2b4/feijoa/pull/633) proposes the repair.
+**The checker is slow on these programs too.** Deciding `repeated_in 17` by computation took 12 s and 11 GB. That has another cause, in the kernel: it computed a recursive result again at each use. That is repaired ([#623](https://github.com/d2b4/feijoa/issues/623), [ADR-36](../decisions/adr-36-shared-evaluation.md)).
 
 ## What is open
 
