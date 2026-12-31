@@ -785,6 +785,16 @@ with tempfile.TemporaryDirectory() as tmp:
     r = run_cost_coverage({"cost_gaps.txt": "\n".join([bounded, *entries])}, "--shrink")
     assert r.returncode == 0 and r.stdout.splitlines() == entries, r.stderr
 
+    # The list only gets shorter. With another version of Lean, the names count and not the fingerprints.
+    sys.path.insert(0, str(gates))
+    from cost_list import new_lines
+    before, probe = lists["cost_gaps.txt"], "branches 00000000 Main: Feijoa.probeNew"
+    assert new_lines(before, before, True) == [] and new_lines(before, shorter["cost_gaps.txt"], True) == []
+    for same_lean, what, line in [(True, "a new function", probe), (True, "a function that changed", old_text),
+                                  (False, "a new function", probe)]:
+        assert new_lines(before, f"{before}{line}\n", same_lean) == [line], f"cost_list.py lets {what} through ({same_lean=})"
+    assert new_lines(before, f"{before}{old_text}\n", False) == []
+
     # A count written by hand is listed wherever it is. Lean looks for all modules of `Feijoa` under the first
     # path that has any, so the planted one needs the others beside it.
     hand = probe_dir / "hand"

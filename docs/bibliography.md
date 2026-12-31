@@ -822,7 +822,7 @@ Decides in linear time whether two λ-terms with shared parts are equal when wri
 
 Sam Lasser, Chris Casinghino, Kathleen Fisher and Cody Roux. *A Verified LL(1) Parser Generator.* ITP 2019, LIPIcs 141, article 24. [doi:10.4230/LIPIcs.ITP.2019.24](https://doi.org/10.4230/LIPIcs.ITP.2019.24)
 
-Proves in Coq that generated parsers with one token of lookahead are sound, complete and terminating, and measures that they are linear. An earlier version was not, because it computed the length of the remaining input again and again, as Feijoa's lexer once did (#136). Cited in [the table of phases](design/checker-cost.md#the-phases). Read: the introduction and the section on performance.
+Proves in Coq that generated parsers with one token of lookahead are sound, complete and terminating, and measures that they are linear. An earlier version was not, because it computed the length of the remaining input again and again, as Feijoa's JSON reader once did (#136). Cited in [the table of phases](design/checker-cost.md#the-phases). Read: the introduction and the section on performance. Stored copy: `sha256:0e80eca0a7835ccbcc488ec0176be4b692f49d7398992ecda8012e0ffe7c4c58`.
 
 ### Ford 2002
 

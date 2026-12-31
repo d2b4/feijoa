@@ -10,7 +10,7 @@ The new tool ran on the trees before (e9f2ba9) and after (aa4f3c3) #655. These l
 
 | Kind | Functions |
 | --- | --- |
-| Bound in the size written out | `Tm.fold`, `Ty.fold`, `Tm.renumber`, `Ty.renumber`, `usedFrom`, `Ctx.lookupFastAux`, `Tm.waits`, `Tm.args`, `Tm.callee?` |
+| Bound in the size written out | `Tm.fold`, `Ty.fold`, `Tm.renumber`, `Ty.renumber`, `usedFrom`, `Tm.waits`, `Tm.args`, `Tm.callee?`, and changed: `Ctx.lookupFastAux` |
 | Can double, no bound | `isCheap`, and changed: `lowerTm`, `whnfTm`, `whnfTy` |
 | Counts down a number, no bound | `callHead`, `callTy`, `headStep`, `spineTy` |
 | Visits each part once, no bound | `diagnosticOfExtractErr`, `timesUsed`, `IRExpr.atEnds`, and changed: `IRExpr.optDemand`, `scanVarUsage` |
@@ -22,6 +22,7 @@ The tree before has `Numbered.checkBody`, the function behind #673, among those 
 
 ## What the gate can't see
 
-- **Work repeated by a caller.** A search that forgets an attempt has functions that each look fine. #703 is one: a success of the extractor does not pass on what failed inside it, so nested parts take exponential time. It was found from the condition that a theorem on the whole search needs, and not from a slow program. That is why each phase needs its own theorem.
+- **Work repeated by a caller.** A search that forgets an attempt has functions that each look fine. #703 was one: a success of the extractor did not pass on what had failed inside it, so nested parts took exponential time. It was found from the condition that a theorem on the whole search needs, and not from a slow program, and #710 repaired it. That is why each phase needs its own theorem.
+- **A new function that is not recursive.** One that folds over its list three deep with `List.foldl` is cubic and passes, with no bound and no line. Its steps count in the bound of a caller, if the caller has one. If the caller is on the list, its fingerprint stays when such a helper changes. The theorem for the phase would catch it.
 - **A bound that is true and too large.** The degree is for the reviewers to read.
 - **A size under another name.** The tool looks for a recursive function on terms in the assumptions and the right side of a bound. A structure that carries such a number as data would get past it.

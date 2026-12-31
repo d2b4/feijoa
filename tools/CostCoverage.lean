@@ -6,7 +6,7 @@ import CountSteps
 `cost-coverage DIR` compares three lists in `DIR` (`scripts/gates/`) with the compiled code:
 
 - `cost_gaps.txt` has the functions that had no good bound when the rule began (ADR-45). It only gets shorter:
-  `--shrink DIR` prints it without the lines that are no longer true, and nothing adds a line.
+  `--shrink DIR` prints it without the lines that are no longer true, and `scripts/gates/cost_list.py` refuses new ones.
 - `cost_exceptions.txt` has those that came or changed since and got no bound, each with a reason that the
   reviewers accepted.
 - `cost_phases.txt` has the phases of the program, each with the function that runs it and the theorem that

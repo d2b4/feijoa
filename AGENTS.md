@@ -109,7 +109,7 @@ The author adds the label `review requested` when the latest commit is ready, be
 Run from the repository root (see [`docs/testing.md`](docs/testing.md) for fast per-layer iteration commands):
 
 ```sh
-bash scripts/verify.sh                         # every check: `git diff --check`, then `bazel test //...`, which repeats only what a change affects
+bash scripts/verify.sh                         # every check: `git diff --check`, `cost_list.py`, then `bazel test //...`, which repeats only what a change affects
 bash scripts/test-verify-gates.sh              # fast negative-control self-test for Gates [1/7], [4/7], [5/7] and [7/7]
 bash scripts/bench.sh                          # reproducible CLI check, native C, and hot-loop univalence benchmarks
 bash scripts/verify-lib.sh                     # library gate for lib/ (Phase 12; conventions in lib/README.md)
