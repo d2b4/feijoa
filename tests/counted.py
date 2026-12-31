@@ -74,9 +74,9 @@ LIB_STEPS = pathlib.Path("lib/Programs/Steps.fj").read_text()
 last = STEPS.index("def answers_nat_steps (")
 REFUSED = [
     ("one step too few in the first loop", replaced(" 6 (x3 (", " 5 (x3 ("), None, COUNTER, "loop 1 of"),
-    ("one step too few in the last definition", STEPS[:last] + replaced(" 7 (@bnd", " 6 (@bnd", STEPS[last:]), None, COUNTER,
+    ("one step too few in the last definition", STEPS[:last] + replaced(" 16 (@bnd", " 15 (@bnd", STEPS[last:]), None, COUNTER,
      f"'{COUNTER}' is not the function that counts"),
-    ("a wrong result", STEPS[:last] + replaced("(0, snd x1)", "(0, (nil : List (Sum Nat Unit)))", STEPS[last:]), None,
+    ("a wrong result", STEPS[:last] + replaced("loop3 (snd x1)", "loop3 (nil : List (Sum Nat Unit))", STEPS[last:]), None,
      COUNTER, f"'{COUNTER}' is not the function that counts"),
     ("a definition between two loops", replaced("def answers_nat_steps_loop2", "def between : Nat := 0\n\ndef answers_nat_steps_loop2"),
      None, COUNTER, "loop 1 of"),
@@ -120,13 +120,16 @@ def powers(n):  # `n` powers inside one another, which were once written twice e
 # The functions of `Programs.Steps` that work for every type.
 UNTYPED = re.compile(r"(?<![@.\w])(tick|bnd|resume|stop_twice|stop_fold)\b")
 
-def long_chain(tmp):  # its counting function is not run: extracting that one takes 50 s (#631)
+def long_chain(tmp):  # extracting its counting function took 50 s before #631, and takes 4 s
     (tmp / "Long/Generated").mkdir(parents=True)
     program, steps, both = (tmp / "Long" / p for p in ("Chain.fj", "Generated/Steps.fj", "Generated/Both.fj"))
     program.write_text(f"module Chain\nimport Foundations.Naturals\n{chain(400)}\n")
     ok(feijoa(program, "--entry", "Chain.go", "--steps-module", "Generated.Steps", "--output", str(steps)))
     both.write_text("module Generated.Both\nimport Chain\nimport Generated.Steps\n")
     ok(feijoa(both, "--entry", "Chain.go", "--counted-by", "Generated.Steps.go_steps", roots=[tmp / "Long"]))
+    want = json.loads(ok(feijoa(program, "--entry", "Chain.go", "--steps", "--run", "[5]")))
+    got = ok(feijoa(steps, "--entry", "Generated.Steps.go_steps", "--fuel", "1000000000", "--run", "[5]", roots=[tmp / "Long"]))
+    assert json.loads(got) == [want["steps"], want["result"]], (got, want)
     return steps.read_text()
 
 with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor(os.cpu_count()) as pool:

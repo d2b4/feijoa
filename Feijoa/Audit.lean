@@ -6,6 +6,8 @@ import Feijoa.Cost.FailedTerms
 import Feijoa.Cost.ExtractSearch
 import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Recast
+import Feijoa.Cost.DemandSize
+import Feijoa.Cost.DemandTotal
 import Feijoa.Cost.Steps
 import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
@@ -1150,6 +1152,23 @@ example : ∀ (s s' : Feijoa.Extract.EShape) {T : Feijoa.Extract.IRTy}, s.toIR =
       Feijoa.Extract.EShape.recast.steps s.size s s' T Γ ≤ (66 * s.size + 2) * (s.size + s'.size) :=
   @Feijoa.Extract.EShape.recast_steps_le
 
+-- Issue #631: the pass that computes a value only where it is used. It keeps every value, its steps and its result are
+-- bounded in the size of the program, and it always translates the whole program.
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A)
+    (ρ : Feijoa.Extract.EnvIR Γ), e.optDemand.eval ρ = e.eval ρ :=
+  @Feijoa.Extract.IRExpr.eval_optDemand
+
+example : ∀ {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr [] A),
+    Feijoa.Extract.IRExpr.optDemand.steps e ≤ 1100 * (e.height + 1) * e.nodes :=
+  @Feijoa.Extract.IRExpr.optDemand_steps_le
+
+example : ∀ {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr [] A), e.placeAll.isSome = true :=
+  @Feijoa.Extract.IRExpr.placeAll_isSome
+
+example : ∀ {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr [] A),
+    e.optDemand.nodes ≤ 8800 * (e.height + 1) * e.nodes :=
+  @Feijoa.Extract.IRExpr.optDemand_nodes_le
+
 -- and for the functions around the one that counts a program's steps (ADR-33).
 example : ∀ (A : Feijoa.Extract.IRTy), Feijoa.Extract.IRTy.counted.steps A ≤ sizeOf A :=
   @Feijoa.Extract.IRTy.counted_steps_le
@@ -1588,6 +1607,10 @@ example :
 #print axioms Feijoa.Extract.EShape.agrees_steps_le
 #print axioms Feijoa.Extract.dflt_steps_le
 #print axioms Feijoa.Extract.EShape.recast_steps_le
+#print axioms Feijoa.Extract.IRExpr.eval_optDemand
+#print axioms Feijoa.Extract.IRExpr.optDemand_steps_le
+#print axioms Feijoa.Extract.IRExpr.placeAll_isSome
+#print axioms Feijoa.Extract.IRExpr.optDemand_nodes_le
 #print axioms Feijoa.Extract.IRTy.counted_steps_le
 #print axioms Feijoa.Extract.EnvC.get_steps_le
 #print axioms Feijoa.Extract.natPowLoopC_steps_le

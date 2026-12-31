@@ -57,23 +57,23 @@ jobs = [[1, 3], [2, 0], [3, 9], [4, 20], [5, 2]]
 
 # file, entry, arguments for the size n, N, p, ceiling on the steps for each unit of n^p
 CASES = [
-    (COUNTS, "Surface.StepCounts.alternate", lambda n: [n, 3], 50, 1, 20),
-    (COUNTS, "Surface.StepCounts.merged", evens_odds, 50, 1, 75),
-    (COUNTS, "Surface.StepCounts.answers", lambda n: [[1] * n + [0] * n], 50, 1, 78),
-    (COUNTS, "Surface.StepCounts.schedule", lambda n: [n, jobs], 50, 1, 55),
+    (COUNTS, "Surface.StepCounts.alternate", lambda n: [n, 3], 50, 1, 14),
+    (COUNTS, "Surface.StepCounts.merged", evens_odds, 50, 1, 46),
+    (COUNTS, "Surface.StepCounts.answers", lambda n: [[1] * n + [0] * n], 50, 1, 70),
+    (COUNTS, "Surface.StepCounts.schedule", lambda n: [n, jobs], 50, 1, 46),
     (COUNTS, "Surface.StepCounts.reverse_slowly", lambda n: [list(range(n))], 50, 2, 2.6),
-    (LISTS, "Surface.ListRecursion.merged", evens_odds, 50, 1, 75),
-    (LISTS, "Surface.ListRecursion.merged_picked", evens_odds, 50, 1, 80),
-    (LISTS, "Surface.ListRecursion.union", evens_odds, 50, 1, 95),
-    (LISTS, "Surface.ListRecursion.last_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 85),
-    (LISTS, "Surface.ListRecursion.passed_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 90),
-    (NUMBERS, "Surface.Primes.gcd", fibonacci, 50, 1, 90),
+    (LISTS, "Surface.ListRecursion.merged", evens_odds, 50, 1, 46),
+    (LISTS, "Surface.ListRecursion.merged_picked", evens_odds, 50, 1, 46),
+    (LISTS, "Surface.ListRecursion.union", evens_odds, 50, 1, 56),
+    (LISTS, "Surface.ListRecursion.last_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 59),
+    (LISTS, "Surface.ListRecursion.passed_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 63),
+    (NUMBERS, "Surface.Primes.gcd", fibonacci, 50, 1, 63),
     # Looking up each entry of a list of rows by its position would take the fourth power (#691).
     (MATRICES, "MatrixExamples.Product.product", matrices, 5, 3, 32),
     # Services on bytes (#715). A step that is computed once for each part of its result takes twice the steps
     # (#711). A queue of n times that is turned round to look at the first one takes the second power.
-    (SERVICES, "ServiceExamples.Runs.day_tree", lambda n: [n], 25, 1, 19500),
-    (SERVICES, "ServiceExamples.Runs.ticks_tree", lambda n: [n, n, n], 50, 1, 3000),
+    (SERVICES, "ServiceExamples.Runs.day_tree", lambda n: [n], 25, 1, 13500),
+    (SERVICES, "ServiceExamples.Runs.ticks_tree", lambda n: [n, n, n], 50, 1, 2100),
     # Each would take far more steps if a value named with `let` were computed again at each use (#593).
     (SHARING, "Surface.LetSharing.halve_often", lambda n: [n], 50, 1, 105),
     (SHARING, "Surface.LetSharing.count_from_zero", lambda n: [n], 50, 1, 15),

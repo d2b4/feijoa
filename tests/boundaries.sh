@@ -3344,6 +3344,54 @@ above = [a - base for a in above]
 assert above[1] <= 5 * above[0] and above[2] <= 5 * above[1], ("levels #703", above)
 PY
 
+echo "  -> [#631] A recursive result inside the branches of a match costs as much to extract as one beside it"
+# Reads lib/.
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import json, pathlib, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2]) / "u631"
+scratch.mkdir()
+
+# Both functions count the rows of a table without a `true`. In `inside` the count of the other rows waits in 100 nested
+# matches. The pass that moves values into branches went through the rest of the program once for each: 5.7M allocations
+# more than for `beside`. Now it is 0.02M. IRExpr.optDemand_steps_le bounds the pass for every program.
+path = scratch / "XInside.fj"
+path.write_text("""module XInside
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+def anyFin (n : Nat) : (Fin n -> Bool) -> Bool :=
+  match n return (k. (Fin k -> Bool) -> Bool) with
+  | zero => fun p => false
+  | succ m => fun p => match p (inr tt) with | true => true | false => anyFin m (fun x => p (inl x)) end
+  end
+def step (b : Bool) (m : Nat) : Nat := match b with | true => m | false => succ m end
+def inside (n : Nat) : (Fin n -> Fin n -> Bool) -> Nat :=
+  match n return (k. (Fin k -> Fin k -> Bool) -> Nat) with
+  | zero => fun r => 0
+  | succ m => fun r => step (anyFin m (fun x => r (inl x) (inr tt))) (inside m (fun x y => r (inl x) (inl y)))
+  end
+def beside (n : Nat) : (Fin n -> Fin n -> Bool) -> Nat :=
+  match n return (k. (Fin k -> Fin k -> Bool) -> Nat) with
+  | zero => fun r => 0
+  | succ m => fun r => add (match anyFin m (fun x => r (inl x) (inr tt)) with | true => 0 | false => 1 end)
+      (beside m (fun x y => r (inl x) (inl y)))
+  end
+def e_inside : Nat := inside 100 (fun x y => true)
+def e_beside : Nat := beside 100 (fun x y => true)
+""")
+
+def allocations(entry):
+    r = subprocess.run([feijoa, "extract", "--json", "--stats", "--root", "lib", "--fuel", "1000000000", str(path),
+                        "--entry", f"XInside.{entry}", "--output", str(scratch / "o.lean")],
+                       capture_output=True, text=True, timeout=240)
+    assert r.returncode == 0, (entry, r.returncode, r.stderr[-500:])
+    return json.loads(r.stdout)["stats"]["allocations"]
+
+inside, beside = allocations("e_inside"), allocations("e_beside")
+assert inside <= beside + 1_000_000, ("#631", inside, beside)
+PY
+
 echo "  -> Object files in the agent server: they spare elaboration if this program made them"
 lo="$scratch/lsp-objects"
 mkdir -p "$lo/src" "$lo/out/bin" "$lo/out/lib"

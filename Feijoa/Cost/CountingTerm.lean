@@ -16,7 +16,7 @@ largest type. There is one lemma for each constructor, so that Lean checks each 
 
 namespace Feijoa.Extract
 
-count_steps IRMem.idx FjExpr.reads Keep.of Keep.find PartRen.lift FjExpr.restrict arrows FjExpr.lams Keep.apps
+count_steps FjExpr.reads Keep.of Keep.find PartRen.lift FjExpr.restrict arrows FjExpr.lams Keep.apps
   FjExpr.define IRTy.withSteps StepMode.ty StepRen.there StepRen.lift FjExpr.app2 FjExpr.natOp FjExpr.tickOf FjExpr.bndOf
   StepExpr.term stepFunTy StepFun.term
 

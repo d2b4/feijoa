@@ -248,6 +248,11 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.Failed.why?_steps_le",
     "Feijoa.Extract.Failed.add_steps_le",
     "Feijoa.Extract.lowerTm_asked_le",
+    # and of the pass that computes a value only where it is used
+    "Feijoa.Extract.IRExpr.eval_optDemand",
+    "Feijoa.Extract.IRExpr.optDemand_steps_le",
+    "Feijoa.Extract.IRExpr.placeAll_isSome",
+    "Feijoa.Extract.IRExpr.optDemand_nodes_le",
     # and of the functions around the counter of a program's steps (ADR-33)
     "Feijoa.Extract.IRTy.counted_steps_le",
     "Feijoa.Extract.EnvC.get_steps_le",

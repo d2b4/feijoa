@@ -554,32 +554,61 @@ private def zipSumIR : IRExpr [] (.arr (.list .nat) (.arr .nat .nat)) :=
 #guard emitIRExpr 0 .nil zipSumIR.optDemand = emitIRExprSpec 0 .nil zipSumIR.optDemand
 #guard emitIRExprAST zipSumIR.optDemand = emitIRExprASTSpec zipSumIR.optDemand
 
--- A `let` moves into the one branch that uses it, also out of a function that is applied. It stays where every
--- branch uses it, and where the use is in a `lam` or a fold, which may run many times.
+-- A value is computed in the one branch that uses it, also the argument of a function that is applied. It gets a `let`
+-- where every branch uses it, and where the use is in a `lam` or a fold, which may run many times.
 private abbrev G1 : List IRTy := [.nat, .bool, .arr .nat .nat]
 private def slow : IRExpr G1 .nat := .app (.var (.there (.there .here))) (.var .here)
 private def pick (t e : IRExpr (.nat :: G1) .nat) : IRExpr G1 .nat := .letIn slow (.ite (.var (.there (.there .here))) t e)
 #guard (pick (.nLit 1) (.succ (.var .here))).optDemand =
-  .ite (.var (.there .here)) (.nLit 1) (.succ (.letIn slow (.var .here)))
+  .ite (.var (.there .here)) (.nLit 1) (.succ slow)
 #guard (IRExpr.app (.lam (.ite (.var (.there (.there .here))) (.nLit 1) (.var .here))) slow).optDemand =
-  .ite (.var (.there .here)) (.nLit 1) (.letIn slow (.var .here))
+  .ite (.var (.there .here)) (.nLit 1) slow
 #guard (pick (.var .here) (.succ (.var .here))).optDemand = pick (.var .here) (.succ (.var .here))
 #guard (IRExpr.letIn slow (.ite (.var (.there (.there .here))) (.lam (.var .here))
     (.lam (.var (.there .here))))).optDemand =
   .ite (.var (.there .here)) (.lam (.var .here)) (.letIn slow (.lam (.var (.there .here))))
 
--- Where two branches of three use it, a small value is copied and a large one becomes a function.
+-- Where two branches of three use it, a small value is copied, and a large one is computed where only the two are left.
 private def pick3 (e : IRExpr G1 .nat) : IRExpr G1 .nat :=
   .letIn e (.ite (.var (.there (.there .here))) (.nLit 1)
     (.natCase (.succ (.var .here)) (.natOp .add (.var .here) (.var (.there .here))) (.var (.there .here))))
 #guard (pick3 (.var .here)).optDemand = .ite (.var (.there .here)) (.nLit 1)
-  (.natCase (.succ (.letIn (.var .here) (.var .here)))
-    (.natOp .add (.var .here) (.letIn (.var (.there .here)) (.var .here))) (.var .here))
-#guard ((emitIRExprAST (pick3 slow).optDemand).splitOn "IRExpr.app").length = 4
+  (.natCase (.succ (.var .here)) (.natOp .add (.var .here) (.var (.there .here))) (.var .here))
+#guard (pick3 slow).optDemand = .ite (.var (.there .here)) (.nLit 1) (.letIn slow
+  (.natCase (.succ (.var .here)) (.natOp .add (.var .here) (.var (.there .here))) (.var (.there .here))))
 #guard [0, 1, 5].all fun n => [true, false].all fun b =>
   (pick3 slow).optDemand.eval (n, b, (· * 7), ()) == (pick3 slow).eval (n, b, (· * 7), ())
 
--- A part of a pair is taken in the branches that build the pair, and a `let` that only the other part used goes
+-- Where no node has just the branches that use it, a function computes it. A value that only such a value uses goes
+-- into the function.
+private def apart : IRExpr G1 .nat :=
+  .letIn slow (.letIn (.natOp .mul (.var .here) (.app (.var (.there (.there (.there .here)))) (.var .here)))
+    (.ite (.var (.there (.there (.there .here)))) (.natCase (.nLit 1) (.var (.there .here)) (.var (.there (.there .here))))
+      (.natCase (.succ (.var .here)) (.nLit 2) (.var (.there (.there .here))))))
+#guard apart.optDemand = .letIn (.lam (.letIn slow.weaken1
+    (.natOp .mul (.var .here) (.app (.var (.there (.there (.there (.there .here))))) (.var .here)))))
+  (.ite (.var (.there (.there .here)))
+    (.natCase (.nLit 1) (.app (.var (.there .here)) .unitLit) (.var (.there .here)))
+    (.natCase (.succ (.app (.var .here) .unitLit)) (.nLit 2) (.var (.there .here))))
+#guard [0, 1, 5].all fun n => [true, false].all fun b =>
+  apart.optDemand.eval (n, b, (· * 7), ()) == apart.eval (n, b, (· * 7), ())
+
+-- The walk ends well for each of these programs. Otherwise `optDemand` would leave a program as it was.
+#guard insertIR.placeAll.isSome && zipSumIR.placeAll.isSome && (pick3 slow).placeAll.isSome && apart.placeAll.isSome
+
+-- Two values are computed at the last node. One uses the first value, and the other uses the second value, which uses the
+-- first. So the first is computed there too, once, and not in each of the two.
+private def bothUse : IRExpr G1 .nat :=
+  .letIn slow (.letIn (.app (.var (.there (.there (.there .here)))) (.var .here))
+    (.letIn (.app (.var (.there (.there (.there (.there .here))))) (.var .here))
+      (.letIn (.app (.var (.there (.there (.there (.there (.there .here)))))) (.succ (.var (.there (.there .here)))))
+        (.natOp .mul (.natOp .add (.var .here) (.var (.there .here))) (.natOp .sub (.var .here) (.var (.there .here)))))))
+#guard bothUse.optDemand = .letIn slow
+  (.letIn (.app (.var (.there (.there (.there .here)))) (.app (.var (.there (.there (.there .here)))) (.var .here)))
+    (.letIn (.app (.var (.there (.there (.there (.there .here))))) (.succ (.var (.there .here))))
+      (.natOp .mul (.natOp .add (.var .here) (.var (.there .here))) (.natOp .sub (.var .here) (.var (.there .here))))))
+
+-- A part of a pair is taken in the branches that build the pair, and a value that only the other part used goes
 -- (#593). A pair that is not in sight stays whole.
 private def pairUp (c : IRExpr [.nat, .bool, .arr .nat .nat] (.pair .nat .nat)) :
     IRExpr [.nat, .bool, .arr .nat .nat] (.pair .nat .nat) :=
@@ -587,7 +616,7 @@ private def pairUp (c : IRExpr [.nat, .bool, .arr .nat .nat] (.pair .nat .nat)) 
 #guard (IRExpr.fst (pairUp (.pair (.nLit 1) (.nLit 2)))).optDemand =
   .ite (.var (.there .here)) (.var .here) (.nLit 1)
 #guard (IRExpr.snd (pairUp (.pair (.nLit 1) (.nLit 2)))).optDemand =
-  .ite (.var (.there .here)) (.letIn slow (.var .here)) (.nLit 2)
+  .ite (.var (.there .here)) slow (.nLit 2)
 #guard (IRExpr.fst (IRExpr.var (Γ := [.pair .nat .nat]) .here)).optDemand = .fst (.var .here)
 
 /-! ### Structural equality and the evaluator (issue #124, row 2)

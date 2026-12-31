@@ -80,7 +80,7 @@ steps, **however large the term is**. The same holds for remembering a term, and
 - **The size of the result.** `parts` counts the translated program written out. A value that is put in twice ([#636](https://github.com/d2b4/feijoa/issues/636)) or a function that is called in two branches ([#664](https://github.com/d2b4/feijoa/issues/664)) is translated twice and is there twice. The search then takes no longer than its result is large, but the result is larger than it has to be.
 - **The number of different failures.** It is counted, not bounded in the size of the program. In a chain that passes on `succ n` and `succ m`, it grows nearly with the cube of the depth ([#679](https://github.com/d2b4/feijoa/issues/679)).
 - **The list of functions whose bodies failed** (`Search.consts`). Each use of a constant walks through it. It has one entry for each such function.
-- **The passes over the translated program** that come afterwards, such as `optDemand`.
+- **The passes over the translated program** that come afterwards. The one that moves values has [a bound of its own](extraction-placement.md#what-is-proved).
 
 ## What we measured
 

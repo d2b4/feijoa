@@ -562,7 +562,13 @@ Maps `nat` to OCaml's `int`, with uncertified replacements for named functions, 
 
 Simon Peyton Jones, Will Partain and André Santos. *Let-floating: moving bindings to give faster programs.* ICFP 1996. [doi:10.1145/232627.232630](https://doi.org/10.1145/232627.232630) · [Authors' copy](https://www.microsoft.com/en-us/research/wp-content/uploads/1996/05/float.pdf)
 
-Moves a `let` inwards to the branch that uses it, and never into a function, in a compiler for a lazy language. Extracted programs do the same with a strict `let` ([folds that stop early](design/extraction.md#folds-that-stop-early-592-599)). Read: sections 1, 2 and 3.1. Stored copy: `sha256:1a514b986073e8c0544880e8b37702b8a6216fbb75c70dbf49453de2c659c052`.
+Moves a `let` inwards to the branch that uses it, and never into a function, in a compiler for a lazy language. Extracted programs do the same with a strict `let` ([computing a value only where it is used](design/extraction-placement.md)). Read: sections 1, 2 and 3.1. Stored copy: `sha256:1a514b986073e8c0544880e8b37702b8a6216fbb75c70dbf49453de2c659c052`.
+
+### GHC floating inwards
+
+The GHC team. `FloatIn.hs` of GHC 9.12.1. [Source](https://github.com/ghc/ghc/blob/ghc-9.12.1-release/compiler/GHC/Core/Opt/FloatIn.hs)
+
+First annotates the program with the free variables of each part, then moves all bindings inwards in one walk. `sepBindsByDropPoint` decides at each node: a binding goes into the one part that uses it, is copied into several branches if it is small and another branch does without it, and otherwise stays in front of the node. A binding does not move into a function that may be called more than once. Feijoa's pass [follows it](design/extraction-placement.md#the-algorithm). Read: the notes, `sepBindsByDropPoint` and `floatInwards`. The copy that was read has `sha256:73a5c4f8b8834bcfbf095c2237f6e13a6b12656cb99daefb5cf8c7759f470dec`.
 
 ### Peyton Jones and Marlow 1999
 
