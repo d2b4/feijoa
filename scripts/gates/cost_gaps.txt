@@ -46,6 +46,16 @@ Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.early
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.optDemand
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.sink
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.small
+Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.EnvC
+Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.IRExpr.evalSteps
+Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.evalArgsC
+Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.listFoldFunHostC
+Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.listFoldStopLoopC
+Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.natFoldFunHostC
+Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.natFoldStopLoopC
+Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.natFoldStopTwiceC
+Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.resumeLoopC
+Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.unwindC
 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitDataTyAST
 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitIRExprASTAcc
 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitIRExprAcc

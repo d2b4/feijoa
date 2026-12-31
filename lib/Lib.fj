@@ -231,3 +231,10 @@ import Algebra.KernelImage
 import Algebra.Module
 import Algebra.ModuleHom
 import Algebra.Submodule
+import Algebra.PairSums
+import Algebra.FreeModule
+import Algebra.FreeModuleRec
+import Algebra.Matrix
+import Algebra.MatrixRing
+import Algebra.MatrixTranspose
+import Programs.MatrixProduct

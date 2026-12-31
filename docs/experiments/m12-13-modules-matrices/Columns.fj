@@ -1,0 +1,40 @@
+module Columns
+-- The product by the columns of the second matrix, which is transposed first, for the times of run.py:
+-- the way that `rows_product` of lib/ does not take.
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Operations
+import Hierarchy.Lists
+
+section Program
+  universe u
+  variable {A : U u} (plus : Plus.{u} A) (mult : Mult.{u} A)
+
+  -- `cons_each b cs` puts each entry of `b` in front of the list of `cs` at its place.
+  def cons_each (b : List A) : List (List A) -> List (List A) :=
+    match b return (_. List (List A) -> List (List A)) with
+    | nil => fun cs => nil
+    | cons x bs => fun cs => match cs with | nil => nil | cons c cs => cons (cons x c) (cons_each bs cs) end
+    end
+
+  -- The columns of the rows `B`, which have length `k`.
+  def columns (k : Nat) (B : List (List A)) : List (List A) :=
+    match B with
+    | nil => repeat nil k
+    | cons b B => cons_each b (columns k B)
+    end
+
+  include plus mult
+
+  -- `dot_from r c acc` adds the products of the entries of `r` and `c` to `acc`.
+  def dot_from (r : List A) : List A -> A -> A :=
+    match r return (_. List A -> A -> A) with
+    | nil => fun c acc => acc
+    | cons x r => fun c acc => match c with | nil => acc | cons y c => dot_from plus mult r c (plus acc (mult x y)) end
+    end
+
+  def rows_by_columns (z : A) (C : List (List A)) (M : List (List A)) : List (List A) :=
+    list_map (fun (r : List A) => list_map (fun (c : List A) => dot_from plus mult r c z) C) M
+end Program
+
+def product (k : Nat) (M B : List (List Nat)) : List (List Nat) := rows_by_columns add mul 0 (columns k B) M

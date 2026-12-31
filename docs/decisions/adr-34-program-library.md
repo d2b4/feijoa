@@ -12,7 +12,7 @@
   - Clients and theorems carry an argument for each data structure.
   - Changing a law means changing every implementation.
   - The interface for maps does not ask that maps with the same look-ups are equal. A stronger interface can.
-  - Operations on numbers need no interface, because one implementation is enough.
+  - Operations on numbers need no interface, because one implementation is enough. The same holds for [matrices](../design/program-library.md#matrices-are-lists-of-rows) until a second way to hold them is of use (2026-12-31).
   - [ADR-18](../decisions.md#adr-18-no-ml-style-modules-or-functors-for-now) stands. The trial met none of the three findings that would reopen modules.
 - **Alternatives:** one concrete type with lemmas, as in Lean's library; modules; moving clients by transport; a refinement tool; adding programs with no common form. The [proposal](../design/program-library.md#alternatives) weighs each.
 - **Revisit if:** a client has to know which implementation it uses, statements that use several interfaces become hard to read, or authors of real programs are stopped by something other than the first entries.

@@ -1,0 +1,16 @@
+module Sizes
+-- `matrix_mult` of lib/ itself as a program, at sizes written in the source. With the size as an input the
+-- extractor refuses it (#589).
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+import Algebra.Matrix
+import Programs.MatrixProduct
+
+def whole (n : Nat) (a : Nat) : List (List Nat) :=
+  rows n n (matrix_mult add mul 0 n n n (fun i j => a) (fun i j => 1))
+
+def whole10 : Nat -> List (List Nat) := whole 10
+
+def entry100 : Nat -> Nat := fun a =>
+  matrix_mult add mul 0 100 100 100 (fun i j => a) (fun i j => 1) (inr tt) (inr tt)
