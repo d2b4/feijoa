@@ -336,7 +336,7 @@ private def isHoleOrOpenGoalErr : SurfaceFrontErr → Bool
 
 private def lspDiagOfGoal (g : DisplayGoal) : LspDiagnostic :=
   let label := match g.holeName with | some h => s!"?{nameToString h}" | none => "?_"
-  let targetStr := prettyCoreExpr g.target
+  let targetStr := prettyForReader g.target
   { range := spanToLspRange g.span 2
     severity := .information
     code := "UNSOLVED_HOLE"

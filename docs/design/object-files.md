@@ -1,6 +1,6 @@
 # Object Files: Reusing the Work Done on a Module
 
-**Status:** in use by the Bazel build and by the [agent server](#the-agent-server). Extraction does not read the files yet. The owner made the [decisions](#decisions) at the end of this document on 2026-12-27. [Order of work](#order-of-work) says what is done.
+**Status:** in use by the Bazel build and by the [agent server](#the-agent-server). Extraction does not read the files yet. The sponsor made the [decisions](#decisions) at the end of this document on 2026-12-27. [Order of work](#order-of-work) says what is done.
 
 Feijoa will write what it learns about each module to files. A later build then repeats a step only when something that the step reads has changed. No proof is skipped: a source is accepted only after the matcher and the kernel have checked every declaration in it, proofs included.
 
@@ -267,7 +267,7 @@ Making the slowest proofs faster is separate work that would help even a first c
 
 ## Decisions
 
-The owner made these on 2026-12-27:
+The sponsor made these on 2026-12-27:
 
 1. **Build this design**, with four changes to its first draft: no digests of the inputs in the files, no falling back to the source under Bazel, no digest of the program on each run, and faster name lookup as part of the first step. The digests were left out because they would make later steps run again for nothing. Core files got them afterwards, where [they do not](#the-file-format), because without them a check accepted a file that was out of date.
 2. **Use a format of our own**, so that no file needs `unsafe` code.
