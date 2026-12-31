@@ -1180,6 +1180,12 @@ example : ∀ (s : Feijoa.Extract.EShape) (inPart : Bool) (s' : Feijoa.Extract.E
 example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasFin.steps s ≤ s.size :=
   @Feijoa.Extract.EShape.hasFin_steps_le
 
+example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasErased.steps s ≤ s.size :=
+  @Feijoa.Extract.EShape.hasErased_steps_le
+
+example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasErasedInput.steps s ≤ s.size :=
+  @Feijoa.Extract.EShape.hasErasedInput_steps_le
+
 example : ∀ (T : Feijoa.Extract.IRTy) {Γ : List Feijoa.Extract.IRTy}, Feijoa.Extract.dflt.steps (Γ := Γ) T ≤ T.size :=
   @Feijoa.Extract.dflt_steps_le
 
@@ -1642,6 +1648,8 @@ example :
 #print axioms Feijoa.Extract.EShape.hasProof_steps_le
 #print axioms Feijoa.Extract.EShape.agrees_steps_le
 #print axioms Feijoa.Extract.EShape.hasFin_steps_le
+#print axioms Feijoa.Extract.EShape.hasErased_steps_le
+#print axioms Feijoa.Extract.EShape.hasErasedInput_steps_le
 #print axioms Feijoa.Extract.dflt_steps_le
 #print axioms Feijoa.Extract.EShape.recast_steps_le
 #print axioms Feijoa.Extract.IRTy.counted_steps_le
