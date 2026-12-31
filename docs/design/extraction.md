@@ -331,7 +331,7 @@ Object-level HoTT propositions (`isProp P := Π x y : P, PathP (_. P) x y`) expr
 
 #### One type in two forms
 
-**The problem.** Take a function `ident n` on `Tagged n := Nat * P n`, where `P n` is a proof by recursion on `n`. For an unknown `n` a program leaves the proof out, and an element of `Tagged n` is one number. `Tagged 2` evaluates to `Nat * Unit`, and its elements are pairs of a number and a unit value. So in `ident 1 x` the function and its argument have different run-time types, although the argument has the right type.
+**The problem.** Take a function `ident n` on `Tagged n := Nat * P n`, where `P n` is a proof by recursion on `n`. For an unknown `n` a program leaves the proof out, and an element of `Tagged n` is one number. `Tagged 2` evaluates to `Nat * Unit`, and its elements are pairs of a number and a unit value. So in `ident 2 x` the function and its argument have different run-time types, although the argument has the right type.
 
 **What the extractor does.** `LowerRes.retype` puts a result at the type where it is used. If the two forms differ, `EShape.recast` gives the program that converts them: it takes the first part of the pair, or adds the unit value. It goes through pairs, sums, lists and functions.
 
