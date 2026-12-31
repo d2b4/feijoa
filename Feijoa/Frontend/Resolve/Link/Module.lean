@@ -45,7 +45,8 @@ def linkDecl (f : DeclId → DeclId) (lib : CheckState) (cd : CheckedDecl) : Che
         assumptions := cd.assumptions.map f } :: lib.revDecls
     syms := ⟨cd.mod, cd.source.name, lib.sig.len, cd.source.kind⟩ :: lib.syms
     sig := lib.sig.snoc (cd.core.cmap f)
-    ledger := (lib.sig.len, cd.assumptions.map f) :: lib.ledger }
+    ledger := (lib.sig.len, cd.assumptions.map f) :: lib.ledger
+    tables := lib.tables.push _ _ }
 
 /-- Add declarations in order, the first one first. -/
 def linkDecls (f : DeclId → DeclId) (lib : CheckState) (cds : List CheckedDecl) : CheckState :=
@@ -68,8 +69,7 @@ theorem checkOneDecl_link {f : DeclId → DeclId} {modsAll : List CoreModule} {f
     ∃ cd, view'.revDecls = cd :: view.revDecls ∧ cd.mod = m.name ∧ cd.source = sd ∧ ViewOk view' ∧
       StateInv modsAll (linkDecl f lib cd) ∧
       Agrees f m.name (m.imports.map Prod.snd) view' (linkDecl f lib cd) := by
-  unfold checkOneDecl at h
-  rw [elabDecl_visibleSyms] at h
+  rw [checkOneDecl_eq] at h
   split at h
   · cases h
   rename_i hdup
