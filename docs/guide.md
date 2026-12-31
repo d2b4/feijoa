@@ -300,8 +300,8 @@ A long recursion that passes on a changed argument can stop with `Stack overflow
 | A turn of the recursion | `--run` | `--run --steps` | Compiled |
 | --- | --- | --- | --- |
 | Passes every argument on as it is, as `succ k => sub 7 (f k a)` | constant stack | constant stack | constant stack |
-| Changes an argument, and the call is the last thing that it does, as `succ k => f k (sub 7 a)` | about 3.5 million turns ([#627](https://github.com/d2b4/feijoa/issues/627)) | constant stack | constant stack |
-| Changes an argument, and has work left after the call, as `succ k => succ (f k (sub 7 a))` | about 2.5 million | about 7 million | more than 30 million |
+| Changes an argument, and the call is the last thing that it does, as `succ k => f k (sub 7 a)` | constant stack | constant stack | constant stack |
+| Changes an argument, and has work left after the call, as `succ k => succ (f k (sub 7 a))` | about 11 million turns | about 7 million | more than 30 million |
 
 The numbers are from these three programs over `Nat`, and other programs differ. In the last row each turn needs stack in all three.
 
