@@ -846,6 +846,12 @@ Benjamin Delaware, Sorawit Suriyakarn, Clément Pit-Claudel, Qianchuan Ye and Ad
 
 Derives a reader and a writer of a format from one description in Rocq. Formats are relations, so a value may have several encodings, where [ours](experiments/m12-14-small-service.md#how-others-do-it) has one. Read, in version 3: the abstract, the start of section 1, the definitions of section 2 and the part of section 7 on network protocols. Stored copy: `sha256:ec89ae3a9d32b69e0704beaae85b8abecd1cee5071445020e3361d03c51c1f44`.
 
+### Ramananandro et al. 2019
+
+Tahina Ramananandro, Antoine Delignat-Lavaud, Cédric Fournet, Nikhil Swamy, Tej Chajed, Nadim Kobeissi and Jonathan Protzenko. *EverParse: Verified Secure Zero-Copy Parsers for Authenticated Message Formats.* USENIX Security 2019. [Page of the authors' institution](https://www.microsoft.com/en-us/research/publication/everparse/)
+
+A library of combinators in F* for formats of messages, and a compiler to it from descriptions of formats. Reading is proved to be the inverse of writing, and each message has one representation, which are the two laws of [our formats](experiments/m12-14-small-service.md#how-others-do-it). Read: only the abstract, on that page. We could not obtain the paper.
+
 ### Koh et al. 2019
 
 Nicolas Koh, Yao Li, Yishuai Li, Li-yao Xia, Lennart Beringer, Wolf Honoré, William Mansky, Benjamin C. Pierce and Steve Zdancewic. *From C to Interaction Trees: Specifying, Verifying, and Testing a Networked Server.* CPP 2019. [doi:10.1145/3293880.3294106](https://doi.org/10.1145/3293880.3294106) · [arXiv:1811.11911](https://arxiv.org/abs/1811.11911)
@@ -1084,7 +1090,7 @@ The files that [How Feijoa works](design/how-it-works.md#names-in-core) compares
 
 Chris Okasaki. *Purely Functional Data Structures.* Cambridge University Press, 1998. [doi:10.1017/CBO9780511530104](https://doi.org/10.1017/CBO9780511530104)
 
-The usual source for the queue with two lists and for its cost on average. By the abstract of its chapter 5, that account "breaks in the presence of persistence", that is, when an old queue is used again. [Our rate limiter](experiments/m12-14-small-service.md#looking-at-the-first-item-took-it-out) ran into this. Read: only the publisher's abstracts of the chapters.
+The usual source for the queue with two lists and for its cost on average. By the abstract of its chapter 5, that account "breaks in the presence of persistence", that is, when an old queue is used again. [Our rate limiter](experiments/m12-14-small-service.md#looking-at-the-first-item-took-it-out) ran into this. Read: only the publisher's abstracts of the chapters. We could not obtain the book.
 
 ### Lammich and Lochbihler 2010
 

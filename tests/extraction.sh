@@ -3452,11 +3452,11 @@ echo "  -> The services of examples/services agree with Python on bytes, also on
 # Reads lib/.
 service_roots="--root lib --root examples/services"
 service_cmds=()
-for entry in jobs_hash limits_hash; do
+for entry in jobs_tree limits_tree; do
   service_cmds+=("'$feijoa_bin' extract $service_roots examples/services/Runs.fj --entry ServiceExamples.Runs.$entry --output '$scratch/$entry.lean'")
 done
 run_cmds_parallel "${service_cmds[@]}"
-compile_native_parallel "$scratch" jobs_hash:jobs_hash.lean limits_hash:limits_hash.lean
+compile_native_parallel "$scratch" jobs_tree:jobs_tree.lean limits_tree:limits_tree.lean
 python3 tests/services.py "$scratch"
 
 echo "  -> The product of two matrices in lib/Programs agrees with Python, and stays under its time limit (#691)"

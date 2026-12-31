@@ -183,3 +183,26 @@ theorem find_of_list (j : K) (l : List (K * V)) : D.find V j (of_list D l) = loo
       (<i> cond (E.eqb j (fst x)) (some (snd x)) ((find_of_list D j t) @ i))
   end
 end Facts
+
+-- 6. A map for another test of the same keys. The two tests agree, so the operations stay as they are. An ordered
+-- map has the test that its order gives, and `for_keys D.toFiniteMap nat_keys` is a map for a client that asks for
+-- `nat_keys`.
+
+theorem look_keys {K V : U 0} (E F : KeyEq K) (j : K) (l : List (K * V)) : look E j l = look F j l :=
+  match l with
+  | nil => <i> none
+  | cons h t => <i> cond ((eqb_unique E F j (fst h)) @ i) (some (snd h)) ((look_keys E F j t) @ i)
+  end
+
+theorem once_keys {K V : U 0} (E F : KeyEq K) (l : List (K * V)) : once E l = once F l :=
+  match l with
+  | nil => <i> true
+  | cons h t => <i> andb (is_none ((look_keys E F (fst h) t) @ i)) ((once_keys E F t) @ i)
+  end
+
+def for_keys {K : U 0} {E : KeyEq K} (D : FiniteMap E) (F : KeyEq K) : FiniteMap F := FiniteMap_mk
+  D.Map D.empty D.find D.alter D.entries D.find_empty
+  (fun V j k f m => trans (D.find_alter V j k f m)
+    (<i> cond ((eqb_unique E F j k) @ i) (f (D.find V j m)) (D.find V j m)))
+  (fun V j m => trans (look_keys F E j (D.entries V m)) (D.look_entries V j m))
+  (fun V m => trans (once_keys F E (D.entries V m)) (D.once_entries V m))

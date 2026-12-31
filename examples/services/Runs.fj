@@ -7,7 +7,9 @@ import Hierarchy.Lists
 import Programs.KeyEq
 import Programs.FiniteMap
 import Programs.ListMap
-import Programs.HashMap
+import Programs.KeyOrder
+import Programs.OrderedMap
+import Programs.BTree
 import Programs.Queue
 import Programs.Service
 import Programs.Format
@@ -17,6 +19,10 @@ import Programs.Wire
 import ServiceExamples.JobQueue
 import ServiceExamples.RateLimiter
 
+-- The map is a balanced tree. The names of jobs and the numbers of clients come from strangers, who can choose
+-- them so that all of them share a place in `hash_map nat_keys nat_hash`, and that map then takes quadratic time.
+def by_name : FiniteMap nat_keys := for_keys (b_tree nat_order).toFiniteMap nat_keys
+
 -- 1. Bytes in, bytes out. The content of a job is a string of at most 2,097,151 bytes, and
 -- the frame allows fewer.
 
@@ -24,12 +30,12 @@ def text : Format (Passing (few Byte 2)) := text_upto 2
 
 def jobs (D : FiniteMap nat_keys) (C : Queue Nat) : Service Nat (List Nat) := job_server text D C
 
-def jobs_hash : List Nat -> List Nat := serve (jobs (hash_map nat_keys nat_hash) (two_list_queue Nat))
+def jobs_tree : List Nat -> List Nat := serve (jobs by_name (two_list_queue Nat))
 def jobs_list : List Nat -> List Nat := serve (jobs (list_map_of nat_keys) (list_queue Nat))
 def jobs_plain : List Nat -> List Nat := serve (ServiceExamples.JobQueue.plain_server text)
 
-def limits_hash (limit window : Nat) : List Nat -> List Nat :=
-  serve (limiter_server limit window (hash_map nat_keys nat_hash) (two_list_queue Nat))
+def limits_tree (limit window : Nat) : List Nat -> List Nat :=
+  serve (limiter_server limit window by_name (two_list_queue Nat))
 def limits_plain (limit window : Nat) : List Nat -> List Nat := serve (ServiceExamples.RateLimiter.plain_server limit window)
 
 -- 2. A long day. The answer is the number of bytes that went out.
@@ -59,10 +65,10 @@ def asks : Format Ask := either (pair_of number number) (either nothing (either 
 def day_on (D : FiniteMap nat_keys) (C : Queue Nat) (n : Nat) : Nat :=
   length (serve (job_server number D C) (requests asks (day n)))
 
-def day_hash : Nat -> Nat := day_on (hash_map nat_keys nat_hash) (two_list_queue Nat)
+def day_tree : Nat -> Nat := day_on by_name (two_list_queue Nat)
 
 -- The same without the bytes.
-def day_hash_only (n : Nat) : Nat := length (run (job_queue Nat (hash_map nat_keys nat_hash) (two_list_queue Nat)) (day n))
+def day_tree_only (n : Nat) : Nat := length (run (job_queue Nat by_name (two_list_queue Nat)) (day n))
 
 -- 3. `n` requests of one client, one for each unit of time. With a limit of `n` all of
 -- the times stay in the queue, and a program that takes a time out to look at it takes quadratic time.
@@ -70,6 +76,6 @@ def day_hash_only (n : Nat) : Nat := length (run (job_queue Nat (hash_map nat_ke
 def ticks (n : Nat) : List (Nat * Nat) -> List (Nat * Nat) :=
   match n with | zero => fun l => l | succ k => fun l => ticks k (cons (7, k) l) end
 
-def ticks_hash (limit window n : Nat) : Nat :=
-  length (serve (limiter_server limit window (hash_map nat_keys nat_hash) (two_list_queue Nat))
+def ticks_tree (limit window n : Nat) : Nat :=
+  length (serve (limiter_server limit window by_name (two_list_queue Nat))
     (requests (pair_of number number) (ticks n nil)))

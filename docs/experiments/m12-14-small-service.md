@@ -6,15 +6,15 @@
 
 ## Result
 
-The library has the parts from which a user can build a program that answers requests on bytes, with a proof about every input. This is the first of two steps: how long such a program takes is tested here, and is to be proved in the second. No stop condition was met.
+The library has the parts from which a user can build a program that answers requests on bytes, with a proof about every input. This is the first of two steps: how long such a program takes is tested here, and is to be proved in the second. One stop condition was met, by a version that is [repaired](#names-that-share-a-hash).
 
 - **What was added:** queues, message formats, and services with a way to prove that one service answers like another, in [`lib/Programs/`](../../lib/Programs/Service.fj). Two example services are in [`examples/services/`](../../examples/services/README.md): a job queue with the commands of [beanstalkd](../bibliography.md#beanstalk-protocol), and a rate limiter.
 - **What it makes possible:** an author writes a short service that is easy to read, as the specification, and a fast one over a map and a queue. One theorem relates a single step of the two. The library then gives the same replies for all requests, on bytes too, also for messages that nobody can read.
-- **How fast it is:** 100,000 jobs, which are 400,000 requests on bytes, take 1.3 s and 177 MB. A program written by hand in Lean takes 0.17 s, so the factor is 8. Most of the difference goes [into the bytes](#where-the-factor-comes-from).
+- **How fast it is:** 100,000 jobs, which are 400,000 requests on bytes, take 1.7 s and 177 MB. A program written by hand in Lean takes 0.16 s, so the factor is 10. Most of the difference goes [into the bytes](#where-the-factor-comes-from).
 - **Size:** 1,318 lines and 215 declarations in six modules, without blank and comment lines. The two examples are 800 lines with their proofs.
 - **What it assumes:** nothing. No declaration has an axiom.
 - **What is not proved:** time and memory. Nobody has built the loop that connects such a service to a file or a socket.
-- **Defects:** nothing false was accepted. Three causes of slowness were found. #716 is repaired here, and #711 and #714 are open in the extractor.
+- **Defects:** nothing false was accepted. Four causes of slowness were found. #716 and the [choice of the map](#names-that-share-a-hash) are repaired here, and #711 and #714 are open in the extractor.
 
 ## What the proofs cover
 
@@ -34,6 +34,7 @@ The library has the parts from which a user can build a program that answers req
 | The native programs do what the proofs say | Proved up to `CoreIR`, and [trusted from there](../design/extraction.md). Tested on 32 streams of up to 3,000 messages, some of them spoiled, against models in Python that were written from the description of the format ([tests/services.py](../../tests/services.py)) |
 | **Time** | |
 | The time grows with the number of requests | **Not proved.** `tests/steps.py` counts the steps for 25, 50 and 100 jobs and for 50, 100 and 200 requests to the rate limiter |
+| Clients who choose their names cannot slow a service down | **Not proved.** `tests/services.py` sends 40,000 names that share a hash. Both services miss its time limit over the hash map, and take under half a second over the tree |
 | A message with a very long number takes no longer than others of its length | **Not proved.** `tests/services.py` has a time limit, which the [first version](#a-message-that-took-half-a-second) misses |
 | **Memory** | Measured only, see [below](#times). The rate limiter never forgets a client, so it grows with their number |
 | **The world outside** | Unknown. A connection that stalls, a disk that fails and a restart are outside of the programs |
@@ -43,38 +44,38 @@ The library has the parts from which a user can build a program that answers req
 The operations are standard, and so are their costs:
 
 - **A queue** adds at one end and takes at the other. The one with [two lists](../bibliography.md#okasaki-1998) takes constant time for each operation, on average over any sequence in which each queue is used once.
-- **A map** by a hash looks at a few levels of a tree, as long as few keys share a hash ([finite maps](m12-10-finite-maps.md)).
+- **A map** in a balanced tree compares a key with others a number of times that grows with the logarithm of the number of entries, whatever the keys are ([ordered maps](m12-12-ordered-maps.md)). A map by a hash is faster for most keys, and has no such bound when [strangers choose the keys](#names-that-share-a-hash).
 - **The rate limiter** keeps the times of each client in a queue. Each time enters once and leaves once, so all requests together do a constant number of queue operations each on average, whatever the limit is.
 - **Reading and writing** should take time in proportion to the number of bytes.
 
-So a service should take a constant number of steps for each request of bounded length, on average. Step 2 is to prove this for a whole run, with [the counting function](../decisions/adr-33-program-cost.md) that is being built. Until then the numbers here are tests.
+So over the tree a request of bounded length should take a number of steps that grows with the logarithm of the number of jobs or clients, on average. Step 2 is to prove a bound for a whole run, over the simplest map first, with [the counting function](../decisions/adr-33-program-cost.md) that is being built. Until then the numbers here are tests.
 
 | Program | Steps for n = 10 | 100 | 1,000 |
 | --- | ---: | ---: | ---: |
-| `day_hash`: n jobs come in, and each is taken, looked at and finished, on bytes | 144,890 | 1,610,595 | 16,910,626 |
-| `day_hash_only`: the same without the bytes | 63,954 | 695,776 | 7,096,575 |
-| `ticks_hash`: n requests of one client to the rate limiter, on bytes, with a limit of n | 26,568 | 266,328 | 2,917,764 |
+| `day_tree`: n jobs come in, and each is taken, looked at and finished, on bytes | 128,995 | 1,539,085 | 18,302,732 |
+| `day_tree_only`: the same without the bytes | 48,059 | 624,266 | 8,488,681 |
+| `ticks_tree`: n requests of one client to the rate limiter, on bytes, with a limit of n | 23,013 | 238,473 | 2,646,909 |
 
 ## Times
 
-Native programs compiled with `leanc -O3` on a cloud machine with 4 cores. Each time is the best of three runs of the whole process, printed by `run.py`. [Baseline.lean](m12-14-small-service/Baseline.lean) does the work of `day_hash` with Lean's `Std.HashMap` and arrays of bytes.
+Native programs compiled with `leanc -O3` on a cloud machine with 4 cores. Each time is the best of three runs of the whole process, printed by `run.py`. [Baseline.lean](m12-14-small-service/Baseline.lean) does the work of `day_tree` with Lean's `Std.HashMap` and arrays of bytes.
 
 | Program | 1,000 | 10,000 | 100,000 |
 | --- | ---: | ---: | ---: |
-| `day_hash`, four requests for each job | 0.015 s | 0.108 s | 1.338 s, 177 MB |
-| Written by hand in Lean | 0.007 s | 0.019 s | 0.171 s, 33 MB |
-| `day_hash_only`: without the bytes | 0.006 s | 0.027 s | 0.256 s, 53 MB |
-| `ticks_hash`, one request for each | 0.005 s | 0.014 s | 0.124 s, 37 MB |
+| `day_tree`, four requests for each job | 0.013 s | 0.109 s | 1.657 s, 177 MB |
+| Written by hand in Lean | 0.006 s | 0.018 s | 0.159 s, 33 MB |
+| `day_tree_only`: without the bytes | 0.006 s | 0.033 s | 0.453 s, 51 MB |
+| `ticks_tree`, one request for each | 0.005 s | 0.021 s | 0.127 s, 37 MB |
 
-The code of `day_hash` is 183 KB of Lean and takes 7 s to compile.
+The code of `day_tree` is 546 KB of Lean and takes 20 s to compile, three times as much as over the hash map.
 
 ### Where the factor comes from
 
-About a second of the 1.3 s goes into the bytes. A digit of seven bits needs a comparison, a remainder and a quotient by a fixed number, and the extracted program takes 13, 62 and 51 steps for them, where an addition takes 5 (#714). Lists of bytes, with an object for each, are most of the memory.
+About 1.2 s of the 1.7 s go into the bytes. A digit of seven bits needs a comparison, a remainder and a quotient by a fixed number, and the extracted program takes 13, 62 and 51 steps for them, where an addition takes 5 (#714). Lists of bytes, with an object for each, are most of the memory.
 
 ## What testing found that the proofs did not
 
-All three programs below were proved right.
+All programs below were proved right.
 
 ### Every step was done twice
 
@@ -90,7 +91,26 @@ The interface of queues at first had `pop` and no way to look. The rate limiter 
 
 The format of numbers has no limit on their length, and reading adds one digit at a time to a number that grows. One request with a number of 65,000 digits took 0.54 s, and half the digits took 0.16 s. The count of steps does not show it, because an addition is one step at any length. So a client who sent such messages cost the service roughly 25 times as much for each byte as others do (#716).
 
-`number_upto` and `list_upto` stop after a given number of digits, as Protocol Buffers and WebAssembly do. The limit is in the type of the values, and the services read their numbers this way, with at most nine digits. A message with a long number is now refused, in about the time that any message of its length takes. `tests/services.py` sends 20 of them to each service within a limit of 8 s, which the first version misses and this one meets with 2 to 3 s.
+`number_upto` and `list_upto` stop after a given number of digits, as Protocol Buffers and WebAssembly do. The limit is in the type of the values, and the services read their numbers this way, with at most nine digits. A message with a long number is now refused, in about the time that any message of its length takes. `tests/services.py` sends 20 of them to each service within a limit of 8 s, which the first version misses. This one takes under half a second for both.
+
+### Names that share a hash
+
+The services first ran on `hash_map nat_keys nat_hash`. That hash is the remainder by 1,048,573, so all multiples of this number share one place, which is a list. The names of jobs and the numbers of clients come from the requests, so a client can choose them that way. The [report on finite maps](m12-10-finite-maps.md) had warned of it, and we used that map all the same. The [review of this change](https://github.com/d2b4/feijoa/pull/718#pullrequestreview-6577088758) found it.
+
+The services now run on a balanced tree, `b_tree nat_order`. Times of whole native programs, where each job is put in, taken and finished, and each client asks once:
+
+| Requests | Names | Hash map | Tree |
+| --- | --- | ---: | ---: |
+| 60,000 to the job queue, 20,000 jobs | 0, 1, 2, … | 0.12 s | 0.15 s |
+| the same | multiples of 1,048,573 | **8.21 s** | 0.18 s |
+| 180,000 to the job queue, 60,000 jobs | multiples of 1,048,573 | not run | 0.66 s |
+| 20,000 to the rate limiter | 0, 1, 2, … | 0.04 s | 0.06 s |
+| the same | multiples of 1,048,573 | **6.44 s** | 0.07 s |
+| 60,000 to the rate limiter | multiples of 1,048,573 | not run | 0.22 s |
+
+No proof and no statement of the services changed. They ask for a map for the test `nat_keys`, and the tree has the test that comes from its order. `for_keys` in `Programs.FiniteMap` turns a map for one test into a map for another, because two tests for the same keys always agree (`eqb_unique`). So a client that was written for any finite map can run on an ordered one.
+
+A hash with a secret key, chosen anew for each run, would also help, and is what many languages do. It needs a source of random numbers, which Feijoa's programs don't have.
 
 ## The client written by someone else
 
@@ -105,20 +125,20 @@ Statements with a map and a queue stayed readable. Each theorem takes the two as
 ## How others do it
 
 - **State machines and a specification that is one too.** [IronFleet](../bibliography.md#hawblitzel-et-al-2015) proves its systems this way, by a relation between the states that every step keeps. `InStep` is the simplest case: one step for one step, with equal replies.
-- **Formats that are written once and used in both directions.** [Narcissus](../bibliography.md#delaware-et-al-2019) derives a reader and a writer in Rocq from one description of the format. Its formats are relations, so a value may have several encodings. Ours are functions, which it says "rules out many common formats", among them Protocol Buffers and DNS. We chose this because it makes the theorem on bytes short, and because one encoding for each value also rules out two inputs that look different and mean the same. For a format that others have fixed, ours will often not do.
-- **Numbers in digits of seven bits** are those of [Protocol Buffers](../bibliography.md#protocol-buffers-encoding) and [WebAssembly](../bibliography.md#webassembly-binary-integers). Both accept zeros at the end of a number, so that `3` has several encodings. Ours refuses them.
+- **Formats that are written once and used in both directions.** [Narcissus](../bibliography.md#delaware-et-al-2019) derives a reader and a writer in Rocq from one description of the format. Its formats are relations, so a value may have several encodings. Ours are pairs of functions with a round trip. It names two works that prove the same for such pairs (Protzenko et al. 2017 and Collins et al. 2017, which we have not read), and says that this "rules out many common formats", among them DNS and Protocol Buffers. The nearest system that we know is [EverParse](../bibliography.md#ramananandro-et-al-2019), a library of combinators in F* that proves both of our laws, reading as the inverse of writing and one encoding for each value. It also generates C that reads messages in place, and covers the formats of TLS, which is far beyond ours. We chose functions because it makes the theorem on bytes short, and because one encoding for each value also rules out two inputs that look different and mean the same. For a format that others have fixed, ours will often not do.
+- **Numbers in digits of seven bits** are those of [Protocol Buffers](../bibliography.md#protocol-buffers-encoding) and [WebAssembly](../bibliography.md#webassembly-binary-integers). WebAssembly accepts zeros at the end of a number, so that `3` has several encodings. Ours refuses them.
 - **The queue** is the one with two lists of [Lean's `Std.Queue`](../bibliography.md#lean-queue), which has no proofs.
 
 ## Changed statements
 
-None. `Programs.BoolTest`, `Programs.AssocList` and `Programs.FiniteMap` have new declarations: `by_test`, `at_answers`, `by_option`, `look_end`, `once_end` and `find_or_put`.
+None. `Programs.BoolTest`, `Programs.AssocList`, `Programs.KeyEq` and `Programs.FiniteMap` have new declarations: `by_test`, `at_answers`, `by_option`, `look_end`, `once_end`, `eqb_unique`, `find_or_put`, `look_keys`, `once_keys` and `for_keys`.
 
 ## Stop conditions
 
 | Condition | Measured | Met? |
 | --- | --- | --- |
 | A client has to look inside an implementation | neither does | no |
-| The fast service takes more than a hundred times as long as one written by hand | 8 times at 400,000 requests | no |
+| The fast service takes more than a hundred times as long as one written by hand | 10 times at 400,000 requests. The first version took several hundred times as long [for chosen names](#names-that-share-a-hash) | only by the first version |
 | Library gate time over 10 minutes | 88 s for 247 modules | no |
 | Acceptance of a false or mis-stated declaration | none | no |
 | The same step failed three times for the same reason | none | no |

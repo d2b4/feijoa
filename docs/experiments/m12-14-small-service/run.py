@@ -44,7 +44,7 @@ def run(entry, n):
             p = subprocess.Popen([TMP / entry] + ([str(n)] if entry == "Baseline" else []),
                                  stdin=subprocess.PIPE, stdout=null)
         if entry != "Baseline":
-            p.stdin.write(str([n] * (3 if entry == "ticks_hash" else 1)).encode())
+            p.stdin.write(str([n] * (3 if entry == "ticks_tree" else 1)).encode())
         p.stdin.close()
         _, status, usage = os.wait4(p.pid, 0)
         assert status == 0, (entry, n, status)
@@ -52,7 +52,7 @@ def run(entry, n):
     return f"{best:.3f} s, {memory // 1024} MB"
 
 
-ENTRIES = ["Baseline", "day_hash", "day_hash_only", "ticks_hash"]
+ENTRIES = ["Baseline", "day_tree", "day_tree_only", "ticks_tree"]
 with concurrent.futures.ThreadPoolExecutor() as pool:
     list(pool.map(build, ENTRIES))
 for entry in ENTRIES:

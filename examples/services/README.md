@@ -1,6 +1,6 @@
 # Two small services
 
-Programs that answer requests one after another and remember something in between. Each takes its map and its queue as arguments, so its theorems hold for every implementation, and one line chooses the implementations that run. The numbers in a request are below 2<sup>63</sup>, so that nobody can keep a service busy with a very long one. Requests and replies are values in the program, and [`Programs.Wire`](../../lib/Programs/Wire.fj) makes a service on bytes from it.
+Programs that answer requests one after another and remember something in between. Each takes its map and its queue as arguments, so its theorems hold for every implementation, and one line chooses the implementations that run. The implementations in `Runs.fj` are a balanced tree and a queue of two lists. A map by a hash would be slow for clients that choose their names so that they share a hash. The numbers in a request are below 2<sup>63</sup>, so that nobody can keep a service busy with a very long one. Requests and replies are values in the program, and [`Programs.Wire`](../../lib/Programs/Wire.fj) makes a service on bytes from it.
 
 | File | What it has |
 | --- | --- |
@@ -14,7 +14,7 @@ In `JobQueue.fj`, read section 2, which is the specification, and section 5, whi
 ```sh
 roots="--root lib --root examples/services"
 .bazel/bin/bin/feijoa check $roots examples/services/JobQueue.fj
-.bazel/bin/bin/feijoa extract $roots examples/services/Runs.fj --entry ServiceExamples.Runs.jobs_hash \
+.bazel/bin/bin/feijoa extract $roots examples/services/Runs.fj --entry ServiceExamples.Runs.jobs_tree \
   --run '[[0,5, 0,7,2,104,105, 0,2, 1,0, 0,2, 1,0, 0,1, 9]]'
 ```
 

@@ -3,7 +3,7 @@
 
 Usage: python3 tests/services.py DIRECTORY
 
-DIRECTORY has the native programs `jobs_hash` and `limits_hash`, made from the entries of these names in
+DIRECTORY has the native programs `jobs_tree` and `limits_tree`, made from the entries of these names in
 examples/services/Runs.fj. The formats and the models here are written without looking at the Feijoa ones.
 tests/extraction.sh runs this, and it takes about two seconds.
 """
@@ -147,19 +147,29 @@ def compare(name, args, expected, limit=30):
 
 for size in [0, 1, 5] + [60] * 12 + [3000]:
     data = stream([spoil(job_message(R.choice([3, 40, 10 ** 9, 2 ** 65]))) for _ in range(size)])
-    compare("jobs_hash", [data], job_queue(data))
+    compare("jobs_tree", [data], job_queue(data))
     clock, messages = 0, []
     for _ in range(size):
         clock += R.choice([0, 0, 1, 1, 7])
         messages.append(spoil(number(R.randrange(4)) + number(max(0, clock - R.choice([0, 0, 0, 5])) + R.choice([0] * 200 + [2 ** 63 - 1000, 2 ** 63]))))
     data, limit, window = stream(messages), R.choice([0, 1, 3, 50]), R.choice([0, 1, 10, 400])
-    compare("limits_hash", [limit, window, data], limiter(limit, window, data))
+    compare("limits_tree", [limit, window, data], limiter(limit, window, data))
 
-# Messages with one very long number each. They are refused after a few digits. Reading them to the end would take
-# half a second for each, and miss the limit of 8 seconds (#716). They take 2 to 3.
+# Messages with one very long number each. They are refused after a few digits. Reading them to the end takes about
+# half a second for each, and misses the limit of 8 seconds (#716). Both runs together take about half a second.
 long = [255] * 65000 + [1]
 data = stream([[0] + long] * 20)
-compare("jobs_hash", [data], job_queue(data), 8)
+compare("jobs_tree", [data], job_queue(data), 8)
 data = stream([[0, 1] + long, long + [1]] * 10)
-compare("limits_hash", [3, 10, data], limiter(3, 10, data), 8)
-print("     two services agree with their models on", 32, "streams of bytes, and refuse long numbers early")
+compare("limits_tree", [3, 10, data], limiter(3, 10, data), 8)
+
+# Names that share a hash in `Programs.HashMap`, where they are all in one list. A client can choose them. Over that
+# map both runs miss the limit, and over the tree each takes about half a second. Each client asks once, so the
+# rate limiter allows everything.
+names = [number(k * 1048573) for k in range(40000)]
+data = [b for m in [[0] + n + [0] for n in names[:20000]] + [m for n in names[:20000] for m in ([1, 0], [1, 1, 0] + n)]
+        for b in [0, len(m)] + m]
+compare("jobs_tree", [data], job_queue(data), 8)
+data = [b for k, n in enumerate(names) for m in [n + number(k)] for b in [0, len(m)] + m]
+compare("limits_tree", [3, 10, data], [0] * len(names), 8)
+print("     two services agree with their models on", 32, "streams of bytes, and long numbers or chosen names don't slow them down")

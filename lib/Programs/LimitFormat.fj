@@ -3,7 +3,8 @@
 -- Reading a number of `k` digits takes time that grows with the square of `k`, because each digit is an addition
 -- to a number that is getting longer (#716). So a program that hears strangers should read its numbers with
 -- `number_upto k`, which stops after `succ k` digits, and its lists with `list_upto k F`, whose length has at
--- most `succ k` digits. Protocol Buffers and WebAssembly limit their numbers in the same way.
+-- most `succ k` digits. Protocol Buffers and WebAssembly limit their numbers in the same way. Writing a long
+-- number takes quadratic time too, so a program should not send one without a limit either.
 --
 -- The limit is in the type of the values: `number_upto k` is a format of the numbers below 128^(k+1). The bytes
 -- are those of `number` and `list_of`.
