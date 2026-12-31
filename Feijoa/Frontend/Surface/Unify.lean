@@ -1457,7 +1457,8 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                   let mTyW ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx (mTy.instSpine ds ts))
                   let cTyW ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx cTy)
                   let solved : Except SurfaceElabErr ElabState := do
-                    let st1 ← go d Φ lctx st mTyW cTyW
+                    -- Two universes without a metavariable are compared here too, not left to the kernel.
+                    let st1 ← unifyWith fuel retries true mod decl sp lparams globals curMod impMods d Φ lctx st mTyW cTyW
                     go d Φ lctx st1 (.emeta id ds ts) c
                   match solved with
                   | .ok s =>

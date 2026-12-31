@@ -214,7 +214,7 @@ git worktree remove --force "$work/base" && rm -r "$work"
 
 If the base is older than [ADR-29](decisions/adr-29-core-and-surface-names.md), which renamed the flag that `core` passes, merge `main` into the branch first. If the branch changes nothing that `feijoa` is built from, skip the second build and the `clean`, and copy the program to the same path in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. The last command prints nothing if no result gained or lost an assumption. None of this covers Lean, which has its own command.
 
-A change to the elaborator can write many statements differently that still mean the same, as when it fills in `Fin 3` where it filled in `Sum (Fin 2) Unit`. Then have the kernel compare them. For each declaration of `lib/` and `examples/` whose type has another text, `old-types` checks a theorem over the new build that has the old type and whose proof is the new declaration, so the kernel accepts it only if the two types are equal by computation. It compares the bodies of `def`s in the same way, with a constant path. It takes a few seconds after both builds:
+If a change to the elaborator gives many statements another text with the same meaning, have the kernel compare them. An example is a change that fills in `Fin 3` where the elaborator filled in `Sum (Fin 2) Unit`. For each declaration of `lib/` and `examples/` whose type has another text, `old-types` checks a theorem over the new build that has the old type and whose proof is the new declaration, so the kernel accepts it only if the two types are equal by computation. It compares the bodies of `def`s in the same way, with a constant path. Run this in the same shell, before the last two lines of the block above, which remove the base's worktree. The builds take as long as a build of the library, and the comparison a few seconds:
 
 ```sh
 for d in "$work/base" "$PWD"; do
@@ -223,7 +223,7 @@ done
 bash scripts/bazel.sh run //:old-types -- "$work/base/.bazel/bin" "$PWD/.bazel/bin"
 ```
 
-It prints each statement that the kernel refuses and each declaration that is gone. Each of those needs an entry. The others need one entry together, with the counts that it prints.
+It prints each statement and body that the kernel refuses, each module and declaration that is gone, and each declaration of another kind, such as an axiom that was a theorem. Each of those needs an entry. It also names the modules that are new, and does not look into them. The others need one entry together, with the counts that it prints.
 
 ### The pinned Lean theorems
 

@@ -45,6 +45,15 @@ private def namedOk (body : String) : Bool :=
     else named k) "User" 128 with
   | .ok _ => true
   | .error _ => false
+-- `Nat1` is in `U 1` and unfolds to `lift Nat`, so `A : U 0` is `Nat`.
+#guard namedOk "def Nat1 : U 1 := lift Nat\n\
+  def drop {A : U 0} (x : A) : Nat := zero\n\
+  def drop_trunc {A : U 0} (x : Trunc A) : Nat := zero\n\
+  def drop_op {A : U 0} (op : Op.{0} A) : Nat := zero\n\
+  def id1 : Op.{1} Nat1 := fun x => x\n\
+  def a (x : Nat1) : Nat := drop x\n\
+  def b (x : Trunc Nat1) : Nat := drop_trunc x\n\
+  def c : Nat := drop_op id1\n"
 -- An instance for a named type.
 #guard namedOk "def n : Nat := count three_rot\n"
 -- The name and what it unfolds to stay equal, in either order.

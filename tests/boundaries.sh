@@ -3182,30 +3182,42 @@ elaborate("0" * 64)
 expect("files of another program", 0)
 PY
 
-echo "  -> old-types: the kernel tells another way to write a statement from another statement"
+echo "  -> old-types: the kernel tells another way to write a statement from another statement, and nothing goes unnoticed"
 ot="$scratch/old-types"
 # `M` and `Other` both declare `Two`, so that the name alone does not say which one the old statement means.
-old_types_build() { # folder, body of `d`, statement and proof of `t`
+old_types_build() { # folder, body of `d`, statement and proof of `t`, further declarations, a module of its own
   local b="$ot/$1" m with=() checked=()
   mkdir -p "$b/lib" "$b/examples"
   printf 'module Other\n\ndef Two : U 0 := Nat\n' > "$b/Other.fj"
-  printf 'module M\n\nimport Other\n\ndef Two : U 0 := Sum Unit Unit\n\ndef two : Two := inl tt\n\ndef d : Two := %s\n\ntheorem t : %s\n' \
-    "$2" "$3" > "$b/M.fj"
-  for m in Other M; do
+  printf 'module M\n\nimport Other\n\ndef Two : U 0 := Sum Unit Unit\n\ndef two : Two := inl tt\n\ndef d : Two := %s\n\ntheorem t : %s\n\n%b\n' \
+    "$2" "$3" "$4" > "$b/M.fj"
+  printf 'module %s\n\ndef one : Nat := 1\n' "$5" > "$b/$5.fj"
+  for m in Other M "$5"; do
     "$feijoa_bin" elaborate ${with[@]+"${with[@]}"} --write-interface "$b/lib/$m.fji" --write-core "$b/lib/$m.fjo" "$b/$m.fj"
     "$feijoa_bin" check-module --core "$b/lib/$m.fjo" ${checked[@]+"${checked[@]}"} --write-checked "$b/lib/$m.fjk" \
       --write-record "$b/lib/$m.fjr" "$b/$m.fj" > /dev/null
-    with+=(--interface "$b/lib/$m.fji"); checked+=(--checked "$b/lib/$m.fjk")
+    if [[ "$m" == Other ]]; then with=(--interface "$b/lib/Other.fji"); checked=(--checked "$b/lib/Other.fjk"); fi
   done
 }
-old_types_build old two 'Path Two two (inl tt) := <_> two'
-old_types_build same 'inl tt' 'Path Two two two := <_> two'
-old_types_build wrong 'inr tt' 'Path Two (inr tt) (inr tt) := <_> inr tt'
+kept='theorem k : Nat := 0\n\ndef o : Nat := 0\n\ndef gone : Nat := 0'
+old_types_build old two 'Path Two two (inl tt) := <_> two' "$kept" First
+old_types_build same 'inl tt' 'Path Two two two := <_> two' "$kept" First
+old_types_build wrong 'inr tt' 'Path Two (inr tt) (inr tt) := <_> inr tt' 'axiom k : Nat\n\ntheorem o : Nat := 0' Second
 old_types() { "$FEIJOA_BUILD/bin/old-types" "$ot/old" "$ot/$1" > "$ot/$1.txt"; }
-old_types same && grep -q '^with another text: 1 types and 1 bodies.* kernel: 0$' "$ot/same.txt" \
+old_types same && [[ "$(cat "$ot/same.txt")" == "with another text: 1 types and 1 bodies of definitions; gone, of another kind, or refused by the kernel: 0" ]] \
   || fail "old-types must accept a statement and a body that are only written differently: $(cat "$ot/same.txt")"
-! old_types wrong && grep -q '^with another text: 1 types and 1 bodies.* kernel: 2$' "$ot/wrong.txt" \
-  || fail "old-types must refuse a statement and a body that mean something else: $(cat "$ot/wrong.txt")"
+! old_types wrong || fail "old-types must fail when something is gone or means something else"
+sort "$ot/wrong.txt" | diff - <(sort <<'EOF'
+lib/First: the module is gone
+lib/Second: a new module
+M.gone: gone
+M.k: was theorem, and is axiom
+M.o: was def, and is theorem
+M.t: the type is not the same: TYPE_MISMATCH
+M.d: the body is not the same: PATH_BOUNDARY_MISMATCH
+with another text: 1 types and 1 bodies of definitions; gone, of another kind, or refused by the kernel: 6
+EOF
+) || fail "old-types must name everything that is gone or means something else"
 
 echo "  -> Object files: elaborate one module at a time, then check from the core files"
 ob="$scratch/objects"
