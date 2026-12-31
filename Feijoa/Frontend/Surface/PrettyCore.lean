@@ -400,7 +400,7 @@ def isReaderOperand : CoreExpr → Bool
 def showsType : CoreExpr → Bool
   | .nil => false
   | .inl _ | .inr _ | .inlP _ | .inrP _ | .quotIn _ => false
-  | .inTrunc a | .plam _ a => showsType a
+  | .inTrunc a | .plam _ a | .lam _ _ a => showsType a
   | .cons a b => showsType a || showsType b
   | .pair a b => showsType a && showsType b
   | _ => true

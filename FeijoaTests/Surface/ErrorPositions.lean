@@ -196,6 +196,8 @@ private def eq (a b : CoreExpr) : CoreExpr := .pathP w .nat a b
 -- The type of the ends is written where they don't show it, and with the level of a path between types.
 #guard prettyForReader (.pathP w (.list .nat) .nil .nil) == "nil =[List Nat] nil"
 #guard prettyForReader (.pathP w (.list .nat) .nil x) == "nil = x"
+#guard prettyForReader (eq (.lam ['x'] .nat .nil) (.lam ['x'] .nat .nil)) ==
+  "(fun (x : Nat) => nil) =[Nat] (fun (x : Nat) => nil)"
 #guard prettyForReader (.pathP w (.u (.nat 0)) (.cNat (.nat 0)) x) == "Nat =[U 0] x"
 #guard prettyForReader (eq x x) (ends := true) == "x =[Nat] x"
 -- Two terms: the types of the ends if they differ, and core if nothing else shows the difference.

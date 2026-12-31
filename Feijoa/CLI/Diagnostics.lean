@@ -730,7 +730,12 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" (goal: {Surface.prettyForReader gTy})"
+        | some gTy =>
+          -- About the carrier the type of the ends is the news, so the text gives it.
+          let ends := match reason with
+            | .notEquation => true
+            | _ => false
+          s!" (goal: {Surface.prettyForReader gTy (ends := ends)})"
         | none => ""
       let why :=
         match reason with
@@ -741,7 +746,7 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
         | .notIdentity => "the two sides have different normal forms, so the equation is not an identity of the given ring or field"
         | .fieldLemmasNotImported => "on a field it needs 'import Hierarchy.FieldTactic', which holds the inverse lemmas its proof applies"
         | .hypsNeedField => "non-zero hypotheses need a structure 'IsDecField plus mult z o neg inv', and its argument is a commutative ring"
-        | .badHypothesis k ty => s!"hypothesis {k} has type '{Surface.prettyForReader ty}', which is not 'Path A t z -> Empty' for the field's carrier 'A' and zero 'z'"
+        | .badHypothesis k ty => s!"hypothesis {k} has type '{Surface.prettyForReader ty (ends := true)}', which is not 'Path A t z -> Empty' for the field's carrier 'A' and zero 'z'"
         | .compoundDenominator t => s!"the two sides have different normal forms; the inverse of the compound term '{Surface.prettyForReader t}' cancels only against that term itself, because the tactic does not clear denominators"
         | .missingNonzero t => s!"the two sides have different normal forms, and the inverse of '{Surface.prettyForReader t}' can cancel only under a hypothesis that it is non-zero ('Path A t z -> Empty', passed as 'ring F, h'), which was not passed"
       { severity := .error, stage := .elab, code := "RING_FAILED",
@@ -752,7 +757,12 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" (goal: {Surface.prettyForReader gTy})"
+        | some gTy =>
+          -- About the carrier the type of the ends is the news, so the text gives it.
+          let ends := match reason with
+            | .notOrderGoal => true
+            | _ => false
+          s!" (goal: {Surface.prettyForReader gTy (ends := ends)})"
         | none => ""
       let why :=
         match reason with
@@ -760,7 +770,7 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
         | .notOrderedField => "its argument is not a structure 'IsOrderedField plus mult z o neg inv le lt'"
         | .lemmasNotImported => "it needs 'import Hierarchy.LinarithTactic' and 'import Hierarchy.RingTactic', which hold the lemmas its proof applies"
         | .opsUnsupported => "each operation of the field must be a global or a local name"
-        | .badHypothesis k ty => s!"term {k} has type '{Surface.prettyForReader ty}', which is not 'lt a b', 'le a b' or 'Path A a b' in the field's carrier"
+        | .badHypothesis k ty => s!"term {k} has type '{Surface.prettyForReader ty (ends := true)}', which is not 'lt a b', 'le a b' or 'Path A a b' in the field's carrier"
         | .noCertificate false => "the goal does not follow from the hypotheses by linear arithmetic"
         | .noCertificate true => "the goal does not follow from the hypotheses by linear arithmetic; only the non-strict 'le t s' does"
         | .proofFailed => "a certificate was found but its proof did not elaborate (a defect of the tactic; please report it)"

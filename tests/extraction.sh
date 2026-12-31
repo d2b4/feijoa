@@ -1119,7 +1119,7 @@ printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (b : Bool) : b = b :=\n  by
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x : Q) : Pi (y : Q) -> plus_Q x y = plus_Q y x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NotEquationPi.fj"
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x y : Q) : plus_Q x y = plus_Q y x :=\n  by { ring Q_plus_comm }\n' "$ring_hdr" > "$scratch/ring/NotCommRing.fj"
 printf '%s\ntheorem bad (x y : Q) : plus_Q x y = plus_Q y x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NoImport.fj"
-for case in NotIdentity:"different normal forms" CoefCopies:"different normal forms" LetFalse:"different normal forms" CoefNumeral:"different normal forms" NotEquation:"not an equation in the carrier" NotEquationPi:"not an equation in the carrier" NotCommRing:"not a structure 'IsCommutativeRing" NoImport:"needs 'import Hierarchy.RingTactic'"; do
+for case in NotIdentity:"different normal forms" CoefCopies:"different normal forms" LetFalse:"different normal forms" CoefNumeral:"different normal forms" NotEquation:"not an equation in the carrier of the given ring (goal: b =[Bool] b)" NotEquationPi:"not an equation in the carrier" NotCommRing:"not a structure 'IsCommutativeRing" NoImport:"needs 'import Hierarchy.RingTactic'"; do
   f="${case%%:*}"
   want="${case#*:}"
   set +e
@@ -1182,7 +1182,7 @@ if [[ "$rc" -ne 1 ]] || ! grep -q '"code":"UNSOLVED_HOLE".*?q' "$scratch/ring/Fi
   exit 1
 fi
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (e : Q) (h : Path Q (plus_Q one_Q one_Q) zero_Q -> Empty) :\n    plus_Q (mult_Q e (inv_Q (plus_Q one_Q one_Q))) (mult_Q e (inv_Q (plus_Q one_Q one_Q))) = e :=\n  by { ring isdecfield_Q, h }\n' "$field_hdr" > "$scratch/ring/FieldSumDenominator.fj"
-for case in FieldMissing:"the inverse of 'b' can cancel only under a hypothesis" FieldWrongAtom:"the inverse of 'd' can cancel only under a hypothesis" FieldWrongZero:"hypothesis 1 has type" FieldWrongCarrier:"hypothesis 2 has type" FieldOnRing:"non-zero hypotheses need a structure 'IsDecField" FieldNoImport:"needs 'import Hierarchy.FieldTactic'" FieldSumDenominator:"does not clear denominators"; do
+for case in FieldMissing:"the inverse of 'b' can cancel only under a hypothesis" FieldWrongAtom:"the inverse of 'd' can cancel only under a hypothesis" FieldWrongZero:"hypothesis 1 has type" FieldWrongCarrier:"hypothesis 2 has type '(c =[Bool] true) -> Empty'" FieldOnRing:"non-zero hypotheses need a structure 'IsDecField" FieldNoImport:"needs 'import Hierarchy.FieldTactic'" FieldSumDenominator:"does not clear denominators"; do
   f="${case%%:*}"
   want="${case#*:}"
   set +e
@@ -1339,11 +1339,13 @@ printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y
 printf '%s\ntheorem bad (x y : Q) (h : lt_Q x y) : lt_Q x y :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/NoImport.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) : lt_Q x y :=\n  by { linarith isorderedfield_Q, Q_plus_comm }\n' "$lin_hdr" > "$scratch/linarith/BadTerm.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (c : Bool) (h : Path Bool c true) : lt_Q x (plus_Q x one_Q) :=\n  by { linarith isorderedfield_Q, h }\n' "$lin_hdr" > "$scratch/linarith/WrongCarrier.fj"
+# Neither end of this path shows its type, which is what is wrong, so the message gives it.
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (m n : Nat) (h : Path Nat n m) : lt_Q x (plus_Q x one_Q) :=\n  by { linarith isorderedfield_Q, h }\n' "$lin_hdr" > "$scratch/linarith/WrongCarrierVars.fj"
 # A goal coded as `Empty` is still refused when it does not follow (before #428 it was refused
 # as no goal at all), and the code of another type is not read as `Empty`.
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y) : El (cEmpty 0) :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CodeFalse.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x : Q) (h : lt_Q x x) : El (cUnit 0) :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CodeUnit.fj"
-for case in NotFollow:"does not follow from the hypotheses by linear arithmetic (goal" NamesFalse:"does not follow from the hypotheses" CoefDenominator:"does not follow from the hypotheses" CoefCopies:"does not follow from the hypotheses" Strict:"only the non-strict 'le t s' does" LetFalse:"does not follow from the hypotheses" NotGoal:"the goal is not 'lt t s'" NotField:"not a structure 'IsOrderedField" NoImport:"needs 'import Hierarchy.LinarithTactic'" BadTerm:"term 1 has type" WrongCarrier:"term 1 has type" CodeFalse:"does not follow from the hypotheses by linear arithmetic (goal: Empty)" CodeUnit:"nor 'Empty' (goal: Unit)"; do
+for case in NotFollow:"does not follow from the hypotheses by linear arithmetic (goal" NamesFalse:"does not follow from the hypotheses" CoefDenominator:"does not follow from the hypotheses" CoefCopies:"does not follow from the hypotheses" Strict:"only the non-strict 'le t s' does" LetFalse:"does not follow from the hypotheses" NotGoal:"nor 'Empty' (goal: b =[Bool] b)" NotField:"not a structure 'IsOrderedField" NoImport:"needs 'import Hierarchy.LinarithTactic'" BadTerm:"term 1 has type" WrongCarrier:"term 1 has type 'c =[Bool] true'" WrongCarrierVars:"term 1 has type 'n =[Nat] m'" CodeFalse:"does not follow from the hypotheses by linear arithmetic (goal: Empty)" CodeUnit:"nor 'Empty' (goal: Unit)"; do
   f="${case%%:*}"
   want="${case#*:}"
   set +e
