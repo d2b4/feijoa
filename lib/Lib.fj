@@ -233,3 +233,4 @@ import Algebra.ModuleHom
 import Algebra.Submodule
 import Algebra.PairSums
 import Algebra.FreeModule
+import Algebra.FreeModuleRec

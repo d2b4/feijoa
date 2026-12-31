@@ -1,0 +1,88 @@
+-- Ported from Quince: theories/Algebra/FreeModuleRec.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The universal property of the free module of rank `n`. Elements `m i` of a left module give the
+-- homomorphism that sends `v` to the sum of `v i` times `m i`. It sends the basis vector `fbasis j` to
+-- `m j`, and it is the only homomorphism that does.
+
+module Algebra.FreeModuleRec
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Combinatorics.ListSum
+import Combinatorics.FiniteSum
+import Algebra.IntPower
+import Algebra.Module
+import Algebra.ModuleHom
+import Algebra.FreeModule
+
+-- 1. The induced homomorphism
+
+def fvec_rec.{u, v} {R : U u} {M : U v} (plusM : Plus.{v} M) (zM : Zero.{v} M) (scalar : Scalar.{u, v} R M)
+    (n : Nat) (m : Fin n -> M) (v : fvec.{u} R n) : M :=
+  sum_fin plusM zM n (fun i => scalar (v i) (m i))
+
+theorem fvec_rec_at.{u, v} {R : U u} {M : U v} (plusM : Plus.{v} M) (zM : Zero.{v} M) (scalar : Scalar.{u, v} R M)
+    (n : Nat) (m : Fin n -> M) (v : fvec.{u} R n) :
+    fvec_rec plusM zM scalar n m v = sum_fin plusM zM n (fun i => scalar (v i) (m i)) :=
+  <t> sum_fin plusM zM n (fun i => scalar (v i) (m i))
+
+section FreeModuleRec
+  universe u v
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (R1 : IsRing.{u} plus mult z o neg)
+    {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
+    (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar) (n : Nat)
+  include R1 L n
+
+  theorem ismodulehom_fvec_rec (m : Fin n -> M) :
+      IsModuleHom.{u, u, v} (plus_fvec.{u} plus n) (scalar_fvec.{u} mult n) plusM scalar
+        (fvec_rec plusM zM scalar n m) :=
+    IsModuleHom_mk
+      (fun v w =>
+        trans
+          (sum_fin_ext plusM zM n (fun i => scalar (plus (v i) (w i)) (m i))
+            (fun i => plusM (scalar (v i) (m i)) (scalar (w i) (m i))) (fun i => L.scalar_plus_l (v i) (w i) (m i)))
+          (sum_fin_plus plusM zM {{iscommutativemonoid_abgroup L.lmodule_group}} n
+            (fun i => scalar (v i) (m i)) (fun i => scalar (w i) (m i))))
+      (fun r v =>
+        trans
+          (sum_fin_ext plusM zM n (fun i => scalar (mult r (v i)) (m i)) (fun i => scalar r (scalar (v i) (m i)))
+            (fun i => L.scalar_mult r (v i) (m i)))
+          (sym (scalar_sum_fin L r n (fun i => scalar (v i) (m i)))))
+
+  theorem fvec_rec_basis (m : Fin n -> M) (j : Fin n) : fvec_rec plusM zM scalar n m (fbasis z o n j) = m j :=
+    trans
+      (sum_fin_single plusM zM {{iscommutativemonoid_abgroup L.lmodule_group}} n
+        (fun i => scalar (kronecker z o n i j) (m i)) j
+        (fun i q => trans (ap (fun c => scalar c (m i)) (kronecker_neq z o n i j q)) (scalar_zero_l R1 L (m i))))
+      (trans (ap (fun c => scalar c (m j)) (kronecker_refl z o n j)) (L.scalar_one (m j)))
+
+  -- 2. Uniqueness
+
+  theorem fvec_rec_unique (m : Fin n -> M) (g : fvec.{u} R n -> M)
+      (hg : IsModuleHom.{u, u, v} (plus_fvec.{u} plus n) (scalar_fvec.{u} mult n) plusM scalar g)
+      (h : Pi (j : Fin n) -> g (fbasis z o n j) = m j) (v : fvec.{u} R n) : g v = fvec_rec plusM zM scalar n m v :=
+    trans (ap g (fvec_decompose R1 n v))
+      (trans
+        (grouphom_sum_fin.{u, v} (isleftmodule_fvec R1 n).lmodule_group L.lmodule_group g (isgrouphom_modulehom g hg) n
+          (fun i => scalar_fvec.{u} mult n (v i) (fbasis z o n i)))
+        (sum_fin_ext plusM zM n (fun i => g (scalar_fvec.{u} mult n (v i) (fbasis z o n i))) (fun i => scalar (v i) (m i))
+          (fun i => trans (hg.modulehom_scalar (v i) (fbasis z o n i)) (ap (scalar (v i)) (h i)))))
+
+  theorem fvec_hom_ext (g g_prime : fvec.{u} R n -> M)
+      (hg : IsModuleHom.{u, u, v} (plus_fvec.{u} plus n) (scalar_fvec.{u} mult n) plusM scalar g)
+      (hg_prime : IsModuleHom.{u, u, v} (plus_fvec.{u} plus n) (scalar_fvec.{u} mult n) plusM scalar g_prime)
+      (h : Pi (j : Fin n) -> g (fbasis z o n j) = g_prime (fbasis z o n j)) (v : fvec.{u} R n) : g v = g_prime v :=
+    trans (fvec_rec_unique R1 L n (fun j => g_prime (fbasis z o n j)) g hg h v)
+      (sym (fvec_rec_unique R1 L n (fun j => g_prime (fbasis z o n j)) g_prime hg_prime
+        (fun j => <t> g_prime (fbasis z o n j)) v))
+end FreeModuleRec
+
+theorem fvec_rec_zero.{u, v} {R : U u} {M : U v} (plusM : Plus.{v} M) (zM : Zero.{v} M) (scalar : Scalar.{u, v} R M)
+    (m : Fin 0 -> M) (v : fvec.{u} R 0) : fvec_rec plusM zM scalar 0 m v = zM :=
+  <t> zM
