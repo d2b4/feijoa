@@ -612,6 +612,12 @@ The Lean developers. The type `Nat` of Lean 4.36.0, in `Init/Prelude.lean`. [Sou
 
 The kernel and the compiler treat `Nat` specially and use binary numbers for it, and an attribute on each arithmetic function names the C function that replaces it ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the comment on `Nat` and the attributes on its functions; `lean_nat_pow` in [`runtime/object.cpp`](https://github.com/leanprover/lean4/blob/v4.36.0/src/runtime/object.cpp), which refuses an exponent of 2³² or more for a base above 1; `Nat.repr` and `toDigits` in `Init/Data/Repr.lean`, which divide by ten once for each digit of a large number. Stored copies: `sha256:4e328f8f9ab8c511907489e361c418d0d0ea31759d33863f166536c4f827133e`, `sha256:8191f01219b25f6e5c2d31cec7484fb2af079376f2678f1ec9382760b10df2e7` and `sha256:d61665f84f97f41c7d49a6e7746621dd6842878b127306ea67a27d706187ec15`.
 
+### Lean 4 expressions
+
+The Lean developers. `Lean.Expr` in Lean 4.36.0. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean)
+
+Each expression stores a 32-bit hash and its approximate depth, computed from those of its parts when it is built, so no comparison of hashes visits an expression ([comparison](design/extraction.md#deeply-nested-programs-617-632-661)). Read: `Expr.Data`, `Expr.mkData` and the computed field `Expr.data`, in the Lean release that this repository pins.
+
 ### Lean 4 finite numbers
 
 The Lean developers. The type `Fin` of Lean 4.36.0, in `Init/Prelude.lean` and `Init/Data/Fin/Basic.lean`, and the compiler's `LCNF/MonoTypes.lean`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Compiler/LCNF/MonoTypes.lean)
