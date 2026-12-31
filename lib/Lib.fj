@@ -198,3 +198,4 @@ import Analysis.LimitOrder
 import Analysis.CauchyComplete
 import Analysis.PowLimit
 import Analysis.Series
+import Analysis.GeometricSeries
