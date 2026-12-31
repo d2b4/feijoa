@@ -344,6 +344,7 @@ lean_env(
             [":fj-goals"],
             ["//examples:" + m for m in FJ_MODULES["examples"]] + [
                 "//lib:Combinatorics.Cantor",
+                "//lib:Combinatorics.FiniteInjSurj",
                 "//lib:Combinatorics.NatPow",
             ],
         ),

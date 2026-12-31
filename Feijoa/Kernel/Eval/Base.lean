@@ -376,31 +376,51 @@ inductive LitWay where
   /-- By the closed forms of `Feijoa.Kernel.Eval.LitBase`. -/
   | closed
 
-/-- The two choices above. They are an instance argument, so that the functions and theorems that only
+/-- Which evaluator finds head normal forms (`headTm`, `headTy`). `checkDecl` uses the one that shares.
+    The other is kept as its specification, and to state that both give the same answers
+    (`Feijoa.Kernel.checkDeclHead_ev`; ADR-36). -/
+inductive HeadWay where
+  /-- `Kernel.whnfTm`, which copies the argument of a function to each place that uses it. -/
+  | terms
+  /-- `Kernel.Shared.whnfTm`, which computes each argument once. -/
+  | shared
+
+/-- The three choices above. They are an instance argument, so that the functions and theorems that only
     pass them on need not name them. -/
 class GlueCmp where
   glue : GlueWay
   lit : LitWay
+  head : HeadWay
 
 /-- Compare the annotations of `unglue` and `glueTm` as they are written. -/
-@[reducible] def GlueCmp.asWritten : GlueCmp := ⟨.asWritten, .closed⟩
+@[reducible] def GlueCmp.asWritten : GlueCmp := ⟨.asWritten, .closed, .shared⟩
 
 /-- Compare the annotations of `unglue` and `glueTm` after evaluation. -/
-@[reducible] def GlueCmp.evaluated : GlueCmp := ⟨.evaluated, .closed⟩
+@[reducible] def GlueCmp.evaluated : GlueCmp := ⟨.evaluated, .closed, .shared⟩
 
-/-- `c₁` and `c₂` compare annotations in the same way. Weak-head evaluation depends on nothing else. -/
+/-- `c₁` and `c₂` compare annotations in the same way. Neither evaluator depends on anything else. -/
 class GlueCmp.SameGlue (c₁ c₂ : GlueCmp) : Prop where
   glue : c₁.glue = c₂.glue
 
-/-- `c₂` accepts at least what `c₁` accepts: they compare annotations in the same way, and `c₂` uses
-    closed forms if `c₁` does. An instance argument for the same reason as `GlueCmp`. -/
-class GlueCmp.Le (c₁ c₂ : GlueCmp) : Prop extends GlueCmp.SameGlue c₁ c₂ where
+/-- `c₂` finds at least the head normal forms that `c₁` finds, with the same fuel: they compare
+    annotations in the same way, and `c₂` shares if `c₁` does. -/
+class GlueCmp.HeadLe (c₁ c₂ : GlueCmp) : Prop extends GlueCmp.SameGlue c₁ c₂ where
+  head : c₁.head = .shared → c₂.head = .shared
+
+/-- `c₂` accepts at least what `c₁` accepts, with the same fuel: it finds the same head normal forms,
+    and uses closed forms if `c₁` does. An instance argument for the same reason as `GlueCmp`. -/
+class GlueCmp.Le (c₁ c₂ : GlueCmp) : Prop extends GlueCmp.HeadLe c₁ c₂ where
   lit : c₁.lit = .closed → c₂.lit = .closed
 
-instance GlueCmp.Le.closed (g : GlueWay) : GlueCmp.Le ⟨g, .unrolled⟩ ⟨g, .closed⟩ :=
-  { glue := rfl, lit := fun _ => rfl }
+instance GlueCmp.Le.closed (g : GlueWay) (w : HeadWay) :
+    GlueCmp.Le ⟨g, .unrolled, w⟩ ⟨g, .closed, w⟩ :=
+  { glue := rfl, head := id, lit := fun _ => rfl }
 
-instance GlueCmp.Le.refl (c : GlueCmp) : GlueCmp.Le c c := { glue := rfl, lit := id }
+instance GlueCmp.Le.shared (g : GlueWay) (l : LitWay) :
+    GlueCmp.Le ⟨g, l, .terms⟩ ⟨g, l, .shared⟩ :=
+  { glue := rfl, head := fun _ => rfl, lit := id }
+
+instance GlueCmp.Le.refl (c : GlueCmp) : GlueCmp.Le c c := { glue := rfl, head := id, lit := id }
 
 /-- Normalize a type and the types inside it, with `wTy` and `wTm` the weak-head normalizers. The
     parts that are terms, such as the ends of a path type, are only normalized at the head. -/

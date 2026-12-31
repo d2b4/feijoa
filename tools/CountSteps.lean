@@ -48,7 +48,7 @@ def freeOps : NameSet := .ofList [
   ``Nat.add, ``Nat.sub, ``Nat.mul, ``Nat.succ, ``Nat.pred, ``Nat.beq, ``Nat.ble, ``Nat.max, ``Nat.min,
   ``Nat.decEq, ``Nat.decLt, ``Nat.decLe, ``instDecidableEqNat, ``instDecidableEqBool, ``Bool.decEq,
   ``Bool.not, ``not, ``Fin.val, ``HEq, ``Eq.refl, ``Array.size, ``Array.getInternal, ``Array.get!Internal,
-  ``instDecidableNot, ``instDecidableEqFin]
+  ``instDecidableNot, ``instDecidableEqFin, ``Nat.div, ``Nat.mod, ``Nat.lor, ``Nat.shiftLeft]
 
 def stepsName (n : Name) : Name := n ++ `steps
 

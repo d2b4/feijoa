@@ -71,11 +71,20 @@ def isCon2 : TmBinOp → Bool
   | .pair | .cons => true
   | _ => false
 
+/-- Codes that are weak-head normal as they stand, but whose parts are not arguments. -/
+def isCode1 : TmUnOp → Bool
+  | .cList => true
+  | _ => false
+@[inherit_doc isCode1]
+def isCode2 : TmBinOp → Bool
+  | .cSum => true
+  | _ => false
+
 /-- Terms that are weak-head normal as they stand, whatever their parts are. -/
 def isNormal {d n : Nat} : Tm d n → Bool
   | .leaf _ | .lam _ _ | .plam _ | .idIn _ _ | .cBinder _ _ _ | .cPathP _ _ _ => true
-  | .unOp op _ => isCon1 op || op = .cList
-  | .binOp op _ _ => isCon2 op || op = .cSum
+  | .unOp op _ => isCon1 op || isCode1 op
+  | .binOp op _ _ => isCon2 op || isCode2 op
   | _ => false
 
 /-- A weak-head normal form. The parts of a constructor are arguments, and a function keeps its
@@ -181,9 +190,14 @@ def Table.miss (h : Table d n) (id : Nat) : Table d n :=
   match h with
   | ⟨cs, ds, fr, l, dr, ms, m, wa⟩ => ⟨cs, ds, fr, l, dr, id :: ms, m, wa⟩
 
+/-- The value for the levels `ls`. -/
+def valueAt (ls : List Lvl) : List (List Lvl × Val d n) → Option (Val d n)
+  | [] => none
+  | (k, v) :: vs => if ls = k then some v else valueAt ls vs
+
 def Table.getDef (h : Table d n) (c : DeclId) (ls : List Lvl) : Option (Val d n) :=
   match h.defs.find c c with
-  | some vs => vs.lookup ls
+  | some vs => valueAt ls vs
   | none => none
 def Table.setDef (h : Table d n) (c : DeclId) (ls : List Lvl) (v : Val d n) : Table d n :=
   match h with
@@ -440,7 +454,7 @@ def Table.collect (h : Table d n) (full : Bool) (rs : List (Root d n)) : Table d
       let size := cs.size
       let (cs, fr) := sweep drop wa m.on size cs #[]
       let live := size - fr.size
-      ⟨cs, ds, fr, max 4096 (2 * live + m.work / 8), dr || live ≥ 16384, ms, id, wa⟩
+      ⟨cs, ds, fr, max 4096 (2 * live + m.work / 8), dr || Nat.ble 16384 live, ms, id, wa⟩
 
 end
 

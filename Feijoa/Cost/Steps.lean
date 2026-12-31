@@ -18,7 +18,7 @@ shift at every binder, makes a proof here fail:
 namespace Feijoa.Syntax
 
 /-- Cases on every operator of a goal about one node, then `t` on each. -/
-local macro "each_node" t:tacticSeq : tactic => `(tactic| all_goals first
+macro "each_node" t:tacticSeq : tactic => `(tactic| all_goals first
   | ($t)
   | (rename TyLeaf => o; cases o <;> ($t))
   | (rename TmLeaf => o; cases o <;> ($t))
