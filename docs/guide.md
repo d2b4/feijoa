@@ -61,7 +61,7 @@ To extract a checked definition as a self-certifying `--verify` file and check i
 
 ## 2. Interactive Proof Authoring (LSP, Warm CLI Daemon & MCP)
 
-Cold batch checking re-verifies every imported module on each invocation (under half a second for the example files, and about a minute and a half for the whole library). For interactive proof authoring by coding agents, `feijoa lsp` reuses verified in-memory module and declaration prefixes (`~7–10 ms` tail checks on small files, [30–103 ms on three large library files](research-log/2026-12-25-quality-audit.md)). It serves agents, not text editors: it answers no hover, go-to-definition, completion or document-symbol request ([ADR-26](decisions/adr-26-no-editor-features.md)).
+Cold batch checking re-verifies every imported module on each invocation (under a second for most example files, and about a minute and a half for the whole library). For interactive proof authoring by coding agents, `feijoa lsp` reuses verified in-memory module and declaration prefixes (`~7–10 ms` tail checks on small files, [30–103 ms on three large library files](research-log/2026-12-25-quality-audit.md)). It serves agents, not text editors: it answers no hover, go-to-definition, completion or document-symbol request ([ADR-26](decisions/adr-26-no-editor-features.md)).
 
 ### Persistent warm CLI daemon (`tools/feijoa-lsp-ctl.py`)
 

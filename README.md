@@ -2,9 +2,9 @@
 
 Feijoa is a proof assistant for cubical type theory with a verified type checker and a verified program extractor. You write definitions, programs and proofs in its surface language, check them, and extract the programs to run them. The checker and the extractor are written in Lean 4, and the correctness proofs are about the code that runs.
 
-It is meant for work where a program and the argument for its correctness should live in one place, and where it matters exactly what that argument rests on. The theory is Cartesian cubical type theory, so univalence and quotients are available without axioms and compute.
+It is meant for work where a program and the argument for its correctness should live in one place, and where it matters exactly what that argument rests on. The theory is Cartesian cubical type theory, so univalence, function extensionality and quotients come without axioms, and definitions that use them still compute.
 
-Feijoa is a research system. The proofs described below cover the whole language, and the library is growing. There are no packaged releases yet, and some correct programs are still refused. See [Limitations](#limitations) before you plan anything around it.
+This is a research system. The proofs described below cover the whole language, and the library is growing. There are no packaged releases yet, and some correct programs are still refused. See [Limitations](#limitations) before you plan anything around it.
 
 ## An example
 
@@ -26,7 +26,7 @@ theorem ledger_sum (xs : List (K * Nat)) (ts : List (Move K)) :
     sum_of (ledger D xs ts) = sum_of xs
 ```
 
-Here `D` is any implementation of the [finite map interface](lib/Programs/FiniteMap.fj), so the theorem holds for the association list and for the hash map in the library, and for one that you supply. `feijoa check` lists the axioms behind each declaration. In this file there are none.
+Here `D` is any implementation of the [finite map interface](lib/Programs/FiniteMap.fj), so the theorem holds for the association list and for the hash map in the library, and for one that you supply. `feijoa check` lists the axioms behind each declaration. In this file there are none (the commands assume that you have [built Feijoa](#building)).
 
 ```console
 $ roots="--root lib --root examples/finite_maps"
@@ -58,7 +58,7 @@ These proofs use Lean's axioms `propext` and `Quot.sound`. Theorems stated over 
 
 You still have to trust Lean itself (its kernel, compiler and runtime), the code that reads files and prints reports, and the specification: that our rules are the intended type theory, that the parser defines the intended syntax, and that the relation between source and checked terms is the right one. The [rule sheet](docs/design/rule-sheet.md) states the rules in ordinary notation and compares them with the literature.
 
-One gap in that relation is worth knowing about. The elaborator, which fills in implicit arguments and runs tactics, is not verified. A verified validator compares its output with the source instead, but it accepts any well-typed choice for an argument that the source leaves out. If a statement depends on such a choice, `feijoa check --emit-core` shows what was chosen. [Correctness](docs/design/correctness.md#remaining-trusted-computing-base-tcb) covers the trusted base in full.
+That relation leaves a gap. The elaborator, which fills in implicit arguments and runs tactics, is not verified. A verified validator compares its output with the source instead, but it accepts any well-typed choice for an argument that the source leaves out. If a statement depends on such a choice, `feijoa check --emit-core` shows what was chosen. [Correctness](docs/design/correctness.md#remaining-trusted-computing-base-tcb) covers the trusted base in full.
 
 We have not proved normalization, or that the kernel's equality test is complete. The kernel runs with a bound on recursion depth, and when it reaches the bound it says so instead of reporting a type error.
 
@@ -66,9 +66,9 @@ We have not proved normalization, or that the kernel's equality test is complete
 
 The rules follow [Angiuli et al.](docs/bibliography.md#angiuli-et-al-2021), with diagonal cofibrations and no connections. Universes are predicative and à la Tarski, with declaration-level polymorphism. `Glue` is primitive and `ua` is defined in the [prelude](lib/Foundations/Prelude.fj). The circle, propositional truncation, set quotients and pushouts are built in, along with the usual data types. [Swan's identity type](docs/bibliography.md#swan-2016) is available beside path types, and its `J` computes judgmentally on reflexivity.
 
-Two decisions deserve a closer look before you rely on the system for homotopy theory. Composition at closed data types such as `Nat` reduces constructor by constructor, following [Cohen et al.](docs/bibliography.md#cohen-et-al-2018), with no equality reflection. And injectivity of type formers is a rule of judgmental equality. Our model validates that rule, but the known models in ordinary spaces do not, so carrying a theorem checked here over to spaces needs a further argument ([discussion](docs/design/model.md#what-the-model-says-about-spaces)).
+Two choices matter if you want to use Feijoa for homotopy theory. Composition at closed data types such as `Nat` reduces constructor by constructor, following [Cohen et al.](docs/bibliography.md#cohen-et-al-2018), with no equality reflection. And injectivity of type formers is a rule of judgmental equality. Our model validates that rule, but the known models in ordinary spaces do not, so carrying a theorem checked here over to spaces needs a further argument ([discussion](docs/design/model.md#what-the-model-says-about-spaces)).
 
-[`LoopSpace.fj`](examples/surface/LoopSpace.fj) is a good test of the theory in use. It proves `Ω(S¹) ≃ ℤ`, and the winding number of a given loop can then be extracted and run.
+[`LoopSpace.fj`](examples/surface/LoopSpace.fj) proves `Ω(S¹) ≃ ℤ`. The winding number of a given loop can then be extracted and run.
 
 ## Extraction
 
@@ -82,7 +82,7 @@ If a transport or composition would still depend on run-time input, the extracto
 
 [`lib/`](lib/README.md) has about 200 modules, most of them ported from [Quince](https://github.com/d2b4/quince), a Rocq library built on Coq-HoTT. None of its declarations uses an axiom. Results that need excluded middle take it as a hypothesis, so it shows in their statements.
 
-The largest part is analysis. The Dedekind reals are constructed without excluded middle and shown to be an Archimedean ordered field with limits of Cauchy approximations ([report](docs/experiments/m12-7-constructive-reals.md)). The classical results include the extreme value and mean value theorems, convergence of power series, and the derivative of the exponential function ([report](docs/experiments/m12-11-series-derivatives-exponential.md)). There is also algebra from monoids to ordered fields, order theory with fixed points, finite types and sums, primes, and homotopy groups with `π₁(S¹) ≅ ℤ`.
+The largest part is number systems and analysis. The Dedekind reals are constructed without excluded middle and shown to be an Archimedean ordered field with limits of Cauchy approximations ([report](docs/experiments/m12-7-constructive-reals.md)). The classical results include the extreme value and mean value theorems, convergence of power series, and the derivative of the exponential function ([report](docs/experiments/m12-11-series-derivatives-exponential.md)). There is also algebra from monoids to ordered fields, order theory with fixed points, finite types and sums, primes, and homotopy groups with `π₁(S¹) ≅ ℤ`.
 
 Support for certified programs is newer, and finite maps are the first data structure. Two more examples show what can be done today. [`SqrtTwo.fj`](examples/surface/SqrtTwo.fj) computes digits of √2 from its Dedekind cut, with a proved error bound. The [review protocol](examples/review_protocol/README.md) is a model of the rules by which changes to this repository are approved. It proves that every change eventually lands, under stated assumptions, and it found a deadlock in an earlier version of the rules.
 
@@ -98,11 +98,9 @@ You cannot declare your own inductive types. The built-in ones are fixed, and tr
 
 Extracted programs are pure functions on first-order data. Nothing is proved about their running time, though there is a [design](docs/design/program-cost.md) for doing so.
 
-The kernel, elaborator and extractor refuse some correct input, and compositions through several nested `Glue` types can be slow to check. Known cases are in the [list of open defects](docs/capability-map.md#4-open-defects). The files in `examples/` check in under a second, and the whole library takes about 90 seconds from source.
+The kernel, elaborator and extractor refuse some correct input, and compositions through several nested `Glue` types can be slow to check. Known cases are in the [list of open defects](docs/capability-map.md#4-open-defects). Most files in `examples/` check in under a second, and the whole library takes about 90 seconds from source.
 
 The recursion bound does not limit the total work, so set `--timeout-ms` when you check files from someone else.
-
-Most of the code, proofs and documentation were written by AI agents, and two other agents review each change before it is merged. A reader still has to judge whether a theorem says the right thing, so we try to keep statements short and easy to find. [Governance](docs/governance.md) explains how decisions are made.
 
 ## Building
 
@@ -115,7 +113,11 @@ bash scripts/bazel.sh build //:feijoa
 .bazel/bin/bin/feijoa check --root lib examples/surface/LoopSpace.fj
 ```
 
-`bash scripts/verify.sh` runs all tests and checks. For interactive work there are an LSP server, a command-line client and an MCP server, [described in the guide](docs/guide.md#2-interactive-proof-authoring-lsp-warm-cli-daemon--mcp). They were designed for coding agents, and there is no editor plugin.
+For interactive work there are an LSP server, a command-line client and an MCP server, [described in the guide](docs/guide.md#2-interactive-proof-authoring-lsp-warm-cli-daemon--mcp). They were designed for coding agents, and there is no editor plugin.
+
+## Development
+
+AI agents write most of the code, proofs and documentation. Two other agents review each change before it is merged, and `bash scripts/verify.sh` runs all tests and checks. None of that tells you whether a theorem says the right thing, so we try to keep statements short and easy to find. [Governance](docs/governance.md) explains how decisions are made.
 
 ## Documentation
 
