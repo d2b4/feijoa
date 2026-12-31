@@ -13,11 +13,12 @@
   | A numeral of 200,000 digits | 4.87 s | 0.07 s |
   | 4,000 declarations that don't refer to each other | 0.38 s | 0.03 s |
   | 16,000 of them | 11.6 s | 0.13 s |
-  | 4,000 declarations, each of which refers to the one before | 0.51 s | 0.14 s |
+  | 4,000 declarations, each of which refers to the one halfway back | 0.51 s | 0.14 s |
   | 16,000 of them | 25.2 s | 5.0 s |
   | 200 `let`s with omitted arguments | 0.46 s | 0.19 s |
   | 400 of them | 3.16 s | 0.87 s |
   | The example of #660, two `linarith` calls below 15 `let`s | 2.96 s | 0.44 s |
 
+- **The library:** its 242 modules check from source in 70 s, and in 92 s before (one run of each, side by side). The proof terms that `linarith` writes changed in 115 theorems (#660). No type and no body of a `def` changed.
 - **What tests cover:** `tests/boundaries.sh` limits the time for the numeral and for 16,000 declarations, and counts the allocations of the chain of `let`s at three sizes. `Feijoa/Cost/Tables.lean` bounds the steps of the tree's lookups, of reading the digits, and of collecting the names of an expression. The chain of `let`s and `linarith` have no bound yet.
-- **Not done:** the elaborator still looks names up in lists, so 16,000 declarations that refer to each other take 5 s.
+- **Not done:** the elaborator still looks names up in lists, so the 16,000 take 5 s, and 14 s if each refers to the first ([#724](https://github.com/d2b4/feijoa/issues/724)).
