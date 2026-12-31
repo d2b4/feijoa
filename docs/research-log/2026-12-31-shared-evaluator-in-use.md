@@ -28,7 +28,7 @@
 
   So programs that use nothing twice take 3 to 7 times as long. ADR-36 accepted that. The last five rows are quadratic in both programs.
 
-  **The library and the examples take the same time.** Checking `lib/` and then each file of `examples/` took 203 s and 222 s of processor time before, and 232 s and 203 s after. The 271 output files are the same, byte for byte, and so is the report.
+  **The library and the examples take the same time.** Checking `lib/` and then each file of `examples/`, with programs built from `0db714e` and from this change merged with it, took 285 s of processor time before and 283 s after, side by side. The 280 output files are the same, byte for byte, and so is the report.
 
   **The stack.** With `--fuel 100000000` and a stack of 8 MB, a recursion 500,000 deep checks and one 550,000 deep overflows. Before, 1,000,000 checks. At the default fuel nothing changes ([issue 640](https://github.com/d2b4/feijoa/issues/640)).
 - **What keeps the gain:** in `tests/boundaries.sh`, allocation counts at 48, 96 and 192 for a result, an argument, a pair and an accumulator that are used twice, which must grow in step with the size, and at 8, 16 and 32 for the search. Another test holds the memory of a loop and three programs on lists of 1,000 elements below 120 MB. They take up to 73 MB, and faulty versions of the evaluator, which kept more arguments, took 178 to 399 MB.
