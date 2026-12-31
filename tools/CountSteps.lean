@@ -115,6 +115,10 @@ partial def cost (e : Expr) : CountM Expr := do
   | .letE x t v b _ =>
       if ← isData t then
         if let some n ← funArity? t then
+          let v' := v.consumeMData
+          unless v'.isLambda || v'.isConst || v'.isFVar do
+            throwError "count_steps: this `let` works out a function, and a count at its calls would leave that \
+              work out. Write its value as a `fun`:{indentExpr v}"
           let s ← funCost v n
           return ← withLocalDeclD x t fun x => do
             let r ← withReader (fun c => { c with funs := c.funs.insert x.fvarId! s }) (cost (b.instantiate1 x))

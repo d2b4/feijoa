@@ -714,6 +714,26 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_cost_coverage(cost_gaps + bounded + "\n"), f"but no longer true: {bounded}", "cost list with a bounded function")
     expect_fail(run_cost_coverage(cost_gaps + entry), "has a line twice", "cost list with a line twice")
 
+    # A count written by hand is listed wherever it is. Lean looks for all modules of `Feijoa` under the first
+    # path that has any, so the planted one needs the others beside it.
+    hand = probe_dir / "hand"
+    shutil.copytree(f"{os.environ['FEIJOA_BUILD']}/Feijoa", hand / "Feijoa",
+                    copy_function=lambda src, dst: os.symlink(os.path.realpath(src), dst),
+                    ignore=lambda _, names: [n for n in names if n.endswith((".c", ".o", ".log"))])
+    for f in pathlib.Path(os.environ["FEIJOA_BUILD"]).glob("Feijoa.olean*"):
+        (hand / f.name).symlink_to(f.resolve())
+    (hand / "Hand.lean").write_text(
+        "import Feijoa.Syntax.FastSubst.Defs\ndef Feijoa.len (xs : List Nat) : Nat := xs.length\n"
+        "def Feijoa.len.steps (_ : List Nat) : Nat := 1\n")
+    env["LEAN_PATH"] = f"{hand}:{os.environ['FEIJOA_BUILD']}"
+    r = subprocess.run(["lean", "-o", str(hand / "Feijoa/Syntax/Hand.olean"), "--root", str(hand), str(hand / "Hand.lean")],
+                       env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    (probe_dir / "gaps.txt").write_text(cost_gaps)
+    r = subprocess.run([f"{os.environ['FEIJOA_BUILD']}/bin/cost-coverage", str(probe_dir / "gaps.txt"), "Feijoa.Syntax.Hand"],
+                       env=env, capture_output=True, text=True)
+    expect_fail(r, "gaps.txt: by hand: Feijoa.len.steps", "count by hand outside Feijoa/Cost/")
+
     # 9. Gate [7/7] positive baseline: valid relative links, anchors, duplicate headings, fences, inline code, URLs
     (troot / "docs").mkdir()
     (troot / "docs/other.md").write_text(

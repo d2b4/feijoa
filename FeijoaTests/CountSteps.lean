@@ -82,6 +82,31 @@ example : evens.steps [1, 2, 3] = 4 := rfl
 def halvings (n : Nat) : Nat := if n = 0 then 0 else halvings (n / 2) + 1
 termination_by n
 
+/-! A `let` of function type is counted at its calls, so its value must be a `fun`. Otherwise the work of
+making it, here `len xs`, would be missing where no branch calls it. -/
+
+def add3 (a b c : Nat) : Nat := a + b + c
+
+def partialLet (xs : List Nat) (b : Bool) : Nat := let h := add3 (len xs) 1; if b then h 2 else 0
+
+count_steps add3
+
+/--
+error: count_steps: this `let` works out a function, and a count at its calls would leave that work out. Write its value as a `fun`:
+  add3 (len xs) 1
+-/
+#guard_msgs in count_steps partialLet
+
+def funLet (xs : List Nat) (b : Bool) : Nat :=
+  let n := len xs
+  let h := fun c => add3 n 1 c
+  if b then h 2 else 0
+
+count_steps funLet
+
+example : funLet.steps [1, 2, 3] false = 5 := rfl
+example : funLet.steps [1, 2, 3] true = 6 := rfl
+
 /-- error: count_steps: Nat.div has no count. Give it one first -/
 #guard_msgs in count_steps halvings
 
