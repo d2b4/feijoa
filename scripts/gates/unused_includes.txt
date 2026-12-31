@@ -1,0 +1,51 @@
+# The declarations of lib/ that get a hypothesis from the `include` of a section and do not use it, each with
+# these hypotheses (issue #708). //:unused_includes_test compares the list with the core of the library.
+# A theorem on it says less than it could. A line may stay for lemmas that a tactic or another theorem calls
+# with the same arguments, and for functions of one data structure that take the same parameters.
+# bash scripts/gates/unused_includes.sh --write writes the lines again.
+Combinatorics.FiniteSubset.finite_class: Rr
+Combinatorics.FiniteSubset.old_related: hR Rt Rs
+Combinatorics.FiniteSubset.quotient_new: hR Rr Rt Rs
+Foundations.QuotientPaths.related_hprop: Rt Rs
+Hierarchy.LinarithTactic.lintac_le_eq: OF
+Hierarchy.LinarithTactic.lintac_lt_eq: OF
+Hierarchy.RingTactic.ringtac_mult_cong: C
+Hierarchy.RingTactic.ringtac_mult_congl: C
+Hierarchy.RingTactic.ringtac_mult_congr: C
+Hierarchy.RingTactic.ringtac_neg_cong: C
+Hierarchy.RingTactic.ringtac_plus_cong: C
+Hierarchy.RingTactic.ringtac_plus_congl: C
+Hierarchy.RingTactic.ringtac_plus_congr: C
+Hierarchy.RingTactic.ringtac_refl: C
+Hierarchy.RingTactic.ringtac_sym: C
+Hierarchy.RingTactic.ringtac_trans: C
+Programs.AssocList.part: op
+Programs.AssocList.put_front: E
+Programs.BTree.Tree: two gap
+Programs.BTreeLevel.cut: O lo hi
+Programs.BTreeLevel.row_back: O
+Programs.BTreeLevel.row_first: O
+Programs.BTreeLevel.row_put: O
+Programs.BTreeLevel.row_try: O
+Programs.BTreeLevel.settle: O
+Programs.BTreeLevel.spot: O
+Programs.BTreeRight.alter_step: R
+Programs.BTreeRight.fails_above: R
+Programs.BTreeRight.fails_below: R
+Programs.BTreeShape.cut_at: lo hi two gap F
+Programs.BTreeShape.half_down: lo hi two gap
+Programs.BTreeShape.large_small: F
+Programs.BTreeShape.left_high: lo gap a
+Programs.BTreeShape.left_low: b
+Programs.BTreeShape.lo_one: hi gap
+Programs.BTreeShape.node_fit: lo two gap
+Programs.BTreeShape.node_large: F
+Programs.BTreeShape.node_long: two gap F
+Programs.BTreeShape.rest_sum: lo hi gap a b
+Programs.BTreeShape.small_false: F
+Programs.NumberFormat.list_of: full
+Programs.SortedList.all_keys_keep: O
+Programs.SortedList.first_where_pass: O
+Programs.SortedList.found_above: p
+Programs.SortedList.last_where_pass: O
+Programs.SortedList.look_other: p
