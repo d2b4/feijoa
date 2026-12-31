@@ -241,6 +241,7 @@ private theorem inferCodeLvlExact_ev (S : Sig) :
       refine (hle.succ'.headTm true S Φ' Γ' t').bind fun t'' => ?_
       exact .ite (.refl _) (inferCodeLvlExact_ev S hle.exists_succ.1 Φ' Γ' t'')
 
+mutual
 private theorem inferCodeLvl_ev {f₁ : Nat} {f₂ : Nat → Nat} (hle : MoreFuel w₁ w₂ f₁ f₂) (S : Sig) :
     ∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n),
       OutcomeEv (inferCodeLvl (cmp := w₁) f₁ S Φ Γ t) fun F => inferCodeLvl (cmp := w₂) (f₂ F) S Φ Γ t
@@ -277,11 +278,19 @@ private theorem inferCodeLvl_ev {f₁ : Nat} {f₂ : Nat → Nat} (hle : MoreFue
         | some _ => (inferCodeLvl_ev hle S Φ Γ b).bind fun
             | none => .refl _
             | some _ => (inferCodeLvl_ev hle S Φ Γ c).bind fun _ => .refl _
+  | _, _, Φ, Γ, .app f _ =>
+      (inferCodeLvlExact_ev S hle Φ Γ _).bind fun
+        | some _ => .refl _
+        | none => by
+            simp only [hle.glue]
+            cases w₂.glue with
+            | asWritten | evaluated => exact .refl _
+            | bodyLevels => exact inferBodyLvl_ev hle S 0 Φ Γ f
   | _, _, Φ, Γ, .var _ | _, _, Φ, Γ, .const _ _ | _, _, Φ, Γ, .emptyRec _ _
   | _, _, Φ, Γ, .tt | _, _, Φ, Γ, .true | _, _, Φ, Γ, .false | _, _, Φ, Γ, .boolRec _ _ _ _
   | _, _, Φ, Γ, .zero | _, _, Φ, Γ, .natLit _ | _, _, Φ, Γ, .succ _ | _, _, Φ, Γ, .natRec _ _ _ _
   | _, _, Φ, Γ, .inl _ | _, _, Φ, Γ, .inr _ | _, _, Φ, Γ, .sumRec _ _ _ _
-  | _, _, Φ, Γ, .lam _ _ | _, _, Φ, Γ, .app _ _ | _, _, Φ, Γ, .pair _ _
+  | _, _, Φ, Γ, .lam _ _ | _, _, Φ, Γ, .pair _ _
   | _, _, Φ, Γ, .fst _ | _, _, Φ, Γ, .snd _ | _, _, Φ, Γ, .plam _ | _, _, Φ, Γ, .papp _ _
   | _, _, Φ, Γ, .abort | _, _, Φ, Γ, .split _ _ _ _ | _, _, Φ, Γ, .com _ _ _ _ _ _
   | _, _, Φ, Γ, .fhcom _ _ _ _ _ _ | _, _, Φ, Γ, .ann _ _ | _, _, Φ, Γ, .glueTm _ _ _ _ _ _
@@ -295,6 +304,23 @@ private theorem inferCodeLvl_ev {f₁ : Nat} {f₂ : Nat → Nat} (hle : MoreFue
   | _, _, Φ, Γ, .inlP _ | _, _, Φ, Γ, .inrP _ | _, _, Φ, Γ, .glueP _ _ _ _
   | _, _, Φ, Γ, .pushoutRec _ _ _ _ _ =>
       inferCodeLvlExact_ev S hle Φ Γ _
+termination_by _ _ _ _ t => sizeOf t
+
+private theorem inferBodyLvl_ev {f₁ : Nat} {f₂ : Nat → Nat} (hle : MoreFuel w₁ w₂ f₁ f₂) (S : Sig)
+    (k : Nat) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
+      OutcomeEv (inferBodyLvl (cmp := w₁) f₁ S k Φ Γ t) fun F => inferBodyLvl (cmp := w₂) (f₂ F) S k Φ Γ t := by
+  cases t with
+  | binOp op f u =>
+      cases op with
+      | app => simp only [inferBodyLvl]; exact inferBodyLvl_ev hle S (k + 1) Φ Γ f
+      | _ => simp only [inferBodyLvl]; exact .refl _
+  | lam A b =>
+      cases k with
+      | succ k => simp only [inferBodyLvl]; exact inferBodyLvl_ev hle S k Φ (.snoc Γ A) b
+      | zero => simp only [inferBodyLvl]; exact inferCodeLvl_ev hle S Φ (.snoc Γ A) b
+  | _ => simp only [inferBodyLvl]; exact .refl _
+termination_by sizeOf t
+end
 
 private theorem convTmCanonCore_u_ev {f₁ : Nat} {f₂ : Nat → Nat} (hle : MoreFuel w₁ w₂ f₁ f₂) (S : Sig)
     {ctm₁ : ConvTmFn} {ctm₂ : Nat → ConvTmFn} {cneut₁ : ConvNeutFn} {cneut₂ : Nat → ConvNeutFn}
@@ -802,7 +828,7 @@ private theorem convNeutStep_ev {f₁ : Nat} {f₂ : Nat → Nat} (hle : MoreFue
     · rw [hle.glue]
       cases w₂.glue with
       | asWritten => exact .ite ((hNeut Φ Γ _ _).bind fun _ => .refl _) (.refl _)
-      | evaluated =>
+      | evaluated | bodyLevels =>
         refine (convAnd_ev
           (sameEquivWith_ev (fun Φ t => hle.headTm true S Φ Γ t) Φ _ _ _ _)
           (.ite (.refl _) (hTy Φ Γ _ _))).bind fun _ => ?_

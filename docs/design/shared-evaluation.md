@@ -73,7 +73,7 @@ Now and with the table, it runs out of fuel in 0.00 s. The review of this propos
 
 **What it does not promise:**
 
-- **The evaluator for numbers** ([numerals](numerals.md)) stays as it is. A comparison of numbers with a literal on one side runs it first, and it copies the value of a `let` or a definition to each use. 20 `let`s over numbers, each used twice, take 3.6 s and 182 MB now, and no less with the trial. The same `let`s looked at through a truth value take 1.5 s now and 0.00 s with the trial. Issue 636 holds this case too.
+- **The evaluator for numbers** ([numerals](numerals.md)) stays as it is. A comparison of numbers with a literal on one side runs it first, and it copies the value of a `let` or a definition to each use. 20 `let`s over numbers, each used twice, take 3.6 s and 182 MB now, and no less with the trial (with the evaluator that was built, 7.1 s in place of 4.7 s on another machine). The same `let`s looked at through a truth value take 1.5 s now and 0.00 s with the trial. Issue 636 holds this case too.
 - **As little memory as now.** Values that a later step may read stay, whether or not it does. Today's evaluator keeps none ([costs](#costs)). We have no proof of a bound, only the measurements.
 - **One run for each evaluation.** One with more than 16,384 cells in use may start again, up to three times, and an evaluation inside another one once. Runs of nested evaluations add up and do not multiply.
 - **Diagnostics at a raised step limit.** With `--fuel` in the millions, a deep recursion overflows the stack today ([issue 640](https://github.com/d2b4/feijoa/issues/640)), and it still will, somewhat earlier ([costs](#costs)).

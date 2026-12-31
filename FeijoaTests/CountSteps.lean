@@ -79,6 +79,9 @@ count_steps evens
 
 example : evens.steps [1, 2, 3] = 4 := rfl
 
+def halvings (n : Nat) : Nat := if n = 0 then 0 else halvings (n / 2) + 1
+termination_by n
+
 def digits (n : Nat) : Nat := if n = 0 then 0 else digits (n / 2) + n.log2
 termination_by n
 
@@ -109,6 +112,10 @@ example : funLet.steps [1, 2, 3] true = 6 := rfl
 
 /-- error: count_steps: Nat.log2 has no count. Give it one first -/
 #guard_msgs in count_steps digits
+
+count_steps halvings
+
+example : halvings.steps 8 = 5 := by simp [halvings.steps]
 
 def countdown (n : Nat) : Nat := if n = 0 then 0 else countdown (n - 1)
 termination_by n

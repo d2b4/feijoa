@@ -72,16 +72,16 @@ When the extractor cannot translate a call `f a`, it tries again with `f` replac
 So the extractor keeps a list of what it could not translate, and does not try it again:
 
 - **A function whose body failed** fails wherever it is used for an unknown argument.
-- **A term that failed** fails again in the same place, also under more binders.
+- **A term that failed** fails again wherever its variables have the same types.
 - **A body that is stuck on an unknown argument** stays stuck when another unknown value is put in. So then there is no second attempt.
 
 **The order changes too.** The value of a `let`, or an argument of a call, is now translated after the body, because it is not needed if the body has to be evaluated with it. So some programs are extracted that are refused today. In `let n := bad 3 in fins n`, `bad` cannot be translated, and `fins` is a sum over `Fin n` that needs a known `n`. Today `bad 3` is translated first, and the program is refused. With the new order the body is evaluated with `bad 3` in place of `n`, which is a sum of 4 terms, and nothing is left of `bad`. The result is right for the reason that covers every `let` whose value is put in: the body with the value in place of the variable is equal to the `let`. If the program itself needs the value, as in `let n := bad 3 in add (fins n) n`, it is still refused.
 
 These extra programs are a side effect, and we do not promise them. Once an element of `Fin n` is a number, `fins` is translated for an unknown `n`. The program then needs the value of `bad 3`, and is refused as today.
 
-This is enough for nearly every program. But where each level of a program passes a changed argument on, such as `succ n`, the second attempts are at new terms, and the list does not match them. So after 1,000 failed terms the extractor starts over with a second way to search. Before it tries a value in a `let` or a call, it puts in all values at once. If that fails, no choice of values can help, and it stops there. This check costs more than it saves on ordinary programs, which is why it is not the first way.
+**No program is refused because of a count.** The first attempt is the one that keeps values shared, as today.
 
-**Neither way refuses a program because of a count.** In both, the first attempt is the one that keeps values shared, as today.
+This is [built](extraction.md#deeply-nested-programs-617-632-661). The trial compared a term together with its whole context, and so missed most failures where each level passes a changed argument on, such as `succ n`. After 1,000 failures it started over with a second way to search. The version that was built compares only the variables that the term uses, and needs no second way. The times [below](#what-we-tried) are those of the trial.
 
 ### What does not change
 
@@ -203,8 +203,8 @@ We compare them on what this design changes: how an element of a finite type run
 - **About 650 more lines in the extractor** for `Fin n`, and their proofs. The passes are about 370 of them.
 - **A special case for one type.** The recognizer has to follow if the library's definition changes. A test with the library's `Fin` will fail then.
 - **Proofs of extraction wait for the model,** as said above. A change to the model rebuilds them.
-- **About 270 more lines for the list and the second way to search.** Comparing terms with the list takes time too, but only in programs in which an attempt failed.
-- **Some time still doubles with each level.** Take nested `let`s whose values are each used twice, as in `let y := sub x x in`, around a type that depends on the last one. With the list, 12 levels take 0.15 s, 16 take 0.9 s and 20 take 9 s. The extracted program is short. In samples of the call stack, the time goes to the evaluator that the extractor shares with the checker. We have not traced where the copies are made. The evaluator that [PR 633](https://github.com/d2b4/feijoa/pull/633) proposes for the checker does not repair this case: with its trial added, 20 levels take 14.6 s in place of 8.9 s. [#636](https://github.com/d2b4/feijoa/issues/636) holds it. Today these programs take over 20 s at 12 levels, so the list does not cause it.
+- **About 270 more lines for the list.** Comparing terms with the list takes time too, but only in programs in which an attempt failed.
+- **Some time still doubles with each level.** Take nested `let`s whose values are each used twice, as in `let y := sub x x in`, around a type that depends on the last one. With the list, 12 levels take 0.15 s, 16 take 0.9 s and 20 take 9 s. The extracted program is short. In samples of the call stack, the time goes to the evaluator that the extractor shares with the checker. The copies are made where a value that is used twice is put in. The evaluator that computes each argument once ([ADR-36](../decisions/adr-36-shared-evaluation.md)), in use since 2026-12-31, does not repair this case. It takes up to twice as long for it: 10.1 s in place of 5.5 s for 20 levels, both on the same machine. [#636](https://github.com/d2b4/feijoa/issues/636) holds it. Today these programs take over 20 s at 12 levels, so the list does not cause it.
 - **Errors change.** Some programs that were refused with one code get another, or are accepted.
 - **Programs change.** Of 243 definitions that both versions extracted, 107 got another program. Bounds proved on the [steps of extracted programs](program-cost.md) would have to be proved again. There are none in the library yet.
 
@@ -212,7 +212,7 @@ We compare them on what this design changes: how an element of a finite type run
 
 After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same files. Each step is a pull request with its proofs.
 
-1. **The list of what failed.** Fixes #617 and #632.
+1. **The list of what failed.** Fixes #617 and #632. Done, with [#593](extraction.md#arguments-computed-once-593).
 2. **Leave out types, elements of `Empty` and proofs computed by recursion.** The section on `Empty` in [extraction.md](extraction.md) is rewritten here.
 3. **An element of `Fin n` as a number.** Fixes #589, and the size in #615. [extraction.md](extraction.md) and the layout of the code change here.
 4. **The three passes,** with a test that a sum and two searches stay near an ordinary program at 1,000 and 10,000.

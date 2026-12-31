@@ -1,0 +1,133 @@
+-- Ported from Quince: theories/Algebra/Subgroup.v at b351c18
+-- Upstream source: Coq-HoTT modules HoTT.Algebra.Groups.Subgroup and HoTT.Algebra.AbGroups.AbelianGroup (`isabgroup_subgroup`), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- A subgroup is a family of propositions that holds at the unit and is closed under the operation
+-- and under inverses; equivalently, it holds at the unit and is closed under `x, y` to `x · y⁻¹`. Its
+-- elements form a group, abelian when the ambient group is, and the inclusion is a homomorphism. The
+-- trivial and the whole subgroup, intersections, and preimages under a homomorphism are subgroups.
+
+module Algebra.Subgroup
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.AlgebraStructures
+import Algebra.GroupHom
+
+-- 1. Subgroups and the one-step criterion
+
+structure IsSubgroup.{u, p} {A : U u} (op : A -> A -> A) (e : A) (inv : A -> A) (P : A -> U p) : U (max u p) where
+  subgroup_hprop : Pi (x : A) -> isProp.{p} (P x);
+  subgroup_unit : P e;
+  subgroup_op : Pi (x y : A) -> P x -> P y -> P (op x y);
+  subgroup_inv : Pi (x : A) -> P x -> P (inv x)
+end
+
+section Criterion
+  universe u p
+  variable {A : U u} {op : A -> A -> A} {e : A} {inv : A -> A} (G : IsGroup.{u} op e inv)
+  include G
+
+  theorem issubgroup_criterion (P : A -> U p) (hP : Pi (x : A) -> isProp.{p} (P x)) (pe : P e)
+      (pd : Pi (x y : A) -> P x -> P y -> P (op x (inv y))) : IsSubgroup.{u, p} op e inv P :=
+    let pi : Pi (x : A) -> P x -> P (inv x) :=
+      fun x px => transport P (G.monoid_unit_l (inv x)) (pd e x pe px)
+    in
+    IsSubgroup_mk hP pe
+      (fun x y px py => transport P (ap (op x) (group_inv_inv G y)) (pd x (inv y) px (pi y py)))
+      pi
+end Criterion
+
+-- 2. The group of a subgroup
+
+def subgroup_carrier.{u, p} {A : U u} (P : A -> U p) : U (max u p) := Sigma (x : A) * P x
+
+section SubgroupGroup
+  universe u p
+  variable {A : U u} {op : A -> A -> A} {e : A} {inv : A -> A} {P : A -> U p}
+    (S : IsSubgroup.{u, p} op e inv P)
+  include S
+
+  theorem subgroup_op_inv (x y : A) (px : P x) (py : P y) : P (op x (inv y)) :=
+    S.subgroup_op x (inv y) px (S.subgroup_inv y py)
+
+  def subgroup_mul (u v : subgroup_carrier.{u, p} P) : subgroup_carrier.{u, p} P :=
+    (op (fst u) (fst v), S.subgroup_op (fst u) (fst v) (snd u) (snd v))
+
+  def subgroup_one : subgroup_carrier.{u, p} P := (e, S.subgroup_unit)
+
+  def subgroup_neg (u : subgroup_carrier.{u, p} P) : subgroup_carrier.{u, p} P :=
+    (inv (fst u), S.subgroup_inv (fst u) (snd u))
+
+  theorem subgroup_mul_pr1 (u v : subgroup_carrier.{u, p} P) : fst (subgroup_mul S u v) = op (fst u) (fst v) :=
+    <i> op (fst u) (fst v)
+
+  def path_subgroup {u v : subgroup_carrier.{u, p} P} (q : fst u = fst v) : u = v :=
+    @path_sigma_hprop.{u, p} A P S.subgroup_hprop u v q
+
+  theorem isgroup_subgroup (G : IsGroup.{u} op e inv) :
+      IsGroup.{max u p} (subgroup_mul S) (subgroup_one S) (subgroup_neg S) :=
+    IsGroup_mk
+      (IsMonoid_mk
+        (IsSemiGroup_mk (@isSetSigmaProp.{u, p} A P G.sg_set S.subgroup_hprop)
+          (fun u v w => path_subgroup S (G.sg_assoc (fst u) (fst v) (fst w))))
+        (fun u => path_subgroup S (G.monoid_unit_l (fst u)))
+        (fun u => path_subgroup S (G.monoid_unit_r (fst u))))
+      (fun u => path_subgroup S (G.group_inv_l (fst u)))
+      (fun u => path_subgroup S (G.group_inv_r (fst u)))
+
+  def subgroup_group (G : IsGroup.{u} op e inv) : Group.{max u p} :=
+    Group_mk (subgroup_carrier.{u, p} P) (subgroup_mul S) (subgroup_one S) (subgroup_neg S) (isgroup_subgroup S G)
+
+  def isgrouphom_subgroup_incl :
+      IsGroupHom.{max u p, u} (subgroup_mul S) op (fun (u : subgroup_carrier.{u, p} P) => fst u) :=
+    IsGroupHom_mk (fun u v => <i> op (fst u) (fst v))
+
+  theorem isabgroup_subgroup (GA : IsAbGroup.{u} op e inv) :
+      IsAbGroup.{max u p} (subgroup_mul S) (subgroup_one S) (subgroup_neg S) :=
+    IsAbGroup_mk (isgroup_subgroup S GA.toIsGroup)
+      (fun u v => path_subgroup S (GA.abgroup_comm (fst u) (fst v)))
+end SubgroupGroup
+
+def subgroup_abgroup.{u, p} (G : AbGroup.{u}) (P : G.abgroup_carrier -> U p)
+    (S : IsSubgroup.{u, p} G.abgroup_op G.abgroup_unit G.abgroup_inv P) : AbGroup.{max u p} :=
+  AbGroup_mk (subgroup_carrier.{u, p} P) (subgroup_mul S) (subgroup_one S) (subgroup_neg S)
+    (isabgroup_subgroup S G.abgroup_is_abgroup)
+
+-- 3. Trivial and whole subgroups, intersections, preimages
+
+section Examples
+  universe u p q
+  variable {A : U u} {op : A -> A -> A} {e : A} {inv : A -> A}
+
+  theorem issubgroup_trivial (G : IsGroup.{u} op e inv) : IsSubgroup.{u, u} op e inv (fun x => x = e) :=
+    IsSubgroup_mk (fun x => G.sg_set x e) (<i> e)
+      (fun x y px py => trans (ap011 op px py) (G.monoid_unit_l e))
+      (fun x px => trans (ap inv px) (group_inv_unit G))
+
+  def issubgroup_whole : IsSubgroup.{u, 0} op e inv (fun _ => Unit) :=
+    IsSubgroup_mk (fun _ => isPropUnit) tt (fun _ _ _ _ => tt) (fun _ _ => tt)
+
+  theorem issubgroup_intersection {P : A -> U p} {Q : A -> U q} (SP : IsSubgroup.{u, p} op e inv P)
+      (SQ : IsSubgroup.{u, q} op e inv Q) : IsSubgroup.{u, max p q} op e inv (fun x => P x * Q x) :=
+    IsSubgroup_mk (fun x => isPropProd (SP.subgroup_hprop x) (SQ.subgroup_hprop x))
+      (SP.subgroup_unit, SQ.subgroup_unit)
+      (fun x y px py =>
+        (SP.subgroup_op x y (fst px) (fst py), SQ.subgroup_op x y (snd px) (snd py)))
+      (fun x px => (SP.subgroup_inv x (fst px), SQ.subgroup_inv x (snd px)))
+end Examples
+
+theorem issubgroup_preimage.{u, v, q} {A : U u} {op : A -> A -> A} {e : A} {inv : A -> A} {B : U v}
+    {opB : B -> B -> B} {eB : B} {invB : B -> B} (G : IsGroup.{u} op e inv) (GB : IsGroup.{v} opB eB invB)
+    (f : A -> B) (hf : IsGroupHom.{u, v} op opB f) {Q : B -> U q} (SQ : IsSubgroup.{v, q} opB eB invB Q) :
+    IsSubgroup.{u, q} op e inv (fun x => Q (f x)) :=
+  IsSubgroup_mk (fun x => SQ.subgroup_hprop (f x))
+    (transport Q (sym (grouphom_unit G GB f hf)) SQ.subgroup_unit)
+    (fun x y qx qy => transport Q (sym (hf.grouphom_op x y)) (SQ.subgroup_op (f x) (f y) qx qy))
+    (fun x qx => transport Q (sym (grouphom_inv G GB f hf x)) (SQ.subgroup_inv (f x) qx))
+
+theorem subgroup_group_whole_xorb :
+    (subgroup_group.{0, 0} (@issubgroup_whole.{0} Bool xorb false (fun b => b)) isabgroup_xorb.toIsGroup).group_unit =
+      (false, tt) :=
+  <i> (false, tt)

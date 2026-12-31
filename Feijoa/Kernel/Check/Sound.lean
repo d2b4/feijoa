@@ -2137,7 +2137,8 @@ theorem CheckOutcome.orElse_ok {o₁ : CheckOutcome Unit} {o₂ : Unit → Check
 
 theorem checkDecl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) (d : Decl)
     (h : checkDecl fuel S d = .ok ()) : SigWf (S.snoc d) :=
-  (CheckOutcome.orElse_ok h).elim (checkDeclWith_sound (cmp := _) hSig fuel d)
+  (CheckOutcome.orElse_ok h).elim (checkDeclWith_sound (cmp := _) hSig fuel d) fun h =>
+    (CheckOutcome.orElse_ok h).elim (checkDeclWith_sound (cmp := _) hSig fuel d)
     (checkDeclWith_sound (cmp := _) hSig fuel d)
 
 theorem checkSigAux_sound (fuel : Nat) :

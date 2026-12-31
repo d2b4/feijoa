@@ -27,7 +27,6 @@ def fixed_at.{u} {X : U u} (f : X -> X) (x : X) : U u := f x = x
 
 def FixedBy.{u} {X : U u} (f : X -> X) : U u := Sigma (x : X) * fixed_at f x
 
--- The two families are named because of d2b4/feijoa#588.
 def from_point.{u} {X : U u} (c x : X) : U u := c = x
 
 theorem ishprop_from_point.{u} {X : U u} (c : X) : isProp.{u} (Sigma (x : X) * from_point c x) :=

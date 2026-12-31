@@ -102,7 +102,8 @@ theorem ifSameGlue_noError [cmp : GlueCmp]
   unfold ifSameGlue
   split
   · exact .ite hy hn
-  · refine .bind ?_ fun _ => .ite hy hn
+  all_goals
+    refine .bind ?_ fun _ => .ite hy hn
     unfold sameGlueWith sameEquivWith
     exact .ite (.ok _) (.bind (.ite (.ite (.ok _) (sameOnFace_noError (hTm · Γ ·) _ _ _ _)) (.ok _))
       fun _ => .ite (.ite (.ok _) ((normTyWith_noError hTy hTm _ _ _ _).bind fun _ =>

@@ -3033,6 +3033,9 @@ for name, wl in (
                        " | succ k => (snd (f k), nxor (fst (f k)) (snd (f k))) end", "snd (f {n})) (false")),
     ("#623 accumulator", w623("def f (n : Nat) : Bool -> Bool := match n return (k. Bool -> Bool) with"
                               " | zero => fun a => a | succ k => fun a => f k (nxor a a) end", "f {n} true) (false")),
+    # The same for a definition: each one here uses the one before twice (#636).
+    ("#636 definitions", lambda n: w623("def b0 : Bool := true\n" + "".join(
+        f"def b{i} : Bool := nxor b{i - 1} b{i - 1}\n" for i in range(1, n + 1)), "b{n}) (false")(n)),
 ):
     why = ladder(name, wl, 48, 1)
     assert why is None, why

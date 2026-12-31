@@ -148,15 +148,8 @@ theorem checkDecl_accepts {{fuel : Nat}} {{S : Sig}} {{d : Decl}} (h : Old.check
     Kernel.checkDecl fuel S d = .ok () := by
   have h : checkDeclHead .terms fuel S d = .ok () := checkDecl_eq ▸ h
   unfold checkDeclHead at h
-  cases h1 : Kernel.checkDeclWith (cmp := ⟨.asWritten, .closed, .terms⟩) fuel S d with
-  | ok => exact checkDecl_of_with (cmp := ⟨.asWritten, .closed, .terms⟩) h1
-  | error => rw [h1] at h; exact checkDecl_of_with (cmp := ⟨.evaluated, .closed, .terms⟩) h
-  | outOfFuel =>
-      rw [h1] at h
-      cases h2 : Kernel.checkDeclWith (cmp := ⟨.evaluated, .closed, .terms⟩) fuel S d with
-      | ok => exact checkDecl_of_with (cmp := ⟨.evaluated, .closed, .terms⟩) h2
-      | error => simp only [CheckOutcome.orElse, h2] at h; cases h
-      | outOfFuel => simp only [CheckOutcome.orElse, h2] at h; cases h
+  refine (CheckOutcome.orElse_ok h).elim (checkDecl_of_with (cmp := _)) fun h => ?_
+  exact (CheckOutcome.orElse_ok h).elim (checkDecl_of_with (cmp := _)) (checkDecl_of_with (cmp := _))
 
 theorem ev_ok {{α : Type}} {{o : CheckOutcome α}} {{g : Nat → CheckOutcome α}} {{a : α}} (h : OutcomeEv o g)
     (e : o = .ok a) : ∃ F, g F = .ok a :=

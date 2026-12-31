@@ -2,8 +2,12 @@
 # with its module, and first the counts that somebody wrote by hand. //:cost_coverage_test compares it
 # with the compiled code. A line may stay only while the reason in docs/design/proof-coverage.md holds.
 # bash scripts/gates/cost_coverage.sh --write writes the lines again.
+by hand: Feijoa.Extract.Fold.add.steps
+by hand: Feijoa.Extract.Fold.tag.steps
+by hand: Feijoa.Extract.Fold.var.steps
 by hand: Feijoa.Syntax.FastDSub.applyDim.steps
 Feijoa.CLI.CheckModule: Feijoa.CLI.parseCheckModuleArgs
+Feijoa.CLI.Diagnostics: Feijoa.CLI.diagnosticOfExtractErr
 Feijoa.CLI.Diagnostics: Feijoa.CLI.diagnosticOfFrontErr
 Feijoa.CLI.Import.Defs: Feijoa.CLI.dedupOffersByRealPathAux
 Feijoa.CLI.Import.Defs: Feijoa.CLI.dropSeenImportsBy
@@ -36,6 +40,7 @@ Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRMem.idx
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.instDecidableEqIRExpr.decEq
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.instDecidableEqIRMem.decEq
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.asks
+Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.atEnds
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.betaAt
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.early
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.optDemand
@@ -59,6 +64,12 @@ Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.instDecidableEqEShape.decEq
 Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToDataTy
 Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToExportSig
 Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.lowerTm
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callHead
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callTy
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.headStep
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.isCheap
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.spineTy
+Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.timesUsed
 Feijoa.Extract.Runtime: Feijoa.Extract.DataTy.toIR
 Feijoa.Extract.Runtime: Feijoa.Extract.HostArgs
 Feijoa.Extract.Runtime: Feijoa.Extract.IRTy.denote
@@ -208,6 +219,7 @@ Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.instParentCands
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.instPeelPis
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.instTier1.hyps
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.isNoImpHead
+Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.isTypeFormer
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.lookupDimIdx
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.lookupLocalIdx
 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.markInstSelf
@@ -405,6 +417,7 @@ Feijoa.Frontend.Surface.Struct: Feijoa.Frontend.Surface.structSigmaBody
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.applyPeel
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.etmBinderNamesAux
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.etmBinderNamesList
+Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.levelToSurface?
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.linHypLctx
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.lookupLocalInGoal
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.replaceSubtermAux
@@ -415,6 +428,7 @@ Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringCompoundDenominator
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringFindPair
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringHypLctx
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringMissingNonzero
+Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringOpExpr
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringPairs
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringSpine
 Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.ringSubstAtoms
@@ -468,6 +482,7 @@ Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convBranches
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convNeutWith
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTmWith
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTyWith
+Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferBodyLvl
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvl
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvlExact
 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvlExactStep
@@ -535,7 +550,6 @@ Feijoa.Syntax.Cof: Feijoa.Syntax.Cof.dsubst
 Feijoa.Syntax.Cof: Feijoa.Syntax.instDecidableEqCof.decEq
 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Ctx.dshiftFast
 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Ctx.dsubstFast
-Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Ctx.lookupFastAux
 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.FaceCtx.dshiftFast
 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.betaSpineStep
 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.mkApps

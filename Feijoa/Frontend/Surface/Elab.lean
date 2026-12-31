@@ -105,8 +105,27 @@ structure VarUsage where
   depUse : Bool
   ty? : Option ETm := none
 
+/-- The motive of a recursor as the type of its branches, if it does not depend on the scrutinee. -/
+private def constMotive? (C : ETm) : Option ETm :=
+  if C.countVar 0 == 0 then some (C.tsubst1 0 (.leaf .tt)) else none
+
+/-- The two component types of a pair type whose second does not depend on the first. -/
+private def peelProdType? (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
+    (lctx : List LocalEntry) (ty : ETm) : Option (ETm × ETm) :=
+  let prod (A B : ETm) : Option (ETm × ETm) :=
+    if B.hasAnyMeta then none else (constMotive? B).map (A, ·)
+  match ty with
+  | .sigma _ A B => prod A B
+  | _ =>
+      match peelWhnfType? whnfFuel globals st lctx ty with
+      | some (.sigma _ A B) => prod A B
+      | _ => none
+
+/-- The summary of `target` in a term whose expected type is `exp?`, if it is known. A pair needs it:
+    without it, the type of the second component may depend on the first. -/
 def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
-    (lctx : List LocalEntry) (target : Nat) : ETm → VarUsage
+    (lctx : List LocalEntry) (target : Nat) (t : ETm) (exp? : Option ETm := none) : VarUsage :=
+  match t with
   | .lvar idx =>
       { count := if idx == target then 1 else 0,
         depUse := false,
@@ -127,7 +146,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
   | .loop _ => { count := 0, depUse := false, ty? := some (.leaf .s1) }
   | .unOp op a =>
       match op with
-      | .el | .lift | .list | .cList | .trunc | .cTrunc | .snd =>
+      | .el | .lift | .list | .cList | .trunc | .cTrunc =>
           let c := a.countVar target
           { count := c, depUse := c > 0, ty? := none }
       | .succ =>
@@ -144,6 +163,12 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
                 | _ => none
             | none => none
           { count := ua.count, depUse := ua.depUse, ty? := fstTy? }
+      | .snd =>
+          -- The type of `snd a` has no `a` in it when the pair type is not dependent (#593).
+          let ua := scanVarUsage whnfFuel globals st lctx target a
+          let sndTy? := (ua.ty?.bind (peelProdType? whnfFuel globals st lctx)).map (·.2)
+          { count := ua.count, depUse := if sndTy?.isSome then ua.depUse else ua.count > 0,
+            ty? := sndTy? }
       | .inl | .inr | .inTrunc | .quotIn | .inlP | .inrP =>
           let ua := scanVarUsage whnfFuel globals st lctx target a
           { count := ua.count, depUse := ua.depUse, ty? := none }
@@ -151,8 +176,9 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       match op with
       | .app =>
           let uf := scanVarUsage whnfFuel globals st lctx target f
-          let uu := scanVarUsage whnfFuel globals st lctx target u
-          match uf.ty?.bind (peelPiType? whnfFuel globals st lctx) with
+          let pi? := uf.ty?.bind (peelPiType? whnfFuel globals st lctx)
+          let uu := scanVarUsage whnfFuel globals st lctx target u (pi?.map (·.1))
+          match pi? with
           | some (dom, cod) =>
               let nonDepSlot :=
                 !dom.hasAnyMeta && !cod.hasAnyMeta &&
@@ -167,7 +193,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
                 depUse := uf.depUse || uu.count > 0,
                 ty? := none }
       | .ann =>
-          let uf := scanVarUsage whnfFuel globals st lctx target f
+          let uf := scanVarUsage whnfFuel globals st lctx target f (some u)
           let cu := u.countVar target
           let annDep := if !u.hasAnyMeta && cu == 0 then uf.depUse else (uf.count > 0 || cu > 0)
           { count := uf.count + cu, depUse := annDep, ty? := some u }
@@ -175,9 +201,12 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
           let c := f.countVar target + u.countVar target
           { count := c, depUse := c > 0, ty? := none }
       | .pair =>
-          let cf := f.countVar target
-          let uu := scanVarUsage whnfFuel globals st lctx target u
-          { count := cf + uu.count, depUse := cf > 0 || uu.depUse, ty? := none }
+          let prod? := exp?.bind (peelProdType? whnfFuel globals st lctx)
+          let uf := scanVarUsage whnfFuel globals st lctx target f (prod?.map (·.1))
+          let uu := scanVarUsage whnfFuel globals st lctx target u (prod?.map (·.2))
+          { count := uf.count + uu.count,
+            depUse := (if prod?.isSome then uf.depUse else uf.count > 0) || uu.depUse,
+            ty? := none }
       | .cons =>
           let uf := scanVarUsage whnfFuel globals st lctx target f
           let uu := scanVarUsage whnfFuel globals st lctx target u
@@ -188,7 +217,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
   | .lam y A b =>
       let cA := A.countVar target
       let ub := scanVarUsage whnfFuel globals st ({ name := y, ty := A, val? := none } :: lctx)
-        (target + 1) b
+        (target + 1) b ((exp?.bind (peelPiType? whnfFuel globals st lctx)).map (·.2))
       { count := cA + ub.count,
         depUse := cA > 0 || (A.hasAnyMeta && ub.count > 0) || ub.depUse,
         ty? := ub.ty?.map (.pi .explicit y A) }
@@ -239,18 +268,20 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
   | .boolRec _ C u u0 u1 =>
       let cC := C.countVar (target + 1)
       let uu := scanVarUsage whnfFuel globals st lctx target u
-      let u0' := scanVarUsage whnfFuel globals st lctx target u0
-      let u1' := scanVarUsage whnfFuel globals st lctx target u1
+      let C? := constMotive? C
+      let u0' := scanVarUsage whnfFuel globals st lctx target u0 C?
+      let u1' := scanVarUsage whnfFuel globals st lctx target u1 C?
       let scrutDep := C.countVar 0 > 0 && uu.count > 0
       { count := cC + uu.count + u0'.count + u1'.count,
         depUse := cC > 0 || scrutDep || uu.depUse || u0'.depUse || u1'.depUse,
         ty? := some (C.tsubst1 0 u) }
   | .natRec _ C z k ih s u =>
       let cC := C.countVar (target + 1)
-      let uz := scanVarUsage whnfFuel globals st lctx target z
+      let C? := constMotive? C
+      let uz := scanVarUsage whnfFuel globals st lctx target z C?
       let lctxS := { name := ih, ty := C.tsubst1 0 (.lvar 0), val? := none } ::
         { name := k, ty := .leaf .nat, val? := none } :: lctx
-      let us := scanVarUsage whnfFuel globals st lctxS (target + 2) s
+      let us := scanVarUsage whnfFuel globals st lctxS (target + 2) s (C?.map (·.tshift 0 2))
       let uu := scanVarUsage whnfFuel globals st lctx target u
       let scrutDep := C.countVar 0 > 0 && uu.count > 0
       { count := cC + uz.count + us.count + uu.count,
@@ -263,17 +294,19 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
         match uu.ty?.bind (peelWhnfType? whnfFuel globals st lctx) with
         | some (.binOp .sum A B) => (A, B)
         | _ => (.leaf .empty, .leaf .empty)
+      let C? := (constMotive? C).map (·.tshift 0 1)
       let uu0 := scanVarUsage whnfFuel globals st ({ name := a, ty := domA, val? := none } :: lctx)
-        (target + 1) u0
+        (target + 1) u0 C?
       let uv := scanVarUsage whnfFuel globals st ({ name := b, ty := domB, val? := none } :: lctx)
-        (target + 1) v
+        (target + 1) v C?
       let scrutDep := C.countVar 0 > 0 && uu.count > 0
       { count := cC + uu0.count + uv.count + uu.count,
         depUse := cC > 0 || scrutDep || uu0.depUse || uv.depUse || uu.depUse,
         ty? := some (C.tsubst1 0 u) }
   | .listRec _ C z h tl ih c xs =>
       let cC := C.countVar (target + 1)
-      let uz := scanVarUsage whnfFuel globals st lctx target z
+      let C? := constMotive? C
+      let uz := scanVarUsage whnfFuel globals st lctx target z C?
       let uxs := scanVarUsage whnfFuel globals st lctx target xs
       let elemTy :=
         match uxs.ty?.bind (peelWhnfType? whnfFuel globals st lctx) with
@@ -282,7 +315,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let lctxC := { name := ih, ty := C.tsubst1 0 (.lvar 0), val? := none } ::
         { name := tl, ty := .unOp .list (elemTy.tshift 0 1), val? := none } ::
         { name := h, ty := elemTy, val? := none } :: lctx
-      let uc := scanVarUsage whnfFuel globals st lctxC (target + 3) c
+      let uc := scanVarUsage whnfFuel globals st lctxC (target + 3) c (C?.map (·.tshift 0 3))
       let scrutDep := C.countVar 0 > 0 && uxs.count > 0
       { count := cC + uz.count + uc.count + uxs.count,
         depUse := cC > 0 || scrutDep || uz.depUse || uc.depUse || uxs.depUse,
@@ -821,9 +854,9 @@ def elabMethodHead? (env : ElabEnv) (lctx : List LocalEntry) (st : ElabState) (f
 /-- Whether a use of `.lvar i` in `t` can run more than once each time that `t` runs: it is in the body of a
     function, or in the step of a recursion over `Nat` or `List`. The body of a `let` that stayed a
     β-redex runs once. The answer does not matter for uses that `scanVarUsage` calls dependent, because the
-    `let` is expanded for them anyway: those in types, path abstractions and cells, in the first part of a
-    pair, and in the branches of `s1Rec`, `quotRec` and `pushoutRec`, among others. So some of them are not
-    looked for. Nor are uses in the proofs that `truncRec` and `quotRec` carry, which do not run. -/
+    `let` is expanded for them anyway: those in types, path abstractions and cells, and in the branches of
+    `s1Rec`, `quotRec` and `pushoutRec`, among others. So some of them are not looked for. Nor are uses in the
+    proofs that `truncRec` and `quotRec` carry, which do not run. -/
 def ETm.runsAgain (i : Nat) : ETm → Bool
   | .binOp .app (.binOp .ann (.lam _ _ b) _) v => b.runsAgain (i + 1) || v.runsAgain i
   | .binOp _ a b => a.runsAgain i || b.runsAgain i
@@ -866,6 +899,7 @@ def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : Li
   let bodyTyZ := zk bodyTy
   let retTy := expected?.getD (bodyTyZ.tsubst1 0 eValZ)
   let uBody := scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx) 0 bodyZ
+    (some bodyTyZ)
   let uses := uBody.count
   let usesInTy := bodyTyZ.countVar 0
   let synthTyClean := match uBody.ty? with | some tyS => tyS.countVar 0 == 0 | none => true
@@ -898,6 +932,21 @@ def ElabState.leaveMark (st before : ElabState) : ElabState :=
   match before.places? with
   | none => st
   | some b => { st with places? := st.places?.map fun p => { p with cur := b.cur, dctx := b.dctx } }
+
+/-- The position of `e`, or of the innermost marked expression around it. -/
+def ElabEnv.spanOf (env : ElabEnv) : SurfaceExpr → Span
+  | .unOp (.at sp) _ => sp
+  | _ => env.span
+
+/-- Whether `e` is written with a type former, so that as a term it is a code of some universe. -/
+def isTypeFormer : SurfaceExpr → Bool
+  | .unOp (.at _) e => isTypeFormer e
+  | .leaf .empty | .leaf .unit | .leaf .bool | .leaf .nat | .leaf .s1 | .leaf (.u _)
+  | .unOp .list _ | .unOp .trunc _ | .binOp .sum _ _
+  | .pi _ _ _ _ | .arrow _ _ | .sigma _ _ _ | .prod _ _
+  | .pathP _ _ _ _ | .id _ _ _ | .quot _ _ _ _ | .pushout _ _ _ _ _
+  | .path _ _ _ | .eqPath _ _ | .glue _ _ _ _ => true
+  | _ => false
 
 mutual
   /-- Elaborate a `SurfaceExpr` in type position, automatically inserting `El` whenever a
@@ -986,9 +1035,20 @@ mutual
                 .ok (st2, .pathP ['_'] (T.dshift 0 1) a0' a1')
             | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
             | .error _ =>
-                let (st1, a1', T) ← elabSurfaceTerm fuel env dctx Φ lctx st a1 none
-                let (st2, a0', _) ← elabSurfaceTerm fuel env dctx Φ lctx st1 a0 (some T)
-                .ok (st2, .pathP ['_'] (T.dshift 0 1) a0' a1')
+                match elabSurfaceTerm fuel env dctx Φ lctx st a1 none with
+                | .ok (st1, a1', T) =>
+                    let (st2, a0', _) ← elabSurfaceTerm fuel env dctx Φ lctx st1 a0 (some T)
+                    .ok (st2, .pathP ['_'] (T.dshift 0 1) a0' a1')
+                | .error (.outOfFuel m d s) => .error (.outOfFuel m d s)
+                | .error err =>
+                    if isTypeFormer a0 || isTypeFormer a1 then do
+                      -- Two types, as in `Nat = Nat`: they are codes of a universe whose level they fix (#656).
+                      let (st0, _, l) := freshLvlMeta st
+                      let T := ETm.leaf (.u l)
+                      let (st1, a0', _) ← elabSurfaceTerm fuel env dctx Φ lctx st0 a0 (some T)
+                      let (st2, a1', _) ← elabSurfaceTerm fuel env dctx Φ lctx st1 a1 (some T)
+                      .ok (st2, .pathP ['_'] T a0' a1')
+                    else .error err
         | .glue φ T e' B => do
             let φ' ← elabSCof env.mod env.decl env.span dctx φ
             let (st1, B') ← elabSurfaceType fuel env dctx Φ lctx st B
@@ -1816,8 +1876,7 @@ mutual
                     let (st1, b', _) ←
                       elabSurfaceTerm fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st body (some A)
                     -- Only the kernel compares the ends.
-                    let sp := match body with | .unOp (.at sp) _ => sp | _ => env.span
-                    let st1 := st1.relyOnEnds sp dctx.length Φ lctx b' a0 a1
+                    let st1 := st1.relyOnEnds (env.spanOf body) dctx.length Φ lctx b' a0 a1
                     .ok (st1, .plam i b', exp)
                 | _ =>
                     if isUnsolvedTypeMeta expW then do
@@ -2020,12 +2079,13 @@ mutual
                           let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                           .ok (st1, mNm, C)
                       | none => .error (.cannotInfer env.mod env.decl env.span)
+                let Cb := st.motiveAt C (.binOp .sum A B)
                 let (st3, u', _) ←
                   elabSurfaceTerm fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 u
-                    (some ((C.tshift 1 1).tsubst1 0 (.unOp .inl (.lvar 0))))
+                    (some ((Cb.tshift 1 1).tsubst1 0 (.unOp .inl (.lvar 0))))
                 let (st4, v', _) ←
                   elabSurfaceTerm fuel env dctx Φ ({ name := b, ty := B } :: lctx) st3 v
-                    (some ((C.tshift 1 1).tsubst1 0 (.unOp .inr (.lvar 0))))
+                    (some ((Cb.tshift 1 1).tsubst1 0 (.unOp .inr (.lvar 0))))
                 fin st4 (.sumRec mVar C a u' b v' sc') (C.tsubst1 0 sc')
             | _ => .error (.expectedSum env.mod env.decl env.span)
         | .listRec m? z h t r c xs => do
@@ -2045,12 +2105,13 @@ mutual
                           let C := match xs' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                           .ok (st1, mNm, C)
                       | none => .error (.cannotInfer env.mod env.decl env.span)
-                let (st3, z', _) ← elabSurfaceTerm fuel env dctx Φ lctx st2 z (some (C.tsubst1 0 (.leaf .nil)))
+                let Cb := st.motiveAt C (.unOp .list A)
+                let (st3, z', _) ← elabSurfaceTerm fuel env dctx Φ lctx st2 z (some (Cb.tsubst1 0 (.leaf .nil)))
                 let stepCtx : List LocalEntry :=
-                  { name := r, ty := C.tshift 1 1 } ::
+                  { name := r, ty := Cb.tshift 1 1 } ::
                   { name := t, ty := .unOp .list (A.tshift 0 1) } ::
                   { name := h, ty := A } :: lctx
-                let stepExp := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
+                let stepExp := (Cb.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
                 let (st4, c', _) ← elabSurfaceTerm fuel env dctx Φ stepCtx st3 c (some stepExp)
                 fin st4 (.listRec mVar C z' h t r c' xs') (C.tsubst1 0 xs')
             | _ => .error (.expectedList env.mod env.decl env.span)
@@ -2072,6 +2133,7 @@ mutual
             let expL := (C.dshift 0 1).tsubst1 0 (.loop (.var 0))
             let (st4, l', _) ←
               elabSurfaceTerm fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st3 l (some expL)
+            let st4 := st4.relyOnEnds (env.spanOf l) dctx.length Φ lctx l' b' b'
             fin st4 (.s1Rec mVar C b' i l' sc') (C.tsubst1 0 sc')
         | .truncRec m? a f sq sc => do
             let (st1, sc', scTy) ← elabSurfaceTerm fuel env dctx Φ lctx st sc none
@@ -2090,9 +2152,10 @@ mutual
                           let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                           .ok (st1, mNm, C)
                       | none => .error (.cannotInfer env.mod env.decl env.span)
+                let Cb := st.motiveAt C (.unOp .trunc A)
                 let (st3, f', _) ←
-                  elabSurfaceTerm fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 f (some (eInTruncSub C))
-                let (st4, sq', _) ← elabSurfaceTerm fuel env dctx Φ lctx st3 sq (some (eTruncSqTy A C))
+                  elabSurfaceTerm fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 f (some (eInTruncSub Cb))
+                let (st4, sq', _) ← elabSurfaceTerm fuel env dctx Φ lctx st3 sq (some (eTruncSqTy A Cb))
                 fin st4 (.truncRec mVar C a f' sq' sc') (C.tsubst1 0 sc')
             | _ => .error (.expectedTrunc env.mod env.decl env.span)
         | .idRec y p C A a0 d e => do
@@ -2152,12 +2215,13 @@ mutual
                           let C := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                           .ok (st1, mNm, C)
                       | none => .error (.cannotInfer env.mod env.decl env.span)
+                let Cb := st.motiveAt C Q
                 let (st3, f', _) ←
-                  elabSurfaceTerm fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 f (some (eQuotInSub C))
+                  elabSurfaceTerm fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 f (some (eQuotInSub Cb))
                 let (st4, eq', _) ←
-                  elabSurfaceTerm fuel env dctx Φ lctx st3 eq (some (eQuotEqTy A R C f'))
+                  elabSurfaceTerm fuel env dctx Φ lctx st3 eq (some (eQuotEqTy A R Cb f'))
                 let (st5, tr', _) ←
-                  elabSurfaceTerm fuel env dctx Φ lctx st4 tr (some (eQuotSetTy A R C))
+                  elabSurfaceTerm fuel env dctx Φ lctx st4 tr (some (eQuotSetTy A R Cb))
                 fin st5 (.quotRec mVar C a f' eq' tr' sc') (C.tsubst1 0 sc')
             | _ => .error (.expectedQuot env.mod env.decl env.span)
         | .pushoutRec m? a fl b fr cp i fg sc => do
@@ -2178,13 +2242,17 @@ mutual
                           let M := match sc' with | .lvar idx => exp.abstractVar 0 idx | _ => exp.tshift 0 1
                           .ok (st1, mNm, M)
                       | none => .error (.cannotInfer env.mod env.decl env.span)
+                let Mb := st.motiveAt M P
                 let (st3, fl', _) ←
-                  elabSurfaceTerm fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 fl (some (eInlPSub M))
+                  elabSurfaceTerm fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 fl (some (eInlPSub Mb))
                 let (st4, fr', _) ←
-                  elabSurfaceTerm fuel env dctx Φ ({ name := b, ty := B } :: lctx) st3 fr (some (eInrPSub M))
+                  elabSurfaceTerm fuel env dctx Φ ({ name := b, ty := B } :: lctx) st3 fr (some (eInrPSub Mb))
                 let glueCtx : List LocalEntry := { name := cp, ty := C.dshift 0 1 } :: dshiftLctx lctx
                 let (st5, fg', _) ←
-                  elabSurfaceTerm fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) glueCtx st4 fg (some (eGluePSub f g M))
+                  elabSurfaceTerm fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) glueCtx st4 fg (some (eGluePSub f g Mb))
+                let at' (branch h : ETm) := (branch.tshift 1 1).tsubst1 0 (.binOp .app (h.tshift 0 1) (.lvar 0))
+                let st5 := st5.relyOnEnds (env.spanOf fg) dctx.length Φ ({ name := cp, ty := C } :: lctx) fg'
+                  (at' fl' f) (at' fr' g)
                 fin st5 (.pushoutRec mVar M a fl' b fr' cp i fg' sc') (M.tsubst1 0 sc')
             | _ => .error (.expectedPushout env.mod env.decl env.span)
         -- Named structure `.field` projection (`M10.3`)
@@ -2289,6 +2357,7 @@ mutual
               | none => do
                   let (stB, e0, _) ← elabSurfaceTerm fuel envB dctx Φ ctxB st0 e (some exp)
                   .ok (stB, e0)
+            let Cb := st.motiveAt C scTyW
             match scTyW, brs with
             | .leaf .empty, [] =>
                 fin st2 (.emptyRec mVar C sc') (C.tsubst1 0 sc')
@@ -2335,10 +2404,10 @@ mutual
             | .binOp .sum A B, [(.pInl a, u), (.pInr b, v)] => do
                 let (st3, u', _) ←
                   elabSurfaceTerm fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 u
-                    (some ((C.tshift 1 1).tsubst1 0 (.unOp .inl (.lvar 0))))
+                    (some ((Cb.tshift 1 1).tsubst1 0 (.unOp .inl (.lvar 0))))
                 let (st4, v', _) ←
                   elabSurfaceTerm fuel env dctx Φ ({ name := b, ty := B } :: lctx) st3 v
-                    (some ((C.tshift 1 1).tsubst1 0 (.unOp .inr (.lvar 0))))
+                    (some ((Cb.tshift 1 1).tsubst1 0 (.unOp .inr (.lvar 0))))
                 fin st4 (.sumRec mVar C a u' b v' sc') (C.tsubst1 0 sc')
             | .unOp .list A, [(.pNil, z), (.pCons h t, c)] => do
                 let rName := pickFreshGenName freshIhName lctx env.globals [env.decl, h, t]
@@ -2358,10 +2427,10 @@ mutual
                 if let some sn := recSn? then
                   if !scrutBindersOk sn [h, t] c then
                     throw (.scrutNeedsNamedBinders env.mod env.decl env.span sn)
-                let (st3, z') ← elabScrut st2 env lctx z (C.tsubst1 0 (.leaf .nil))
+                let (st3, z') ← elabScrut st2 env lctx z (Cb.tsubst1 0 (.leaf .nil))
                   (recSn?.map fun sn => (sn, .unOp .list A, .leaf .nil))
                 let stepCtx : List LocalEntry :=
-                  { name := rName, ty := C.tshift 1 1, recHyp := true } ::
+                  { name := rName, ty := Cb.tshift 1 1, recHyp := true } ::
                   { name := t, ty := .unOp .list (A.tshift 0 1) } ::
                   { name := h, ty := A } :: lctx
                 let envRec :=
@@ -2373,7 +2442,7 @@ mutual
                         | some d => { env with recDisabledReason? := some d }
                         | none => env
                       else env
-                let stepExp := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
+                let stepExp := (Cb.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
                 let (st4, c') ← elabScrut st3 envRec stepCtx c stepExp
                   (recSn?.bind fun sn =>
                     if nameEq h sn || nameEq t sn then none
@@ -2384,11 +2453,12 @@ mutual
                 let expL := (C.dshift 0 1).tsubst1 0 (.loop (.var 0))
                 let (st4, l', _) ←
                   elabSurfaceTerm fuel env (i :: dctx) (Φ.map (·.dshift 0 1)) (dshiftLctx lctx) st3 l (some expL)
+                let st4 := st4.relyOnEnds (env.spanOf l) dctx.length Φ lctx l' b' b'
                 fin st4 (.s1Rec mVar C b' i l' sc') (C.tsubst1 0 sc')
             | .unOp .trunc A, [(.pInTrunc a, f), (.pSquash, sq)] => do
                 let (st3, f', _) ←
-                  elabSurfaceTerm fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 f (some (eInTruncSub C))
-                let (st4, sq', _) ← elabSurfaceTerm fuel env dctx Φ lctx st3 sq (some (eTruncSqTy A C))
+                  elabSurfaceTerm fuel env dctx Φ ({ name := a, ty := A } :: lctx) st2 f (some (eInTruncSub Cb))
+                let (st4, sq', _) ← elabSurfaceTerm fuel env dctx Φ lctx st3 sq (some (eTruncSqTy A Cb))
                 fin st4 (.truncRec mVar C a f' sq' sc') (C.tsubst1 0 sc')
             | _, _ => .error (.badMatch env.mod env.decl env.span)
         -- Batch cubical tactic block `by { ... }` (M5.4)
@@ -3090,19 +3160,20 @@ private def elabGeneralizedRootMatch (astFuel : Nat) (envTy : ElabEnv) (d : Surf
       .ok (some (st5, tm'))
   | .unOp .list A, .list z h t c => do
       let (stM, mVar, C) ← elabMotive ()
+      let Cb := st2.motiveAt C scTyW
       if let some p := ([h, t]).find? (fun p => nameEq p d.name || (allParamNames.any (nameEq · p) && !nameEq p sn)) then
         throw (.nonStructuralRec envTy.mod d.name d.span (.patternShadowsParam p))
       if !scrutBindersOk sn [h, t] c then
         throw (.scrutNeedsNamedBinders envTy.mod d.name d.span sn)
       let rName := pickFreshGenName freshIhName lctxPre envPre.globals (d.name :: h :: t :: allParamNames)
-      let (st3, z') ← elabSuffixLams envPre z stM lctxPre (C.tsubst1 0 (.leaf .nil))
+      let (st3, z') ← elabSuffixLams envPre z stM lctxPre (Cb.tsubst1 0 (.leaf .nil))
         (some (sn, .unOp .list A, .leaf .nil))
       let stepCtx : List LocalEntry :=
-        { name := rName, ty := C.tshift 1 1, recHyp := true } ::
+        { name := rName, ty := Cb.tshift 1 1, recHyp := true } ::
         { name := t, ty := .unOp .list (A.tshift 0 1) } ::
         { name := h, ty := A } :: lctxPre
       let envRec : ElabEnv := { envPre with activeRec? := some ⟨sn, t, rName⟩ }
-      let stepExp := (C.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
+      let stepExp := (Cb.tshift 1 3).tsubst1 0 (.binOp .cons (.lvar 2) (.lvar 1))
       let scrutStep? :=
         if nameEq h sn || nameEq t sn then none
         else some (sn, .unOp .list (A.tshift 0 3), .binOp .cons (.lvar 2) (.lvar 1))
@@ -3245,19 +3316,15 @@ def emitSurfaceDecl (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportS
   .ok ((sdecl, surfaceDeclGlobalInfo mod impSpecs globals d fullTyZ bodyZ?),
     fullTyEmit.hasUninferableElim || bodyRefused)
 
-/-- Elaborate one `SurfaceDecl` into canonical core `CoreDecl` + updated `GlobalInfo` entry
-    (`elabSurfaceDecl` adds the import hint).
+/-- The result of `run false`, unless it says that the kernel would refuse to infer a term in it. Then
+    elaborate again with `ElabState.annotate` set (`run true`), and take that result if it has no such
+    term (issue #473). The first result stands for every other declaration, so nothing the kernel
+    accepts is elaborated differently. It also stands when the second elaboration fails, except that
+    `.outOfFuel` is reported as it is.
 
-    When the result has a term that the kernel would refuse to infer, elaborate again with
-    `ElabState.annotate` set, and take that result if it has none (issue #473). The first result
-    stands for every other declaration, so nothing the kernel accepts is elaborated differently.
-    It also stands when the second elaboration fails, except that `.outOfFuel` is reported as it
-    is. -/
-def elabSurfaceDeclCore (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportSpec) (globals : List GlobalInfo)
-    (d : SurfaceDecl) (eager : Bool := false) : Except SurfaceElabErr (CoreDecl × GlobalInfo) := do
-  let run (annotate : Bool) : Except SurfaceElabErr ((CoreDecl × GlobalInfo) × Bool) := do
-    let r ← elabSurfaceDeclDrained fuel mod impSpecs globals d false eager annotate
-    describeMetaIn r.st true (emitSurfaceDecl fuel mod impSpecs globals d r)
+    Batch elaboration and the goal pass share it, so that both give a declaration the same term (#618). -/
+def elabAnnotatedIfRefused {α : Type} (run : (annotate : Bool) → Except SurfaceElabErr (α × Bool)) :
+    Except SurfaceElabErr α := do
   let (plain, refused) ← run false
   if !refused then .ok plain
   else
@@ -3265,6 +3332,14 @@ def elabSurfaceDeclCore (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImp
     | .ok (annotated, false) => .ok annotated
     | .error (.outOfFuel m n sp) => .error (.outOfFuel m n sp)
     | _ => .ok plain
+
+/-- Elaborate one `SurfaceDecl` into canonical core `CoreDecl` + updated `GlobalInfo` entry
+    (`elabSurfaceDecl` adds the import hint). -/
+def elabSurfaceDeclCore (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportSpec) (globals : List GlobalInfo)
+    (d : SurfaceDecl) (eager : Bool := false) : Except SurfaceElabErr (CoreDecl × GlobalInfo) :=
+  elabAnnotatedIfRefused fun annotate => do
+    let r ← elabSurfaceDeclDrained fuel mod impSpecs globals d false eager annotate
+    describeMetaIn r.st true (emitSurfaceDecl fuel mod impSpecs globals d r)
 
 /-- Elaborate with the first-order approximation deferred (Issue #12); if that fails, elaborate again with
     the guess made at once, as before #12 (`ElabState.eagerSameHead`). A declaration that the eager
@@ -3499,11 +3574,12 @@ def elabSurfaceModulesWithHintsStrict (fuel : Nat) (hints : ModName → Option C
 /-! ## 4. Goal Inspection Pass for `feijoa check --goals` -/
 
 /-- Elaborate one declaration with `allowHoles := true` to collect all open `?h` holes and
-    remaining tactic subgoals with their full `(Ψ, Φ, Γ)` context and zonked target type. -/
+    remaining tactic subgoals with their full `(Ψ, Φ, Γ)` context and zonked target type. A declaration
+    without open goals gets the term that `elabSurfaceDeclCore` gives it. -/
 def inspectSurfaceDeclGoalsCore (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportSpec)
     (globals : List GlobalInfo) (d : SurfaceDecl) (eager : Bool) :
-    Except SurfaceElabErr (List DisplayGoal × GlobalInfo) := do
-  let r ← elabSurfaceDeclDrained fuel mod impSpecs globals d true eager
+    Except SurfaceElabErr (List DisplayGoal × GlobalInfo) := elabAnnotatedIfRefused fun annotate => do
+  let r ← elabSurfaceDeclDrained fuel mod impSpecs globals d true eager annotate
   let openOnly := r.st.recordedGoals.reverse.filter fun g =>
     match lookupMeta r.st g.metaId with
     | some m => m.sol.isNone
@@ -3516,7 +3592,12 @@ def inspectSurfaceDeclGoalsCore (fuel : Nat) (mod : ModName) (impSpecs : List Su
     | some fullB => do
         let bz ← (zonk fuel r.st fullB).toExcept mod d.name d.span
         .ok (some bz)
-  .ok (dispGoals, surfaceDeclGlobalInfo mod impSpecs globals d fullTyZ bodyZ?)
+  let refused (t : ETm) : Except SurfaceElabErr Bool := do
+    let t ← (unfoldHiddenGlobals fuel globals mod (impSpecs.map (·.mod)) t).toExcept mod d.name d.span
+    .ok t.hasUninferableElim
+  let again ← if !dispGoals.isEmpty then .ok false else do
+    .ok ((← refused fullTyZ) || (← (bodyZ?.map refused).getD (.ok false)))
+  .ok ((dispGoals, surfaceDeclGlobalInfo mod impSpecs globals d fullTyZ bodyZ?), again)
 
 /-- `inspectSurfaceDeclGoalsCore` with the same eager fallback as `elabSurfaceDecl`. -/
 def inspectSurfaceDeclGoals (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportSpec)

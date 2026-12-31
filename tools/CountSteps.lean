@@ -45,10 +45,11 @@ initialize countedExt : TagDeclarationExtension ← mkTagDeclarationExtension
 /-- Operations that count as part of the call that they stand in. The ones on `Nat` take longer on numbers
     of more than 63 bits. -/
 def freeOps : NameSet := .ofList [
-  ``Nat.add, ``Nat.sub, ``Nat.mul, ``Nat.succ, ``Nat.pred, ``Nat.beq, ``Nat.ble, ``Nat.max, ``Nat.min,
+  ``Nat.add, ``Nat.sub, ``Nat.mul, ``Nat.div, ``Nat.mod, ``Nat.lor, ``Nat.shiftLeft, ``Nat.shiftRight, ``Nat.succ,
+  ``Nat.pred, ``Nat.beq, ``Nat.ble, ``Nat.max, ``Nat.min,
   ``Nat.decEq, ``Nat.decLt, ``Nat.decLe, ``instDecidableEqNat, ``instDecidableEqBool, ``Bool.decEq,
   ``Bool.not, ``not, ``Fin.val, ``HEq, ``Eq.refl, ``Array.size, ``Array.getInternal, ``Array.get!Internal,
-  ``instDecidableNot, ``instDecidableEqFin, ``Nat.div, ``Nat.mod, ``Nat.lor, ``Nat.shiftLeft]
+  ``instDecidableNot, ``instDecidableEqFin]
 
 def stepsName (n : Name) : Name := n ++ `steps
 

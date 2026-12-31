@@ -223,3 +223,11 @@ import Analysis.ExpBinomial
 import Analysis.ExpModel
 import Analysis.Exp
 import Analysis.ExpDerivative
+import Foundations.IntIteration
+import Algebra.AbHom
+import Algebra.IntPower
+import Algebra.Subgroup
+import Algebra.KernelImage
+import Algebra.Module
+import Algebra.ModuleHom
+import Algebra.Submodule

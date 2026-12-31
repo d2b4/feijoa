@@ -224,6 +224,11 @@ private theorem codeBetaProjRed_whnfTm_false {S : Sig} {d n : Nat} {Γ : Ctx d n
 private theorem headTy_u (k : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (l : Lvl) :
     headTy (k + 1) S Φ Γ (.u l) = .ok (.u l) := headTy_of_ok rfl
 
+private theorem inferCodeLvl_app_of_exact {S : Sig} {d n : Nat} {Γ : Ctx d n} {f u : Tm d n} {l : Lvl}
+    {fuel : Nat} (h : inferCodeLvlExact fuel S [] Γ (.app f u) = .ok (some l)) :
+    inferCodeLvl fuel S [] Γ (.app f u) = .ok (some l) := by
+  simp only [inferCodeLvl, h, CheckOutcome.bind]
+
 private theorem codeBetaProjRed_inferCodeLvl {S : Sig} {d n : Nat} {Γ : Ctx d n}
     {l : Lvl} {a c : Tm d n} (h : CodeBetaProjRed S l a c) :
     ∃ f0, ∀ f ≥ f0, inferCodeLvl f S [] Γ a = .ok (some l) := by
@@ -235,7 +240,8 @@ private theorem codeBetaProjRed_inferCodeLvl {S : Sig} {d n : Nat} {Γ : Ctx d n
       cases f with
       | zero => omega
       | succ f =>
-          simp only [inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep]
+          refine inferCodeLvl_app_of_exact ?_
+          simp only [inferCodeLvlExact, inferCodeLvlExactStep]
           change (headTy (f + 1) S [] Γ (.u l)).bind _ = _
           rw [headTy_u]
           rfl
@@ -249,7 +255,7 @@ private theorem codeBetaProjRed_inferCodeLvl {S : Sig} {d n : Nat} {Γ : Ctx d n
           have hwh : headTm (f + 1) true S [] Γ (.app (.lam A a.tshift) u) = .ok c :=
             headTm_of_ok (whnfTm_mono_ok (by omega) hf0)
           have hStep :
-              inferCodeLvl (f + 1) S [] Γ (.app (.lam A a.tshift) u) =
+              inferCodeLvlExact (f + 1) S [] Γ (.app (.lam A a.tshift) u) =
                 (headTm (f + 1) true S [] Γ (.app (.lam A a.tshift) u)).bind fun t'' =>
                   if t'' = .app (.lam A a.tshift) u then .ok none else inferCodeLvlExact f S [] Γ t'' := by
             cases ha : a.tshift with
@@ -262,11 +268,12 @@ private theorem codeBetaProjRed_inferCodeLvl {S : Sig} {d n : Nat} {Γ : Ctx d n
                         | var j => simp only [Tm.tshift, Tm.tren, TRen.shift] at ha; cases ha
                         | _ => simp only [Tm.tshift, Tm.tren] at ha; cases ha
                     | succ m =>
-                        simp only [inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
-                          synthNeutralTyWith, CheckOutcome.bind]
+                        simp only [inferCodeLvlExact, inferCodeLvlExactStep, synthNeutralTyWith,
+                          CheckOutcome.bind]
             | _ =>
-                simp only [inferCodeLvl, inferCodeLvlExact, inferCodeLvlExactStep,
-                  synthNeutralTyWith, CheckOutcome.bind]
+                simp only [inferCodeLvlExact, inferCodeLvlExactStep, synthNeutralTyWith,
+                  CheckOutcome.bind]
+          refine inferCodeLvl_app_of_exact ?_
           rw [hStep, hwh]
           simp only [CheckOutcome.bind, hne, ↓reduceIte]
           exact groundCode_inferCodeLvlExact hgc f

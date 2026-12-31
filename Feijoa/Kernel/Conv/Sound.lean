@@ -1124,7 +1124,8 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
               exact ⟨.unglue_cong (CofEq.refl Φ φ1) hU1 (.refl hB1) (.refl he1) (.conv hgEq hTg1),
                 hT1, hT2⟩
         · cases h
-      · obtain ⟨ok, hc, h⟩ := CheckOutcome.bind_ok h
+      all_goals
+        obtain ⟨ok, hc, h⟩ := CheckOutcome.bind_ok h
         cases ok with
         | false => cases h
         | true =>

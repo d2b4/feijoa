@@ -480,6 +480,67 @@ example :
     (.cPi (.app (.lam (.u 0) (.var 0)) (.cPi (.cBool 0) (.cNat 0)))
           (.app (.lam (.u 0) (.var 0)) (.cEmpty 0)))
     (.cPi (.cPi (.cBool 0) (.cNat 0)) (.cEmpty 0)) (.u 0) == .ok true
+
+/-! ## #588: a codomain that is an application whose value is a function type, a sigma type or a quotient
+
+To compare two function types, conversion needs the level of each part. It has to be found for
+`(fun (x : Nat) => Nat -> Bool) y` too, also under several arguments, in a function applied in the body, and
+where the type stands inside another one or in a `match`. -/
+
+private def fun588 {d n : Nat} : Tm d n := .cPi (.cNat 0) (.cBool 0)
+private def eq588 (t u : Tm 0 0) : Bool := convTm (cmp := .bodyLevels) 16 .nil (d := 0) [] .nil t u (.u 0) == .ok true
+
+#guard eq588 (.cPi (.cNat 0) (.app (.lam .nat fun588) (.var 0))) (.cPi (.cNat 0) fun588)
+#guard eq588 (.cPi (.cNat 0) fun588) (.cPi (.cNat 0) (.app (.lam .nat fun588) (.var 0)))
+#guard eq588 (.cSigma (.cNat 0) (.app (.lam .nat fun588) (.var 0))) (.cSigma (.cNat 0) fun588)
+#guard eq588 (.cPi (.cNat 0) (.app (.lam .nat (.cSigma (.cNat 0) fun588)) (.var 0)))
+  (.cPi (.cNat 0) (.cSigma (.cNat 0) fun588))
+#guard eq588 (.cPi (.cNat 0) (.app (.lam .nat (.cQuot (.cNat 0) (.cUnit 0))) (.var 0)))
+  (.cPi (.cNat 0) (.cQuot (.cNat 0) (.cUnit 0)))
+-- Two arguments, and a function applied in the body of another.
+#guard eq588 (.cPi (.cNat 0) (.app (.app (.lam .nat (.lam .bool fun588)) (.var 0)) .true)) (.cPi (.cNat 0) fun588)
+#guard eq588 (.cPi (.cNat 0) (.app (.lam .nat (.app (.lam .nat fun588) (.var 0))) (.var 0))) (.cPi (.cNat 0) fun588)
+-- Each of the other type formers around the function type.
+private def in588 (b : {n : Nat} → Tm 0 n) (l : Lvl) : Bool :=
+  convTm (cmp := .bodyLevels) 16 .nil (d := 0) [] .nil (.cPi (.cNat 0) (.app (.lam .nat b) (.var 0)))
+    (.cPi (.cNat 0) b) (.u l) == .ok true
+#guard in588 (.cSum fun588 (.cNat 0)) 0
+#guard in588 (.cSum (.cNat 0) fun588) 0
+#guard in588 (.cList fun588) 0
+#guard in588 (.cTrunc fun588) 0
+#guard in588 (.cPathP fun588 (.lam .nat .true) (.lam .nat .true)) 0
+#guard in588 (.cId fun588 (.lam .nat .true) (.lam .nat .true)) 0
+#guard in588 (.cPushout fun588 (.cNat 0) (.cEmpty 0) (.lam .empty .abort) (.lam .empty .abort)) 0
+#guard in588 (.lift fun588) 1
+-- A family by cases, applied to a constructor.
+#guard eq588 (.cPi (.cNat 0) (.app (.lam .bool (.boolRec (.u 0) (.var 0) fun588 (.cNat 0))) .true)) (.cPi (.cNat 0) fun588)
+-- In the domain.
+#guard eq588 (.cPi (.app (.lam .nat fun588) .zero) (.cNat 0)) (.cPi fun588 (.cNat 0))
+-- The level comes from under the binder, and the rest is still compared.
+#guard !eq588 (.cPi (.cNat 0) (.app (.lam .nat fun588) (.var 0))) (.cPi (.cNat 0) (.cPi (.cNat 0) (.cNat 0)))
+#guard !eq588 (.cPi (.cNat 0) (.app (.lam .nat fun588) (.var 0))) (.cPi (.cNat 0) (.cSigma (.cNat 0) (.cBool 0)))
+
+/-! Reading a level from a body can run out of fuel where unfolding a constant would have settled the
+comparison. So `checkDecl` tries it last, and still accepts these two declarations: `c X := Nat`, applied to
+two types whose levels take more fuel than there is. In the second, one level can't be found with any fuel. -/
+
+private def id588 {n : Nat} : Nat → Tm 0 n
+  | 0 => .cNat 0
+  | k + 1 => .app (.lam (.u 0) (.var 0)) (id588 k)
+private def loop588 {n : Nat} : Tm 0 n :=
+  .app (.lam .nat (.app (.var 0) (.var 0))) (.lam .nat (.app (.var 0) (.var 0)))
+private def arg588 (a : {n : Nat} → Tm 0 n) : Tm 0 0 :=
+  .cPi (.cNat 0) (.app (.lam .nat (.cPi a (.cBool 0))) (.var 0))
+private def sig588 (a b : {n : Nat} → Tm 0 n) : Sig :=
+  ((Sig.nil.snoc ⟨.pi (.u 0) (.u 0), .defDecl (.lam (.u 0) (.cNat 0)), 0⟩).snoc
+    ⟨.u 0, .defDecl (arg588 a), 0⟩).snoc ⟨.u 0, .defDecl (arg588 b), 0⟩
+private def decl588 : Decl :=
+  ⟨.pathP (.u 0) (.app (.const 0 []) (.const 1 [])) (.app (.const 0 []) (.const 2 [])),
+    .defDecl (.plam (.app (.const 0 []) (.const 1 []))), 0⟩
+
+#guard checkSig 200 (sig588 (id588 40) (id588 41)) == .ok ()
+#guard checkDecl 16 (sig588 (id588 40) (id588 41)) decl588 == .ok ()
+#guard checkDecl 16 (sig588 loop588 (.cBool 0)) decl588 == .ok ()
 -- D16 negative control: unequal reduced domains (`cNat 0` vs `cUnit 0`) must still be rejected.
 #guard convTm 16 .nil (d := 0) [] .nil
     (.cPi (.app (.lam (.u 0) (.var 0)) (.cNat 0)) (.cEmpty 0))
