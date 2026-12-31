@@ -115,7 +115,7 @@ theorem agree_none {m : SurfaceModule} (h : m.imports = []) (lib : SurfaceMetaEn
     EntriesAgree sources m [] lib :=
   fun _ => ⟨fun he => (nomatch he), fun ⟨_, hr⟩ => absurd hr (reaches_none h)⟩
 
-theorem joins : MatchJoins 64 sources sources [coreC, coreB, coreD, coreA]
+theorem joins : MatchJoins sources sources [coreC, coreB, coreD, coreA]
     (entriesC ++ [entryB, entryD, entryA]) :=
   .cons (own := entriesC) (.cons (own := [entryB]) (.cons (own := [entryD]) (.cons (own := [entryA])
     .nil (agree_none rfl _) rfl) (agree_none rfl _) rfl) agree_B rfl) agree_C rfl
@@ -129,7 +129,7 @@ example : ∀ p ∈ sources.zip [coreC, coreB, coreD, coreA], ∃ view env', Sur
     `a false` differently, and reject `B`'s core. -/
 def wrongA : SurfaceMetaEntry := { entryA with modes := [.explicit, .explicit] }
 
-#guard (checkSurfaceModMatches 64 [wrongA] srcB coreB).toOption.isNone
+#guard (checkSurfaceModMatches [wrongA] srcB coreB).toOption.isNone
 
 example : ¬ EntriesAgree sources srcB [wrongA] [entryD, entryA] := fun h =>
   absurd ((h wrongA).mp (List.mem_singleton_self _)).1 (by decide)
@@ -149,7 +149,7 @@ def fileD : MatchInterface := ⟨[['D']], [], [entryD]⟩
 def fileB : MatchInterface := ⟨[['B']], [[['A']]], [entryB]⟩
 def fileC : MatchInterface := ⟨[['C']], [[['B']], [['D']]], entriesC⟩
 
-theorem separate : SeparateMatches 64 sources [coreC, coreB, coreD, coreA]
+theorem separate : SeparateMatches sources [coreC, coreB, coreD, coreA]
     [fileC, fileB, fileD, fileA] :=
   .cons (used := [fileD, fileB, fileA]) (env := entriesC ++ [entryD, entryB, entryA])
     (.cons (used := [fileA]) (env := [entryB, entryA])
@@ -162,7 +162,7 @@ theorem separate : SeparateMatches 64 sources [coreC, coreB, coreD, coreA]
       exact hF.elim (.inr ∘ .inl) (·.elim .inl (.inr ∘ .inr)))
     rfl rfl
 
-example : MatchJoins 64 sources sources [coreC, coreB, coreD, coreA]
+example : MatchJoins sources sources [coreC, coreB, coreD, coreA]
     (entriesC ++ [entryB, entryD, entryA]) :=
   separate.joins order
 

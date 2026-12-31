@@ -738,15 +738,15 @@ private def shDeepCore (k : Nat) (bottom : CoreExpr) : CoreModule :=
        body := some (core (.lam (mkName "x") .nat (.var (mkName "x") []))) },
      { span := ⟨2, 1⟩, kind := .defDecl, name := mkName "t", ty := core .nat,
        body := some (core (shNestCore k bottom)) }] }
-#guard match checkSurfaceModMatches 128 [] (shDeepSurface 40) (shDeepCore 40 (.succ .zero)) with
+#guard match checkSurfaceModMatches [] (shDeepSurface 40) (shDeepCore 40 (.succ .zero)) with
   | .error (.bodyMismatch _ d _) => d == mkName "t"
   | _ => false
-#guard match checkSurfaceModMatches 128 [] (shDeepSurface 40) (shDeepCore 40 .zero) with
+#guard match checkSurfaceModMatches [] (shDeepSurface 40) (shDeepCore 40 .zero) with
   | .ok _ => true
   | _ => false
 -- A core head wrapped in `.ann` is no call of a declaration, so this hand-written spine is compared part
 -- by part and still accepted.
-#guard match checkSurfaceModMatches 128 [] (shDeepSurface 1)
+#guard match checkSurfaceModMatches [] (shDeepSurface 1)
     (shDeepCore 0 (.app (.ann (.var (mkName "w") []) (.pi (mkName "x") .nat .nat)) .zero)) with
   | .ok _ => true
   | _ => false
@@ -1029,7 +1029,7 @@ private def coreTamperedLitMod : CoreModule :=
          body := some (core (.plam (mkName "i") (.natLit 3))) }] }
 
 example :
-    checkSurfaceModMatches 64 [] surfaceLitMod coreTamperedLitMod =
+    checkSurfaceModMatches [] surfaceLitMod coreTamperedLitMod =
       .error (.stmtMismatch (mkMod "TamperLit") (mkName "t") ⟨1, 1⟩) := rfl
 
 -- 48g. A numeral ends at a token boundary: `2n` is a lexical error, `2 n` two tokens.
