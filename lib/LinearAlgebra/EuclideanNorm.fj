@@ -1,0 +1,145 @@
+-- Ported from Quince: theories/LinearAlgebra/EuclideanNorm.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Cauchy-Schwarz and the Euclidean norm over an ordered field. The dot product of a vector with
+-- itself is non-negative and vanishes only at zero, so the dot product is an inner product, and the
+-- Euclidean norm is the norm of that inner product. The square root is a hypothesis, not an axiom.
+
+module LinearAlgebra.EuclideanNorm
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.OrderedSquares
+import Combinatorics.ListSum
+import Combinatorics.FiniteSumRing
+import Algebra.Module
+import Algebra.FreeModule
+import LinearAlgebra.DotProduct
+import LinearAlgebra.InnerProduct
+import LinearAlgebra.InnerProductNorm
+
+section Positivity
+  universe u v w
+  variable {F : U u} {plus : Plus.{u} F} {mult : Mult.{u} F} {z : Zero.{u} F} {o : One.{u} F} {neg : Neg.{u} F}
+    {inv : Inv.{u} F} {le : Le.{u, v} F} {lt : Lt.{u, w} F} (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt)
+    (n : Nat)
+  include OF n
+
+  -- 1. Positivity of the dot product
+
+  theorem dot_self_nonneg (v : fvec.{u} F n) : le z (dot plus mult z n v v) :=
+    sum_fin_nonneg OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring n (fun i => mult (v i) (v i))
+      (fun i => square_nonneg {{OF}} (v i))
+
+  theorem dot_self_zero (v : fvec.{u} F n) (e : dot plus mult z n v v = z) : v = zero_fvec.{u} z n :=
+    <t> fun i =>
+      (square_zero {{OF}} (v i)
+        (sum_fin_nonneg_zero OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring n
+          (fun j => mult (v j) (v j)) (fun j => square_nonneg {{OF}} (v j)) e i)) @ t
+
+  -- Two vectors with the same products with every vector are equal.
+  theorem eq_of_dot_all (u v : fvec.{u} F n)
+      (h : Pi (y : fvec.{u} F n) -> dot plus mult z n u y = dot plus mult z n v y) : u = v :=
+    let C := OF.ordered_field_decfield.toIsCommutativeRing in
+    let G := C.ring_plus_group.toIsGroup in
+    let d : fvec.{u} F n := plus_fvec.{u} plus n u (neg_fvec.{u} neg n v) in
+    let e : dot plus mult z n d d = z :=
+      trans (dot_plus_l C n u (neg_fvec.{u} neg n v) d)
+        (trans (ap011 plus (h d) (dot_neg_l C n v d)) (G.group_inv_r (dot plus mult z n v d))) in
+    let q : d = zero_fvec.{u} z n := dot_self_zero OF n d e in
+    <t> fun j =>
+      (trans (sym (group_inv_op_cancel_r G (u j) (v j)))
+        (trans (ap (fun (f : fvec.{u} F n) => plus (f j) (v j)) q) (G.monoid_unit_l (v j)))) @ t
+
+  -- 2. The dot product as an inner product; Cauchy-Schwarz
+
+  def isinnerproduct_dot :
+      IsInnerProduct.{u, v, u} plus mult z o le (plus_fvec.{u} plus n) (zero_fvec.{u} z n) (neg_fvec.{u} neg n)
+        (scalar_fvec.{u} mult n) (dot plus mult z n) :=
+    let C := OF.ordered_field_decfield.toIsCommutativeRing in
+    IsInnerProduct_mk (isleftmodule_fvec C.toIsRing n) (dot_comm C n) (dot_plus_l C n) (dot_scalar_l C n)
+      (dot_self_nonneg OF n) (dot_self_zero OF n)
+
+  theorem dot_combination_self (a c : F) (u v : fvec.{u} F n) :
+      dot plus mult z n (plus_fvec.{u} plus n (scalar_fvec.{u} mult n a u) (scalar_fvec.{u} mult n c v))
+          (plus_fvec.{u} plus n (scalar_fvec.{u} mult n a u) (scalar_fvec.{u} mult n c v)) =
+        plus (plus (mult (mult a a) (dot plus mult z n u u)) (mult (plus (mult a c) (mult a c)) (dot plus mult z n u v)))
+          (mult (mult c c) (dot plus mult z n v v)) :=
+    inner_combination_self OF (isinnerproduct_dot OF n) a c u v
+
+  theorem cauchy_schwarz (u v : fvec.{u} F n) :
+      le (mult (dot plus mult z n u v) (dot plus mult z n u v))
+        (mult (dot plus mult z n u u) (dot plus mult z n v v)) :=
+    inner_cauchy_schwarz OF (isinnerproduct_dot OF n) u v
+end Positivity
+
+-- 3. The Euclidean norm: the norm of `LinearAlgebra.InnerProductNorm` at the dot product
+
+def norm.{u} {F : U u} (plus : Plus.{u} F) (mult : Mult.{u} F) (z : Zero.{u} F) (sqrt : F -> F) (n : Nat)
+    (v : fvec.{u} F n) : F :=
+  ip_norm sqrt (dot plus mult z n) v
+
+theorem norm_at.{u} {F : U u} (plus : Plus.{u} F) (mult : Mult.{u} F) (z : Zero.{u} F) (sqrt : F -> F) (n : Nat)
+    (v : fvec.{u} F n) : norm plus mult z sqrt n v = sqrt (dot plus mult z n v v) :=
+  <t> sqrt (dot plus mult z n v v)
+
+theorem norm_nonneg.{u, v} {F : U u} (plus : Plus.{u} F) (mult : Mult.{u} F) {z : Zero.{u} F} {le : Le.{u, v} F}
+    (sqrt : F -> F) (sqrt_nonneg : Pi (y : F) -> le z (sqrt y)) (n : Nat) (v : fvec.{u} F n) :
+    le z (norm plus mult z sqrt n v) :=
+  ip_norm_nonneg.{u, v, u} sqrt sqrt_nonneg (dot plus mult z n) v
+
+section Norm
+  universe u v w
+  variable {F : U u} {plus : Plus.{u} F} {mult : Mult.{u} F} {z : Zero.{u} F} {o : One.{u} F} {neg : Neg.{u} F}
+    {inv : Inv.{u} F} {le : Le.{u, v} F} {lt : Lt.{u, w} F} (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt)
+    (sqrt : F -> F) (sqrt_nonneg : Pi (y : F) -> le z (sqrt y))
+    (sqrt_square : Pi (y : F) -> le z y -> mult (sqrt y) (sqrt y) = y) (n : Nat)
+  include OF sqrt_square n
+
+  theorem norm_square (v : fvec.{u} F n) :
+      mult (norm plus mult z sqrt n v) (norm plus mult z sqrt n v) = dot plus mult z n v v :=
+    ip_norm_square OF sqrt sqrt_square (isinnerproduct_dot OF n) v
+
+  theorem norm_zero_eq (v : fvec.{u} F n) (e : norm plus mult z sqrt n v = z) : v = zero_fvec.{u} z n :=
+    ip_norm_zero_eq OF sqrt sqrt_square (isinnerproduct_dot OF n) v e
+
+  include sqrt_nonneg
+
+  -- The norm of `v` is the one non-negative `r` whose square is the dot product of `v` with itself.
+  theorem norm_unique (v : fvec.{u} F n) (r : F) (hr : le z r) (e : mult r r = dot plus mult z n v v) :
+      norm plus mult z sqrt n v = r :=
+    ip_norm_unique OF sqrt sqrt_nonneg sqrt_square (isinnerproduct_dot OF n) v r hr e
+
+  theorem norm_zero : norm plus mult z sqrt n (zero_fvec.{u} z n) = z :=
+    ip_norm_zero OF sqrt sqrt_nonneg sqrt_square (isinnerproduct_dot OF n)
+
+  -- The standard basis vectors are unit vectors.
+  theorem norm_fbasis (j : Fin n) : norm plus mult z sqrt n (fbasis z o n j) = o :=
+    let C := OF.ordered_field_decfield.toIsCommutativeRing in
+    norm_unique OF sqrt sqrt_nonneg sqrt_square n (fbasis z o n j) o
+      OF.ordered_field_strict_ordered_ring.strict_ordered_ring_ordered_ring.ordered_ring_zero_le_one
+      (trans (C.ring_mult_monoid.monoid_unit_l o)
+        (sym (trans (dot_fbasis_r C n (fbasis z o n j) j) (kronecker_refl z o n j))))
+
+  theorem norm_scalar_nonneg (c : F) (hc : le z c) (v : fvec.{u} F n) :
+      norm plus mult z sqrt n (scalar_fvec.{u} mult n c v) = mult c (norm plus mult z sqrt n v) :=
+    ip_norm_scalar_nonneg OF sqrt sqrt_nonneg sqrt_square (isinnerproduct_dot OF n) c hc v
+
+  theorem dot_le_norm (u v : fvec.{u} F n) :
+      le (dot plus mult z n u v) (mult (norm plus mult z sqrt n u) (norm plus mult z sqrt n v)) :=
+    inner_le_ip_norm OF sqrt sqrt_nonneg sqrt_square (isinnerproduct_dot OF n) u v
+
+  theorem norm_triangle (u v : fvec.{u} F n) :
+      le (norm plus mult z sqrt n (plus_fvec.{u} plus n u v))
+        (plus (norm plus mult z sqrt n u) (norm plus mult z sqrt n v)) :=
+    ip_norm_triangle OF sqrt sqrt_nonneg sqrt_square (isinnerproduct_dot OF n) u v
+end Norm
