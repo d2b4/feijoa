@@ -194,6 +194,7 @@ import Programs.HashMap
 import Programs.KeyOrder
 import Programs.SortedList
 import Programs.OrderedMap
+import Programs.OrderedList
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean
