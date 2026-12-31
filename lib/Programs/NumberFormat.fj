@@ -1,0 +1,353 @@
+-- Origin: written for Feijoa. The format of numbers of any size, and the format of lists.
+--
+-- A number is written in base 128, last digit first, and every byte except the last has 128 added to it. This
+-- is unsigned LEB128, the format of numbers in DWARF, WebAssembly and Protocol Buffers. Reading refuses a
+-- number that is written with zeros at its end, so each number has one encoding. There is no limit on the
+-- number of digits, and reading a very long number takes quadratic time (#716).
+--
+-- A list is written as its length and then its items.
+
+module Programs.NumberFormat
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Combinatorics.NatDivMod
+import Combinatorics.NatDivModLaws
+import Programs.BoolTest
+import Programs.KeyOrder
+import Programs.AssocList
+import Programs.Format
+
+-- 1. Writing a number
+
+-- `k` bounds the number of digits. It is large enough when it is at least `n`.
+def digits (k : Nat) : Nat -> List Nat :=
+  match k with
+  | zero => fun _ => cons 0 nil
+  | succ k0 => fun n =>
+      match nat_leqb n 127 with
+      | true => cons n nil
+      | false => cons (add 128 (nat_mod n 128)) (digits k0 (nat_div n 128))
+      end
+  end
+
+theorem digits_last (k n : Nat) (e : nat_leqb n 127 = true) : digits (succ k) n = cons n nil :=
+  <i> match e @ i with | true => cons n nil | false => cons (add 128 (nat_mod n 128)) (digits k (nat_div n 128)) end
+
+theorem digits_more (k n : Nat) (e : nat_leqb n 127 = false) :
+    digits (succ k) n = cons (add 128 (nat_mod n 128)) (digits k (nat_div n 128)) :=
+  <i> match e @ i with | true => cons n nil | false => cons (add 128 (nat_mod n 128)) (digits k (nat_div n 128)) end
+
+theorem leqb_false_lt (m n : Nat) (e : nat_leqb m n = false) : lt n m :=
+  match leq_dichotomy m n with
+  | inl h => emptyRec _ (true_ne_false (trans (sym (leq_nat_leqb m n h)) e))
+  | inr h => h
+  end
+
+theorem digit_small (n : Nat) : leq (nat_mod n 128) 127 := nat_mod_lt_r n 128 tt
+
+theorem digit_byte (n : Nat) : is_byte (add 128 (nat_mod n 128)) = true :=
+  leq_nat_leqb (add 128 (nat_mod n 128)) 255 (leq_add_mono_l 128 (nat_mod n 128) 127 (digit_small n))
+
+theorem byte_of_leq (n : Nat) (e : nat_leqb n 127 = true) : is_byte n = true := nat_leqb_trans n 127 255 e (<i> true)
+
+theorem digits_bytes (k : Nat) : Pi (n : Nat) -> are_bytes (digits k n) = true :=
+  match k with
+  | zero => fun _ => <i> true
+  | succ k0 => fun n =>
+      by_test (nat_leqb n 127)
+        (fun e => trans (<i> are_bytes ((digits_last k0 n e) @ i)) (andb_intro (is_byte n) true (byte_of_leq n e) (<i> true)))
+        (fun e => trans (<i> are_bytes ((digits_more k0 n e) @ i))
+          (andb_intro (is_byte (add 128 (nat_mod n 128))) (are_bytes (digits k0 (nat_div n 128)))
+            (digit_byte n) (digits_bytes k0 (nat_div n 128))))
+  end
+
+-- The rest of a number that has more digits is smaller, and it is not zero.
+theorem rest_leq (k n : Nat) (h : leq n (succ k)) (e : nat_leqb n 127 = false) : leq (nat_div n 128) k :=
+  leq_trans (succ (nat_div n 128)) n (succ k)
+    (nat_div_lt_self 128 n tt (leq_trans 1 128 n tt (leqb_false_lt n 127 e))) h
+
+theorem rest_positive (n : Nat) (e : nat_leqb n 127 = false) : lt zero (nat_div n 128) :=
+  match nat_zero_or_gt_zero (nat_div n 128) with
+  | inl z =>
+      let h : lt n 128 := transport (fun (q : Nat) => lt n (mul 128 (add q 1))) z (nat_lt_mul_div_succ 128 n tt) in
+      emptyRec _ (lt_irrefl n (leq_trans (succ n) 128 n h (leqb_false_lt n 127 e)))
+  | inr p => p
+  end
+
+-- Any two bounds that are large enough give the same digits.
+theorem digits_bound (k : Nat) : Pi (j n : Nat) -> leq n k -> leq n j -> digits k n = digits j n :=
+  match k with
+  | zero => fun j n =>
+      match n return (n0. leq n0 zero -> leq n0 j -> digits zero n0 = digits j n0) with
+      | zero => fun _ _ => match j return (j0. digits zero zero = digits j0 zero) with
+          | zero => <i> cons 0 nil | succ _ => <i> cons 0 nil end
+      | succ _ => fun h _ => emptyRec _ h
+      end
+  | succ k0 => fun j n =>
+      match j return (j0. leq n (succ k0) -> leq n j0 -> digits (succ k0) n = digits j0 n) with
+      | zero =>
+          match n return (n0. leq n0 (succ k0) -> leq n0 zero -> digits (succ k0) n0 = digits zero n0) with
+          | zero => fun _ _ => <i> cons 0 nil
+          | succ _ => fun _ h => emptyRec _ h
+          end
+      | succ j0 => fun h g =>
+          by_test (nat_leqb n 127)
+            (fun e => trans (digits_last k0 n e) (sym (digits_last j0 n e)))
+            (fun e =>
+              let ih : digits k0 (nat_div n 128) = digits j0 (nat_div n 128) :=
+                digits_bound k0 j0 (nat_div n 128) (rest_leq k0 n h e) (rest_leq j0 n g e) in
+              let m : cons (add 128 (nat_mod n 128)) (digits k0 (nat_div n 128))
+                  = cons (add 128 (nat_mod n 128)) (digits j0 (nat_div n 128)) :=
+                <i> cons (add 128 (nat_mod n 128)) (ih @ i) in
+              trans (digits_more k0 n e) (trans m (sym (digits_more j0 n e))))
+      end
+  end
+
+-- 2. Reading a number
+
+-- A digit `b` with 128 added to it, and the number `q` that the digits after it stand for.
+def join (b q : Nat) (r : List Nat) : Read Nat :=
+  match q with | zero => none | succ _ => some (add (sub b 128) (mul 128 q), r) end
+
+def read_digits (l : List Nat) : Read Nat :=
+  match l with
+  | nil => none
+  | cons b t =>
+      match nat_leqb b 127 with
+      | true => some (b, t)
+      | false => match is_byte b with | true => after (read_digits t) (join b) | false => none end
+      end
+  end
+
+theorem read_last (b : Nat) (t : List Nat) (e : nat_leqb b 127 = true) : read_digits (cons b t) = some (b, t) :=
+  <i> match e @ i with
+      | true => some (b, t)
+      | false => match is_byte b with | true => after (read_digits t) (join b) | false => none end
+      end
+
+theorem read_more (b : Nat) (t : List Nat) (e : nat_leqb b 127 = false) (f : is_byte b = true) :
+    read_digits (cons b t) = after (read_digits t) (join b) :=
+  <i> match e @ i with
+      | true => some (b, t)
+      | false => match f @ i with | true => after (read_digits t) (join b) | false => none end
+      end
+
+theorem read_none (b : Nat) (t : List Nat) (e : nat_leqb b 127 = false) (f : is_byte b = false) :
+    read_digits (cons b t) = none :=
+  <i> match e @ i with
+      | true => some (b, t)
+      | false => match f @ i with | true => after (read_digits t) (join b) | false => none end
+      end
+
+theorem join_positive (b q : Nat) (r : List Nat) (h : lt zero q) :
+    join b q r = some (add (sub b 128) (mul 128 q), r) :=
+  (match q return (q0. lt zero q0 -> join b q0 r = some (add (sub b 128) (mul 128 q0), r)) with
+   | zero => fun h0 => emptyRec _ h0
+   | succ q0 => fun _ => <i> some (add (sub b 128) (mul 128 (succ q0)), r)
+   end) h
+
+theorem digit_and_rest (n : Nat) : add (sub (add 128 (nat_mod n 128)) 128) (mul 128 (nat_div n 128)) = n :=
+  trans (<i> add ((nat_add_sub_cancel_l 128 (nat_mod n 128)) @ i) (mul 128 (nat_div n 128)))
+    (trans (nat_add_comm (nat_mod n 128) (mul 128 (nat_div n 128))) (sym (nat_div_mod_spec n 128)))
+
+theorem read_digits_of (k : Nat) : Pi (n : Nat) -> Pi (rest : List Nat) -> leq n k ->
+    read_digits (app (digits k n) rest) = some (n, rest) :=
+  match k with
+  | zero => fun n rest =>
+      match n return (n0. leq n0 zero -> read_digits (app (digits zero n0) rest) = some (n0, rest)) with
+      | zero => fun _ => <i> some (0, rest)
+      | succ _ => fun h => emptyRec _ h
+      end
+  | succ k0 => fun n rest h =>
+      by_test (nat_leqb n 127)
+        (fun e => trans (<i> read_digits (app ((digits_last k0 n e) @ i) rest)) (read_last n rest e))
+        (fun e =>
+          let q : Nat := nat_div n 128 in
+          let b : Nat := add 128 (nat_mod n 128) in
+          let t : List Nat := app (digits k0 q) rest in
+          let p1 : read_digits (app (digits (succ k0) n) rest) = read_digits (cons b t) :=
+            <i> read_digits (app ((digits_more k0 n e) @ i) rest) in
+          let p2 : read_digits (cons b t) = after (read_digits t) (join b) :=
+            read_more b t (false_of_not (fun c =>
+              emptyRec _ (lt_irrefl 127 (leq_trans 128 b 127 (leq_add_r 128 (nat_mod n 128)) (nat_leqb_leq b 127 c))))) (digit_byte n) in
+          let p3 : after (read_digits t) (join b) = join b q rest :=
+            after_eq (read_digits t) (join b) q rest (read_digits_of k0 q rest (rest_leq k0 n h e)) in
+          let p4 : join b q rest = some (add (sub b 128) (mul 128 q), rest) := join_positive b q rest (rest_positive n e) in
+          trans p1 (trans p2 (trans p3 (trans p4 (<i> some (digit_and_rest n @ i, rest))))))
+  end
+
+-- What was read is the digits of the answer, and what follows them.
+theorem join_some (b q : Nat) (r : List Nat) (p : Nat * List Nat) (e : join b q r = some p) :
+    (lt zero q) * ((add (sub b 128) (mul 128 q), r) = p) :=
+  (match q return (q0. join b q0 r = some p -> (lt zero q0) * ((add (sub b 128) (mul 128 q0), r) = p)) with
+   | zero => fun e0 => emptyRec _ (some_ne_none (sym e0))
+   | succ q0 => fun e0 => (tt, isinj_some e0)
+   end) e
+
+-- The first digit of `m + 128 * q`, and the rest of it.
+theorem digits_join (m q : Nat) (h : lt m 128) (h2 : lt zero q) :
+    digits (add m (mul 128 q)) (add m (mul 128 q)) = cons (add 128 m) (digits q q) :=
+  let n : Nat := add m (mul 128 q) in
+  let e : add (mul 128 q) m = n := nat_add_comm (mul 128 q) m in
+  let d : nat_div n 128 = q := nat_div_unique n 128 q m h e in
+  let r : nat_mod n 128 = m := nat_mod_unique n 128 q m h e in
+  let big : leq 128 n :=
+    leq_trans 128 (mul 128 q) n
+      (transport (fun (z : Nat) => leq z (mul 128 q)) (nat_mul_one_r 128) (leq_mul_mono_r 128 1 q h2))
+      (leq_add_l m (mul 128 q)) in
+  let f : nat_leqb n 127 = false := false_of_not (fun c => lt_irrefl 127 (leq_trans 128 n 127 big (nat_leqb_leq n 127 c))) in
+  let small : leq q n := transport (fun (z : Nat) => leq z n) d (leq_succ_l (nat_div n 128) n (nat_div_lt_self 128 n tt (leq_trans 1 128 n tt big))) in
+  let s : digits n n = digits (succ n) n := digits_bound n (succ n) n (leq_refl n) (leq_succ_r n n (leq_refl n)) in
+  let s2 : cons (add 128 (nat_mod n 128)) (digits n (nat_div n 128)) = cons (add 128 m) (digits n q) :=
+    <i> cons (add 128 (r @ i)) (digits n (d @ i)) in
+  let s3 : cons (add 128 m) (digits n q) = cons (add 128 m) (digits q q) :=
+    <i> cons (add 128 m) ((digits_bound n q q small (leq_refl q)) @ i) in
+  trans s (trans (digits_more n n f) (trans s2 s3))
+
+theorem lt_of_byte (b m : Nat) (e : add 128 m = b) (h : leq b 255) : lt m 128 :=
+  match leq_dichotomy 128 m with
+  | inl g => emptyRec _ (lt_irrefl 255 (leq_trans 256 (add 128 m) 255 (leq_add_mono_l 128 128 m g)
+      (transport (fun (z : Nat) => leq z 255) (sym e) h)))
+  | inr g => g
+  end
+
+theorem read_digits_only (l : List Nat) : Pi (p : Nat * List Nat) ->
+    read_digits l = some p -> l = app (digits (fst p) (fst p)) (snd p) :=
+  match l with
+  | nil => fun p e => emptyRec _ (some_ne_none (sym e))
+  | cons b t => fun p e =>
+      by_test (nat_leqb b 127)
+        (fun c =>
+          let e0 : (b, t) = p := isinj_some (trans (sym (read_last b t c)) e) in
+          let s : digits b b = cons b nil :=
+            trans (digits_bound b (succ b) b (leq_refl b) (leq_succ_r b b (leq_refl b))) (digits_last b b c) in
+          let s1 : cons b t = app (digits b b) t := <i> app ((sym s) @ i) t in
+          trans s1 (<i> app (digits (fst (e0 @ i)) (fst (e0 @ i))) (snd (e0 @ i))))
+        (fun c =>
+          by_test (is_byte b)
+            (fun f =>
+              let s := after_some (read_digits t) (join b) p (trans (sym (read_more b t c f)) e) in
+              let q : Nat := fst (fst s) in
+              let r : List Nat := snd (fst s) in
+              let j := join_some b q r p (snd (snd s)) in
+              let m : Nat := sub b 128 in
+              let eb : add 128 m = b := nat_add_sub_r_cancel 128 b (leqb_false_lt b 127 c) in
+              let hm : lt m 128 := lt_of_byte b m eb (nat_leqb_leq b 255 f) in
+              let e1 : cons b t = cons b (app (digits q q) r) := <i> cons b ((read_digits_only t (q, r) (fst (snd s))) @ i) in
+              let e2 : cons b (app (digits q q) r) = app (cons (add 128 m) (digits q q)) r := <i> cons ((sym eb) @ i) (app (digits q q) r) in
+              let e3 : app (cons (add 128 m) (digits q q)) r = app (digits (add m (mul 128 q)) (add m (mul 128 q))) r :=
+                <i> app ((sym (digits_join m q hm (fst j))) @ i) r in
+              let e4 : app (digits (add m (mul 128 q)) (add m (mul 128 q))) r = app (digits (fst p) (fst p)) (snd p) :=
+                <i> app (digits (fst (snd j @ i)) (fst (snd j @ i))) (snd (snd j @ i)) in
+              trans e1 (trans e2 (trans e3 e4)))
+            (fun f =>
+              let e0 : @none (Nat * List Nat) = some p := trans (sym (read_none b t c f)) e in
+              emptyRec _ (some_ne_none (sym e0))))
+  end
+
+def number : Format Nat := Format_mk
+  (fun n => digits n n) read_digits (fun n => digits_bytes n n)
+  (fun n rest => read_digits_of n n rest (leq_refl n)) read_digits_only
+
+-- 3. Lists
+
+section Items
+variable {A : U 0} (F : Format A)
+include F
+
+def items_enc (s : List A) : List Nat := match s with | nil => nil | cons a t => app (F.enc a) (items_enc F t) end
+
+theorem items_bytes (s : List A) : are_bytes (items_enc F s) = true :=
+  match s with
+  | nil => <i> true
+  | cons a t => are_bytes_app (F.enc a) (items_enc F t) (items_bytes F t) (F.enc_bytes a)
+  end
+
+-- Read `n` items. `done` has the items before them, in reverse.
+def read_items (n : Nat) : List A -> List Nat -> Read (List A) :=
+  match n with
+  | zero => fun done l => some (reverse done, l)
+  | succ m => fun done l => after (F.dec l) (fun a t => read_items F m (cons a done) t)
+  end
+
+theorem read_items_of (s : List A) : Pi (done : List A) -> Pi (rest : List Nat) ->
+    read_items F (length s) done (app (items_enc F s) rest) = some (reverse_onto done s, rest) :=
+  match s with
+  | nil => fun done rest => <i> some (reverse done, rest)
+  | cons a t => fun done rest =>
+      let l : List Nat := app (items_enc F t) rest in
+      let k : A -> List Nat -> Read (List A) := fun a0 r => read_items F (length t) (cons a0 done) r in
+      let p1 : after (F.dec (app (app (F.enc a) (items_enc F t)) rest)) k = after (F.dec (app (F.enc a) l)) k :=
+        <i> after (F.dec ((sym (app_assoc (F.enc a) (items_enc F t) rest)) @ i)) k in
+      trans p1 (trans (after_eq (F.dec (app (F.enc a) l)) k a l (F.dec_enc a l)) (read_items_of F t (cons a done) rest))
+  end
+
+theorem read_items_only (n : Nat) : Pi (done : List A) -> Pi (l : List Nat) -> Pi (p : List A * List Nat) ->
+    read_items F n done l = some p ->
+      Sigma (s : List A) * ((length s = n) * ((reverse_onto done s = fst p) * (l = app (items_enc F s) (snd p)))) :=
+  match n with
+  | zero => fun done l p e =>
+      let e0 : (reverse done, l) = p := isinj_some e in
+      (nil, (<i> zero, (<i> fst (e0 @ i), <i> snd (e0 @ i))))
+  | succ m => fun done l p e =>
+      let s := after_some (F.dec l) (fun a t => read_items F m (cons a done) t) p e in
+      let q : A * List Nat := fst s in
+      let ih := read_items_only F m (cons (fst q) done) (snd q) p (snd (snd s)) in
+      let e1 : l = app (F.enc (fst q)) (snd q) := F.enc_dec l q (fst (snd s)) in
+      let e2 : app (F.enc (fst q)) (snd q) = app (F.enc (fst q)) (app (items_enc F (fst ih)) (snd p)) :=
+        <i> app (F.enc (fst q)) (snd (snd (snd ih)) @ i) in
+      (cons (fst q) (fst ih),
+        (<i> succ (fst (snd ih) @ i),
+          (fst (snd (snd ih)), trans e1 (trans e2 (app_assoc (F.enc (fst q)) (items_enc F (fst ih)) (snd p))))))
+  end
+
+def list_enc (s : List A) : List Nat := app (number.enc (length s)) (items_enc F s)
+
+def list_dec (l : List Nat) : Read (List A) := after (number.dec l) (fun n t => read_items F n nil t)
+
+theorem list_dec_enc (s : List A) (rest : List Nat) : list_dec F (app (list_enc F s) rest) = some (s, rest) :=
+  let n : Nat := length s in
+  let k : Nat -> List Nat -> Read (List A) := fun n0 t => read_items F n0 nil t in
+  let l : List Nat := app (items_enc F s) rest in
+  let p1 : list_dec F (app (list_enc F s) rest) = after (number.dec (app (number.enc n) l)) k :=
+    <i> after (number.dec ((sym (app_assoc (number.enc n) (items_enc F s) rest)) @ i)) k in
+  trans p1 (trans (after_eq (number.dec (app (number.enc n) l)) k n l (number.dec_enc n l)) (read_items_of F s nil rest))
+
+theorem list_enc_dec (l : List Nat) (p : List A * List Nat) (e : list_dec F l = some p) :
+    l = app (list_enc F (fst p)) (snd p) :=
+  let s := after_some (number.dec l) (fun n t => read_items F n nil t) p e in
+  let q : Nat * List Nat := fst s in
+  let r := read_items_only F (fst q) nil (snd q) p (snd (snd s)) in
+  let e1 : l = app (number.enc (fst q)) (snd q) := number.enc_dec l q (fst (snd s)) in
+  let e2 : app (number.enc (fst q)) (snd q) = app (number.enc (length (fst r))) (app (items_enc F (fst r)) (snd p)) :=
+    <i> app (number.enc ((sym (fst (snd r))) @ i)) (snd (snd (snd r)) @ i) in
+  let e3 : app (list_enc F (fst r)) (snd p) = app (list_enc F (fst p)) (snd p) :=
+    <i> app (list_enc F (fst (snd (snd r)) @ i)) (snd p) in
+  trans e1 (trans e2 (trans (app_assoc (number.enc (length (fst r))) (items_enc F (fst r)) (snd p)) e3))
+
+-- An item takes at least one byte. No law above needs `full`. Without it, a message of a few bytes could ask
+-- for 2^1000 empty items, and reading would not end.
+variable (full : Pi (a : A) -> lt zero (length (F.enc a)))
+include full
+
+def list_of : Format (List A) := Format_mk
+  (list_enc F) (list_dec F)
+  (fun s => are_bytes_app (number.enc (length s)) (items_enc F s) (items_bytes F s) (number.enc_bytes (length s)))
+  (list_dec_enc F) (list_enc_dec F)
+
+theorem items_leq_bytes (s : List A) : leq (length s) (length (items_enc F s)) :=
+  match s with
+  | nil => tt
+  | cons a t =>
+      transport (fun (z : Nat) => leq (succ (length t)) z) (sym (length_app (F.enc a) (items_enc F t)))
+        (leq_add_mono 1 (length (F.enc a)) (length t) (length (items_enc F t)) (full a) (items_leq_bytes F full t))
+  end
+end Items
+
+-- Text, a key or any other bytes that the program does not look into.
+def byte_string : Format (List Byte) := list_of byte (fun _ => tt)
