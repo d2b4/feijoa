@@ -99,11 +99,14 @@ private def peelPiType? (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabS
       component/projection, `convTm` cell boundary (`plam`, `split`, `com`/`hcom`/`fhcom`, `glueTm`,
       `idIn`, `s1Rec`, `quotRec`, `pushoutRec`), or unsolved metavariable spine.
     - `ty?`: lightweight synthesized type of the subterm (threading `.pi` types across curried
-      `.app` spines in `O(1)` per application without re-walking the head). -/
+      `.app` spines in `O(1)` per application without re-walking the head). It is computed when it is
+      asked for: only an application whose argument uses `target` needs the type of its head (#660). -/
 structure VarUsage where
   count : Nat
   depUse : Bool
-  ty? : Option ETm := none
+  tyThunk : Thunk (Option ETm) := .pure none
+
+def VarUsage.ty? (u : VarUsage) : Option ETm := u.tyThunk.get
 
 /-- The motive of a recursor as the type of its branches, if it does not depend on the scrutinee. -/
 private def constMotive? (C : ETm) : Option ETm :=
@@ -124,14 +127,15 @@ private def peelProdType? (whnfFuel : Nat) (globals : List GlobalInfo) (st : Ela
 /-- The summary of `target` in a term whose expected type is `exp?`, if it is known. A pair needs it:
     without it, the type of the second component may depend on the first. -/
 def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
-    (lctx : List LocalEntry) (target : Nat) (t : ETm) (exp? : Option ETm := none) : VarUsage :=
+    (lctx : List LocalEntry) (target : Nat) (t : ETm) (exp? : Thunk (Option ETm) := .pure none) :
+    VarUsage :=
   match t with
   | .lvar idx =>
       { count := if idx == target then 1 else 0,
         depUse := false,
-        ty? := (lctx[idx]?).map (fun le => le.ty.tshift 0 (idx + 1)) }
+        tyThunk := .mk fun _ => (lctx[idx]?).map (fun le => le.ty.tshift 0 (idx + 1)) }
   | .leaf lf =>
-      let lfTy? :=
+      let lfTy? := Thunk.mk fun _ =>
         match lf with
         | .gvar m? nm ls =>
             (lookupGlobalForLet globals m? nm).map (fun g =>
@@ -142,19 +146,19 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
         | .zero | .natLit _ => some (.leaf .nat)
         | .base => some (.leaf .s1)
         | _ => none
-      { count := 0, depUse := false, ty? := lfTy? }
-  | .loop _ => { count := 0, depUse := false, ty? := some (.leaf .s1) }
+      { count := 0, depUse := false, tyThunk := lfTy? }
+  | .loop _ => { count := 0, depUse := false, tyThunk := .pure (some (.leaf .s1)) }
   | .unOp op a =>
       match op with
       | .el | .lift | .list | .cList | .trunc | .cTrunc =>
           let c := a.countVar target
-          { count := c, depUse := c > 0, ty? := none }
+          { count := c, depUse := c > 0 }
       | .succ =>
           let ua := scanVarUsage whnfFuel globals st lctx target a
-          { count := ua.count, depUse := ua.depUse, ty? := some (.leaf .nat) }
+          { count := ua.count, depUse := ua.depUse, tyThunk := .pure (some (.leaf .nat)) }
       | .fst =>
           let ua := scanVarUsage whnfFuel globals st lctx target a
-          let fstTy? :=
+          let fstTy? := Thunk.mk fun _ =>
             match ua.ty? with
             | some (.sigma _ dom _) => some dom
             | some ty =>
@@ -162,109 +166,105 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
                 | some (.sigma _ dom _) => some dom
                 | _ => none
             | none => none
-          { count := ua.count, depUse := ua.depUse, ty? := fstTy? }
+          { count := ua.count, depUse := ua.depUse, tyThunk := fstTy? }
       | .snd =>
           -- The type of `snd a` has no `a` in it when the pair type is not dependent (#593).
           let ua := scanVarUsage whnfFuel globals st lctx target a
-          let sndTy? := (ua.ty?.bind (peelProdType? whnfFuel globals st lctx)).map (·.2)
-          { count := ua.count, depUse := if sndTy?.isSome then ua.depUse else ua.count > 0,
-            ty? := sndTy? }
+          let sndTy? := Thunk.mk fun _ => (ua.ty?.bind (peelProdType? whnfFuel globals st lctx)).map (·.2)
+          { count := ua.count, depUse := ua.count > 0 && (ua.depUse || sndTy?.get.isNone),
+            tyThunk := sndTy? }
       | .inl | .inr | .inTrunc | .quotIn | .inlP | .inrP =>
           let ua := scanVarUsage whnfFuel globals st lctx target a
-          { count := ua.count, depUse := ua.depUse, ty? := none }
+          { count := ua.count, depUse := ua.depUse }
   | .binOp op f u =>
       match op with
       | .app =>
           let uf := scanVarUsage whnfFuel globals st lctx target f
-          let pi? := uf.ty?.bind (peelPiType? whnfFuel globals st lctx)
-          let uu := scanVarUsage whnfFuel globals st lctx target u (pi?.map (·.1))
-          match pi? with
-          | some (dom, cod) =>
-              let nonDepSlot :=
+          let pi? := Thunk.mk fun _ => uf.ty?.bind (peelPiType? whnfFuel globals st lctx)
+          let uu := scanVarUsage whnfFuel globals st lctx target u (.mk fun _ => pi?.get.map (·.1))
+          let nonDepSlot (_ : Unit) :=
+            match pi?.get with
+            | some (dom, cod) =>
                 !dom.hasAnyMeta && !cod.hasAnyMeta &&
                 dom.countVar target == 0 && cod.countVar 0 == 0
-              let argDep := if nonDepSlot then uu.depUse else uu.count > 0
-              let nextTy := if cod.countVar 0 == 0 then cod.tsubst1 0 (.leaf .tt) else cod.tsubst1 0 u
-              { count := uf.count + uu.count,
-                depUse := uf.depUse || argDep,
-                ty? := some nextTy }
-          | none =>
-              { count := uf.count + uu.count,
-                depUse := uf.depUse || uu.count > 0,
-                ty? := none }
+            | none => false
+          { count := uf.count + uu.count,
+            depUse := uf.depUse || uu.count > 0 && (uu.depUse || !nonDepSlot ()),
+            tyThunk := .mk fun _ => pi?.get.map fun (_, cod) =>
+              if cod.countVar 0 == 0 then cod.tsubst1 0 (.leaf .tt) else cod.tsubst1 0 u }
       | .ann =>
-          let uf := scanVarUsage whnfFuel globals st lctx target f (some u)
+          let uf := scanVarUsage whnfFuel globals st lctx target f (.pure (some u))
           let cu := u.countVar target
           let annDep := if !u.hasAnyMeta && cu == 0 then uf.depUse else (uf.count > 0 || cu > 0)
-          { count := uf.count + cu, depUse := annDep, ty? := some u }
+          { count := uf.count + cu, depUse := annDep, tyThunk := .pure (some u) }
       | .sum | .cSum =>
           let c := f.countVar target + u.countVar target
-          { count := c, depUse := c > 0, ty? := none }
+          { count := c, depUse := c > 0 }
       | .pair =>
-          let prod? := exp?.bind (peelProdType? whnfFuel globals st lctx)
-          let uf := scanVarUsage whnfFuel globals st lctx target f (prod?.map (·.1))
-          let uu := scanVarUsage whnfFuel globals st lctx target u (prod?.map (·.2))
+          let prod? := Thunk.mk fun _ => exp?.get.bind (peelProdType? whnfFuel globals st lctx)
+          let uf := scanVarUsage whnfFuel globals st lctx target f (.mk fun _ => prod?.get.map (·.1))
+          let uu := scanVarUsage whnfFuel globals st lctx target u (.mk fun _ => prod?.get.map (·.2))
           { count := uf.count + uu.count,
-            depUse := (if prod?.isSome then uf.depUse else uf.count > 0) || uu.depUse,
-            ty? := none }
+            depUse := uf.count > 0 && (uf.depUse || prod?.get.isNone) || uu.depUse }
       | .cons =>
           let uf := scanVarUsage whnfFuel globals st lctx target f
           let uu := scanVarUsage whnfFuel globals st lctx target u
-          { count := uf.count + uu.count, depUse := uf.depUse || uu.depUse, ty? := none }
+          { count := uf.count + uu.count, depUse := uf.depUse || uu.depUse }
   | .pi _ _ A B | .sigma _ A B | .cPi _ A B | .cSigma _ A B =>
       let c := A.countVar target + B.countVar (target + 1)
-      { count := c, depUse := c > 0, ty? := none }
+      { count := c, depUse := c > 0 }
   | .lam y A b =>
       let cA := A.countVar target
       let ub := scanVarUsage whnfFuel globals st ({ name := y, ty := A, val? := none } :: lctx)
-        (target + 1) b ((exp?.bind (peelPiType? whnfFuel globals st lctx)).map (·.2))
+        (target + 1) b
+        (.mk fun _ => (exp?.get.bind (peelPiType? whnfFuel globals st lctx)).map (·.2))
       { count := cA + ub.count,
         depUse := cA > 0 || (A.hasAnyMeta && ub.count > 0) || ub.depUse,
-        ty? := ub.ty?.map (.pi .explicit y A) }
+        tyThunk := .mk fun _ => ub.ty?.map (.pi .explicit y A) }
   | .pathP _ A a b | .cPathP _ A a b | .id A a b | .cId A a b =>
       let c := A.countVar target + a.countVar target + b.countVar target
-      { count := c, depUse := c > 0, ty? := none }
+      { count := c, depUse := c > 0 }
   | .plam _ b | .papp b _ | .idIn _ b =>
       let c := b.countVar target
-      { count := c, depUse := c > 0, ty? := none }
+      { count := c, depUse := c > 0 }
   | .split _ a _ b | .coe _ a _ _ b | .coeTrunc _ a _ _ b
   | .squash a b _ =>
       let c := a.countVar target + b.countVar target
-      { count := c, depUse := c > 0, ty? := none }
+      { count := c, depUse := c > 0 }
   | .coeId _ a b c _ _ d =>
       let cnt := a.countVar target + b.countVar target + c.countVar target + d.countVar target
-      { count := cnt, depUse := cnt > 0, ty? := none }
+      { count := cnt, depUse := cnt > 0 }
   | .quot A _ _ R | .cQuot A _ _ R =>
       let c := A.countVar target + R.countVar (target + 2)
-      { count := c, depUse := c > 0, ty? := none }
+      { count := c, depUse := c > 0 }
   | .quotEq a0 a1 rel _ =>
       let c := a0.countVar target + a1.countVar target + rel.countVar target
-      { count := c, depUse := c > 0, ty? := none }
+      { count := c, depUse := c > 0 }
   | .quotTrunc x y p q _ _ =>
       let c := x.countVar target + y.countVar target + p.countVar target + q.countVar target
-      { count := c, depUse := c > 0, ty? := none }
+      { count := c, depUse := c > 0 }
   | .coeQuot _ A _ _ R _ _ b =>
       let c := A.countVar target + R.countVar (target + 2) + b.countVar target
-      { count := c, depUse := c > 0, ty? := none }
+      { count := c, depUse := c > 0 }
   | .coePushout _ A B C f g _ _ b =>
       let c := A.countVar target + B.countVar target + C.countVar target +
         f.countVar target + g.countVar target + b.countVar target
-      { count := c, depUse := c > 0, ty? := none }
+      { count := c, depUse := c > 0 }
   | .glue _ a b c | .cGlue _ a b c | .unglue _ a b c | .glueP a b c _
   | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c =>
       let cnt := a.countVar target + b.countVar target + c.countVar target
-      { count := cnt, depUse := cnt > 0, ty? := none }
+      { count := cnt, depUse := cnt > 0 }
   | .glueTm _ a b c d e | .pushout a b c d e | .cPushout a b c d e =>
       let cnt := a.countVar target + b.countVar target + c.countVar target +
         d.countVar target + e.countVar target
-      { count := cnt, depUse := cnt > 0, ty? := none }
+      { count := cnt, depUse := cnt > 0 }
   | .emptyRec _ C u =>
       let cC := C.countVar (target + 1)
       let uu := scanVarUsage whnfFuel globals st lctx target u
       let scrutDep := C.countVar 0 > 0 && uu.count > 0
       { count := cC + uu.count,
         depUse := cC > 0 || scrutDep || uu.depUse,
-        ty? := some (C.tsubst1 0 u) }
+        tyThunk := .mk fun _ => some (C.tsubst1 0 u) }
   | .boolRec _ C u u0 u1 =>
       let cC := C.countVar (target + 1)
       let uu := scanVarUsage whnfFuel globals st lctx target u
@@ -274,7 +274,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let scrutDep := C.countVar 0 > 0 && uu.count > 0
       { count := cC + uu.count + u0'.count + u1'.count,
         depUse := cC > 0 || scrutDep || uu.depUse || u0'.depUse || u1'.depUse,
-        ty? := some (C.tsubst1 0 u) }
+        tyThunk := .mk fun _ => some (C.tsubst1 0 u) }
   | .natRec _ C z k ih s u =>
       let cC := C.countVar (target + 1)
       let C? := constMotive? C
@@ -286,7 +286,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let scrutDep := C.countVar 0 > 0 && uu.count > 0
       { count := cC + uz.count + us.count + uu.count,
         depUse := cC > 0 || scrutDep || uz.depUse || us.depUse || uu.depUse,
-        ty? := some (C.tsubst1 0 u) }
+        tyThunk := .mk fun _ => some (C.tsubst1 0 u) }
   | .sumRec _ C a u0 b v u =>
       let cC := C.countVar (target + 1)
       let uu := scanVarUsage whnfFuel globals st lctx target u
@@ -302,7 +302,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let scrutDep := C.countVar 0 > 0 && uu.count > 0
       { count := cC + uu0.count + uv.count + uu.count,
         depUse := cC > 0 || scrutDep || uu0.depUse || uv.depUse || uu.depUse,
-        ty? := some (C.tsubst1 0 u) }
+        tyThunk := .mk fun _ => some (C.tsubst1 0 u) }
   | .listRec _ C z h tl ih c xs =>
       let cC := C.countVar (target + 1)
       let C? := constMotive? C
@@ -319,7 +319,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let scrutDep := C.countVar 0 > 0 && uxs.count > 0
       { count := cC + uz.count + uc.count + uxs.count,
         depUse := cC > 0 || scrutDep || uz.depUse || uc.depUse || uxs.depUse,
-        ty? := some (C.tsubst1 0 xs) }
+        tyThunk := .mk fun _ => some (C.tsubst1 0 xs) }
   | .s1Rec _ C b _ l sc =>
       let cC := C.countVar (target + 1)
       let cb := b.countVar target
@@ -328,7 +328,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let scrutDep := C.countVar 0 > 0 && usc.count > 0
       { count := cC + cb + cl + usc.count,
         depUse := cC > 0 || cb > 0 || cl > 0 || scrutDep || usc.depUse,
-        ty? := some (C.tsubst1 0 sc) }
+        tyThunk := .mk fun _ => some (C.tsubst1 0 sc) }
   | .truncRec _ C a f sq sc =>
       let cC := C.countVar (target + 1)
       let usc := scanVarUsage whnfFuel globals st lctx target sc
@@ -342,7 +342,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let scrutDep := C.countVar 0 > 0 && usc.count > 0
       { count := cC + uf.count + usq.count + usc.count,
         depUse := cC > 0 || scrutDep || uf.depUse || usq.depUse || usc.depUse,
-        ty? := some (C.tsubst1 0 sc) }
+        tyThunk := .mk fun _ => some (C.tsubst1 0 sc) }
   | .idRec _ _ C A a0 d e =>
       let cC := C.countVar (target + 2)
       let cA := A.countVar target
@@ -350,8 +350,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let ud := scanVarUsage whnfFuel globals st lctx target d
       let ce := e.countVar target
       { count := cC + cA + ca0 + ud.count + ce,
-        depUse := cC > 0 || cA > 0 || ca0 > 0 || ud.depUse || ce > 0,
-        ty? := none }
+        depUse := cC > 0 || cA > 0 || ca0 > 0 || ud.depUse || ce > 0 }
   | .quotRec _ C _ f eq tr sc =>
       let cC := C.countVar (target + 1)
       let cf := f.countVar (target + 1)
@@ -361,7 +360,7 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let scrutDep := C.countVar 0 > 0 && usc.count > 0
       { count := cC + cf + ueq.count + utr.count + usc.count,
         depUse := cC > 0 || cf > 0 || scrutDep || ueq.depUse || utr.depUse || usc.depUse,
-        ty? := some (C.tsubst1 0 sc) }
+        tyThunk := .mk fun _ => some (C.tsubst1 0 sc) }
   | .pushoutRec _ M _ fl _ fr _ _ fg sc =>
       let cM := M.countVar (target + 1)
       let cfl := fl.countVar (target + 1)
@@ -371,10 +370,10 @@ def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
       let scrutDep := M.countVar 0 > 0 && usc.count > 0
       { count := cM + cfl + cfr + cfg + usc.count,
         depUse := cM > 0 || cfl > 0 || cfr > 0 || cfg > 0 || scrutDep || usc.depUse,
-        ty? := some (M.tsubst1 0 sc) }
+        tyThunk := .mk fun _ => some (M.tsubst1 0 sc) }
   | .emeta _ _ ts =>
       let c := ETm.countVarList ts target
-      { count := c, depUse := c > 0, ty? := none }
+      { count := c, depUse := c > 0 }
 
 /-- True iff `t` is an unsolved type metavariable (`?m` or `El ?m`) waiting to be refined by a constructor. -/
 def isUnsolvedTypeMeta : ETm → Bool

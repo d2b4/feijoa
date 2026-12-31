@@ -126,29 +126,51 @@ theorem finishLetIn_size_le (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name
 /-- Single-pass `scanVarUsage` counts occurrences of `.lvar target` identically to `ETm.countVar`
     across all 52 `ETm` constructors (issue #98). -/
 theorem scanVarUsage_count_eq_countVar (whnfFuel : Nat) (globals : List GlobalInfo)
-    (st : ElabState) (lctx : List LocalEntry) (target : Nat) (t : ETm) (exp? : Option ETm) :
+    (st : ElabState) (lctx : List LocalEntry) (target : Nat) (t : ETm) (exp? : Thunk (Option ETm)) :
     (scanVarUsage whnfFuel globals st lctx target t exp?).count = t.countVar target := by
   revert lctx target exp?
   apply @ETm.rec
-    (motive_1 := fun t => ∀ (lctx : List LocalEntry) (target : Nat) (exp? : Option ETm),
+    (motive_1 := fun t => ∀ (lctx : List LocalEntry) (target : Nat) (exp? : Thunk (Option ETm)),
       (scanVarUsage whnfFuel globals st lctx target t exp?).count = t.countVar target)
     (motive_2 := fun _ => True)
   case unOp =>
     intro op a iha lctx target exp?
-    cases op <;> dsimp only [scanVarUsage, ETm.countVar] <;> try exact iha lctx target none
+    cases op <;> dsimp only [scanVarUsage, ETm.countVar] <;> try exact iha lctx target _
   case binOp =>
     intro op f u ihf ihu lctx target exp?
     cases op
     case sum | cSum => rfl
     case cons | pair => dsimp only [scanVarUsage, ETm.countVar]; rw [ihf lctx target, ihu lctx target]
-    case app =>
-      dsimp only [scanVarUsage, ETm.countVar]
-      split <;> dsimp only <;> rw [ihf lctx target, ihu lctx target]
+    case app => dsimp only [scanVarUsage, ETm.countVar]; rw [ihf lctx target, ihu lctx target]
     case ann => dsimp only [scanVarUsage, ETm.countVar]; rw [ihf lctx target]
   all_goals
     intros
     try trivial
     try (dsimp only [scanVarUsage, ETm.countVar]; try simp only [*])
+
+/-- A term without the variable has no dependent use of it. So an application whose argument does not
+    use the variable needs no type of its head, which is why `scanVarUsage` does not compute one
+    (issue #660). -/
+theorem scanVarUsage_depUse_eq_false (whnfFuel : Nat) (globals : List GlobalInfo)
+    (st : ElabState) (lctx : List LocalEntry) (target : Nat) (t : ETm) (exp? : Thunk (Option ETm))
+    (h : (scanVarUsage whnfFuel globals st lctx target t exp?).count = 0) :
+    (scanVarUsage whnfFuel globals st lctx target t exp?).depUse = false := by
+  revert lctx target exp?
+  apply @ETm.rec
+    (motive_1 := fun t => ∀ (lctx : List LocalEntry) (target : Nat) (exp? : Thunk (Option ETm)),
+      (scanVarUsage whnfFuel globals st lctx target t exp?).count = 0 →
+      (scanVarUsage whnfFuel globals st lctx target t exp?).depUse = false)
+    (motive_2 := fun _ => True)
+  case unOp =>
+    intro op a iha lctx target exp? h
+    cases op <;> dsimp only [scanVarUsage] at h ⊢ <;> first | exact iha _ _ _ h | simp [h]
+  case binOp =>
+    intro op f u ihf ihu lctx target exp? h
+    cases op <;> dsimp only [scanVarUsage] at h ⊢ <;> simp_all [Nat.add_eq_zero_iff]
+  all_goals
+    intros
+    try trivial
+    try (dsimp only [scanVarUsage] at *; simp_all [Nat.add_eq_zero_iff])
 
 private theorem zk_occursMeta_false {fuel : Nat} {st : ElabState} {t0 t : ETm}
     (ht : zonk fuel st t0 = .ok t) {id : Nat} {m : MetaEntry} {sol : ETm}
