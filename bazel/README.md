@@ -1,6 +1,6 @@
 # Bazel build
 
-This is Feijoa's only build, with rules written for this repository. The check before a merge is `bazel test //...` ([how](#the-checks-as-bazel-tests)). The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` after each merge and every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
+This is Feijoa's only build ([why](../docs/decisions/adr-38-bazel-only-build.md)), with rules written for this repository. The check before a merge is `bazel test //...` ([how](#the-checks-as-bazel-tests)). The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` after each merge and every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
 
 ## Use
 

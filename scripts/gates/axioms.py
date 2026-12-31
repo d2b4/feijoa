@@ -31,7 +31,7 @@ CLASSICAL_BOUNDARY_ALLOWLIST = {
     "Feijoa.LSP.analyzeDocument_checkedOk_sound",
     "Feijoa.LSP.handleMessage_checkedOk_sound",
     "Feijoa.LSP.handleRawMessage_checkedOk_sound",
-    "Feijoa.LSP.startServerState_inv",
+    "Feijoa.LSP.Session.inv",
     # Cold completeness of the server's checked verdict; owner decision 2026-12-18 (issue #205)
     "Feijoa.LSP.analyzeDocument_checkedOk_complete_cold",
     # CLI JSON String/UTF-8 codec theorem (Issue #139)
@@ -413,8 +413,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.LSP.analyzeDocument_checkedOk_sound",
     "Feijoa.LSP.handleMessage_checkedOk_sound",
     "Feijoa.LSP.handleRawMessage_checkedOk_sound",
-    # Issue #612: the state in which the server starts, of which the theorems above assume the invariant
-    "Feijoa.LSP.startServerState_inv",
+    # Issues #612, #667: the invariant, which the theorems above assume, in every state of the server's loop
+    "Feijoa.LSP.Session.inv",
     # Issue #205: batch acceptance gives every step of the server's cold path
     "Feijoa.LSP.checkDeclsIncremental_complete",
     "Feijoa.LSP.checkSurfaceCharModules_coldPath",
@@ -478,7 +478,7 @@ LSP_ENTRY_THEOREMS = {
     "checkDeclsIncremental": "Feijoa.LSP.checkDeclsIncremental_allOk_sound",
     "elabDepModulesMemo": "Feijoa.LSP.elabDepModulesMemo_eq",
     "checkDeclsKnown": "Feijoa.LSP.checkDeclsKnown_eq",
-    "startServerState": "Feijoa.LSP.startServerState_inv",
+    "startServerState": "Feijoa.LSP.Session.inv",
 }
 LSP_ENTRY_RE = re.compile(
     r'\b((?:handleMessage|handleRawMessage|recordPreCheckDiagnostic|analyzeDocument|checkDepsPrefix|checkDeclsIncremental|elabDepModulesMemo|checkDeclsKnown|startServerState)[A-Za-z0-9_]*)\b'
@@ -565,17 +565,15 @@ for rel_lsp in ("Feijoa/LSP/Server.lean", "Feijoa/LSP/IO.lean"):
         if not re.search(r'Feijoa\.LSP\.' + re.escape(fn) + r'\b', audit_src):
             errors.append(f"LSP entry point '{fn}': Feijoa/Audit.lean has no pin stating a property of Feijoa.LSP.{fn}")
 
-# Those theorems speak of a running server only if it starts in a state that satisfies the invariant
-# (issue #612). So the loop's variable `st` must begin as `startServerState`, and take only the state
-# `st'` that a mapped function returned.
+# Those theorems speak of a running server because its loop keeps a `Session`, whose type rules out a
+# state that the server can't reach (issues #612, #667). So the loop must have one, and use its functions.
 io_path = pathlib.Path("Feijoa/LSP/IO.lean")
 if io_path.exists():
     io_code = "\n".join(l.split("--", 1)[0] for l in io_path.read_text().splitlines())
-    starts = re.findall(r'\blet\s+(?:mut\s+)?st\b[^\n]*?:=\s*([^\n]*)', io_code)
-    later = re.findall(r"(?m)^\s*st\s*:=\s*([^\n]*)", io_code)
-    if [s.split()[:1] for s in starts] != [["startServerState"]] or any(s.strip() != "st'" for s in later):
-        errors.append("Feijoa/LSP/IO.lean: the server's state `st` must be declared once, as `startServerState …`, "
-                      f"and then take only `st'`; found {starts} and {sorted(set(later))}")
+    if io_code.count("let mut session : Session objects := .start cfg.fuel objects\n") != 1:
+        errors.append("Feijoa/LSP/IO.lean: the server's loop must keep `let mut session : Session objects`")
+    for fn in sorted(set(LSP_ENTRY_RE.findall(io_code))):
+        errors.append(f"Feijoa/LSP/IO.lean uses '{fn}' directly; the loop calls the functions of `Session`")
 
 for name, axioms in entries:
     for ax in axioms:

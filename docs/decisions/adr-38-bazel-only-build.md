@@ -8,6 +8,7 @@
 - **Alternatives:**
   - *Lake alone,* with its artifact cache. It was tried for cloud workers. It would have saved each about 17 s, and it does nothing for the `.fj` modules and the test scripts ([trial](../research-log/2026-12-27-lake-cache-saved-build.md)).
   - *Lake beside Bazel,* as in the prototype. Every new program and option would be declared twice, and a comparison would have to show that the two builds agree. On the last day of both, all 953 compiled files were identical, so the second build told us nothing new.
+  - *Bazel with rules for Lean that others maintain,* such as [pulseengine/rules_lean](https://github.com/pulseengine/rules_lean). The sponsor asked for a prototype without the community's rules ([prototype](../research-log/2026-12-26-bazel-prototype.md)). No reason is recorded, and nobody compared them with ours.
 - **Consequences:**
   - Lean's editor support, which reads `lakefile.toml`, does not work in this repository. The sponsor accepted that, because nobody edits Feijoa in an editor ([the removal](../research-log/2026-12-27-lake-removed.md)).
   - Feijoa maintains its Lean rules, which a new Lean version may break. Nothing compares their output with Lake's any more.

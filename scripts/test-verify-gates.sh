@@ -144,24 +144,21 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate4(troot, make_audit_out()), "handleMessageFast", "unpinned IO.lean LSP entry point")
     (troot / "Feijoa/LSP/IO.lean").write_text(orig_io)
 
-    # Issue #612: the server starts in another state than the one that startServerState_inv is about,
-    # and that theorem is dropped
-    start = "startServerState cfg.fuel objects"
-    assert start in orig_io
-    for other, needle in [
-        ("{ initServerState cfg.fuel with objects := [] }", "the server's state `st` must be declared once"),
-        ("startServerStateFast cfg.fuel objects", "'startServerStateFast' with no theorem in LSP_ENTRY_THEOREMS"),
+    # Issues #612, #667: the server's loop goes round `Session`, or the theorem about it is dropped.
+    # That Lean refuses a session in another state is tested in FeijoaTests/LSP.lean.
+    session = "let mut session : Session objects := .start cfg.fuel objects"
+    direct = "session.message emptyDiskMap j"
+    assert session in orig_io and direct in orig_io
+    for old, new, needle in [
+        (session, "let mut session : ServerState := { useDiskResolution := true }", "must keep `let mut session : Session objects`"),
+        (direct, "handleMessage emptyDiskMap session.st j", "uses 'handleMessage' directly"),
     ]:
-        (troot / "Feijoa/LSP/IO.lean").write_text(orig_io.replace(start, other))
-        expect_fail(run_gate4(troot, make_audit_out()), needle, f"the server starts as {other}")
-    later = "st := st'\n"
-    assert later in orig_io
-    (troot / "Feijoa/LSP/IO.lean").write_text(orig_io.replace(later, "st := { st' with objects := [] }\n", 1))
-    expect_fail(run_gate4(troot, make_audit_out()), "and then take only `st'`", "the loop builds a state of its own")
+        (troot / "Feijoa/LSP/IO.lean").write_text(orig_io.replace(old, new, 1))
+        expect_fail(run_gate4(troot, make_audit_out()), needle, f"the server's loop has {new}")
     (troot / "Feijoa/LSP/IO.lean").write_text(orig_io)
-    r = run_gate4(troot, make_audit_out(drop=["Feijoa.LSP.startServerState_inv"]))
-    expect_fail(r, "required headline theorem missing from #print axioms: Feijoa.LSP.startServerState_inv",
-                "dropped theorem about the server's first state")
+    r = run_gate4(troot, make_audit_out(drop=["Feijoa.LSP.Session.inv"]))
+    expect_fail(r, "required headline theorem missing from #print axioms: Feijoa.LSP.Session.inv",
+                "dropped theorem about the server's states")
 
     # 2c. Gate [4/7] negative: the pin for a production or LSP entry point is removed from the audit file
     orig_audit0 = (troot / "Feijoa/Audit.lean").read_text()
