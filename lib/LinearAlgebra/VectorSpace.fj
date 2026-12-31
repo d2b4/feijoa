@@ -1,0 +1,201 @@
+-- Ported from Quince: theories/LinearAlgebra/VectorSpace.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Vectors over a field are the free module `fvec F n`. The span of a finite family is the image of
+-- its linear combinations: the least submodule that contains the family. A family is linearly
+-- independent when only the zero combination vanishes. The standard basis spans and is independent.
+-- Over a decidable field a non-zero scalar cancels, so one non-zero vector is independent. A matrix
+-- applied to a vector combines the matrix's columns, so its image is the span of its columns.
+
+module LinearAlgebra.VectorSpace
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Foundations.Logic
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.DecField
+import Combinatorics.ListSum
+import Algebra.Subgroup
+import Algebra.KernelImage
+import Algebra.Module
+import Algebra.ModuleHom
+import Algebra.Submodule
+import Algebra.FreeModule
+import Algebra.FreeModuleRec
+import Algebra.Matrix
+import Algebra.MatrixRing
+
+-- 1. The span
+
+def span.{u, v} {R : U u} {M : U v} (plusM : Plus.{v} M) (zM : Zero.{v} M) (scalar : Scalar.{u, v} R M) (k : Nat)
+    (vs : Fin k -> M) : M -> U (max u v) :=
+  image.{u, v} (fvec_rec plusM zM scalar k vs)
+
+theorem span_combination.{u, v} {R : U u} {M : U v} (plusM : Plus.{v} M) (zM : Zero.{v} M)
+    (scalar : Scalar.{u, v} R M) (k : Nat) (vs : Fin k -> M) (c : fvec.{u} R k) :
+    span plusM zM scalar k vs (fvec_rec plusM zM scalar k vs c) :=
+  image_in.{u, v} (fvec_rec plusM zM scalar k vs) c
+
+-- 2. Linear independence
+
+def lin_indep.{u, v} {R : U u} {M : U v} (z : Zero.{u} R) (plusM : Plus.{v} M) (zM : Zero.{v} M)
+    (scalar : Scalar.{u, v} R M) (k : Nat) (vs : Fin k -> M) : U (max u v) :=
+  Pi (c : fvec.{u} R k) -> fvec_rec plusM zM scalar k vs c = zM -> c = zero_fvec.{u} z k
+
+section Span
+  universe u v
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (R1 : IsRing.{u} plus mult z o neg)
+    {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
+    (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar)
+  include R1 L
+
+  def issubmodule_span (k : Nat) (vs : Fin k -> M) :
+      IsSubmodule.{u, v, max u v} plusM zM negM scalar (span plusM zM scalar k vs) :=
+    issubmodule_image (isleftmodule_fvec R1 k) L (fvec_rec plusM zM scalar k vs) (ismodulehom_fvec_rec R1 L k vs)
+
+  theorem span_in (k : Nat) (vs : Fin k -> M) (j : Fin k) : span plusM zM scalar k vs (vs j) :=
+    inTrunc (fbasis z o k j, fvec_rec_basis R1 L k vs j)
+
+end Span
+
+-- The ring and module laws are not needed below, only that `P` is closed.
+section SpanLeast
+  universe u v p
+  variable {R : U u} {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} R M}
+
+  theorem submodule_sum_fin {P : M -> U p} (S : IsSubmodule.{u, v, p} plusM zM negM scalar P) (k : Nat) :
+      Pi (u : Fin k -> M) (h : Pi (j : Fin k) -> P (u j)) -> P (sum_fin plusM zM k u) :=
+    match k return (n. Pi (u : Fin n -> M) (h : Pi (j : Fin n) -> P (u j)) -> P (sum_fin plusM zM n u)) with
+    | zero => fun u h => S.submodule_subgroup.subgroup_unit
+    | succ n => fun u h =>
+        S.submodule_subgroup.subgroup_op (sum_fin plusM zM n (fun j => u (inl j))) (u (inr tt))
+          (submodule_sum_fin S n (fun j => u (inl j)) (fun j => h (inl j))) (h (inr tt))
+    end
+
+  -- The span is the least submodule that contains the family.
+  theorem span_least {P : M -> U p} (S : IsSubmodule.{u, v, p} plusM zM negM scalar P) (k : Nat) (vs : Fin k -> M)
+      (h : Pi (j : Fin k) -> P (vs j)) (m : M) (s : span plusM zM scalar k vs m) : P m :=
+    truncRecProp (S.submodule_subgroup.subgroup_hprop m)
+      (fun (c : Sigma (c : fvec.{u} R k) * (fvec_rec plusM zM scalar k vs c = m)) =>
+        transport P (snd c)
+          (submodule_sum_fin S k (fun j => scalar (fst c j) (vs j))
+            (fun j => S.submodule_scalar (fst c j) (vs j) (h j))))
+      s
+
+end SpanLeast
+
+def ishprop_lin_indep.{u, v} {R : U u} {M : U v} (z : Zero.{u} R) (plusM : Plus.{v} M) (zM : Zero.{v} M)
+    (scalar : Scalar.{u, v} R M) (hR : isSet.{u} R) (k : Nat) (vs : Fin k -> M) :
+    isProp.{max u v} (lin_indep z plusM zM scalar k vs) :=
+  fun f g => <t> fun c e =>
+    (@isSetPi.{0, u} (Fin k) (fun _ => R) (fun _ => hR) c (zero_fvec.{u} z k) (f c e) (g c e)) @ t
+
+theorem lin_indep_empty.{u, v} {R : U u} {M : U v} (z : Zero.{u} R) (plusM : Plus.{v} M) (zM : Zero.{v} M)
+    (scalar : Scalar.{u, v} R M) (vs : Fin 0 -> M) : lin_indep z plusM zM scalar 0 vs :=
+  fun c e => <t> fun i => (let e0 : c i = z := emptyRec _ i in e0) @ t
+
+section StandardBasis
+  universe u
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (R1 : IsRing.{u} plus mult z o neg) (n : Nat)
+  include R1 n
+
+  theorem fvec_rec_fbasis (c : fvec.{u} R n) :
+      fvec_rec (plus_fvec.{u} plus n) (zero_fvec.{u} z n) (scalar_fvec.{u} mult n) n (fbasis z o n) c = c :=
+    sym (fvec_decompose R1 n c)
+
+  theorem span_fbasis (v : fvec.{u} R n) :
+      span (plus_fvec.{u} plus n) (zero_fvec.{u} z n) (scalar_fvec.{u} mult n) n (fbasis z o n) v :=
+    inTrunc (v, fvec_rec_fbasis R1 n v)
+
+  theorem lin_indep_fbasis :
+      lin_indep z (plus_fvec.{u} plus n) (zero_fvec.{u} z n) (scalar_fvec.{u} mult n) n (fbasis z o n) :=
+    fun c p => trans (sym (fvec_rec_fbasis R1 n c)) p
+end StandardBasis
+
+-- 3. Scalars over a decidable field
+
+section DecField
+  universe u v
+  variable {F : U u} {plus : Plus.{u} F} {mult : Mult.{u} F} {z : Zero.{u} F} {o : One.{u} F} {neg : Neg.{u} F}
+    {inv : Inv.{u} F} (D : IsDecField.{u} plus mult z o neg inv)
+    {M : U v} {plusM : Plus.{v} M} {zM : Zero.{v} M} {negM : Neg.{v} M} {scalar : Scalar.{u, v} F M}
+    (L : IsLeftModule.{u, v} plus mult o plusM zM negM scalar)
+  include D L
+
+  theorem scalar_cancel (r : F) (m : M) (nr : r = z -> Empty) (p : scalar r m = zM) : m = zM :=
+    trans (sym (L.scalar_one m))
+      (trans (ap (fun s => scalar s m) (sym (decfield_inv_l D r nr)))
+        (trans (L.scalar_mult (inv r) r m) (trans (ap (scalar (inv r)) p) (scalar_zero_r L (inv r)))))
+
+  theorem scalar_inj (r : F) (nr : r = z -> Empty) (m m_prime : M) (p : scalar r m = scalar r m_prime) : m = m_prime :=
+    let G := L.lmodule_group.toIsGroup in
+    group_cancel_r G (negM m_prime) m m_prime
+      (trans
+        (scalar_cancel D L r (plusM m (negM m_prime)) nr
+          (trans (L.scalar_plus_r r m (negM m_prime))
+            (trans (ap011 plusM p (scalar_neg_r L r m_prime)) (G.group_inv_r (scalar r m_prime)))))
+        (sym (G.group_inv_r m_prime)))
+
+  -- One non-zero vector is independent.
+  theorem lin_indep_single (dec : DecidablePaths.{u} F) (m : M) (nm : m = zM -> Empty) :
+      lin_indep z plusM zM scalar 1 (fun (_ : Fin 1) => m) :=
+    fun c p =>
+      let e : c (inr tt) = z :=
+        match dec (c (inr tt)) z return (_. c (inr tt) = z) with
+        | inl q => q
+        | inr q =>
+            emptyRec _ (nm (scalar_cancel D L (c (inr tt)) m q
+              (trans (sym (L.lmodule_group.monoid_unit_l (scalar (c (inr tt)) m))) p)))
+        end in
+      <t> fun i => (transport.{0, u} (fun j => c j = z) (snd contr_fin1 i) e) @ t
+end DecField
+
+-- 4. Columns
+
+def matrix_col.{u} {R : U u} (m n : Nat) (A : matrix.{u} R m n) (j : Fin n) : fvec.{u} R m := fun i => A i j
+
+theorem matrix_col_identity.{u} {R : U u} (z : Zero.{u} R) (o : One.{u} R) (n : Nat) (j : Fin n) :
+    matrix_col n n (identity_matrix z o n) j = fbasis z o n j :=
+  <t> fbasis z o n j
+
+section Columns
+  universe u
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (C : IsCommutativeRing.{u} plus mult z o neg) (m n : Nat) (A : matrix.{u} R m n)
+  include C
+
+  theorem matrix_apply_columns (v : fvec.{u} R n) :
+      matrix_apply plus mult z m n A v =
+        fvec_rec (plus_fvec.{u} plus m) (zero_fvec.{u} z m) (scalar_fvec.{u} mult m) n (matrix_col m n A) v :=
+    <t> fun i =>
+      (trans
+        (sum_fin_ext plus z n (fun j => mult (A i j) (v j)) (fun j => mult (v j) (A i j))
+          (fun j => C.cring_mult_comm (A i j) (v j)))
+        (sym
+          (sum_fin_hom.{u, u} (plus_fvec.{u} plus m) (zero_fvec.{u} z m) plus z (fun (w : fvec.{u} R m) => w i) (<s> z)
+            (fun x y => <s> plus (x i) (y i)) n (fun j => scalar_fvec.{u} mult m (v j) (matrix_col m n A j))))) @ t
+
+  -- The image of a matrix is the span of its columns.
+  theorem image_matrix_apply (w : fvec.{u} R m) :
+      (image.{u, u} (matrix_apply plus mult z m n A) w ->
+        span (plus_fvec.{u} plus m) (zero_fvec.{u} z m) (scalar_fvec.{u} mult m) n (matrix_col m n A) w) *
+      (span (plus_fvec.{u} plus m) (zero_fvec.{u} z m) (scalar_fvec.{u} mult m) n (matrix_col m n A) w ->
+        image.{u, u} (matrix_apply plus mult z m n A) w) :=
+    (fun s =>
+       truncRecProp isPropTrunc.{u}
+         (fun (c : Sigma (v : fvec.{u} R n) * (matrix_apply plus mult z m n A v = w)) =>
+           inTrunc (fst c, trans (sym (matrix_apply_columns C m n A (fst c))) (snd c))) s,
+     fun s =>
+       truncRecProp isPropTrunc.{u}
+         (fun (c : Sigma (v : fvec.{u} R n) *
+             (fvec_rec (plus_fvec.{u} plus m) (zero_fvec.{u} z m) (scalar_fvec.{u} mult m) n (matrix_col m n A) v = w)) =>
+           inTrunc (fst c, trans (matrix_apply_columns C m n A (fst c)) (snd c))) s)
+end Columns

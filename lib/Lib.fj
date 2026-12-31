@@ -238,3 +238,4 @@ import Algebra.Matrix
 import Algebra.MatrixRing
 import Algebra.MatrixTranspose
 import Programs.MatrixProduct
+import LinearAlgebra.VectorSpace
