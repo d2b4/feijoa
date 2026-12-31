@@ -11,11 +11,11 @@ LIST = "scripts/gates/cost_gaps.txt"
 
 
 def new_lines(old, new, same_lean):
-    """The lines of `new` that `old` does not have. Another Lean version changes the fingerprints. Then a line is
-    new only if its function is."""
+    """The lines of `new` that `old` does not have. The kind of a function may change, because a bound on its calls
+    moves it. Another Lean version changes the fingerprints. Then a line is new only if its function is."""
 
     def key(line):
-        return line if same_lean else line.split(": ", 1)[-1]
+        return line.split(" ", 1)[-1] if same_lean else line.split(": ", 1)[-1]
 
     def entries(text):
         return [line for line in text.splitlines() if line and not line.startswith("#")]

@@ -782,14 +782,15 @@ with tempfile.TemporaryDirectory() as tmp:
         expect_fail(r, needle, f"cost lists: {needle}")
     shorter = {"cost_gaps.txt": "\n".join(l for l in entries if l != walk)}
     expect_ok(run_cost_coverage({**shorter, "cost_exceptions.txt": f"{lists['cost_exceptions.txt']}{walk} | It searches (#1)\n"}), "cost lists with an exception")
-    r = run_cost_coverage({"cost_gaps.txt": "\n".join([bounded, *entries])}, "--shrink")
+    moved = [l.replace("walks", "branches") if l == kind else l for l in entries]
+    r = run_cost_coverage({"cost_gaps.txt": "\n".join([bounded, *moved])}, "--shrink")
     assert r.returncode == 0 and r.stdout.splitlines() == entries, r.stderr
 
     # The list only gets shorter. With another version of Lean, the names count and not the fingerprints.
     sys.path.insert(0, str(gates))
     from cost_list import new_lines
     before, probe = lists["cost_gaps.txt"], "branches 00000000 Main: Feijoa.probeNew"
-    assert new_lines(before, before, True) == [] and new_lines(before, shorter["cost_gaps.txt"], True) == []
+    assert new_lines(before, before, True) == [] and new_lines("\n".join(moved), before, True) == [] and new_lines(before, shorter["cost_gaps.txt"], True) == []
     for same_lean, what, line in [(True, "a new function", probe), (True, "a function that changed", old_text),
                                   (False, "a new function", probe)]:
         assert new_lines(before, f"{before}{line}\n", same_lean) == [line], f"cost_list.py lets {what} through ({same_lean=})"

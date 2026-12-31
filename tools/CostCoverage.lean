@@ -7,6 +7,7 @@ import CountSteps
 
 - `cost_gaps.txt` has the functions that had no good bound when the rule began (ADR-45). It only gets shorter:
   `--shrink DIR` prints it without the lines that are no longer true, and `scripts/gates/cost_list.py` refuses new ones.
+  If a bound on the calls of a function moved it to another kind, its line gets that kind.
 - `cost_exceptions.txt` has those that came or changed since and got no bound, each with a reason that the
   reviewers accepted.
 - `cost_phases.txt` has the phases of the program, each with the function that runs it and the theorem that
@@ -260,14 +261,15 @@ end
 
 /-! ## Whether it changed -/
 
-/-- What the text of a definition says, in 32 bits. It does not depend on the names of bound variables, nor on the
-    numbers that Lean gives to the functions it makes for each `match`. -/
+/-- What the text of a definition says, in 32 bits. It does not depend on the names of bound variables, on the
+    numbers that Lean gives to the functions it makes for each `match`, or on what is `private`. -/
 partial def fingerprint (env : Environment) (e : Expr) : UInt64 :=
   let e := e.replace fun
     | .const n _ =>
-      if n.isInternalDetail || (Meta.Match.Extension.getMatcherInfo? env n).isSome then
+      let user := (privateToUserName? n).getD n
+      if user.isInternalDetail || (Meta.Match.Extension.getMatcherInfo? env n).isSome then
         some (.lit (.natVal ((env.find? n).elim 0 fun i => (fingerprint env i.type).toNat)))
-      else some (.const n [])
+      else some (.const user [])
     | .mdata _ b => some (.lit (.natVal (fingerprint env b).toNat))
     | _ => none
   (e.hash >>> 32) ^^^ (e.hash &&& 0xffffffff)
@@ -442,7 +444,9 @@ unsafe def main (args : List String) : IO UInt32 := do
   let dir : System.FilePath := dir
   let listed := (← entries (dir / "cost_gaps.txt")).map Gap.ofLine
   if shrink then
-    for g in listed do if now.any g.isStill then IO.println g.line
+    let still := listed.filterMap fun g =>
+      if now.any g.isStill then some g else now.find? fun n => n.text == g.text && n.place == g.place
+    for g in sorted still do IO.println g.line
     return 0
   let mut wrong := #[]
   let mut excepted := #[]
