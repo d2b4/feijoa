@@ -1,4 +1,4 @@
-import Feijoa.Kernel.Eval.Mono
+import Feijoa.Kernel.Eval.HeadSound
 
 /-! # A stuck composition is not evaluated a second time (#700)
 
@@ -7,7 +7,8 @@ if the cap is a constructor. If it is stuck, it is returned as `fhcom`. Before #
 evaluated first, which computes the cap and the side again and returns the `fhcom` unchanged.
 
 `oldTm` is the evaluator with that second evaluation. `oldTm_le`: whatever it answers, `whnfTm` answers
-too, with the same fuel. So the repair of #700 loses no answer. -/
+too, with the same fuel, and so does `headTm`, which runs the evaluator that the program uses
+(`oldTm_le_headTm`). So the repair of #700 loses no answer. -/
 
 namespace FeijoaTests.StuckCompositions
 
@@ -314,5 +315,11 @@ theorem oldTm_le (fuel : Nat) (u : Bool) (S : Sig) {d n : Nat} (Φ : FaceCtx d) 
 
 theorem oldTy_le (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n) :
     OutcomeLe (oldTy fuel S Φ Γ A) (whnfTy fuel S Φ Γ A) := (old_le S fuel).1 Φ Γ A
+
+theorem oldTm_le_headTm (fuel : Nat) (u : Bool) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
+    OutcomeLe (oldTm fuel u S Φ Γ t) (headTm fuel u S Φ Γ t) := (oldTm_le fuel u S Φ Γ t).trans (whnfTm_le_headTm t)
+
+theorem oldTy_le_headTy (fuel : Nat) (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n) :
+    OutcomeLe (oldTy fuel S Φ Γ A) (headTy fuel S Φ Γ A) := (oldTy_le fuel S Φ Γ A).trans (whnfTy_le_headTy A)
 
 end FeijoaTests.StuckCompositions
