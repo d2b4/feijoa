@@ -120,7 +120,7 @@ Modules: `Feijoa.Frontend.Surface.Elab`, `Feijoa.Frontend.Surface.ElabIR`, `Feij
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Frontend.Surface.checkSurfaceCharModules_sound` | `tests/alpha_invariance.py` | Not about the elaborator: the matcher and the kernel check what it returns |
 | Accepts | Tested | – | `FeijoaTests/Surface/Features.lean`, `tests/alpha_invariance.py` | The largest gap ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Partly | `Frontend.Surface.finishLetIn_size_le` | `tests/boundaries.sh` | One bound on the size of a `let`. The rest has no bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Frontend.Surface.finishLetIn_size_le`, `Frontend.Surface.finishLetIn_open_size_eq`, `Frontend.Surface.ETm.tsubst1_steps_le`, `Frontend.Surface.ETm.closeLets_steps_le` | `tests/boundaries.sh` | Two bounds on the size of a `let`, and the steps of substituting and of closing the `let`s that were kept, for sizes written out. The rest has no bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Tactics
 

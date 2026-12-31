@@ -44,14 +44,14 @@ namespace Feijoa.Cost
 initialize countedExt : TagDeclarationExtension ← mkTagDeclarationExtension
 
 /-- Operations that count as part of the call that they stand in. The ones on `Nat` take longer on numbers
-    of more than 63 bits. -/
+    of more than 63 bits. A character is a number of 32 bits. -/
 def freeOps : NameSet := .ofList [
   ``Nat.add, ``Nat.sub, ``Nat.mul, ``Nat.div, ``Nat.mod, ``Nat.lor, ``Nat.land, ``Nat.shiftRight, ``Nat.shiftLeft,
   ``Nat.testBit, ``Nat.succ,
   ``Nat.pred, ``Nat.beq, ``Nat.ble, ``Nat.max, ``Nat.min,
   ``Nat.decEq, ``Nat.decLt, ``Nat.decLe, ``instDecidableEqNat, ``instDecidableEqBool, ``Bool.decEq,
   ``Bool.not, ``not, ``Fin.val, ``HEq, ``Eq.refl, ``Array.size, ``Array.getInternal, ``Array.get!Internal,
-  ``instDecidableNot, ``instDecidableEqFin, ``Char.toNat]
+  ``instDecidableNot, ``instDecidableEqFin, ``Char.toNat, ``Char.ofNat, ``instDecidableEqChar]
 
 /-- `n` gives the number of the constructor of a value, which takes no step either. -/
 def isCtorIdx (env : Environment) : Name → Bool

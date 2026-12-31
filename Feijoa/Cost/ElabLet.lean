@@ -14,6 +14,8 @@ Proved about the production `scanVarUsage` and `finishLetIn` of `Feijoa.Frontend
 - `finishLetIn_size_le`: `.letIn`'s tail either keeps the β-redex, or returns at most the zonked
   body's node count plus one copy of the substituted value (`(v : A)` for an annotated `let`) per
   occurrence of the bound variable in the zonked body, through `size_tsubst1_le`.
+- `finishLetIn_open_size_eq` (#721): while the body has a metavariable, the term has the size of the parts of
+  the `let`, its type once more, and four nodes.
 - `scanVarUsage_count_eq_countVar` (#98): the single-pass `scanVarUsage` variable-usage summary
   counts `.lvar target` identically to `ETm.countVar`.
 - `finishLetIn_zonked_all` (#98): when `finishLetIn` receives `zonk`-produced `(A', eVal', body',
@@ -60,7 +62,10 @@ theorem finishLetIn_body_zonked (fuel : Nat) (st1 st2 : ElabState) (dctx : List 
   refine ite_fst_elim (P := fun (t : ETm) => (∃ nm, t = .binOp .app (.binOp .ann (.lam x A' body')
       (.pi .explicit nm A' bodyTy)) eVal') ∨ ∀ (id : Nat) (m : MetaEntry) (sol : ETm),
       lookupMeta st2 id = some m → m.sol = some sol → t.occursMeta id = false)
-    (fun _ => .inl ⟨_, rfl⟩) (fun _ => .inr ?_)
+    (fun _ => .inl ⟨_, rfl⟩) (fun _ => ite_fst_elim (P := fun (t : ETm) => (∃ nm, t = .binOp .app (.binOp .ann (.lam x A' body')
+        (.pi .explicit nm A' bodyTy)) eVal') ∨ ∀ (id : Nat) (m : MetaEntry) (sol : ETm),
+        lookupMeta st2 id = some m → m.sol = some sol → t.occursMeta id = false)
+      (fun _ => .inl ⟨_, rfl⟩) (fun _ => .inr ?_))
   intro id m sol hl hs
   have hbz := zonk_ok_zonked fuel st2 body' bZ hb id m sol hl hs
   have hvz := zonk_ok_zonked fuel st2 eVal' vZ hv id m sol hl hs
@@ -88,7 +93,8 @@ theorem finishLetIn_retTy_zonked (fuel : Nat) (st1 st2 : ElabState) (dctx : List
   have htz := zonk_ok_zonked fuel st2 bodyTy tZ hT id m sol hl hs
   have hvz := zonk_ok_zonked fuel st2 eVal' vZ hv id m sol hl hs
   unfold finishLetIn
-  refine ite_snd_elim (P := fun (t : ETm) => t.occursMeta id = false) (fun _ => ?_) (fun _ => ?_) <;>
+  refine ite_snd_elim (P := fun (t : ETm) => t.occursMeta id = false) (fun _ => ?_)
+    (fun _ => ite_snd_elim (P := fun (t : ETm) => t.occursMeta id = false) (fun _ => ?_) (fun _ => ?_)) <;>
     (simp only [Option.getD, hT, hv]; exact occursMeta_tsubst1 id tZ 0 vZ htz hvz)
 
 /-- `.letIn`'s tail either keeps the binding as a β-redex over its unzonked inputs, or returns a
@@ -112,7 +118,10 @@ theorem finishLetIn_size_le (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name
   refine ite_fst_elim (P := fun (t : ETm) => (∃ nm, t = .binOp .app (.binOp .ann (.lam x A' body')
       (.pi .explicit nm A' bodyTy)) eVal') ∨
       t.size ≤ bZ.size + bZ.countVar 0 * (if annotated then vZ.size + AZ.size + 1 else vZ.size))
-    (fun _ => .inl ⟨_, rfl⟩) (fun _ => .inr ?_)
+    (fun _ => .inl ⟨_, rfl⟩) (fun _ => ite_fst_elim (P := fun (t : ETm) => (∃ nm, t = .binOp .app (.binOp .ann (.lam x A' body')
+        (.pi .explicit nm A' bodyTy)) eVal') ∨
+        t.size ≤ bZ.size + bZ.countVar 0 * (if annotated then vZ.size + AZ.size + 1 else vZ.size))
+      (fun _ => .inl ⟨_, rfl⟩) (fun _ => .inr ?_))
   cases annotated with
   | false =>
       simp only [hb, hv, Bool.false_eq_true, ↓reduceIte]
@@ -208,8 +217,11 @@ theorem finishLetIn_zonked_all (fuel : Nat) (st1 st2 : ElabState) (dctx : List N
   have hvZ := zk_occursMeta_false hv hl hs
   have hbZ := zk_occursMeta_false hb hl hs
   unfold finishLetIn
-  refine ite_fst_elim (P := fun (t : ETm) => t.occursMeta id = false) (fun _ => ?_) (fun _ => ?_)
+  refine ite_fst_elim (P := fun (t : ETm) => t.occursMeta id = false) (fun _ => ?_)
+    (fun _ => ite_fst_elim (P := fun (t : ETm) => t.occursMeta id = false) (fun _ => ?_) (fun _ => ?_))
   · dsimp only [ETm.occursMeta]
+    simp only [hA0, hv0, hb0, hT0, Bool.or_false]
+  · dsimp only [openLet, ETm.occursMeta]
     simp only [hA0, hv0, hb0, hT0, Bool.or_false]
   · cases annotated with
     | false => exact occursMeta_tsubst1 id _ 0 _ hbZ hvZ
@@ -222,6 +234,24 @@ private theorem letBetaAnn_size_eq (A' eVal' body' bodyTy : ETm) (x nm : Name) :
       body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 := by
   dsimp only [ETm.size]
   omega
+
+/-- While the zonked body has a metavariable, the `let` takes its parts, its type once more, and four nodes: its
+    value is not copied into the arguments of the metavariables. So the term of a chain of `let`s with
+    arguments that are not known yet grows by what each `let` adds (issue #721). -/
+theorem finishLetIn_open_size_eq (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
+    (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) (bZ : ETm)
+    (hb : zonk fuel st2 body' = .ok bZ) (hM : bZ.hasAnyMeta = true) :
+    (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body' bodyTy
+      expected?).1.size = body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 := by
+  unfold finishLetIn
+  let P := fun (t : ETm) => t.size = body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4
+  refine ite_fst_elim (P := P) (fun _ => letBetaAnn_size_eq A' eVal' body' bodyTy x _)
+    (fun _ => ite_fst_elim (P := P) (fun _ => letBetaAnn_size_eq A' eVal' body' bodyTy x _)
+      (fun hNot => False.elim (hNot ?_)))
+  dsimp only []
+  rw [hb]
+  exact hM
 
 /-- Whenever the zonked body uses `.lvar 0` at least twice in non-dependent positions
     (`depUse = false`, clean return/synthesized type, meta-free domain and return type),

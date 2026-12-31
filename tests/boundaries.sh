@@ -2983,12 +2983,32 @@ def allocations(name, wl, n):
 def ladder(name, wl, n, p):
     return ladder_failure(name, [(n * k, allocations(name, wl, n * k)) for k in (1, 2, 4)], p)
 
+def w721(n, ty, length="len env"):  # n lets that leave out an argument (#721: each open argument copied the lets before it)
+    lets = "".join(f"  let k{i}{ty} := both k{i - 1} (pt a) in\n" for i in range(1, n + 1))
+    return (f"module R721x{n}\n"
+            "def len (l : List Nat) : Nat := match l with | nil => 0 | cons x xs => succ (len xs) end\n"
+            "def Pt {env : List Nat} : U 0 := Nat * Path Nat (@) (@)\n".replace("@", length) +
+            f"def pt {{env : List Nat}} (n : Nat) : @Pt env := (n, <_> {length})\n"
+            "def both {env : List Nat} (p q : @Pt env) : @Pt env := (fst p, snd q)\n"
+            f"def t (a : Nat) : Nat :=\n  let env : List Nat := cons a nil in\n  let k0 : @Pt env := pt a in\n{lets}  a\n",
+            [], 0)
+
 CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#603", w603, 60, 2), ("#249", w249, 10, 1), ("D17", wD17, 4096, 0),
          ("D18", wD18, 15, 2), ("#301h", w301h, 8, 2), ("#301s/#152", w301s, 16, 2),
          ("#258", w258, 10, 1), ("#412t", w412t, 5, 2), ("#412q", w412q, 5, 2)]
 for name, wl, n, p in CASES:
     why = ladder(name, wl, n, p)
     assert why is None, why
+
+# #721: from 4 to 8 `let`s with a type it was 132,553 -> 4,878,637 allocations, and 118,055 -> 7,578,970 without.
+for name, ty in (("#721t", " : @Pt env"), ("#721", "")):
+    base = allocations(name, lambda n: w721(n, ty), 0)
+    why = ladder_failure(name, [(n, allocations(name, lambda n: w721(n, ty), n) - base) for n in (2, 4, 8)], 2)
+    assert why is None, why
+# The same chain is refused if the type doesn't depend on the argument, because nothing determines it then. That took
+# as long: 8 `let`s cost 25,070,243 allocations before the error, and 105,107 now.
+out = stats_of(write("R721u", w721(8, "", "0")[0]), expect=1)
+assert out["code"] == "UNSOLVED_META" and out["stats"]["allocations"] < 1_000_000, out
 
 # #660: a `let` reads all that follows it to count the uses of its variable. It computed the type of every
 # application there too, and here each type unfolds through 20 names: 15 more `let`s before 200

@@ -679,6 +679,17 @@ private def shNonInjWitness (w : String) : String :=
   | .error (.elabErr (.unsolvedMeta _ d _ _)) => d == "t".toList
   | _ => false
 
+-- 47g'. The use of a `let` decides an argument of its value (issue #721): `y : W ?m` against `W 1` solves
+--       `?m := 1`, where the deferred guess for the value alone, `P ?m` against `P zero`, says `zero`. So the
+--       guess has to wait for the body of the `let`, as it does without the `let` in `direct`.
+#guard shAcceptedBoth [("ShG4", "module ShG4\n\
+    def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
+    def P (n : Nat) : U 0 := Path Nat (pred n) zero\n\
+    def W (m : Nat) : U 0 := Path Nat m m\n\
+    def mk {m : Nat} (h : P m) : W m := <_> m\n\
+    def direct (h0 : P zero) : W 1 := mk h0\n\
+    def t (h0 : P zero) : W 1 := let y := mk h0 in y\n")] "ShG4"
+
 -- 47h. The rule unifies level arguments: `opOfL natU` must solve both `?op := add` and the level
 --      `?u := 0` of `IsUL.{?u} ?op` against `IsUL.{0} add`. Nothing else mentions `u`, so without the
 --      level fold the file fails with `UNSOLVED_LEVEL_META`; the witness pins `?op := add`.
