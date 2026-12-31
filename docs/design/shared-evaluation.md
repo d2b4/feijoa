@@ -185,16 +185,15 @@ Processor time, the best of three runs, and one run for the last four rows. The 
 
 ## How to build it
 
-1. **Wait for [issue 594](https://github.com/d2b4/feijoa/issues/594).** Its change to the evaluator for numbers touches the files next to this one.
-2. **The evaluator and the three proofs,** beside the present one and not yet used.
-3. **The switch:** the comparison, the checker and the extractor call it. This pull request has the changed statements, and tests that keep the gain: allocation counts at `N`, `2N` and `4N` for the first two programs and for the search, and a limit on the memory for reversing and sorting a list.
+1. **The evaluator and the three proofs,** beside the present one and not yet used.
+2. **The switch:** the comparison, the checker and the extractor call it. This pull request has the changed statements, and tests that keep the gain: allocation counts at `N`, `2N` and `4N` for the first two programs and for the search, and a limit on the memory for reversing and sorting a list.
 
-The trial is a starting point and no more. It replaces the evaluator with `implemented_by`, which Feijoa forbids because the replacement is not proved.
+The trial is a starting point and no more. It is for a version from before [pull request 626](https://github.com/d2b4/feijoa/pull/626), which changed the evaluator for numbers and the files next to this one. It replaces the evaluator with `implemented_by`, which Feijoa forbids because the replacement is not proved.
 
 ## What is open
 
 - **The default step limit.** It bounds depth, and depth says little about cost once work is shared. `f 1000` runs out of fuel at the default, now and with the trial, though it takes 0.00 s with a higher limit. We leave the default, because it is a separate choice.
-- **The other case of [issue 636](https://github.com/d2b4/feijoa/issues/636),** the evaluator for numbers. It could evaluate in the same environments. [PR 626](https://github.com/d2b4/feijoa/pull/626) is changing it now, so that comes after.
+- **The other case of [issue 636](https://github.com/d2b4/feijoa/issues/636),** the evaluator for numbers. It could evaluate in the same environments.
 - **Sharing in the comparison,** if programs that return long lists or trees turn out slow.
 - **Sharing across composition and coercion.** A recursion that carries a pair along a path between types at each step still takes exponential time, as now: 3 s at 24 steps and 60 s at 30, with both evaluators ([program](../research-log/2026-12-30-shared-evaluation.md)). [Issue 517](https://github.com/d2b4/feijoa/issues/517) may need it. This design does not address it.
 

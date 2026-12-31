@@ -58,4 +58,4 @@ Each time is the median of 20 runs of `feijoa check --root lib <file>`, original
 
 **Not decided:** whether to remove the built-in type. That changes which types are built in, which only the owner decides. In `Feijoa/` and `Main.lean`, 2,763 lines name it, and three theorems of the model are about it: `susp_empty_north_ne_south`, `susp_s1_surf_ne_refl` and `susp_s1_surf_refl_path_empty`. They would have to be proved again for pushouts, or go.
 
-**Replay:** the files are in Danblick's store as `sha256:0a8928201d0bd96c8e5636b268dfd26818e775b92a8b20a51665d07635633695`, with a README that says how to check them.
+**Replay:** the files are in the owner's private store as `sha256:0a8928201d0bd96c8e5636b268dfd26818e775b92a8b20a51665d07635633695`, with a README that says how to check them.

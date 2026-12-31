@@ -1,6 +1,6 @@
 # 2026-12-30 — A Type Mismatch From the Kernel Says Where It Is
 
-- **Question:** a quarter of the mistakes in [the trial before this one](2026-12-30-error-positions.md) reach the kernel, whose error named only the declaration (d2b4/danblick#45). What would show the place and the two types?
+- **Question:** a quarter of the mistakes in [the trial before this one](2026-12-30-error-positions.md) reach the kernel, whose error named only the declaration. What would show the place and the two types?
 - **Cause:** the elaborator takes two types without metavariables to be equal and leaves the comparison to the kernel. Core has no positions, so the kernel can't say where it failed.
 - **Change:** when the kernel refuses a declaration, it is elaborated again from its copy with positions, which records each equation relied on. The kernel's conversion test finds the first that is false. [The design](../design/elaborator.md#where-an-error-is) has the reasons and the alternatives.
 - **Mistakes in library files:** 320 mistakes, made by [mistakes.py](../experiments/error-positions/mistakes.py) in the library of `f560fda`, the parent of this change. The kernel reports 79, with the same codes before and after. Before, all 79 errors were at the declaration and none had the types. Now all 79 have both types or both ends, and their places are:
@@ -13,7 +13,7 @@
 
   The log before this one has 82 from the kernel, in the library of `cef4315`. Since then #597 added a theorem to `Foundations/Truncation.fj`, and the script now picks other mistakes. On the older library this change explains all 82 too, 72 on the line of the mistake.
 
-- **The program in d2b4/danblick#45** has a universe level that is too low. The first version did not explain it: levels are compared in a place of their own, and there the wrong level was that of an omitted argument, which no equation mentions. Now both are recorded. The error names the argument `A` of `truncRecProp`, and says that it has type `U 1` where `U 0` is expected.
+- **The program that started this,** `truncRecProp` in [ErrorPositions.lean](../../FeijoaTests/Surface/ErrorPositions.lean), has a universe level that is too low. The first version did not explain it: levels are compared in a place of their own, and there the wrong level was that of an omitted argument, which no equation mentions. Now both are recorded. The error names the argument `A` of `truncRecProp`, and says that it has type `U 1` where `U 0` is expected.
 - **Order matters.** When the omitted arguments were tested in their turn, five of the 82 errors on the older library moved from the wrong expression to an omitted argument that the mistake had changed. So they are tested last.
 - **Costs** of a declaration that is refused, on a 4-core cloud worker, processor time and peak memory. The first row is the median of four runs, the second one run:
 

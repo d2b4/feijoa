@@ -128,7 +128,7 @@ The step of `nat_div_mod` is that of Rocq's [`divmod`](../bibliography.md#rocq-d
 - A power needs memory for all its digits. A program that uses only a part of them, such as the last three, still computes all.
 - Folds over lists have no closed forms. They stop early and start at the front, as [described below](#folds-that-stop-early-592-599).
 - A recursion whose result has only a few values, such as the parity of a number computed by `negb`, takes one step for each unit: 0.3 s for 10⁸. No function of `lib/` that extracts is of this kind.
-- The kernel does not use this. Its [literal evaluator](numerals.md#62-the-literal-evaluator) has a closed form for steps that add a constant to the recursive result and for steps that ignore it, and none for multiplication or comparison.
+- The kernel does not use this. Its [literal evaluator](numerals.md#62-the-literal-evaluator) recognizes fewer shapes: it has closed forms for the library's addition, multiplication, power, subtraction and division, and none for comparison or for a step with its arguments in the other order.
 
 **What others do.** Every system we looked at represents numbers in binary and replaces the arithmetic functions:
 
@@ -179,7 +179,7 @@ A fold where only the last step has no recursive result (`match t with | nil => 
 **Alternatives.**
 
 - *Pass the recursive result as a delayed computation, as Haskell does.* A step that uses it twice would compute it twice, or the runtime would need a memory cell that CoreIR's evaluator does not have. The calls would also be nested on the stack.
-- *Turn each such fold into a function of a dummy argument, which calls itself where a branch needs the result.* A [trial](https://github.com/d2b4/danblick/pull/129) did this for the same defect, and the part of the pass that moves `let`s comes from it. Its folds have no list of waiting functions but nest on the stack: compiled programs overflowed between 10 and 30 million steps, and `extract --run` between one and three million. On its test programs ours is as fast, takes half the memory where it counts down, and does not overflow.
+- *Turn each such fold into a function of a dummy argument, which calls itself where a branch needs the result.* A trial that is not public did this for the same defect, and the part of the pass that moves `let`s comes from it. Its folds have no list of waiting functions but nest on the stack: compiled programs overflowed between 10 and 30 million steps, and `extract --run` between one and three million. On its test programs ours is as fast, takes half the memory where it counts down, and does not overflow.
 - *Emit a recursive Lean function for each fold.* That is what a programmer would write. It needs stack in proportion to the length of the list wherever the call is not the last thing, and `IRExpr.eval` would no longer be the function that runs.
 - *Ask authors to delay the recursion themselves.* They would have to know how the extractor runs a fold, and the usual merge would stay exponential without a warning.
 

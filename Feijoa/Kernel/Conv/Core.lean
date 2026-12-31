@@ -503,7 +503,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
   | .unglue φ1 e1 B1 g1 =>
       match u with
       | .unglue φ2 e2 B2 g2 =>
-          match cmp with
+          match cmp.glue with
           | .asWritten =>
               if φ1 = φ2 ∧ e1 = e2 ∧ B1 = B2 then
                 (cneut Φ Γ g1 g2).bind fun

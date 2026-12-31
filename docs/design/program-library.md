@@ -1,8 +1,8 @@
 # How The Library Of Programming Constructs Should Be Built
 
-**Status:** accepted with the pull request that adds it, 2026-12-30. [ADR-34](../decisions/adr-34-program-library.md) records the decision. No library code comes with it. The trials it rests on are in Danblick.
+**Status:** accepted with the pull request that adds it, 2026-12-30. [ADR-34](../decisions/adr-34-program-library.md) records the decision. Its first entry, [finite maps](#what-the-first-entry-changed), is in `lib/Programs/`. The survey, the drafts and the trials it rests on are not public, so this page says what they showed.
 
-**The decision.** The [vision](../vision.md#the-libraries) promises a library of reusable parts for people and agents who write their own certified programs. No such library exists yet. What should an entry look like, and which entries come first?
+**The decision.** The [vision](../vision.md#the-libraries) promises a library of reusable parts for people and agents who write their own certified programs. None existed when this was written. What should an entry look like, and which entries come first?
 
 **The recommendation:**
 
@@ -12,18 +12,18 @@
 4. **Build first what stops the most programs:** fast division, then tables and maps, with maps that keep their keys in order next. Our judgment then puts checkers for answers that another program found, a queue, message formats and sorting.
 5. **Keep univalence in statements and proofs.** Programs call an implementation's operations and never transport.
 
-The order departs from Danblick's [goals for the first constructs](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/design-goals.md), which put a queue first. The evidence is Danblick's [survey of topics](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/library-topics.md), with programs that can be run again.
+The order departs from our earlier goals for the first constructs, which put a queue first. The evidence is a survey of topics, with programs that were extracted, run and timed.
 
 ## The problem
 
 **Ordinary programs lack two things.** The survey sorted 43 modules that a benchmark, [Vero](../bibliography.md#vero-2026), had taken from real repositories by the first thing that would stop each in Feijoa. Fast look-up stops 10 and fast division or work on bits stops 11. Trees that the author defines stop 4, and 14 need nothing new. A second agent sorted them without seeing this and counted 7, 10, 4 or 5, and 20. The two agree on 14 modules in the first two groups. Both worked from one-line descriptions, so the counts are rough, but both put the same two groups first.
 
-**The drafts so far do not fit together.** A queue, a sorted map, message formats and two sorts are [proved](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md). Each states its theorem in its own form, so an author cannot tell from one how to use another.
+**The drafts so far do not fit together.** A queue, a sorted map, message formats and two sorts are proved. Each states its theorem in its own form, so an author cannot tell from one how to use another.
 
 **Proofs miss two kinds of fault.** Both turned up in the trials for this proposal:
 
-- The first laws for a table mentioned a test for equal keys and did not say what it means. A table that ignores every change [satisfied them all](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Weak.fj). Two clients were proved over them, because their theorems used the same test. The map, whose theorem compares keys in its own way, could not be proved, and that exposed the gap. The first map then had the same gap itself.
-- A [proved table](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Slow.fj) took almost twice as long for each further change, because it read the old value in two places. The laws hold for it.
+- The first laws for a table mentioned a test for equal keys and did not say what it means. A table that ignores every change satisfied them all. Two clients were proved over them, because their theorems used the same test. The map, whose theorem compares keys in its own way, could not be proved, and that exposed the gap. The first map then had the same gap itself.
+- A proved table took almost twice as long for each further change, because it read the old value in two places. The laws hold for it.
 
 This serves the vision's goal of [certified programming constructs](../vision.md#the-libraries) and proposes an answer to its [first open question](../vision.md#open-questions).
 
@@ -31,7 +31,7 @@ This serves the vision's goal of [certified programming constructs](../vision.md
 
 ### An entry
 
-An entry is a folder with these parts. Where it lives, `lib/Programs/` or elsewhere, is for the pull request that adds the first one.
+An entry is a folder with these parts. The library modules live in `lib/Programs/`, and the clients and the wrong implementations in a folder of `examples/`.
 
 | Part | What it holds |
 | --- | --- |
@@ -43,7 +43,7 @@ An entry is a folder with these parts. Where it lives, `lib/Programs/` or elsewh
 | A test of the laws | An implementation that is wrong on purpose, and the law that rules it out. Also one theorem about reading back what was written that does not mention the interface's own tests |
 | Timing | Each operation at two sizes or more, with the growth that is expected. For a map that includes the same key many times, large keys, and keys that all land in one place. [Pull request 596](https://github.com/d2b4/feijoa/pull/596) proposes how to state and prove a cost. Where an entry has such a proof, it replaces the timing |
 
-This is the interface for a table from the [trial](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Table.fj):
+This is the interface for a table from the trial:
 
 ```text
 structure Table (K : U 0) : U 1 where
@@ -62,9 +62,9 @@ end
 
 **What a client sees.** `hist (T : Table K) (xs : List K) : T.F Nat` counts how often each key occurs. Its theorem says that `T.get Nat (hist T xs) k` is the count of `k` in `xs`, for every `T`. Swapping the implementation changes the argument, and neither the client nor its proof.
 
-**Building from parts.** `onPair S T` makes a table for pairs of keys from two tables, with its laws. A table for keys of eight bits is `onPair` applied to tables for one bit. [Buckets.fj](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Buckets.fj) has an interface `Dict` for maps, with find, put and delete. It makes one from a table and a list in each place, and its proof uses the table's laws and nothing about any one table. The other implementation is a function. [Tally.fj](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Tally.fj) is a client of both interfaces, written by an agent that had designed neither.
+**Building from parts.** `onPair S T` makes a table for pairs of keys from two tables, with its laws. A table for keys of eight bits is `onPair` applied to tables for one bit. The trial also has an interface `Dict` for maps, with find, put and delete. It makes one from a table and a list in each place, and its proof uses the table's laws and nothing about any one table. The other implementation is a function. One client of both interfaces was written by an agent that had designed neither.
 
-**A stronger interface extends a weaker one.** Some tables are equivalent to functions from their keys, and [TablePath.fj](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/TablePath.fj) asks for that separately. The first version put it into `Table`, which shut out a default value with a list of changes, although no client needed the equivalence.
+**A stronger interface extends a weaker one.** Some tables are equivalent to functions from their keys, and a second interface, `TablePath`, asks for that separately. The first version put it into `Table`, which shut out a default value with a list of changes, although no client needed the equivalence.
 
 ### Rules for laws
 
@@ -78,8 +78,8 @@ end
 These follow from how extraction works at `1322fb8`, and each can go when its cause does.
 
 - Pass a slow value to a function instead of naming it with `let`, if you use it under `snd` or in the first part of a pair. The elaborator [calls these uses dependent](elaborator.md), and the value is [computed again](https://github.com/d2b4/feijoa/issues/593) at each use, and at each call if the use is in a `fun`. So a pair of which you need both parts is computed twice. The same happens when `fst` or `snd` reads a pair that a `let` builds, also if another definition builds it. There, pass the pair to a function that takes the part.
-- Do not call a recursive result in a branch that may not need it without [delaying it](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/design-goals.md).
-- Do not transport between implementations in a program. The extractor [refuses most of these](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/queue-trial.md).
+- Do not call a recursive result in a branch that may not need it without delaying it, by making it a function of a dummy argument.
+- Do not transport between implementations in a program. The extractor refuses most of these.
 
 ### What this does not promise
 
@@ -95,15 +95,15 @@ The rule follows from the vision's description of the library: take next the par
 
 | Order | Entry | Why here | State |
 | ---: | --- | --- | --- |
-| 1 | **Fast division,** with remainder and tests of single bits | It comes first for 11 of 43 modules in one sorting and 10 in the other. It is short and needs no interface | [Issue 586](https://github.com/d2b4/feijoa/issues/586), to be fixed in the extractor, see [below](#entry-1-is-the-extractors-to-fix). A library version is [tried and proved](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Divide.fj). It divides numbers of 4,000 digits by numbers of 2,000 in 0.03 s |
-| 2 | **Tables, and maps without order** | Look-up comes first for 10 modules in one sorting and 7 in the other. At most six of the ten could use such a map | [Tried and proved](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Buckets.fj). 16,000 entries were written and found in 0.10 s with 256 lists, against 0.66 s for only 4,000 with one list. Still to do: listing keys, a better way to choose the place |
-| 3 | **Maps that keep keys in order** | Sorted containers, overlaps of intervals and longest prefixes need it. So trees come up here, as a means | A sorted list is [drafted](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md). A tree waits for a trial, see [What is open](#what-is-open) |
-| 4 | **Checkers of answers** from other programs, with one worked case | The shortest theorems, and slowness matters least | [Tried and proved](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/topics/Refute.fj) for resolution proofs. The [backlog entry on protocols](https://github.com/d2b4/feijoa/issues/464) keeps its label and does not start because of this |
-| 5 | **A queue, with clients written as machines** | It carries state, which every service needs. No module in the sample waits for it | [Tried and proved](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/queue-trial.md) |
-| 6 | **Message formats** | Proof adds much, because someone else chooses the input. They want maps and numbers first | [Drafted](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md) |
-| 7 | **Sorting** | Tests already check a sort well | [Drafted](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md) |
+| 1 | **Fast division,** with remainder and tests of single bits | It comes first for 11 of 43 modules in one sorting and 10 in the other. It is short and needs no interface | [Issue 586](https://github.com/d2b4/feijoa/issues/586), to be fixed in the extractor, see [below](#entry-1-is-the-extractors-to-fix). A library version is tried and proved. It divides numbers of 4,000 digits by numbers of 2,000 in 0.03 s |
+| 2 | **Tables, and maps without order** | Look-up comes first for 10 modules in one sorting and 7 in the other. At most six of the ten could use such a map | **Done:** `Programs.FiniteMap` and its two implementations ([what changed](#what-the-first-entry-changed), [report](../experiments/m12-10-finite-maps.md)) |
+| 3 | **Maps that keep keys in order** | Sorted containers, overlaps of intervals and longest prefixes need it. So trees come up here, as a means | A sorted list is drafted. A tree waits for a trial, see [What is open](#what-is-open) |
+| 4 | **Checkers of answers** from other programs, with one worked case | The shortest theorems, and slowness matters least | Tried and proved for resolution proofs. The [backlog entry on protocols](https://github.com/d2b4/feijoa/issues/464) keeps its label and does not start because of this |
+| 5 | **A queue, with clients written as machines** | It carries state, which every service needs. No module in the sample waits for it | Tried and proved |
+| 6 | **Message formats** | Proof adds much, because someone else chooses the input. They want maps and numbers first | Drafted |
+| 7 | **Sorting** | Tests already check a sort well | Drafted |
 
-Trees that authors define stop 4 modules in both sortings, three of them syntax such as JSON. They can be [built from lists](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/user-defined-types.md) now. Packaging that as an entry is worth doing when the first user needs it.
+Trees that authors define stop 4 modules in both sortings, three of them syntax such as JSON. They can be built from lists now. Packaging that as an entry is worth doing when the first user needs it.
 
 **A small service comes before entry 4:** one program that decodes a request and updates a map and a queue, each taken as an argument. It tests whether statements with several interfaces can be read and extracted, before more of them exist.
 
@@ -148,27 +148,27 @@ Each entry is its own pull request. Whoever takes the next one may change the or
 | Agda's standard library | Not in the parts we read, which have look-up lemmas and no such law | |
 | [Angiuli et al.](../bibliography.md#angiuli-cavallo-mörtberg-and-zeuner-2021), in Cubical Agda | Yes, after a quotient. Two implementations of multisets become equal types, and theorems move between them | Every operation has to respect the quotient |
 
-**`Dict` answers no, like Rocq and Lean's plain maps.** A law like `map_eq` would shut out the map made of lists, where the order of insertion shows. A quotient would restore it, but the extractor [refuses the programs that we tried over one](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/queue-trial.md). `Table` does not ask for it either, and `TablePath` offers it where the implementation has one form for each table. A client that needs equal maps takes that stronger interface.
+**`Dict` answers no, like Rocq and Lean's plain maps.** A law like `map_eq` would shut out the map made of lists, where the order of insertion shows. A quotient would restore it, but the extractor refuses the programs that we tried over one. `Table` does not ask for it either, and `TablePath` offers it where the implementation has one form for each table. A client that needs equal maps takes that stronger interface.
 
 std++ is the nearest in form: an interface of operations and laws as a value, in a type theory, with its facts proved once. We follow it there and not on `map_eq`.
 
 **We adopt the Isabelle design:** an abstract type with a function to a model, one law for each operation, generic algorithms, and clients that see only the laws. We change four things.
 
-- **Well-formedness goes into the type.** Isabelle's laws carry a side condition that the structure is well formed. In Feijoa it can be an equation inside the type, which extraction erases. The [first drafts](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/first-drafts.md) do this for a sorted map.
+- **Well-formedness goes into the type.** Isabelle's laws carry a side condition that the structure is well formed. In Feijoa it can be an equation inside the type, which extraction erases. The first drafts do this for a sorted map.
 - **The interface is an ordinary argument.** Isabelle uses locales and code-generator settings. Feijoa's [structures](../guide.md) already are values, and [ADR-18](../decisions.md#adr-18-no-ml-style-modules-or-functors-for-now) decided against modules for that reason.
 - **One structure holds all the operations.** Isabelle gives each operation its own locale, so an implementation may leave some out. We start with one structure because it is one argument, and split it when an implementation needs that.
 - **The model is kept as a runnable implementation,** which is what Cedar gains from its Lean model.
 
 **Rattle is the closest system.** Its proofs reach the executable, and Feijoa's stop at an intermediate program. It covers much that Feijoa's library could: hash maps, ordered maps, queues, files and threads, with contracts proved in Cartesian cubical type theory. Feijoa should not repeat its low-level parts or compete with its speed. Two things differ. A Rattle contract "cannot yet call Rattle functions directly", so a function that a specification needs is written a second time and proved equal, while a Feijoa function is its own specification. And the solvers in its library follow the same pattern as entry 4 in the order: an unproved search, and a proved test of what it found.
 
-**What we did not find** is a comparison of the ways to state an interface that measures later cost. The [survey](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/library-topics.md#how-good-libraries-of-this-kind-are-built) says where we looked.
+**What we did not find** is a comparison of the ways to state an interface that measures later cost. The survey says where we looked, and is not public.
 
 ## Alternatives
 
 - **Do nothing, and add programs as they come.** This is what the drafts did, and each chose its own form of statement. It costs nothing now, and every user pays for it later.
 - **One concrete type for each structure, with lemmas, as Lean's library does.** This is simpler to write and to read. A client that names the sorted-list map must be proved again when a tree replaces it. It is the better choice where only one implementation is ever expected, such as the operations on numbers, and we use it there.
 - **ML-style modules,** as Rocq's `FMap` uses. [ADR-18](../decisions.md#adr-18-no-ml-style-modules-or-functors-for-now) names three findings that would reopen modules. The trial met none of them: tables for one bit, pairs and bytes are values, so nothing is copied or checked twice in source. Clients that take the interface as an argument cannot see the representation. The structure lives in `U 1`, and that got in the way nowhere.
-- **Write clients against the model and move them to the fast version by transport.** The [queue trial](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/queue-trial.md) tried this. Fast structures are rarely equivalent to their models, and the extractor refuses many programs that transport.
+- **Write clients against the model and move them to the fast version by transport.** The queue trial tried this. Fast structures are rarely equivalent to their models, and the extractor refuses many programs that transport.
 - **A refinement tool,** which turns a program over sets into one over trees together with a proof that they agree, as Isabelle's [Autoref](../bibliography.md#lammich-2013) does. It saves most for large algorithms. The library has none yet, and the interface above does not get in its way.
 - **Start with sorting or balanced trees,** as most collections of verified programs do. Testing already checks sorting well. A tree is worth a trial as an implementation of maps in order, and needs the interface first.
 - **Follow the literature's favourite programs,** or the largest subjects in the Archive of Formal Proofs. Both show what authors liked to verify, and the archive's most used entries are plain ones such as list indexing, printing, matrices and collections.
@@ -178,16 +178,27 @@ std++ is the nearest in form: an interface of operations and laws as a value, in
 
 - **More arguments.** Each client carries its interface, and laws name the implementation's type by a field. The trial's largest client uses two interfaces and has 33 lines with its proof. Nobody has tried more than two here. EiffelBase2's authors could verify 84% of over 200 client methods, and the failures were in classes that use up to seven structures at once.
 - **Longer extraction.** Extraction writes out a copy of the implementation at each use. The survey's program with a map of 256 lists takes 5 to 9 seconds to extract. With 16 lists it takes under a second, so 16 is the better default.
-- **An entry costs more to write than one implementation.** The plain implementation is about five lines for the table and for the map. The client written by another agent earned its cost: it exposed [faults that we had missed](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/library-topics.md#what-the-trials-got-wrong-first).
+- **An entry costs more to write than one implementation.** The plain implementation is about five lines for the table and for the map. The client written by another agent earned its cost: it exposed faults that we had missed.
 - **Changing a law breaks every implementation.** Adding the two missing laws for `eq` meant editing four implementations.
 - **An implementation must supply every operation.** One that cannot delete is no `Dict`. If such cases come up, split the interface as `TablePath` does.
-- **Timing tests can be flaky.** They should compare growth between sizes and allow a wide margin. They belong with the examples, outside the checks that every pull request waits for.
+- **Timing tests can be flaky.** They should compare growth between sizes and allow a wide margin. The one for maps is in `tests/extraction.sh`, with a limit of about a hundred times what it needs.
+
+## What the first entry changed
+
+Finite maps are the first entry that was built ([`M12.10`](../experiments/m12-10-finite-maps.md)). It keeps the form of an entry and the rules for laws, and changes the interfaces above:
+
+- **One interface, `FiniteMap`, takes the place of `Table` and `Dict`.** One operation `alter` stands for every change at one key, and the operations to write and delete are derived from it.
+- **It lists its entries,** with laws that the list is complete and has no key twice. A total over them is proved not to depend on the implementation.
+- **The test for equal keys is a structure of its own, `KeyEq`,** so tests for pairs and lists are built from those for their parts.
+- **The fast implementation is a tree over the digits of a hash.** Its code grows by the same amount with each level, where the code for a table doubled with each bit of the key. So the limits below on large keys and on lists of keys are gone for maps. Keys with the same hash still share one place.
+
+Start the next entry from `lib/Programs/FiniteMap.fj` and not from the trial shown here.
 
 ## What is open
 
 - **Does the order hold?** If authors of three real programs name other obstacles, follow them. A second reader who sorts the 43 modules differently would also change it.
 - **Does a program with several interfaces stay readable?** The first service that uses a queue, a map and a format together will show it. If its statements cannot be read, try instance arguments ([ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower)) before modules.
-- **Can a tree be fast?** An [earlier study](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/feijoa_foundations/programs/user-defined-types.md) held balanced trees back because extracted recursion could not stop early. Recursion over a number now [can](https://github.com/d2b4/feijoa/issues/568). Feijoa still has no tree type whose subtrees can be reached in one step, and nobody has timed a tree since. Entry 3 starts with that trial, and its result bears on the vision's question about inductive types.
+- **Can a tree be fast?** An earlier study held balanced trees back because extracted recursion could not stop early. Recursion over a number now [can](https://github.com/d2b4/feijoa/issues/568). Feijoa still has no tree type whose subtrees can be reached in one step, and nobody has timed a tree since. Entry 3 starts with that trial, and its result bears on the vision's question about inductive types.
 - **Should maps be built in?** An array or a map in the extractor would be faster and would add to what has to be proved. Take it up when a real program is too slow with the map above, which gives the baseline.
-- **Should extraction name types and share `let`?** Both would remove limits reported here, and change no promise. [Danblick's issue 127](https://github.com/d2b4/danblick/issues/127) measures the first, and [issue 593](https://github.com/d2b4/feijoa/issues/593) covers the second.
+- **Should extraction name types and share `let`?** Both would remove limits reported here, and change no promise. [Issue 593](https://github.com/d2b4/feijoa/issues/593) covers the second.
 - **What would undo the design:** an entry whose client needs to know the implementation. Then its interface is wrong, or this way of writing interfaces is.

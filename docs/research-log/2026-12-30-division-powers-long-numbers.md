@@ -25,6 +25,6 @@
 
 - **Compared with Python:** `3 ** 1000000` takes 0.05 s there. The factorial of 50,000 by a loop takes 0.5 s, without printing. Digits of √2 found one at a time, by comparing squares as the extracted program does, take 0.03 s for 1,000 and 0.56 s for 3,000, where the extracted program takes 0.21 s.
 - **What stays:** a parity computed by `negb` takes 0.3 s for 10⁸, a step for each unit. Lists take about 120 bytes for each element while they are built and reversed.
-- **Not covered:** the checker. It checks `nat_div 100000 7 = 14285` in 31 s, and only with `--fuel` raised, because the kernel runs the same recursion one step at a time.
+- **Not covered:** the checker, which runs the same recursion one step at a time. See [the next entry](2026-12-30-checker-arithmetic.md).
 - **Run time:** measured once each on a 4-core cloud worker, "before" on `main` at `1322fb8`.
 - **Replay:** the entries of [BigNumbers.fj](../../examples/surface/BigNumbers.fj), compiled as [testing.md §3](../testing.md#3-standalone-compilation--native-verification-recipe) says. `tests/extraction.sh` runs them.

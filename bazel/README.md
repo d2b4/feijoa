@@ -64,13 +64,13 @@ FEIJOA_CACHE=worker bash scripts/bazel.sh test --remote_download_outputs=minimal
 
 `verify.yml`, the check before a merge, must use `read`. A step's result is taken on trust, so what a worker wrote may guide another worker but may not decide a merge. AWS enforces the same limits.
 
-A session whose network proxy cannot sign S3 requests, such as an Antigravity one, also needs `DANBLICK_STORAGE_API_URL`, the address of Danblick's [worker storage API](https://github.com/d2b4/danblick/blob/main/y2026/m12/d27/worker_storage_api/README.md). The relay sends it `DANBLICK_STORAGE_API_TOKEN`, a placeholder that the session's proxy replaces with the real token. The relay then asks that API for S3 links, for many files at a time. Through it a worker can add files to the workers' area but not replace them.
+A session whose network proxy cannot sign S3 requests, such as an Antigravity one, also needs the address of the owner's storage API, which is not public, in a variable whose name ends in `STORAGE_API_URL`. The relay sends it the value of the variable with the same name but `TOKEN` for `URL`, a placeholder that the session's proxy replaces with the real token. The relay then asks that API for S3 links, for many files at a time. Through it a worker can add files to the workers' area but not replace them.
 
 Without `--remote_download_outputs=minimal`, `bazel test //...` downloads every output, about 1.8 GB before compression.
 
 With any of the three modes set, the command also gets `--jobs` of at least 16, because each download takes one of Bazel's jobs. With the storage API it is at least 64, so that more files share a request. So Bazel reports 16 or 64 jobs on a 2-core machine. A `--jobs` of your own after the command word wins.
 
-The [design](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) in `danblick` has the reasons, the measurements and the AWS setup.
+The code of the AWS setup is not public. [The specification](../docs/design/specification.md#what-a-passing-merge-check-rests-on) says what the cache has to guarantee.
 
 ## Build performance
 
@@ -117,6 +117,6 @@ A module that imports `Surface.Demo` must allow the axiom too, and an entry that
 ## What is missing
 
 - The `.fj` files outside `lib/` and `examples/`.
-- A target for `feijoa-audit --replay`: `bazel test //:env_audit_test --test_arg=--replay` runs it, but the replay fails now ([danblick #47](https://github.com/d2b4/danblick/issues/47)).
+- A target for `feijoa-audit --replay`: `bazel test //:env_audit_test --test_arg=--replay` runs it, but the replay fails now ([#607](https://github.com/d2b4/feijoa/issues/607)).
 - Lean plugins, precompiled modules and dependencies on Lake packages. Feijoa uses none.
 - A test on macOS or on ARM. The hashes and platforms are there, and nothing has run on them.
