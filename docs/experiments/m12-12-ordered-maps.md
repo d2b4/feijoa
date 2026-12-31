@@ -10,7 +10,7 @@ The library has its second data structure for certified programs: a map that kee
 
 - **What was added:** an interface with laws, a sorted list and a B-tree as implementations, and orders for common keys, in [`lib/Programs/`](../../lib/Programs/OrderedMap.fj). Two client programs and five wrong maps are in [`examples/ordered_maps/`](../../examples/ordered_maps/README.md).
 - **What it makes possible:** programs that ask for the nearest entry to a key, the first or the last entry, or all entries between two keys. Examples are bookings that must not overlap, rankings, and events in the order of their times.
-- **How fast it is:** writing and finding 100,000 entries takes 0.13 s, and 1,000,000 take 4.1 s and 59 MB. The same program over Lean's `Std.TreeMap` takes 0.04 s, and 0.45 s and 54 MB. So the factor is 3 at 100,000 entries and 9 at a million, where the time goes into [reading memory](#where-the-factor-comes-from).
+- **How fast it is:** writing and finding 100,000 entries takes 0.13 s, and 1,000,000 take 4.1 s and 59 MB. The same program over Lean's `Std.TreeMap` takes 0.04 s, and 0.45 s and 54 MB. So the factor is 3 at 100,000 entries and 9 at a million (8 on a reviewer's machine), where the time goes into [reading memory](#where-the-factor-comes-from).
 - **Size:** 2,965 lines and 419 declarations in nine modules, without blank and comment lines. The clients, the wrong maps and the programs for timing are 392 lines more. Each module checks in under a second once its imports are checked.
 - **What it assumes:** nothing. No declaration has an axiom.
 - **What is not proved:** the running time. The number of comparisons of keys is bounded for a look-up and a change, by [counts written beside the program](#what-is-proved-about-the-cost).
