@@ -103,23 +103,6 @@ def tickOf {A : IRTy} (n : Nat) (e : FjExpr Γ (.pair .nat A)) : FjExpr Γ (.pai
 def bndOf {A B : IRTy} (e : FjExpr Γ (.pair .nat A)) (k : FjExpr (A :: Γ) (.pair .nat B)) : FjExpr Γ (.pair .nat B) :=
   app2 (.lib (.bnd A B)) e (.lam k)
 
-/-- The number that `e` is written as. -/
-def lit? {A : IRTy} : FjExpr Γ A → Option Nat
-  | .nLit n => some n
-  | _ => none
-
-/-- The steps of a finished run, and its value. -/
-def finished? {A B : IRTy} : FjExpr Γ (.pair A B) → Option (Nat × FjExpr Γ B)
-  | .pair n v => n.lit?.map (·, v)
-  | _ => none
-
-/-- `k` with the value of the finished run `e`, for a value with functions in it. A call of `bnd` would leave out
-    the type of the value, and the elaborator would write types into the functions that are not in `core`. -/
-def useValue {A B : IRTy} (e : FjExpr Γ (.pair .nat A)) (k : FjExpr (A :: Γ) (.pair .nat B)) : FjExpr Γ (.pair .nat B) :=
-  match e.finished? with
-  | some (n, v) => tickOf n (.app (.lam k) v)
-  | none => bndOf e k
-
 end FjExpr
 
 open FjExpr in

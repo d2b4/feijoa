@@ -262,18 +262,6 @@ def StepExpr.renRun {Δ Γ : List IRTy} {A : IRTy} (r : Ren Δ Γ) : StepExpr .r
   | .ret k v => .ret k (.ren r v)
   | e => .ren r e
 
-/-- Whether a value of this type can have functions in it. -/
-def IRTy.hasFun : IRTy → Bool
-  | .unit | .bool | .nat => false
-  | .pair A B | .sum A B => A.hasFun || B.hasFun
-  | .list A => A.hasFun
-  | .arr _ _ => true
-
-/-- Whether a run has only returned a value. -/
-def StepExpr.isRet {m : StepMode} {Γ : List IRTy} {A : IRTy} : StepExpr m Γ A → Bool
-  | .ret _ _ => true
-  | _ => false
-
 /-- `ren` for a value, done at once for a variable. -/
 def StepExpr.renValue {Δ Γ : List IRTy} {A : IRTy} (r : Ren Δ Γ) : StepExpr .value Γ A → StepExpr .value Δ A
   | .var m => .var (r.get m)

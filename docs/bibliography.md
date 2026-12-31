@@ -498,6 +498,12 @@ Yannick Forster, Matthieu Sozeau and Nicolas Tabareau. *Verified Extraction from
 
 An extraction pipeline from Coq (now Rocq) to OCaml, implemented and verified in Coq and built on MetaCoq (now MetaRocq); a point of comparison for Feijoa's verified extraction to `CoreIR` ([ADR-11](decisions.md#adr-11-extraction-via-static-cubical-residualization-coreir-and-self-certifying-lean-emission)).
 
+### Carneiro 2019, The Type Theory of Lean
+
+Mario Carneiro. *The Type Theory of Lean.* Master's thesis, Carnegie Mellon University, April 2019. [PDF of release 1.0](https://github.com/digama0/lean-type-theory/releases/download/v1.0/main.pdf)
+
+Writes out the type theory of Lean 3 with its axioms (quotients, propositional extensionality, choice), builds a model of it in sets, and concludes that Lean is consistent if ZFC with `n` inaccessible cardinals is, for every `n` (Corollary 6.8). The grounds that [ADR-05](decisions.md#adr-05-lean-axiom-policy) gives for `Classical.choice` beside the other two axioms. [Lean4Lean](#lean4lean) says that nested inductive types and eta for structures, new in Lean 4, keep the proof from applying directly. Read: the abstract, §1.2, the list of contents, and Corollary 6.8 with its proof. Stored copy: `sha256:cd631ba59850370692a13151b7c9f58d40f094ecbefb72cd1c7950486afea4ec`.
+
 ### Lean4Lean
 
 Mario Carneiro. *Lean4Lean: Verifying a Typechecker for Lean, in Lean.* TYPES 2025, LIPIcs 384, pp. 2:1–2:23, 2026. [doi:10.4230/LIPIcs.TYPES.2025.2](https://doi.org/10.4230/LIPIcs.TYPES.2025.2) · [arXiv:2403.14064](https://arxiv.org/abs/2403.14064) (full version) · [GitHub](https://github.com/digama0/lean4lean)

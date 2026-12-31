@@ -229,7 +229,7 @@ Modules: `Feijoa.Extract.Counting`, `Feijoa.CLI.Extract.CountedDefs`
 | --- | --- | --- | --- | --- |
 | Right | Proved | `CLI.countedByFromFiles_sound`, `Extract.ExtractedProg.stepFun_sound`, `Extract.ExtractedProg.stepTerm_eval` | `tests/counted.py` | – |
 | Accepts | Tested | – | `tests/counted.py` | Nothing says that the module that Feijoa writes elaborates to what it checks, since that is about the elaborator. A run over the library and the examples [found two ways](../research-log/2026-12-31-counting-functions.md) in which it did not ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Partly | `Extract.IRExpr.flat_steps_le`, `Extract.ExtractedProg.stepTerm_steps_le`, `Extract.ExtractedProg.checkSteps_work`, `Extract.ExtractedProg.showSteps_steps_le` | `tests/counted.py` | Writing the module is bounded. So is what the check does before it compares two core terms and asks the kernel about the functions of `lib/` that it uses. These two are not ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Extract.IRExpr.flat_steps_le`, `Extract.ExtractedProg.stepTerm_steps_le`, `Extract.ExtractedProg.checkSteps_work`, `Extract.ExtractedProg.showSteps_steps_le` | `tests/counted.py` | Writing the module is bounded. So is what the check does before it compares two core terms and asks the kernel about the functions of `lib/` that it uses. These two are not, and neither is elaborating the module, which [takes the most time](program-cost.md#the-cost-of-counting) ([#669](https://github.com/d2b4/feijoa/issues/669)). It was cubic in a chain of calls while the module left types out ([#603](https://github.com/d2b4/feijoa/issues/603)) |
 
 ### Reports and messages
 

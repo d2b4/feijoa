@@ -63,6 +63,16 @@ def StepLib.libName {A : IRTy} : StepLib A → List String × String
   | .stopTwice _ => (["Programs", "Steps"], "stop_twice")
   | .stopFold _ => (["Programs", "Steps"], "stop_fold")
 
+/-- The text of a call's first word. A function that works for every type gets its types here: when they are left
+    out, the elaborator looks for them again in each part of a long chain of calls (#603). -/
+def StepLib.show {A : IRTy} : StepLib A → List Piece → List Piece
+  | .tick A, k => "@tick " :: A.show k
+  | .bnd A B, k => "@bnd " :: A.show (" " :: B.show k)
+  | .resume A, k => "@resume " :: A.show k
+  | .stopTwice A, k => "@stop_twice " :: A.show k
+  | .stopFold A, k => "@stop_fold " :: A.show k
+  | l, k => .text l.libName.2 :: k
+
 /-- The text that `f` writes, in parentheses if `atom` is true. -/
 def parens (atom : Bool) (f : List Piece → List Piece) (k : List Piece) : List Piece :=
   if atom then "(" :: f (")" :: k) else f k
@@ -77,7 +87,7 @@ def withType (typed : Bool) (B : IRTy) (f : Bool → List Piece → List Piece) 
 def FjExpr.show (n indent : Nat) (atom : Bool) : {Γ : List IRTy} → {A : IRTy} →
     FjExpr Γ A → List Piece → List Piece
   | _, _, .var m, k => .var (n - 1 - m.idx) :: k
-  | _, _, .lib l, k => .text l.libName.2 :: k
+  | _, _, .lib l, k => parens atom l.show k
   | _, _, .named i _, k => .name i :: k
   | _, _, .unitLit, k => "tt" :: k
   | _, _, .bLit b, k => .text (if b then "true" else "false") :: k

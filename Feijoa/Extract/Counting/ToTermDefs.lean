@@ -150,10 +150,7 @@ def StepExpr.term : {m : StepMode} → {Γ : List IRTy} → {A : IRTy} → StepE
   | _, _, _, .ret n v => fun r i => let a := v.term r i; (.pair (.nLit n) a.1, a.2)
   | _, _, _, .ofPair p => fun r i => p.term r i
   | _, _, _, .tick n e => fun r i => let a := e.term r i; (tickOf n a.1, a.2)
-  | _, _, _, .bnd (A := A) e k => fun r i =>
-      -- The definitions get their numbers in the order in which `FjExpr.needs` finds them.
-      if e.isRet && A.hasFun then let b := k.term r.lift i; let a := e.term r b.2; (useValue a.1 b.1, a.2)
-      else let a := e.term r i; let b := k.term r.lift a.2; (bndOf a.1 b.1, b.2)
+  | _, _, _, .bnd e k => fun r i => let a := e.term r i; let b := k.term r.lift a.2; (bndOf a.1 b.1, b.2)
   | _, _, _, .ren q e => fun r i => e.term (fun m => r (q.get m)) i
   | _, _, _, .app f u => fun r i => let a := f.term r i; let b := u.term r a.2; (.app a.1 b.1, b.2)
   | _, _, _, .ite c t e => fun r i =>

@@ -12,7 +12,7 @@ the same bound, and joining them takes time in proportion to the number of chara
 
 namespace Feijoa.Extract
 
-count_steps IRTy.show IRTy.showTop parens withType NatOp.libName StepLib.libName FjExpr.show FjExpr.showDef showDefs
+count_steps IRTy.show IRTy.showTop parens withType NatOp.libName StepLib.libName StepLib.show FjExpr.show FjExpr.showDef showDefs
 
 theorem IRTy.show_steps_le (A : IRTy) : ∀ k, show.steps A k ≤ A.nodes := by
   induction A with
@@ -25,6 +25,14 @@ theorem IRTy.showTop_steps_le (A : IRTy) (k : List Piece) : showTop.steps A k �
   cases A with
   | unit | bool | nat => exact Nat.le_refl _
   | _ => unfold_steps; simp only [nodes]; use_bounds [IRTy.show_steps_le]; omega
+
+theorem StepLib.show_steps_le {A : IRTy} (l : StepLib A) (k : List Piece) : show.steps l k ≤ 2 * l.types + 3 := by
+  cases l with
+  | op o => cases o <;> exact Nat.le_refl _
+  | divMod | powRun => exact Nat.le_succ _
+  | tick A | resume A | stopTwice A | stopFold A =>
+      unfold_steps; simp only [types]; use_bounds [IRTy.show_steps_le]; omega
+  | bnd A B => unfold_steps; simp only [types]; use_bounds [IRTy.show_steps_le]; omega
 
 theorem parens_steps_le {atom : Bool} {f : List Piece → List Piece} {f_steps : List Piece → Nat} {n : Nat}
     (h : ∀ k, f_steps k ≤ n) (k : List Piece) : parens.steps atom f f_steps k ≤ n + 1 := by
@@ -42,7 +50,8 @@ theorem withType_steps_le' {Γ : List IRTy} {A : IRTy} (e : FjExpr Γ A) {f : Bo
 /-- `total` without the definitions that `e` names. -/
 def FjExpr.own : {Γ : List IRTy} → {A : IRTy} → FjExpr Γ A → Nat
   | _, _, .var m => m.idx + 1
-  | _, _, .named _ _ | _, _, .lib _ => 1
+  | _, _, .named _ _ => 1
+  | _, _, .lib l => l.types + 1
   | _, _, .unitLit | _, _, .bLit _ | _, _, .nLit _ => 1
   | _, .list A, .nil => A.nodes + 2
   | _, _, .succ e => e.own + 1
@@ -73,8 +82,7 @@ theorem FjExpr.show_steps_le {Γ : List IRTy} {A : IRTy} (e : FjExpr Γ A) : ∀
   | var m => intro n i a k; have := m.idx_steps; unfold_steps; simp only [own]; omega
   | lib l =>
       intro n i a k; unfold_steps; simp only [own]
-      have : StepLib.libName.steps l ≤ 2 := by cases l with | op o => cases o <;> exact Nat.le_refl _ | _ => exact Nat.le_succ _
-      omega
+      refine Nat.le_trans (Nat.succ_le_succ (parens_steps_le l.show_steps_le k)) ?_; omega
   | named j e => intro n i a k; unfold_steps; simp only [own]; omega
   | unitLit | nLit => intro n i a k; unfold_steps; simp only [own]; omega
   | bLit b => intro n i a k; unfold_steps; simp only [own]; omega

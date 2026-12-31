@@ -16,9 +16,8 @@ largest type. There is one lemma for each constructor, so that Lean checks each 
 
 namespace Feijoa.Extract
 
-count_steps StepExpr.isRet IRTy.hasFun IRMem.idx FjExpr.reads Keep.of Keep.find PartRen.lift FjExpr.restrict arrows FjExpr.lams Keep.apps
+count_steps IRMem.idx FjExpr.reads Keep.of Keep.find PartRen.lift FjExpr.restrict arrows FjExpr.lams Keep.apps
   FjExpr.define IRTy.withSteps StepMode.ty StepRen.there StepRen.lift FjExpr.app2 FjExpr.natOp FjExpr.tickOf FjExpr.bndOf
-  FjExpr.lit? FjExpr.finished? FjExpr.useValue
   StepExpr.term stepFunTy StepFun.term
 
 theorem cond_le {b : Bool} {x y n : Nat} (hx : x ≤ n) (hy : y ≤ n) : (bif b then x else y) ≤ n := by
@@ -397,45 +396,11 @@ theorem FjExpr.app2_steps_le {Γ : List IRTy} {A B C : IRTy} (f : FjExpr Γ (.ar
 
 theorem FjExpr.natOp_steps_le {Γ : List IRTy} (o : NatOp) (a b : FjExpr Γ .nat) : natOp.steps o a b ≤ 2 := Nat.le_refl _
 
-theorem IRTy.hasFun_steps_le (A : IRTy) : hasFun.steps A ≤ A.nodes := by
-  induction A with
-  | unit | bool | nat | arr => unfold_steps; simp only [nodes]; omega
-  | pair A B iha ihb | sum A B iha ihb =>
-      unfold_steps; simp only [nodes]
-      exact Nat.succ_le_succ (Nat.add_le_add iha (cond_le (Nat.zero_le _) ihb))
-  | list A ih => exact Nat.succ_le_succ ih
-
-theorem FjExpr.finished_steps_le {Γ : List IRTy} {A B : IRTy} (e : FjExpr Γ (.pair A B)) : finished?.steps e ≤ 3 := by
-  cases e with
-  | pair a b => cases a <;> exact Nat.le_refl _
-  | _ => exact Nat.succ_le_succ (Nat.zero_le _)
-
 theorem FjExpr.tickOf_steps_le {Γ : List IRTy} {A : IRTy} (n : Nat) (e : FjExpr Γ (.pair .nat A)) :
     tickOf.steps n e ≤ 2 := Nat.le_refl _
 
 theorem FjExpr.bndOf_steps_le {Γ : List IRTy} {A B : IRTy} (e : FjExpr Γ (.pair .nat A))
     (k : FjExpr (A :: Γ) (.pair .nat B)) : bndOf.steps e k ≤ 2 := Nat.le_refl _
-
-theorem FjExpr.useValue_steps_le {Γ : List IRTy} {A B : IRTy} (e : FjExpr Γ (.pair .nat A))
-    (k : FjExpr (A :: Γ) (.pair .nat B)) : useValue.steps e k ≤ 6 := by
-  unfold useValue.steps; have := e.finished_steps_le
-  split
-  · next n v _ => have := tickOf_steps_le n (.app (.lam k) v); omega
-  · have := bndOf_steps_le e k; omega
-
-theorem FjExpr.size_of_finished {Γ : List IRTy} {A : IRTy} {e : FjExpr Γ (.pair .nat A)} {n : Nat} {v : FjExpr Γ A}
-    (h : e.finished? = some (n, v)) : e.size = v.size + 2 ∧ e.total = v.total + 2 := by
-  rw [eq_of_finished h]; simp only [size, total]; exact ⟨by omega, by omega⟩
-
-theorem FjExpr.useValue_size {Γ : List IRTy} {A B : IRTy} (e : FjExpr Γ (.pair .nat A))
-    (k : FjExpr (A :: Γ) (.pair .nat B)) : (useValue e k).size ≤ e.size + k.size + 5 ∧
-      (useValue e k).total ≤ e.total + k.total + 2 * A.nodes + 2 * B.nodes + 10 := by
-  unfold useValue; split
-  · next h =>
-      have ⟨h1, h2⟩ := size_of_finished h; have h3 := (FjExpr.lam k).typed_le
-      simp only [tickOf, app2, size, total, typed_app, typed_lib, StepLib.types, IRTy.nodes] at *
-      exact ⟨by omega, by omega⟩
-  · simp only [bndOf, app2, size, total, typed_app, typed_lib, StepLib.types]; exact ⟨by omega, by omega⟩
 
 /-- `r` leads to a place among at most `w` variables, and finds it in at most `w * T` steps. -/
 structure StepRen.Within {Δ Γ : List IRTy} (r : StepRen Δ Γ)
@@ -799,36 +764,18 @@ theorem bnd (_hT : 8 ≤ T) (hQ : 20 * (G * T) + 20 * (G * G) + 40 * G + 40 * T 
   have wB := B.withSteps_nodes_le
   have na := a.nodes_le_widest; have nb := b.nodes_le_widest
   open_types at hG hw na nb
-  have isRet : StepExpr.isRet.steps a ≤ 1 := by cases a <;> exact Nat.le_refl _
-  have hasFun := A.hasFun_steps_le
-  have cond := cond_le (b := a.isRet) hasFun (Nat.zero_le _)
-  cases ret : a.isRet && A.hasFun
-  case true =>
-    unfold_steps; simp only [term, ret, ite_true]
-    have h1 := hb _ _ _ i (h.lift (by omega)) (by omega) (by omega)
-    simp only [nodes, Nat.succ_mul, Nat.add_mul]
-    generalize b.term _ i = y at *
-    have h2 := ha _ _ _ y.2 h (by omega) (by omega)
-    generalize a.term r y.2 = x at *
-    clear ha hb
-    have ⟨_, _⟩ := x.1.useValue_size y.1
-    open_typed at *
-    use_bounds [StepMode.ty_steps_le, IRTy.withSteps_steps_le, FjExpr.useValue_steps_le]
-    try open_types at *
-    omega
-  case false =>
-    unfold_steps; simp only [term, ret, Bool.false_eq_true, ite_false]
-    have h1 := ha _ _ _ i h (by omega) (by omega)
-    simp only [nodes, Nat.succ_mul, Nat.add_mul, FjExpr.bndOf, FjExpr.app2, FjExpr.size, FjExpr.total]
-    generalize a.term r i = x at *
-    have h2 := hb _ _ _ x.2 (h.lift (by omega)) (by omega) (by omega)
-    generalize b.term _ x.2 = y at *
-    clear ha hb
-    have tx := x.1.typed_le; have ty := y.1.typed_le
-    open_typed at tx ty ⊢
-    use_bounds [StepMode.ty_steps_le, IRTy.withSteps_steps_le, FjExpr.app2_steps_le, FjExpr.bndOf_steps_le]
-    try open_types at *
-    omega
+  unfold_steps; simp only [term]
+  have h1 := ha _ _ _ i h (by omega) (by omega)
+  simp only [nodes, Nat.succ_mul, Nat.add_mul, FjExpr.bndOf, FjExpr.app2, FjExpr.size, FjExpr.total]
+  generalize a.term r i = x at *
+  have h2 := hb _ _ _ x.2 (h.lift (by omega)) (by omega) (by omega)
+  generalize b.term _ x.2 = y at *
+  clear ha hb
+  have tx := x.1.typed_le; have ty := y.1.typed_le
+  open_typed at tx ty ⊢
+  use_bounds [StepMode.ty_steps_le, IRTy.withSteps_steps_le, FjExpr.app2_steps_le, FjExpr.bndOf_steps_le]
+  try open_types at *
+  omega
 
 theorem ite (hT : 8 ≤ T) (hQ : 20 * (G * T) + 20 * (G * G) + 40 * G + 40 * T + 80 ≤ Q)
     {A : IRTy} {a : StepExpr .value Γ .bool} {b c : StepExpr .run Γ A}

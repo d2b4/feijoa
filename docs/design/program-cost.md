@@ -127,9 +127,17 @@ The commands themselves have to be fast on large programs, and [ADR-40](../decis
 | Collecting the definitions and the library functions that they call | Removing duplicates from a list | A sort, or a comparison with each one kept | `16000 * M^3` for each library function that occurs, once for each type that it is used at (`checkSteps_work`) |
 | Printing them | A walk over a tree | Linear | `4000 * M^3` pieces of text for all of it (`showSteps_steps_le`) |
 
-Not bounded yet is the comparison of the core terms itself, and what the kernel does with the functions of `Programs.Steps`, which do not grow with the program ([#669](https://github.com/d2b4/feijoa/issues/669)).
+Three parts of `--counted-by` have no bound yet: elaborating and checking the generated module, comparing its core terms, and what the kernel does with the functions of `Programs.Steps`, which do not grow with the program ([#669](https://github.com/d2b4/feijoa/issues/669)). The first takes the most time. These are the seconds for the whole command, for a chain of calls `add (nat_mod a 7) (…)` inside one another:
 
-The constants are generous, and a program with many loops inside one another is needed to reach the power. In a chain of calls the text grows in proportion to the program: 9,539 characters for 200 calls and 18,940 for 400. While they were written, the proofs found three faults in our drafts that no test had shown: a power inside a power was written twice at each level, making the program was cubic, and the variables in scope were counted again at every part.
+| Calls | Size of the module | With every type written out | With the types of `bnd` and `tick` left out |
+| --- | --- | --- | --- |
+| 200 | 294 kB | 0.6 | 6.5 |
+| 400 | 592 kB | 1.5 | 46 |
+| 800, with `--fuel 100000` | 1,189 kB | 4.0 | more than 120 |
+
+The elaborator looks for a type that is left out among all variables in scope, which makes a long chain cubic ([#603](https://github.com/d2b4/feijoa/issues/603)). So the generated module leaves none out. What remains still grows a little faster than the module.
+
+The constants are generous, and a program with many loops inside one another is needed to reach the power. In a chain of calls the text grows in proportion to the program: 11,068 characters for 200 calls `dbl (…)` inside one another and 22,268 for 400, with `def dbl (x : Nat) : Nat := add x x`. While they were written, the proofs found three faults in our drafts that no test had shown: a power inside a power was written twice at each level, making the program was cubic, and the variables in scope were counted again at every part.
 
 ## How each program shows what is proved
 
@@ -224,7 +232,7 @@ The trial found three defects in extraction, #591, #592 and #593. All are repair
 ## What is open
 
 - **Will proofs stay easy for larger programs?** The largest one with a bound has 19 lines of program. Each loop is a definition now, but the counting module of a program with a B-tree has about 8,000 lines, and nobody has proved a bound on one. If finding the pieces takes longer than proving the bound, generate from the source and prove that extraction keeps its cost.
-- **Checking a very long counting module.** Of the programs that we tried in the library and the examples, the elaborator takes every module. It runs out of fuel on that of a chain of 400 nested calls that we made up.
+- **Checking a very long counting module.** Of the programs that we tried in the library and the examples, the elaborator takes every module. With the usual fuel it stops at that of 800 calls `add (nat_mod a 7) (…)` inside one another, which we made up. `--fuel 100000` is enough for it.
 - **How often will a change to the extractor break proofs?** The first change after the trial did (#586, #592). It added three kinds of fold and three operations, so the Lean files of the trial, which name each kind, do not compile any more, and the trial [reruns only on the commit before it](../experiments/program-cost/run.py). The proofs about the three programs were not tried again. If most changes do, bounds should be stated up to a constant factor that the author does not choose.
 - **Memory that is live at once, and the depth of the stack.** Neither is covered. The count could return the stack depth as well as the steps, in the same way.
 - **Bounds that depend on more than size,** such as the number of repeated items, are possible and untried. So are lower bounds.

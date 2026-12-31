@@ -145,21 +145,6 @@ theorem StepRen.Agree.ren {Δ Γ Θ : List IRTy} {r : StepRen Δ Γ} {ρ : EnvS 
     (h : StepRen.Agree r ρ ρ') (q : Ren Γ Θ) : StepRen.Agree (fun m => r (q.get m)) (q.env ρ) ρ' where
   get m := (h.get (q.get m)).trans (q.get_env m ρ)
 
-theorem FjExpr.eq_of_finished {Γ : List IRTy} {A : IRTy} {e : FjExpr Γ (.pair .nat A)} {n : Nat} {v : FjExpr Γ A}
-    (h : e.finished? = some (n, v)) : e = .pair (.nLit n) v := by
-  cases e with
-  | pair a b => cases a with
-    | nLit m => cases h; rfl
-    | _ => cases h
-  | _ => cases h
-
-theorem FjExpr.eval_useValue {Γ : List IRTy} {A B : IRTy} (e : FjExpr Γ (.pair .nat A))
-    (k : FjExpr (A :: Γ) (.pair .nat B)) (ρ : EnvIR Γ) : (useValue e k).eval ρ =
-      ((e.eval ρ).1 + (k.eval ((e.eval ρ).2, ρ)).1, (k.eval ((e.eval ρ).2, ρ)).2) := by
-  unfold useValue; split
-  · next h => rw [eq_of_finished h]; rfl
-  · rfl
-
 theorem StepExpr.term_eval : ∀ {m : StepMode} {Γ : List IRTy} {A : IRTy} (e : StepExpr m Γ A) {Δ : List IRTy}
     (r : StepRen Δ Γ) (i : Nat) {ρ : EnvS Γ} {ρ' : EnvIR Δ}, StepRen.Agree r ρ ρ' →
       (e.term r i).1.eval ρ' = e.eval ρ := by
@@ -179,11 +164,8 @@ theorem StepExpr.term_eval : ∀ {m : StepMode} {Γ : List IRTy} {A : IRTy} (e :
   | lam e ih => intro Δ r i ρ ρ' h; exact funext fun x => ih _ i (h.lift x)
   | bnd e k ihe ihk =>
       intro Δ r i ρ ρ' h
-      unfold term; split
-      · simp only [FjExpr.eval_useValue, eval, ihe r _ h]
-        rw [ihk _ _ (h.lift _)]
-      · simp only [FjExpr.eval, FjExpr.bndOf, FjExpr.app2, StepLib.eval, eval, ihe r i h]
-        rw [ihk _ _ (h.lift _)]
+      simp only [term, FjExpr.eval, FjExpr.bndOf, FjExpr.app2, StepLib.eval, eval, ihe r i h]
+      rw [ihk _ _ (h.lift _)]
   | ite a b c iha ihb ihc =>
       intro Δ r i ρ ρ' h
       simp only [term, FjExpr.eval, eval, iha r i h, ihb r _ h, ihc r _ h]

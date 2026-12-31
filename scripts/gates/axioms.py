@@ -533,7 +533,7 @@ NON_ACCEPTING_ENTRY_POINTS = {"inspectSurfaceFileGoals"}
 # spelling of the call escapes the rule.
 HINTED_CHECKER_RE = re.compile(r'[A-Za-z0-9_.]*WithHints[A-Za-z0-9_]*')
 ENTRY_POINT_RE = re.compile(
-    r'\b((?:check|extract|inspect)[A-Za-z0-9]*File[A-Za-z0-9]*|checkModule|joinFiles|(?:run|eval)Extracted[A-Za-z0-9]*)\b'
+    r'\b((?:check|extract|inspect|counted)[A-Za-z0-9]*File[A-Za-z0-9]*|checkModule|joinFiles|(?:run|eval)Extracted[A-Za-z0-9]*)\b'
 )
 
 # Every LSP server/IO checking or dispatch entry point in `Feijoa/LSP/{Server,IO}.lean`, mapped to

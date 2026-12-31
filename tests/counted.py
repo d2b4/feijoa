@@ -7,7 +7,9 @@
 - the module that --steps-module writes is accepted, for a program with each kind of loop and operation,
 - the function in it, extracted and run, returns the result and the steps that --run --steps prints,
 - a function that is not the generated one is refused, and the message says which part differs,
-- the text of the module grows no faster than the program."""
+- the text of the module grows no faster than the program,
+- a chain of 400 calls is accepted too, and its module leaves out no type. With types left out, the elaborator took
+  time that grew with the third power of the length (#603): 46 s for this chain, which now takes 1.5 s."""
 import json, os, pathlib, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
@@ -71,8 +73,8 @@ LIB_STEPS = pathlib.Path("lib/Programs/Steps.fj").read_text()
 # What is wrong, the queue's module of steps, the library's module, the counter to check, and what the message says.
 last = STEPS.index("def answers_nat_steps (")
 REFUSED = [
-    ("one step too few in the first loop", replaced("tick 6 (x3", "tick 5 (x3"), None, COUNTER, "loop 1 of"),
-    ("one step too few in the last definition", STEPS[:last] + replaced("tick 7", "tick 6", STEPS[last:]), None, COUNTER,
+    ("one step too few in the first loop", replaced(" 6 (x3 (", " 5 (x3 ("), None, COUNTER, "loop 1 of"),
+    ("one step too few in the last definition", STEPS[:last] + replaced(" 7 (@bnd", " 6 (@bnd", STEPS[last:]), None, COUNTER,
      f"'{COUNTER}' is not the function that counts"),
     ("a wrong result", STEPS[:last] + replaced("(0, snd x1)", "(0, (nil : List (Sum Nat Unit)))", STEPS[last:]), None,
      COUNTER, f"'{COUNTER}' is not the function that counts"),
@@ -115,16 +117,31 @@ def chain(n):  # a call in each of `n` arguments of additions
 def powers(n):  # `n` powers inside one another, which were once written twice each
     return "def go (a : Nat) : Nat := " + "nat_pow a (" * n + "a" + ")" * n
 
+# The functions of `Programs.Steps` that work for every type.
+UNTYPED = re.compile(r"(?<![@.\w])(tick|bnd|resume|stop_twice|stop_fold)\b")
+
+def long_chain(tmp):  # its counting function is not run: extracting that one takes 50 s (#631)
+    (tmp / "Long/Generated").mkdir(parents=True)
+    program, steps, both = (tmp / "Long" / p for p in ("Chain.fj", "Generated/Steps.fj", "Generated/Both.fj"))
+    program.write_text(f"module Chain\nimport Foundations.Naturals\n{chain(400)}\n")
+    ok(feijoa(program, "--entry", "Chain.go", "--steps-module", "Generated.Steps", "--output", str(steps)))
+    both.write_text("module Generated.Both\nimport Chain\nimport Generated.Steps\n")
+    ok(feijoa(both, "--entry", "Chain.go", "--counted-by", "Generated.Steps.go_steps", roots=[tmp / "Long"]))
+    return steps.read_text()
+
 with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor(os.cpu_count()) as pool:
     tmp = pathlib.Path(d)
     trips = [pool.submit(round_trip, case, tmp) for case in CASES]
     refusals = [pool.submit(refusal, case, tmp) for case in REFUSED]
     sizes = {(f, n): pool.submit(text_size, tmp, f"{f.__name__.capitalize()}{n}", f(n)) for f in (chain, powers) for n in (10, 20, 40)}
+    long = pool.submit(long_chain, tmp)
     queue = pool.submit(feijoa, QUEUE, "--entry", ENTRY, "--steps-module", "CostExamples.QueueSteps")
     for case, t in zip(CASES, trips):
         print(f"  {case[1]:42} {t.result():>7} steps, counted by its generated function")
     for t in refusals:
         t.result()
+    for text in (STEPS, long.result()):
+        assert "@bnd " in text and not UNTYPED.search(text), UNTYPED.search(text)
     assert ok(queue.result()) == STEPS, "write examples/program_cost/QueueSteps.fj again (examples/program_cost/README.md)"
     for f in (chain, powers):
         a, b, c = (sizes[f, n].result() for n in (10, 20, 40))

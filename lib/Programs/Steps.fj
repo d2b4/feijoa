@@ -37,8 +37,7 @@ def pow_run (a n : Nat) : Nat * Nat := (pow_steps_upto (succ n) n, nat_pow a n)
 
 -- The turn of such a loop answers `inl v` when `v` is the result of the loop, `inr (inl tt)` when it is the result
 -- of the turn before, and `inr (inr f)` when `f` makes it from the result of the turn before. The type of the
--- answers has no name here, because Feijoa would fill it in by that name where the generated modules leave it
--- out, and compares those with the type written out.
+-- answers is written out, as in the generated modules.
 
 def resume {A : U 0} (o : Sum A (Sum Unit (A -> Nat * A))) (v : A) : Nat * A :=
   match o with
