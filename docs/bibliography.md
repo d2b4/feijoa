@@ -884,7 +884,7 @@ A demonstration of fast elaboration with dependent types. Definitions are evalua
 
 ### Loquat
 
-Loquat. Private repository. [GitHub](https://github.com/d2b4/loquat)
+Loquat. [GitHub](https://github.com/d2b4/loquat)
 
 Feijoa's sibling: mechanized metatheory of Cartesian cubical type systems in Rocq. The rule sheet cites it at commit `32d2e5f8` ([rule sheet §9](design/rule-sheet.md#9-provenance-and-departures)).
 

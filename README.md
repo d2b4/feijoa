@@ -90,7 +90,7 @@ The part for certified programs is newer and has one data structure so far, the 
 
 ## Related systems
 
-[Cubical Agda](docs/bibliography.md#cubical-agda) is the mature choice for cubical type theory. It has user-defined higher inductive types, which Feijoa lacks, but no verified checker or extractor. [MetaRocq](docs/bibliography.md#metarocq) verifies a checker for a large part of Rocq, and [verified extraction to OCaml](docs/bibliography.md#forster-sozeau-and-tabareau-2024) builds on it. Univalence is an axiom there, so programs that use it cannot be extracted. For Lean there are [Lean4Lean](docs/bibliography.md#lean4lean) and [con-leche](docs/bibliography.md#con-leche), but Lean's equality is proof-irrelevant, which univalence contradicts.
+[Cubical Agda](docs/bibliography.md#cubical-agda) is the mature choice for cubical type theory. It has user-defined higher inductive types, which Feijoa lacks, but no verified checker or extractor. [MetaRocq](docs/bibliography.md#metarocq) verifies a checker for a large part of Rocq, and [verified extraction to OCaml](docs/bibliography.md#forster-sozeau-and-tabareau-2024) builds on it. Univalence is an axiom there, so the extraction theorem does not cover programs that use it, and transport along it does not compute. For Lean there are [Lean4Lean](docs/bibliography.md#lean4lean) and [con-leche](docs/bibliography.md#con-leche), but Lean's equality is proof-irrelevant, which univalence contradicts.
 
 We know of no other system that has computing univalence, a verified checker and verified extraction together (literature search of 2026-12-27). The [vision](docs/vision.md#why-build-a-new-system) has a longer comparison, and the [bibliography](docs/bibliography.md) lists the work that Feijoa builds on.
 
