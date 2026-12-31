@@ -13,6 +13,8 @@ lean.toolchain(version_file = "//:lean-toolchain")
 lean.graph(
     name = "feijoa_modules",
     roots = {
+        "CostCoverage": "tools",
+        "CountSteps": "tools",
         "EnvAudit": "tools",
         "Feijoa": ".",
         "FeijoaTests": ".",
