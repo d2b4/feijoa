@@ -19,5 +19,5 @@
   | 400 of them | 3.16 s | 0.87 s |
   | The example of #660, two `linarith` calls below 15 `let`s | 2.96 s | 0.44 s |
 
-- **What tests cover:** `tests/boundaries.sh` limits the time for the numeral and for 16,000 declarations, and counts the allocations of the chain of `let`s at three sizes. No theorem bounds the cost of these functions yet.
+- **What tests cover:** `tests/boundaries.sh` limits the time for the numeral and for 16,000 declarations, and counts the allocations of the chain of `let`s at three sizes. `Feijoa/Cost/Tables.lean` bounds the steps of the tree's lookups, of reading the digits, and of collecting the names of an expression. The chain of `let`s and `linarith` have no bound yet.
 - **Not done:** the elaborator still looks names up in lists, so 16,000 declarations that refer to each other take 5 s.
