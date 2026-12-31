@@ -420,6 +420,8 @@ structure ElabEnv where
   /-- Set in the body of a transparent `def`, where no tactic block is allowed: the validator reads
       the body against the source and has no rule for one. -/
   transparentBody : Bool := false
+  /-- The sizes in the text of the values of the `let`s in scope, with their types (`Numbered.letMark`). -/
+  letValues : Nat := 0
 
 def ElabEnv.effectiveImpSpecs (env : ElabEnv) : List SurfaceImportSpec :=
   if env.impSpecs.isEmpty then
@@ -903,7 +905,7 @@ def ElabState.isOpenSince (st st1 : ElabState) (b : ETm) : Bool :=
     once or costs nothing (issue #593). While the body has open metavariables, `openLet` puts it off
     (issue #721). Returns the term and its type. `st1` is the state before the body was elaborated and `st2`
     the state after; `annotated` is whether the `let` had a type annotation, and `size` is the size of the
-    `let` in the text. -/
+    `let` in the text and of the values of the `let`s around it. -/
 def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : List LocalEntry)
     (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) : ETm × ETm :=
@@ -2290,7 +2292,7 @@ mutual
                   | some (sMod, sName, eTyFolded) =>
                       match resolveStructField (globalsToMetaEnv env.globals) env.mod env.impMods sMod sName field with
                       | .notFound | .notImported _ => .error (.unknownField env.mod env.decl env.span sName field)
-                      | .ambiguous _ => .error (.ambiguousField env.mod env.decl env.span sName field)
+                      | .ambiguous => .error (.ambiguousField env.mod env.decl env.span sName field)
                       | .ok chain => do
                           let (st2, tmOut, tyOut) ← applyStructProjChain env dctx.length Φ lctx chain st1 e' eTyFolded
                           fin st2 tmOut tyOut
@@ -2301,7 +2303,7 @@ mutual
                 | some (sMod, sName, eTyFolded) =>
                     match resolveStructField (globalsToMetaEnv env.globals) env.mod env.impMods sMod sName field with
                     | .notFound | .notImported _ => .error (.unknownField env.mod env.decl env.span sName field)
-                    | .ambiguous _ => .error (.ambiguousField env.mod env.decl env.span sName field)
+                    | .ambiguous => .error (.ambiguousField env.mod env.decl env.span sName field)
                     | .ok chain => do
                         let (st2, tmOut, tyOut) ← applyStructProjChain env dctx.length Φ lctx chain st1 e' eTyFolded
                         fin st2 tmOut tyOut
@@ -2323,26 +2325,28 @@ mutual
             -- Preserve root recursion across top-level `let` bindings that do not shadow `decl` or
             -- any parameter (issue #35); record the RHS so `checkCanActivateRec` can reject any
             -- outer `let` that mentions the matched variable free.
+            let letValues := (letRhsExpr ty? eVal).size + env.letValues
             let envBody : ElabEnv :=
               if env0.atBodyRoot then
                 if !nameEq x env0.decl && !env0.allParams.any (nameEq · x) then
-                  let rhs := match ty? with | some T => .binOp .ann eVal T | none => eVal
-                  { env0 with outerLetRhs := rhs :: env0.outerLetRhs }
+                  { env0 with letValues, outerLetRhs := letRhsExpr ty? eVal :: env0.outerLetRhs }
                 else
-                  { env with recDisabledReason? := env.recDisabledReason?.orElse (fun _ => some (none, .outerLetShadows x)) }
-              else env
+                  { env with letValues, recDisabledReason? := env.recDisabledReason?.orElse (fun _ => some (none, .outerLetShadows x)) }
+              else { env with letValues }
             let (st2, body', bodyTy) ← elabSurfaceTerm fuel envBody dctx Φ lctx' st1 body expShift
             let zk (t : ETm) : ETm := match zonk env.fuel st2 t with | .ok z => z | .outOfFuel => t
             -- The validator's rule for a replaced `let` (in `Numbered.ways`) needs the source body to name `x`, so a
             -- `let` whose body never does matches only a β-redex. `finishLetIn` decides from the
             -- zonked body, where a metavariable left open counts `x` through its spine, so it is
             -- not asked here (issue #395).
+            -- The mark by which the validator recognizes a `let` that core keeps (`letMark`).
+            let mark := e.size + env.letValues
             let (tm, retTy) :=
               if surfaceVarFree x body then
-                finishLetIn env.fuel st1 st2 dctx lctx env.globals env.decl x ty?.isSome e.size
+                finishLetIn env.fuel st1 st2 dctx lctx env.globals env.decl x ty?.isSome mark
                   (zk A') (zk eVal') (zk body') (zk bodyTy) expected?
               else
-                unusedLetRedex x e.size (zk A') (zk eVal') (zk body') (zk bodyTy)
+                unusedLetRedex x mark (zk A') (zk eVal') (zk body') (zk bodyTy)
                   expected?
             .ok (st2, tm, retTy)
         -- Surface `match ... (return (x. C))? with ... end` across all 6 inductive/HIT types (M5.3)

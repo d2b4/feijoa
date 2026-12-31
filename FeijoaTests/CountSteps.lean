@@ -1,5 +1,5 @@
 import CountSteps
-import Feijoa.Cost.Search
+import Feijoa.Cost.Matcher
 
 /-! `count_steps` counts what a definition does, and refuses what it can't count. -/
 
@@ -66,9 +66,7 @@ count_steps sameText
 
 example : sameText.steps ['a', 'b', 'c'] ['a', 'b', 'd'] = 3 := by decide
 
-/-! A function argument comes with its own count. -/
-
-count_steps List.map
+/-! A function argument comes with its own count, as in `List.map.steps` (`Feijoa/Cost/Lists.lean`). -/
 
 def lens (xss : List (List Nat)) : List Nat := xss.map fun xs => len xs
 
@@ -77,8 +75,6 @@ count_steps lens
 example : lens.steps [[1, 2], [], [3]] = 11 := rfl
 
 /-! That also holds for a function that is matched on together with the rest. -/
-
-count_steps List.any
 
 example : List.any.steps [1, 2, 3] (fun _ => true) (fun _ => 5) = 6 := rfl
 example : List.any.steps [1, 2, 3] (fun _ => false) (fun _ => 5) = 19 := rfl
@@ -204,22 +200,24 @@ error: count_steps: cannot count
 -/
 #guard_msgs in count_steps twoTimes
 
-/-! The matcher's search on questions as in #668: `n + 1` leads to `n` in two ways, and the answer is no.
-Without its table the steps would double with `n`. -/
+/-! The matcher follows one way (`Feijoa/Cost/Matcher.lean`). Here a question of size `n` leads to the two halves of
+the rest, and the steps grow with `n`. -/
 
-open Feijoa.Frontend.Surface
+open Feijoa.Frontend.Surface.Numbered
 
-def both : Nat → List (List Nat)
-  | 0 => []
-  | n + 1 => [[n], [n]]
+def halves : Nat → Option (List Nat)
+  | 0 => some []
+  | n + 1 => some [n / 2, n - n / 2]
 
-theorem both_space :
-    Space both (fun _ => 1) id (fun _ => 1) (fun _ _ => 1) (List.range 31) (· + 1) 2 1 2 5 31 := by
-  constructor <;> decide
+example (fuel n : Nat) : follow.steps halves (fun _ => 1) fuel n + 2 ≤ 6 * (2 * n + 1) :=
+  follow_steps_le (V := fun _ => True) (rank := (2 * · + 1))
+    (fun q _ qs h => ⟨fun _ _ => trivial, by
+      cases q <;> cases h
+      · exact Nat.zero_lt_one
+      · simp only [total]; omega⟩)
+    (fun _ _ => Nat.le_refl 1) (fun _ => Nat.succ_pos _) fuel n trivial
 
-example := search_steps_le (eq := (· == ·)) both_space (by simp) 31 (g := 30) (by decide)
-
-#guard search.steps both (fun _ => 1) id (fun _ => 1) (· == ·) (fun _ _ => 1) 31 30 .none == 700
-#guard search.steps both (fun _ => 1) id (fun _ => 1) (· == ·) (fun _ _ => 1) 61 60 .none == 1509
+#guard follow.steps halves (fun _ => 1) 100 100 ≤ 1206
+#guard follow.steps halves (fun _ => 1) 200 200 ≤ 2406
 
 end FeijoaTests.CountSteps

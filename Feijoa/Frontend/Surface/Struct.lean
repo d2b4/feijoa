@@ -493,7 +493,7 @@ def lookupStructMeta (env : SurfaceMetaEnv) (sMod : ModName) (sName : Name) : Op
 inductive StructFieldRes where
   | ok (chain : List (ModName × Name))
   | notFound
-  | ambiguous (paths : List (List (ModName × Name)))
+  | ambiguous
   | notImported (mod : ModName)
   deriving DecidableEq, Repr
 
@@ -501,29 +501,60 @@ private def hasDirectStructField (sm : SurfaceStructMeta) (field : Name) : Bool 
   sm.parents.any (fun p => nameEq p.fieldName field) ||
   sm.ownFields.any (fun f => nameEq f field)
 
-/-- Fuel-bounded search for all projection chains from `(sMod, sName)` to `field`. -/
-def findStructFieldPaths (env : SurfaceMetaEnv) :
-    Nat → ModName → Name → Name → List (List (ModName × Name))
-  | 0, _, _, _ => []
-  | fuel + 1, sMod, sName, field =>
-      match lookupStructMeta env sMod sName with
-      | none => []
-      | some sm =>
-          if hasDirectStructField sm field then
-            [[(sMod, structProjName sName field)]]
-          else
-            let rec goParents : List SurfaceStructParentMeta → List (List (ModName × Name))
-              | [] => []
-              | p :: ps =>
-                  let here :=
-                    match p.parentMod? with
-                    | some pMod =>
-                        let sub := findStructFieldPaths env fuel pMod p.parentName field
-                        let step := (sMod, structProjName sName p.fieldName)
-                        sub.map (fun path => step :: path)
-                    | none => []
-                  here ++ goParents ps
-            goParents sm.parents
+/-- How often a field was found, and by which projections if it was once. -/
+inductive FieldHits where
+  | none
+  | one (chain : List (ModName × Name))
+  | many
+
+/-- The hits of two searches together. -/
+def FieldHits.join : FieldHits → FieldHits → FieldHits
+  | .none, h | h, .none => h
+  | _, _ => .many
+
+/-- A structure that the search for a field has come to, and the projections that lead there, the last one first. -/
+structure FieldPlace where
+  mod : ModName
+  name : Name
+  back : List (ModName × Name)
+
+/-- Whether two places are the same structure. -/
+def FieldPlace.sameStruct (p q : FieldPlace) : Bool := nameEq p.name q.name && modNameEq p.mod q.mod
+
+/-- `ps` with `p` in front, unless `ps` has two places with the structure of `p`. A third way to the same structure
+    changes nothing: if the field is there, two ways are ambiguous already. -/
+def FieldPlace.addTo (p : FieldPlace) (ps : List FieldPlace) : List FieldPlace :=
+  if Nat.ble 2 (ps.countP p.sameStruct) then ps else p :: ps
+
+/-- One step of the search from `p`: a hit, or the parents of the structure. -/
+def FieldPlace.step (env : SurfaceMetaEnv) (field : Name) (p : FieldPlace) : FieldHits × List FieldPlace :=
+  match lookupStructMeta env p.mod p.name with
+  | none => (.none, [])
+  | some sm =>
+      if hasDirectStructField sm field then
+        (.one ((p.mod, structProjName p.name field) :: p.back).reverse, [])
+      else
+        (.none, sm.parents.filterMap fun q => q.parentMod?.map fun m =>
+          ⟨m, q.parentName, (p.mod, structProjName p.name q.fieldName) :: p.back⟩)
+
+/-- `step` from each of `ps`. -/
+def stepAll (step : FieldPlace → FieldHits × List FieldPlace) : List FieldPlace → FieldHits × List FieldPlace
+  | [] => (.none, [])
+  | p :: ps =>
+      let (h, next) := step p
+      let (hs, nexts) := stepAll step ps
+      (h.join hs, next.foldr FieldPlace.addTo nexts)
+
+/-- The search from the places `ps`, at most `fuel` levels up, with `step` for one level (`FieldPlace.step`). It goes up level by level, with at most two
+    places for each structure, so that it takes polynomial time also where structures extend each other in many ways.
+    The number of these ways can double with each level (`findStructFieldPaths`). -/
+def searchField (step : FieldPlace → FieldHits × List FieldPlace) : Nat → FieldHits → List FieldPlace → FieldHits
+  | 0, hits, _ => hits
+  | _, .many, _ => .many
+  | _, hits, [] => hits
+  | fuel + 1, hits, ps =>
+      let (hs, next) := stepAll step ps
+      searchField step fuel (hits.join hs) next
 
 private def firstUnimportedMod (curMod : ModName) (impMods : List ModName) :
     List (ModName × Name) → Option ModName
@@ -535,13 +566,182 @@ private def firstUnimportedMod (curMod : ModName) (impMods : List ModName) :
 /-- Deterministic `.field` inheritance resolution shared by `Elab.lean` and `Validate.lean`. -/
 def resolveStructField (env : SurfaceMetaEnv) (curMod : ModName) (impMods : List ModName)
     (sMod : ModName) (sName : Name) (field : Name) : StructFieldRes :=
-  match findStructFieldPaths env (env.length + 1) sMod sName field with
-  | [] => .notFound
-  | [chain] =>
+  match searchField (FieldPlace.step env field) (env.length + 1) .none [⟨sMod, sName, []⟩] with
+  | .none => .notFound
+  | .one chain =>
       match firstUnimportedMod curMod impMods chain with
       | some m => .notImported m
       | none => .ok chain
-  | p1 :: p2 :: rest => .ambiguous (p1 :: p2 :: rest)
+  | .many => .ambiguous
+
+/-- All chains of projections from the structure `(sMod, sName)` to `field`. This says what `searchField` has to find
+    (`searchField_eq`). Nothing runs it, since there can be exponentially many. -/
+def findStructFieldPaths (env : SurfaceMetaEnv) (field : Name) :
+    Nat → ModName → Name → List (List (ModName × Name))
+  | 0, _, _ => []
+  | fuel + 1, sMod, sName =>
+      match lookupStructMeta env sMod sName with
+      | none => []
+      | some sm =>
+          if hasDirectStructField sm field then [[(sMod, structProjName sName field)]]
+          else sm.parents.flatMap fun p => match p.parentMod? with
+            | some m => (findStructFieldPaths env field fuel m p.parentName).map ((sMod, structProjName sName p.fieldName) :: ·)
+            | none => []
+
+/-! ### The search finds the field if exactly one chain leads to it -/
+
+/-- `none` for no chain, `one` for one, `many` for more. -/
+def FieldHits.of : List (List (ModName × Name)) → FieldHits
+  | [] => .none
+  | [c] => .one c
+  | _ => .many
+
+namespace FieldHits
+
+private theorem none_join (a : FieldHits) : FieldHits.none.join a = a := by cases a <;> rfl
+private theorem join_none (a : FieldHits) : a.join .none = a := by cases a <;> rfl
+private theorem join_comm (a b : FieldHits) : a.join b = b.join a := by cases a <;> cases b <;> rfl
+private theorem join_assoc (a b c : FieldHits) : (a.join b).join c = a.join (b.join c) := by
+  cases a <;> cases b <;> cases c <;> rfl
+private theorem join_left_comm (a b c : FieldHits) : a.join (b.join c) = b.join (a.join c) := by
+  rw [← join_assoc, join_comm a b, join_assoc]
+private theorem many_join (a : FieldHits) : FieldHits.many.join a = .many := by cases a <;> rfl
+
+private theorem of_append : ∀ xs ys, of (xs ++ ys) = (of xs).join (of ys)
+  | [], _ => (none_join _).symm
+  | [_], [] | [_], [_] | [_], _ :: _ :: _ => rfl
+  | _ :: _ :: _, _ => (many_join _).symm
+
+end FieldHits
+
+section
+variable (env : SurfaceMetaEnv) (field : Name)
+
+/-- The chains through `p`. -/
+private def chains (fuel : Nat) (p : FieldPlace) : List (List (ModName × Name)) :=
+  (findStructFieldPaths env field fuel p.mod p.name).map (p.back.reverse ++ ·)
+
+private def chainsOf (fuel : Nat) (ps : List FieldPlace) : FieldHits := .of (ps.flatMap (chains env field fuel))
+
+private theorem chainsOf_cons (fuel p ps) :
+    chainsOf env field fuel (p :: ps) = (FieldHits.of (chains env field fuel p)).join (chainsOf env field fuel ps) := by
+  unfold chainsOf; rw [List.flatMap_cons, FieldHits.of_append]
+
+private theorem chains_same {fuel p q} (h : FieldPlace.sameStruct p q = true) (hp : chains env field fuel p ≠ []) :
+    FieldHits.of (chains env field fuel q) ≠ .none := by
+  have ⟨h1, h2⟩ := (Bool.and_eq_true _ _).mp h
+  unfold chains at hp ⊢
+  rw [← nameEq_true_iff.mp h1, ← modNameEq_true_iff.mp h2]
+  cases hc : findStructFieldPaths env field fuel p.mod p.name with
+  | nil => rw [hc] at hp; exact absurd rfl hp
+  | cons a as => cases as <;> exact nofun
+
+/-- One place with the structure of `p`, if there is a chain through `p`, is a hit, and two are ambiguous. -/
+private theorem chainsOf_count {fuel p} (hp : chains env field fuel p ≠ []) : ∀ ps : List FieldPlace,
+    (1 ≤ ps.countP p.sameStruct → chainsOf env field fuel ps ≠ .none) ∧
+    (2 ≤ ps.countP p.sameStruct → chainsOf env field fuel ps = .many)
+  | [] => ⟨fun h => absurd h (Nat.not_succ_le_zero _), fun h => absurd h (Nat.not_succ_le_zero _)⟩
+  | q :: ps => by
+      have ⟨h1, h2⟩ := chainsOf_count hp ps
+      rw [chainsOf_cons, List.countP_cons]
+      by_cases h : FieldPlace.sameStruct p q = true
+      · have hq := chains_same env field h hp
+        rw [ite_eq_left h]
+        refine ⟨fun _ => ?_, fun h3 => ?_⟩
+        · revert hq
+          cases FieldHits.of (chains env field fuel q) <;> cases chainsOf env field fuel ps <;>
+            first | exact fun h => absurd rfl h | exact fun _ => nofun
+        · have h4 := h1 (Nat.le_of_succ_le_succ h3)
+          revert hq h4
+          cases FieldHits.of (chains env field fuel q) <;> cases chainsOf env field fuel ps <;>
+            first | exact fun h => absurd rfl h | exact fun _ h => absurd rfl h | exact fun _ _ => rfl
+      · rw [ite_eq_right h]
+        refine ⟨fun h3 => ?_, fun h3 => ?_⟩
+        · have h4 := h1 h3
+          revert h4
+          cases FieldHits.of (chains env field fuel q) <;> cases chainsOf env field fuel ps <;>
+            first | exact fun h => absurd rfl h | exact fun _ => nofun
+        · rw [h2 h3, FieldHits.join_comm]; exact FieldHits.many_join _
+
+private theorem chainsOf_addTo (fuel p ps) :
+    chainsOf env field fuel (p.addTo ps) = (FieldHits.of (chains env field fuel p)).join (chainsOf env field fuel ps) := by
+  unfold FieldPlace.addTo
+  split
+  · rename_i h
+    by_cases hp : chains env field fuel p = []
+    · rw [hp]; exact (FieldHits.none_join _).symm
+    · rw [(chainsOf_count env field hp ps).2 (Nat.le_of_ble_eq_true h), FieldHits.join_comm]
+      exact (FieldHits.many_join _).symm
+  · exact chainsOf_cons env field fuel p ps
+
+private theorem chainsOf_foldr (fuel) : ∀ next ps : List FieldPlace, chainsOf env field fuel (next.foldr FieldPlace.addTo ps) =
+    (chainsOf env field fuel next).join (chainsOf env field fuel ps)
+  | [], _ => (FieldHits.none_join _).symm
+  | p :: next, ps => by
+      rw [List.foldr_cons, chainsOf_addTo, chainsOf_foldr fuel next ps, chainsOf_cons, FieldHits.join_assoc]
+
+private theorem step_right (fuel) (p : FieldPlace) : FieldHits.of (chains env field (fuel + 1) p) =
+    (p.step env field).1.join (chainsOf env field fuel (p.step env field).2) := by
+  unfold chains findStructFieldPaths FieldPlace.step
+  cases lookupStructMeta env p.mod p.name with
+  | none => rfl
+  | some sm =>
+      dsimp only
+      split
+      · simp only [List.map, List.reverse_cons]; rfl
+      · rw [FieldHits.none_join]
+        unfold chainsOf
+        congr 1
+        induction sm.parents with
+        | nil => rfl
+        | cons q qs ih =>
+            rw [List.flatMap_cons, List.map_append, ih, List.filterMap_cons]
+            cases q.parentMod? with
+            | none => rfl
+            | some m =>
+                simp only [Option.map_some, List.flatMap_cons, chains, List.map_map]
+                congr 1
+                refine List.map_congr_left fun c _ => ?_
+                simp only [Function.comp_apply, List.reverse_cons, List.append_assoc, List.singleton_append]
+
+private theorem stepAll_right (fuel) : ∀ ps : List FieldPlace, chainsOf env field (fuel + 1) ps =
+    (stepAll (FieldPlace.step env field) ps).1.join (chainsOf env field fuel (stepAll (FieldPlace.step env field) ps).2)
+  | [] => rfl
+  | p :: ps => by
+      rw [chainsOf_cons, stepAll_right fuel ps, step_right]
+      show _ = ((p.step env field).1.join (stepAll (FieldPlace.step env field) ps).1).join (chainsOf env field fuel
+        ((p.step env field).2.foldr FieldPlace.addTo (stepAll (FieldPlace.step env field) ps).2))
+      rw [chainsOf_foldr, FieldHits.join_assoc, FieldHits.join_assoc, FieldHits.join_left_comm (chainsOf ..)]
+
+private theorem searchField_right : ∀ (fuel hits) (ps : List FieldPlace),
+    searchField (FieldPlace.step env field) fuel hits ps = hits.join (chainsOf env field fuel ps)
+  | 0, hits, ps => by
+      have h : chainsOf env field 0 ps = .none := by
+        unfold chainsOf
+        have h : ps.flatMap (chains env field 0) = [] := List.flatMap_eq_nil_iff.mpr fun _ _ => rfl
+        rw [h]
+        rfl
+      rw [h, FieldHits.join_none]
+      cases hits <;> cases ps <;> rfl
+  | fuel + 1, hits, ps => by
+      unfold searchField
+      split
+      · rename_i h; cases h
+      · exact (FieldHits.many_join _).symm
+      · exact (FieldHits.join_none _).symm
+      · rename_i h _ _
+        cases h
+        dsimp only
+        rw [searchField_right fuel, stepAll_right, FieldHits.join_assoc]
+
+/-- **The search finds a field exactly if one chain of projections leads to it**, and tells no chain from several. -/
+theorem searchField_eq (fuel : Nat) (sMod : ModName) (sName : Name) :
+    searchField (FieldPlace.step env field) fuel .none [⟨sMod, sName, []⟩] = .of (findStructFieldPaths env field fuel sMod sName) := by
+  rw [searchField_right, FieldHits.none_join]
+  unfold chainsOf chains
+  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.reverse_nil, List.nil_append, List.map_id']
+
+end
 
 /-- Given a projection declaration `(pMod, pDeclName)`, find the unique structure `(pMod, sName)`
     in `env` that declares a direct field `f` with `structProjName sName f = pDeclName`. -/

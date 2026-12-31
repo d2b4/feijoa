@@ -7,15 +7,17 @@ import Feijoa.Cost.ExtractSearch
 import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Recast
 import Feijoa.Cost.Stored
+import Feijoa.Cost.StructFields
 import Feijoa.Cost.Steps
 import Feijoa.Cost.Levels
+import Feijoa.Cost.Matcher
+import Feijoa.Cost.MatcherSizes
+import Feijoa.Cost.MatcherStep
 import Feijoa.Cost.Contexts
 import Feijoa.Cost.ETmOps
 import Feijoa.Cost.Unfolding
 import Feijoa.Frontend.Surface.Levels
 import Feijoa.Frontend.Surface.Names
-import Feijoa.Cost.Search
-import Feijoa.Cost.MatcherSizes
 import Feijoa.Cost.Evaluator
 import Feijoa.Cost.ElabLet
 import Feijoa.Cost.ETmSteps
@@ -1280,16 +1282,53 @@ example : ∀ {T : Feijoa.Extract.Failed} {log : List Feijoa.Extract.Problem}, T
 
 end
 
--- ADR-40, issue #668: the matcher's search takes a number of steps that grows with the number of questions
--- that can come up, `S.length`, and not with the number of ways to reach them, also if the answer is no.
+-- Issue #685: the matcher compares core with the text in a number of steps that grows with the product of their sizes,
+-- also if the answer is no. `W` bounds the steps of finding the one way for a question that is no larger than `q`.
 example :
-    ∀ {α : Type} {ways : α → List (List α)} {ways_steps key key_steps : α → Nat} {eq : α → α → Bool}
-      {eq_steps : α → α → Nat} {S : List α} {tree : α → Nat} {W E K D T : Nat},
-      Feijoa.Frontend.Surface.Space ways ways_steps key key_steps eq_steps S tree W E K D T →
-      (∀ g ∈ S, eq g g = true) → ∀ (fuel : Nat) {g : α}, g ∈ S →
-      Feijoa.Frontend.Surface.search.steps ways ways_steps key key_steps eq eq_steps fuel g .none ≤
-        (W + S.length * (E + 1) + 2 * D + 8) * T * (1 + K * S.length) :=
-  @Feijoa.Frontend.Surface.search_steps_le
+    ∀ (G : Feijoa.Frontend.Surface.Numbered.Globals) (way_steps : Feijoa.Frontend.Surface.Numbered.Ask → Nat)
+      (W fuel : Nat) (q : Feijoa.Frontend.Surface.Numbered.Ask),
+      (∀ r : Feijoa.Frontend.Surface.Numbered.Ask, r.core.size ≤ q.core.size → r.text ≤ q.text → way_steps r ≤ W) →
+      Feijoa.Frontend.Surface.Numbered.follow.steps (Feijoa.Frontend.Surface.Numbered.Ask.way G) way_steps fuel q ≤
+        (W + 5) * (q.core.size * (q.text + 1)) :=
+  @Feijoa.Frontend.Surface.Numbered.Ask.follow_steps_le
+
+-- What one question costs: the mark of a `let`, and the projections that core ends in and the text writes.
+section
+open Feijoa.Frontend Feijoa.Frontend.Surface Feijoa.Frontend.Surface.Numbered
+
+example : ∀ s : List Entry, letsAround.steps s ≤ 4 * letsAround s + s.length + 1 :=
+  @Feijoa.Frontend.Surface.Numbered.letsAround_steps_le
+
+example : ∀ (l : Name) (t : ETm), keeps.steps l t ≤ t.size + l.length + 1 :=
+  @Feijoa.Frontend.Surface.Numbered.keeps_steps_le
+
+example : ∀ {step : ETm → Option (ModName × Name × ETm)} {step_steps : ETm → Nat} {W : Nat} (P : ETm → Prop),
+    (∀ t, P t → step_steps t ≤ W) → (∀ t m p s, P t → step t = some (m, p, s) → P s ∧ s.size < t.size) →
+    ∀ fuel t acc, P t → projNames.steps step step_steps fuel t acc ≤ (W + 1) * t.size + 1 :=
+  @Feijoa.Frontend.Surface.Numbered.projNames_steps_le
+
+example : ∀ {step : Ctx → SurfaceExpr → Writes} {step_steps : Ctx → SurfaceExpr → Nat}
+    {around : Around → Nat → Option Nat} {around_steps : Around → Nat → Nat} {W A : Nat} (P : Ctx → SurfaceExpr → Prop),
+    (∀ c e, P c e → step_steps c e ≤ W) → (∀ a n, around_steps a n ≤ A) →
+    (∀ c e c' e' a, P c e → step c e = .ask c' e' a → P c' e') →
+    ∀ fuel c e, P c e → writes.steps step step_steps around around_steps fuel c e ≤ (W + A + 1) * fuel + 1 :=
+  @Feijoa.Frontend.Surface.Numbered.writes_steps_le
+
+-- Looking up a field finds the one chain of projections that leads to it, and tells none from several.
+example : ∀ (env : SurfaceMetaEnv) (field : Name) (fuel : Nat) (sMod : ModName) (sName : Name),
+    searchField (FieldPlace.step env field) fuel .none [⟨sMod, sName, []⟩] =
+      .of (findStructFieldPaths env field fuel sMod sName) :=
+  @Feijoa.Frontend.Surface.searchField_eq
+
+-- Each level of it costs at most what the structures above cost twice, however many ways lead to them.
+example : ∀ {step : FieldPlace → FieldHits × List FieldPlace} {step_steps : FieldPlace → Nat}
+    {V : FieldPlace → Prop} {S : List FieldPlace} {W P E : Nat}, FieldSpace step step_steps V S W P E →
+    ∀ (fuel : Nat) (hits : FieldHits) (ps : List FieldPlace), (∀ p ∈ ps, V p) →
+    (∀ p : FieldPlace, ps.countP p.sameStruct ≤ 2) → searchField.steps step step_steps fuel hits ps ≤
+      ((W + ((E + 2) * (2 * S.length) + 5) * P + 4) * (2 * S.length) + 4) * fuel + 1 :=
+  @Feijoa.Frontend.Surface.searchField_steps_le
+
+end
 
 -- The sizes of core and of the text, which the matcher works out, take linear time.
 example : ∀ t : Feijoa.Frontend.Surface.ETm, Feijoa.Frontend.Surface.ETm.size.steps t + 1 ≤ 3 * t.size :=
@@ -1298,42 +1337,16 @@ example : ∀ t : Feijoa.Frontend.Surface.ETm, Feijoa.Frontend.Surface.ETm.size.
 example :
     ∀ e : Feijoa.Frontend.Surface.SurfaceExpr, Feijoa.Frontend.Surface.SurfaceExpr.size.steps e + 1 ≤ 4 * e.size :=
   @Feijoa.Frontend.Surface.SurfaceExpr.size_steps_le
-#print axioms Feijoa.Frontend.Surface.search_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.Ask.follow_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.letsAround_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.keeps_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.projNames_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.writes_steps_le
+#print axioms Feijoa.Frontend.Surface.searchField_eq
+#print axioms Feijoa.Frontend.Surface.searchField_steps_le
 #print axioms Feijoa.Frontend.Surface.ETm.size_steps_le
 #print axioms Feijoa.Frontend.Surface.SurfaceExpr.size_steps_le
 
--- So does numbering their parts. The number by which the matcher finds an answer again is made from these in at most six
--- steps, however large the question, and has 32 binary digits.
-example : ∀ (n : Nat) (t : Feijoa.Frontend.Surface.ETm) (i : Nat),
-    Feijoa.Frontend.Surface.number.steps Feijoa.Frontend.Surface.ETm.kids
-      Feijoa.Frontend.Surface.ETm.kids.steps n t i ≤ 6 * t.size :=
-  @Feijoa.Frontend.Surface.ETm.number_steps_le
-
-example : ∀ (n : Nat) (e : Feijoa.Frontend.Surface.SurfaceExpr) (i : Nat),
-    Feijoa.Frontend.Surface.number.steps Feijoa.Frontend.Surface.SurfaceExpr.kids
-      Feijoa.Frontend.Surface.SurfaceExpr.kids.steps n e i ≤ 29 * e.size :=
-  @Feijoa.Frontend.Surface.SurfaceExpr.number_steps_le
-
-example : ∀ p : Feijoa.Frontend.Surface.Numbered.Placed, Feijoa.Frontend.Surface.Numbered.Placed.key.steps p ≤ 6 :=
-  @Feijoa.Frontend.Surface.Numbered.Placed.key_steps_le
-
-example : ∀ p : Feijoa.Frontend.Surface.Numbered.Placed, p.key < 2 ^ 32 :=
-  @Feijoa.Frontend.Surface.Numbered.Placed.key_lt
-
--- Two questions that the matcher takes for the same are the same, and it takes each question for itself.
-example : ∀ {T : Array Feijoa.Frontend.Surface.SurfaceExpr} {C : Array Feijoa.Frontend.Surface.ETm}
-    {p q : Feijoa.Frontend.Surface.Numbered.Placed}, p.same q = true → p.Right T C → q.Right T C → p.ask = q.ask :=
-  @Feijoa.Frontend.Surface.Numbered.Placed.same_eq
-
-example : ∀ {T : Array Feijoa.Frontend.Surface.SurfaceExpr} {C : Array Feijoa.Frontend.Surface.ETm}
-    {p : Feijoa.Frontend.Surface.Numbered.Placed}, p.Right T C → p.same p = true :=
-  @Feijoa.Frontend.Surface.Numbered.Placed.same_self
-#print axioms Feijoa.Frontend.Surface.ETm.number_steps_le
-#print axioms Feijoa.Frontend.Surface.SurfaceExpr.number_steps_le
-#print axioms Feijoa.Frontend.Surface.Numbered.Placed.key_steps_le
-#print axioms Feijoa.Frontend.Surface.Numbered.Placed.key_lt
-#print axioms Feijoa.Frontend.Surface.Numbered.Placed.same_eq
-#print axioms Feijoa.Frontend.Surface.Numbered.Placed.same_self
 -- ADR-40, issue #669: the kernel's other passes over a term, and the elaborator's. `fullSize` counts the nodes of a
 -- term with those of its levels and faces. Comparing two levels takes at most quadratic time.
 section

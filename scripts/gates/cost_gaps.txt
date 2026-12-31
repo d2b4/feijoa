@@ -24,7 +24,6 @@ branches 40aecba1 Feijoa.Extract.Runtime: Feijoa.Extract.decodeJsonPrefixAux
 branches 602c8ae6 Feijoa.Extract.Runtime: Feijoa.Extract.encodeHalves
 branches dadff521 Feijoa.Extract.Runtime: Feijoa.Extract.encodeJsonChars
 branches 6e33e7c6 Feijoa.Frontend.ObjectFile.ImportOrder: Feijoa.Frontend.ObjectFile.addImports
-branches abf953ff Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.elabSurfaceType
 branches 7843970a Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.instApplyPremises
 branches d16ac87b Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.instFillShapeE
 branches 33f073bd Feijoa.Frontend.Surface.ElabIR.Zonk: Feijoa.Frontend.Surface.zonk
@@ -47,7 +46,6 @@ branches aee46eed Feijoa.Frontend.Surface.Parser: Feijoa.Frontend.Surface.parseS
 branches 34a83bb7 Feijoa.Frontend.Surface.Parser: Feijoa.Frontend.Surface.parseSurfaceSectionItems
 branches b3f83f1e Feijoa.Frontend.Surface.Parser: Feijoa.Frontend.Surface.parseSurfaceTactic
 branches 98b822cb Feijoa.Frontend.Surface.Parser: Feijoa.Frontend.Surface.parseSurfaceTactics
-branches edff09d1 Feijoa.Frontend.Surface.Struct: Feijoa.Frontend.Surface.findStructFieldPaths.goParents
 branches f6e4d8ab Feijoa.Frontend.Surface.Tactic: Feijoa.Frontend.Surface.replaceSubtermAux
 branches eb9a4020 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.eWhnf
 branches 43b63e26 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.inferETmType?
@@ -133,7 +131,6 @@ loops 6cb1fcbc Feijoa.Frontend.Surface.RingNorm: Feijoa.Frontend.Surface.Ring.RE
 loops 3e7ff0b9 Feijoa.Frontend.Surface.RingNorm: Feijoa.Frontend.Surface.Ring.REnv.sumInsert
 loops ac6b67b9 Feijoa.Frontend.Surface.RingNorm: Feijoa.Frontend.Surface.Ring.rtmToETm.numETm
 loops 29f0d620 Feijoa.Frontend.Surface.Struct: Feijoa.Frontend.Surface.findKnownModPrefix.go
-loops 9e182cfd Feijoa.Frontend.Surface.Struct: Feijoa.Frontend.Surface.findStructFieldPaths
 loops 42e592c7 Feijoa.Frontend.Surface.Struct: Feijoa.Frontend.Surface.methodModes
 loops 06552d1e Feijoa.Frontend.Surface.Struct: Feijoa.Frontend.Surface.natDigitsRev
 loops 19ee0ad2 Feijoa.Frontend.Surface.Struct: Feijoa.Frontend.Surface.pickSelfLoop
@@ -145,7 +142,6 @@ loops ebe15ded Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.drainPostp
 loops acc53f41 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.hasProjPrefixModes
 loops cff5ed51 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.projs
 loops c1db8ba0 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.under
-loops 95e1305d Feijoa.Frontend.Surface.Validate.Place: Feijoa.Frontend.Surface.Numbered.projsY
 loops ce14e29f Feijoa.Kernel.Eval.LitBase: Feijoa.Kernel.litIter
 loops 68a6b2ee Feijoa.Kernel.Eval.Shared.Eval: Feijoa.Kernel.Shared.attempt
 loops 38860d52 Feijoa.Kernel.Eval.Shared.Eval: Feijoa.Kernel.Shared.spine
@@ -493,7 +489,6 @@ walks c2678e4d Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.qualifyGlo
 walks 86f04195 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.trySameHeadCands.go
 walks 8b4c0277 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unfoldHiddenGlobalsList
 walks b73d6732 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unfoldHiddenGlobalsStep
-walks 81b92355 Feijoa.Frontend.Surface.Validate.Check: Feijoa.Frontend.Surface.Numbered.sameScope
 walks d33c0fd2 Feijoa.Frontend.Surface.Validate.Decls: Feijoa.Frontend.Surface.checkSurfaceDeclsMatches
 walks d647a7ee Feijoa.Frontend.Surface.Validate.Decls: Feijoa.Frontend.Surface.checkSurfaceModsMatches
 walks 37106a23 Feijoa.Frontend.Surface.Validate.Levels: Feijoa.Frontend.Surface.lvlNameIdx
@@ -508,7 +503,6 @@ walks 1c57618e Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surfac
 walks 7165f2e3 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.leadingImplicits
 walks 8f6be80e Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.spine
 walks e7146bf8 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.tele
-walks 0e0a3e68 Feijoa.Frontend.Surface.Validate.Place: Feijoa.Frontend.Surface.Numbered.findMark
 walks 8dface37 Feijoa.Kernel.Check.Defs: Feijoa.Kernel.tmDepth
 walks 4f94cb40 Feijoa.Kernel.Check.Defs: Feijoa.Kernel.tyDepth
 walks d32179a7 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferBodyLvl

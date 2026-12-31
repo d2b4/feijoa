@@ -34,9 +34,10 @@ walks 028c90cd Feijoa.Extract.Reduce.Defs: Feijoa.Extract.exposeFin | #736. It e
 walks 318355d0 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.eraseShape | #736. It visits each part of a type once, and now asks at each whether it is `Fin i`, in at most 8 steps
 walks 155b54b7 Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.evalFins | #736. It visits each part of a type once, and calls `evalIndex` for each `Fin i`
 walks 44b8362d Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.sameFin | #736. It visits each part of a type once, and compares each index `i` once with a copy that has no variables of the line
-branches 002afc58 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.elabSurfaceTerm | one call in it changed. It elaborates some parts twice (#681)
 branches f5757d5b Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unifyLvl | one case in it changed, which calls no function of the unifier. The unifier has no bound yet (#669)
 branches 0da24365 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unifyWith | as unifyLvl (#669)
 loops 3288296b Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.alignHeads | it unfolds at most as many definitions as there are. What they substitute is not bounded by the sizes of the two terms (#669)
 walks f0c7da37 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.betaSpine | one substitution for each argument, and each can make the term larger, so the next one costs more (#669)
 walks af00d72c Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.reifyCode | one case in it became shorter. It visits each part of a type once, and replaces solved levels there, which has no bound yet (#669)
+branches 90ed540c Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.elabSurfaceTerm | it now adds up the sizes of the `let` values in scope. It elaborates some parts twice (#681)
+branches d69b857d Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.elabSurfaceType | it changed only through elabSurfaceTerm (#681)

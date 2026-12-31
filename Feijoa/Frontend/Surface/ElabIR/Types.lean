@@ -48,8 +48,15 @@ def freshWildName (depth : Nat) : Name :=
 def freshCofName (depth : Nat) : Name :=
   '_' :: 'q' :: natToChars depth
 
+/-- The value of a `let`, with the type that the author gave it. -/
+def letRhsExpr (ty? : Option SurfaceExpr) (eVal : SurfaceExpr) : SurfaceExpr :=
+  match ty? with
+  | some T => .binOp .ann eVal T
+  | none => eVal
+
 /-- The name of the unused binder in the type of a `let` that core keeps, such as `_l9`. The number is the size of
-    the `let` in the text (`SurfaceExpr.size`), so that the matcher knows which one it is (issue #673). -/
+    the `let` in the text (`SurfaceExpr.size`) and of the values of the `let`s around it (`Numbered.letMark`), so that
+    the matcher knows which one it is (issues #673 and #685). -/
 def letName (n : Nat) : Name := '_' :: 'l' :: natToChars n
 
 /-- Pick the first name `mk k` (`start ≤ k < start + forbidden.length + 1`) not in `forbidden`.

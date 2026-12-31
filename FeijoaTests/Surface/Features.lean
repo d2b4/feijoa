@@ -383,6 +383,24 @@ private def m103Files : ModulePath → Option String
   | .error (.elabErr (.ambiguousField _ _ _ _ _)) => true
   | _ => false
 
+-- Structures that extend two at each level: the ways up to a field double, and following each took 4 s at 20 levels.
+private def diamonds (n : Nat) (e : String) : String :=
+  "module Diamonds\nstructure A0 : U 0 where x : Nat end\nstructure B0 : U 0 where y : Nat end\n" ++
+  String.join ((List.range n).map fun i =>
+    s!"structure A{i + 1} : U 0 extends A{i}, B{i} where a{i} : Nat end\n\
+       structure B{i + 1} : U 0 extends A{i}, B{i} where b{i} : Nat end\n") ++
+  s!"def f (s : A{n}) : Nat := s.{e}\n"
+private def diamondField (e : String) : String :=
+  match checkSurfaceFiles (fun m => if m == "Diamonds" then some (diamonds 40 e) else none) "Diamonds" 1024 with
+  | .ok _ => "ok"
+  | .error (.elabErr (.unknownField ..)) => "unknown"
+  | .error (.elabErr (.ambiguousField ..)) => "ambiguous"
+  | .error _ => "other"
+#guard diamondField "x" == "ambiguous"
+#guard diamondField "nothing" == "unknown"
+#guard diamondField "a39" == "ok"
+#guard diamondField "b38" == "ok"
+
 #guard match checkSurfaceFiles (fun m => if m == "BadS5" then some
     "module BadS5\ndef bad : Nat := NoSuchMod.Fn\n" else none) "BadS5" 64 with
   | .error (.elabErr (.unknownQualName _ _ _ _ _)) => true

@@ -37,6 +37,8 @@ inductive Entry where
   /-- Inside a recursive `match`: the declaration applied to exactly the variables `exp` (or, written
       `@f`, `all`) is the induction hypothesis `ih`. -/
   | self (exp : Option (List Nat)) (all : List Nat) (ih : Nat)
+  /-- Follows the `var` of a `let` that core keeps. `n` is the size of its value in the text (`letMark`). -/
+  | kept (n : Nat)
 
 /-- Where a comparison stands: the names in scope, and how many term and dimension binders core has here. -/
 structure Ctx where
@@ -58,6 +60,9 @@ abbrev Goal := Ctx × SurfaceExpr × ETm
 namespace Ctx
 def bind (c : Ctx) (x : Name) : Ctx := { c with scope := .var x c.vars :: c.scope, vars := c.vars + 1 }
 def bindDim (c : Ctx) (i : Name) : Ctx := { c with scope := .dim i c.dims :: c.scope, dims := c.dims + 1 }
+/-- The binder of a `let` that core keeps, with a value of size `n`. -/
+def bindLet (c : Ctx) (x : Name) (n : Nat) : Ctx :=
+  { c with scope := .var x c.vars :: .kept n :: c.scope, vars := c.vars + 1 }
 /-- A core binder that the author did not write. -/
 def skip (c : Ctx) : Ctx := { c with vars := c.vars + 1 }
 def skipDim (c : Ctx) : Ctx := { c with dims := c.dims + 1 }
@@ -166,10 +171,24 @@ def binOk : SurfaceBinOp → EBinOp → Bool
 /-- The line `A` does not use its dimension. -/
 def dimUnused (A : ETm) : Bool := ((A.dsubst1 0 .zero).dshift 0).beq A
 
-/-- The `let` that core keeps here, as a function applied to its value, is one of size `n` in the text: the
-    elaborator wrote that size in the name `m` of the unused binder. Without it, a `let` could be compared with
-    each kept one of equal value, and with many of them there are exponentially many ways (issue #673). -/
-def letOk (n : Nat) (m : Name) : Bool := nameEq m (letName n)
+/-- The sizes of the values of all `let`s in scope, whether core keeps them or not. -/
+def letsAround : List Entry → Nat
+  | [] => 0
+  | .val _ e :: s => e.size + letsAround s
+  | .kept n :: s => n + letsAround s
+  | _ :: s => letsAround s
+
+/-- The mark that says which `let` of the text this is: its size, with those of the values of the `let`s around it.
+    It gets smaller with each `let` that is replaced, so at one place of core no two that can stand there share it. -/
+def letMark (c : Ctx) (x : Name) (T? : Option SurfaceExpr) (e b : SurfaceExpr) : Name :=
+  letName ((SurfaceExpr.letIn x T? e b).size + letsAround c.scope)
+
+/-- Core keeps the `let` with the mark `l` here, as a function applied to its value, perhaps under what only core has.
+    The elaborator wrote the mark in the name of the unused binder (`letName`, issues #673 and #685). -/
+def keeps (l : Name) : ETm → Bool
+  | .unOp .el t | .unOp .lift t | .binOp .ann t _ => keeps l t
+  | .binOp .app (.binOp .ann (.lam ..) (.pi _ m _ _)) _ => nameEq m l
+  | _ => false
 
 /-! ## The same form on both sides -/
 
@@ -245,8 +264,9 @@ def same (c : Ctx) : SurfaceExpr → ETm → Option (List Goal)
   | .lam x A? b => fun | .lam _ A' b' => some (opt c A? A' ++ [(c.bind x, b, b')]) | _ => none
   | .plam i b => fun | .plam _ b' => some [(c.bindDim i, b, b')] | _ => none
   | .letIn x T? e b => fun
-    | .binOp .app (.binOp .ann (.lam _ A' b') (.pi _ m _ _)) e' =>
-        given (letOk (SurfaceExpr.letIn x T? e b).size m) (opt c T? A' ++ [(c, e, e'), (c.bind x, b, b')])
+    | t@(.binOp .app (.binOp .ann (.lam _ A' b') (.pi ..)) e') =>
+        given (keeps (letMark c x T? e b) t)
+          (opt c T? A' ++ [(c, e, e'), (c.bindLet x (letRhsExpr T? e).size, b, b')])
     | _ => none
   | .quotEq a b s r => fun
     | .quotEq a' b' s' r' => given (dimOk c r r') [(c, a, a'), (c, b, b'), (c, s, s')] | _ => none
@@ -444,11 +464,78 @@ def projs (G : Globals) (c : Ctx) (e : SurfaceExpr) (f : Name) :
 
 /-! ## The comparison -/
 
-/-- The value of a `let`, with the type that the author gave it. -/
-def letRhsExpr (ty? : Option SurfaceExpr) (eVal : SurfaceExpr) : SurfaceExpr :=
-  match ty? with
-  | some T => .binOp .ann eVal T
-  | none => eVal
+/-- The projections that `t` ends in, from the inside, in front of `acc`. `step` takes the last one off (`projStep`). -/
+def projNames (step : ETm → Option (ModName × Name × ETm)) :
+    Nat → ETm → List (ModName × Name) → List (ModName × Name)
+  | 0, _, acc => acc
+  | fuel + 1, t, acc => match step t with
+    | some (m, p, s) => projNames step fuel s ((m, p) :: acc)
+    | none => acc
+
+/-- The declaration that the text names as a function, also if it is a method that stands for a projection. -/
+def named (G : Globals) (c : Ctx) (f : SurfaceExpr) : Option (ModName × Name) :=
+  match global G c f, f with
+  | some (d, _), _ => some (d.mod, d.name)
+  | none, .var x _ => if (find x c.scope).isSome then none else
+      (resolveMethod G.env G.mod (G.specs.map (·.mod)) x).map fun (m, s) => (m, structProjName s x)
+  | none, _ => none
+
+/-- What is around the text that `writes` asks about: nothing that counts, a projection to a field, or a call of the
+    declaration `m p`. -/
+inductive Around where
+  | same
+  | field (f : Name)
+  | call (m : ModName) (p : Name)
+
+/-- A step of `writes`: the answer, or the text to ask about first, and what is around it. -/
+inductive Writes where
+  | done (n? : Option Nat)
+  | ask (c : Ctx) (e : SurfaceExpr) (around : Around)
+
+/-- Whether two declarations are the same. -/
+def sameDecl (p q : ModName × Name) : Bool := modNameEq p.1 q.1 && nameEq p.2 q.2
+
+/-- The first step for the text `e`. -/
+def writesStep (G : Globals) (ps : List (ModName × Name)) (c : Ctx) (e : SurfaceExpr) : Writes :=
+  match e with
+  | .hole _ => .done none
+  | .proj e f => .ask c e (.field f)
+  | .letIn x T? e b => .ask (c.add (.val x (letRhsExpr T? e))) b .same
+  | e =>
+    match e, (match e with | .var x none => find x c.scope | _ => none) with
+    | _, some (.val _ v, s) => .ask (c.back s) v .same
+    | e, _ =>
+      let (f, as) := collectSurfaceApp e
+      match named G c f with
+      | none => .done (some 0)
+      | some (m, p) => match as.getLast? with
+        | none => .done (some ((ps.findIdx? (sameDecl · (m, p))).elim 0 (· + 1)))
+        | some a => .ask c a (.call m p)
+
+/-- The answer, if it is `n` for the text inside. -/
+def writesAround (G : Globals) (ps : List (ModName × Name)) : Around → Nat → Option Nat
+  | .same, n => some n
+  | .field f, n => do
+      let (m, p) ← ps[n]?
+      let (sm, sn) ← findStructOfProj G.env m p
+      match resolveStructField G.env G.mod (G.specs.map (·.mod)) sm sn f with
+      | .ok path => some (n + path.length)
+      | _ => none
+  | .call m p, n => match ps[n]? with
+      | some q => some (if sameDecl q (m, p) then n + 1 else 0)
+      | none => some 0
+
+/-- How many of the projections that core ends in, from the inside, the text `e` writes itself, so that the ones after
+    them belong to what is around `e`. `none` if the text does not say, as a hole does not. `step` and `around` are
+    `writesStep` and `writesAround`. -/
+def writes (step : Ctx → SurfaceExpr → Writes) (around : Around → Nat → Option Nat) :
+    Nat → Ctx → SurfaceExpr → Option Nat
+  | 0, _, _ => none
+  | fuel + 1, c, e => match step c e with
+    | .done n? => n?
+    | .ask c e a => match writes step around fuel c e with
+      | some n => around a n
+      | none => none
 
 /-- The number of leading implicit binders in a list of binder modes. -/
 def leadingImplicits : List BinderMode → Nat
@@ -468,11 +555,23 @@ def other (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : List (List Goal)
       | (.binOp .ann a' T', ts) =>
           if ts.length == leadingImplicits (extractRetModes T) && !ts.isEmpty then [[(c, a, a'), (c, T, T')]] else []
       | _ => []
-  | .proj e f, t => projs G c e f (G.env.length + 2) [] t
+  | .proj e f, t =>
+      -- `e` may agree with several places in a chain of projections. It is the one that `e` itself writes.
+      let len := G.env.length + 2
+      match projs G c e f len [] t with
+      | [] => []
+      | gs :: more =>
+          let ps := projNames (projStep G) len t []
+          let n? := writes (writesStep G ps) (writesAround G ps) (e.size + letsAround c.scope) c e
+          let fits := fun gs => match gs, n? with
+            | [(_, _, s)], some n => Nat.beq (projNames (projStep G) len s []).length n
+            | _, _ => false
+          [((gs :: more).find? fits).getD gs]
   -- `El a` where core has the code `a` itself, as it does wherever the text has a type in the place of a code
   | .unOp .el a, t => [[(c, a, t)]]
   -- A `let` that core replaced by its value
-  | .letIn x T? e b, t => if surfaceVarFree x b then [[(c.add (.val x (letRhsExpr T? e)), b, t)]] else []
+  | .letIn x T? e b, t =>
+      if surfaceVarFree x b && !keeps (letMark c x T? e b) t then [[(c.add (.val x (letRhsExpr T? e)), b, t)]] else []
   | .var x none, t => match find x c.scope with
       | some (.val _ e, s) => [[(c.back s, e, t)]]
       | some (.con _ t' v, _) => if v ≤ c.vars && (t'.tshift 0 (c.vars - v)).beq t then [[]] else []
@@ -488,9 +587,30 @@ def inner (c : Ctx) (e : SurfaceExpr) : ETm → List (List Goal)
 def ways (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : List (List Goal) :=
   (same c e t).toList ++ (call G c e t).toList ++ (selfCall G c e t).toList ++ other G c e t ++ inner c e t
 
+/-- The one way that counts. Core and text always say which it is, so nothing has to be searched for (issue #685). -/
+def way (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : Option (List Goal) :=
+  same c e t <|> call G c e t <|> selfCall G c e t <|> (other G c e t).head? <|> (inner c e t).head?
+
 /-- The core term `t` says what the author wrote as `e`, in scope `c`. -/
 inductive Matches (G : Globals) : Ctx → SurfaceExpr → ETm → Prop where
-  | way {c e t gs} : gs ∈ ways G c e t → (∀ g ∈ gs, Matches G g.1 g.2.1 g.2.2) → Matches G c e t
+  | way {c e t gs} : way G c e t = some gs → (∀ g ∈ gs, Matches G g.1 g.2.1 g.2.2) → Matches G c e t
+
+private theorem first_or {α : Type} {a b : Option α} {x : α} (h : (a <|> b) = some x) : a = some x ∨ b = some x := by
+  cases a with
+  | none => exact .inr h
+  | some _ => exact .inl h
+
+theorem way_mem {G : Globals} {c e t gs} (h : way G c e t = some gs) : gs ∈ ways G c e t := by
+  simp only [ways, List.mem_append, Option.mem_toList]
+  rcases first_or h with h | h
+  · exact .inl (.inl (.inl (.inl h)))
+  rcases first_or h with h | h
+  · exact .inl (.inl (.inl (.inr h)))
+  rcases first_or h with h | h
+  · exact .inl (.inl (.inr h))
+  rcases first_or h with h | h
+  · exact .inl (.inr (List.mem_of_mem_head? h))
+  · exact .inr (List.mem_of_mem_head? h)
 
 /-! ## Bodies: parameters, and recursion by `match` -/
 
@@ -558,31 +678,41 @@ def recursion (a : At) : SurfaceExpr → ETm → Option (List Goal)
       | _, _ => none
   | _, _ => none
 
+/-- A `match` with a branch that names the declaration itself. -/
+def recurses (G : Globals) : SurfaceExpr → Bool
+  | .matchExpr _ _ bs => bs.any fun b => surfaceVarFree G.self b.2
+  | _ => false
+
 /-- The ways to compare a body: comparisons that must hold, and what is left of the body. -/
-def bodyWays (a : At) (e : SurfaceExpr) (t : ETm) : List (List Goal × Option (At × SurfaceExpr × ETm)) :=
-  ((recursion a e t).toList.map (·, none)) ++
+def bodyWays (G : Globals) (a : At) (e : SurfaceExpr) (t : ETm) : List (List Goal × Option (At × SurfaceExpr × ETm)) :=
+  (if recurses G e then (recursion a e t).toList.map (·, none) else []) ++
   (match a.left, e, t with
    | p :: ps, e, .lam _ A' t =>
        let a' := { a with c := a.c.bind p.name, done := a.done ++ [(p.mode, a.c.vars)], left := ps }
        [([(a.c, p.ty, A')], some (a', e, t))]
    | [], .letIn x T? e b, t =>
-       (match t with
-        | .binOp .app (.binOp .ann (.lam _ A' b') (.pi _ m _ _)) e' =>
-            let a' := { a with c := a.c.bind x, vals := (a.c.vars, e') :: a.vals }
-            if letOk (SurfaceExpr.letIn x T? e b).size m then [(opt a.c T? A' ++ [(a.c, e, e')], some (a', b, b'))]
-            else []
-        | _ => []) ++
-       (if surfaceVarFree x b then [([], some ({ a with c := a.c.add (.val x (letRhsExpr T? e)) }, b, t))] else [])
+       if keeps (letMark a.c x T? e b) t then
+         (match t with
+          | .binOp .app (.binOp .ann (.lam _ A' b') (.pi ..)) e' =>
+              let a' := { a with c := a.c.bindLet x (letRhsExpr T? e).size, vals := (a.c.vars, e') :: a.vals }
+              [(opt a.c T? A' ++ [(a.c, e, e')], some (a', b, b'))]
+          | _ => [])
+       else if surfaceVarFree x b then [([], some ({ a with c := a.c.add (.val x (letRhsExpr T? e)) }, b, t))] else []
+   | [], .matchExpr .., _ => if recurses G e then [] else [([(a.c, e, t)], none)]
+   | [], e, t => [([(a.c, e, t)], none)]
    | _, _, _ => []) ++
-  (if a.left.isEmpty then [([(a.c, e, t)], none)] else []) ++
   (match t with
    | .unOp .el t | .unOp .lift t | .binOp .ann t _ => [([], some (a, e, t))]
    | _ => [])
 
+/-- The one way that counts, as in `way`. -/
+def bodyWay (G : Globals) (a : At) (e : SurfaceExpr) (t : ETm) : Option (List Goal × Option (At × SurfaceExpr × ETm)) :=
+  (bodyWays G a e t).head?
+
 /-- The core term `t` is the body `e` of a declaration. -/
 inductive Body (G : Globals) : At → SurfaceExpr → ETm → Prop where
-  | last {a e t gs} : (gs, none) ∈ bodyWays a e t → (∀ g ∈ gs, Matches G g.1 g.2.1 g.2.2) → Body G a e t
-  | step {a e t gs a' e' t'} : (gs, some (a', e', t')) ∈ bodyWays a e t →
+  | last {a e t gs} : bodyWay G a e t = some (gs, none) → (∀ g ∈ gs, Matches G g.1 g.2.1 g.2.2) → Body G a e t
+  | step {a e t gs a' e' t'} : bodyWay G a e t = some (gs, some (a', e', t')) →
       (∀ g ∈ gs, Matches G g.1 g.2.1 g.2.2) → Body G a' e' t' → Body G a e t
 
 /-! ## What a name in the text can mean
@@ -666,6 +796,7 @@ theorem name_means {G : Globals} {c x v s t} (h : Matches G c (.var x none) t)
   generalize he : SurfaceExpr.var x none = e at h
   induction h with
   | @way c e t gs hm hgs ih =>
+    replace hm := way_mem hm
     subst he
     have ⟨h1, h2⟩ := bound_none (G := G) (e := .var x none) t hx (.inl rfl)
     simp only [ways, other, inner, h1, h2, hx, Option.toList_none, List.append_nil, List.mem_append] at hm
@@ -721,6 +852,7 @@ theorem noImp_only_binder {G : Globals} {c x v s t} (h : Matches G c (.noImpVar 
   generalize he : SurfaceExpr.noImpVar x none = e at h
   induction h with
   | @way c e t gs hm hgs ih =>
+    replace hm := way_mem hm
     subst he
     have ⟨h1, h2⟩ := bound_none (G := G) (e := .noImpVar x none) t hx (.inr rfl)
     simp only [ways, other, inner, h1, h2, Option.toList_none, List.append_nil, List.mem_append] at hm
@@ -745,6 +877,7 @@ theorem bound_no_levels {G : Globals} {c : Ctx} {x : Name} {ls : List SLvl} {v} 
     False := by
   induction h with
   | @way c e t gs hm hgs ih =>
+    replace hm := way_mem hm
     have ⟨h1, h2⟩ := bound_none (G := G) (e := e) (ls? := some ls) t hx
       (by rcases he with rfl | rfl <;> first | exact .inl rfl | exact .inr rfl)
     have h3 : same c e t = none := by rcases he with rfl | rfl <;> rfl
@@ -825,6 +958,7 @@ theorem bound_applied {G : Globals} {c : Ctx} {f u : SurfaceExpr} {x : Name} {ls
   generalize he : SurfaceExpr.app f u = e at h
   induction h with
   | @way c e t gs hm hgs ih =>
+    replace hm := way_mem hm
     subst he
     have ⟨h1, h2⟩ := bound_none (G := G) (e := .app f u) t hx (head_aux f [u] [] ▸ hf)
     rcases ways_unbound (show Unbound c (.app f u) from trivial) hm with hm | hm | ⟨f, u, f', u', he, rfl, rfl⟩ | ⟨t', rfl, ht⟩
@@ -936,6 +1070,7 @@ theorem free_only_its_declaration {G : Globals} {c : Ctx} {e : SurfaceExpr} {t :
     (hf : IsFree G c (collectSurfaceApp e).1) : FreeMeans G c e t := by
   induction h with
   | @way c e t gs hm hgs ih =>
+    replace hm := way_mem hm
     have hu : Unbound c (collectSurfaceApp e).1 := by
       generalize (collectSurfaceApp e).1 = f at hf ⊢
       cases hf <;> first | assumption | trivial
@@ -1010,6 +1145,7 @@ theorem self_only_hypothesis {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm}
     (hs : IsSelf G c e) : SelfMeans G c e t := by
   induction h with
   | @way c e t gs hm hgs ih =>
+    replace hm := way_mem hm
     have hu : Unbound c (collectSurfaceApp e).1 := by
       obtain ⟨g, ls?, hf | hf, _, hn⟩ := hs <;> rw [hf] <;> exact hn
     rcases ways_unbound (unbound_of_head hu) hm with hm | hm | ⟨f, u, f', u', rfl, rfl, rfl⟩ | ⟨t', rfl, ht⟩
