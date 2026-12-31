@@ -27,6 +27,7 @@ The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, c
 | [Bounded checking](#bounded-checking) | Proved to terminate, time limit gated | Mostly | No limit on work that is the same on every machine |
 | [Checker efficiency](#checker-efficiency) | Gated on past incidents | Partly | Elaboration, `ring`, wide structures and whole-library time |
 | [Speed of extracted programs](#speed-of-extracted-programs) | Measured, gated for programs on large numbers | Partly | A yardstick for our own work. What to promise users is open ([proposal 3](#proposals)), and there are gates only where a defect was found |
+| [Speed of extraction](#speed-of-extraction) | Search proved, time gated on past incidents | Partly | The passes over the translated program have no bound, and a program can come out larger than it has to be |
 | [Fast answers for agents](#fast-answers-for-agents) | Reuse gated, time measured | Partly | No gate on time, and large library files take far longer than the quoted figure |
 | [Useful errors](#useful-errors) | Gated on chosen cases | Mostly | Some codes are untested, and some kernel errors do not locate the term |
 | [Stable interfaces](#stable-interfaces) | Gated | Yes | |
@@ -126,11 +127,24 @@ The step-count proofs that once covered part of the checker were retired on 2026
 
 Most other forms measured grew about linearly or quadratically.
 
+### Speed of extraction
+
+The goal is that extracting a program takes about as long as checking it. What guards this:
+
+| Mechanism | What it catches | What it cannot see |
+| --- | --- | --- |
+| A proved bound on how many terms the extractor tries to translate, and on looking up one that failed before ([statement](extraction-search.md#what-is-proved), ADR-42) | Work that is repeated at each level of a nested program | Evaluating the program's types and calls, the passes over the translated program, and the size of the result |
+| An end after 1,000 failures that could not be remembered: terms of 65,536 nodes or more, and terms that already failed inside their own attempt (`EXTRACT_GAVE_UP`) | A search that would not end | – |
+| Limits on time for 40 to 160 nested functions and `let`s, extracted or refused (`tests/extraction.sh`, the sections for #661 and for #617 and #632) | Exponential growth in these shapes, and growth beyond the cube of the depth for the chains around a path | Other shapes |
+| Limits on allocations, and on time compared with checking (`tests/boundaries.sh`, `[#697]`) | Slow lookups in a search over `Fin 100`, in a program with shared parts and in a chain of 20,000 successors, and doubling where each level needs a second attempt | Smaller slowdowns |
+
+**Gap.** Four shapes are known to be slow: [#616](https://github.com/d2b4/feijoa/issues/616), [#636](https://github.com/d2b4/feijoa/issues/636), [#664](https://github.com/d2b4/feijoa/issues/664) and [#679](https://github.com/d2b4/feijoa/issues/679). In #636 and #664 the translated program itself doubles with each level.
+
 ### Speed of extracted programs
 
 Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md), and `feijoa extract` counts the steps of a run and writes the function on which [a bound is proved](program-cost.md#what-the-author-does). One example has such a bound, and no program of the library yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the sponsor's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates on time and memory are those in `tests/extraction.sh` and `tests/steps.py` that the facts below name. The [step ladders](../testing.md#step-ladders-adr-33) gate the number of steps of a list of programs. They catch a listed program that takes more steps than before, and see neither other programs, nor the cost of long numbers, nor the time that one step takes.
 
-Eight facts matter to a user:
+These facts matter to a user:
 
 - **Library `Nat` arithmetic is binary where the extractor recognizes it** (#568). Addition, multiplication, subtraction, minimum, comparison, division with remainder, greatest common divisor and powers take time that depends on the number of digits, not on the value (#568, #586). Some other recursions take time in proportion to the value ([which ones](extraction.md#folds-over-nat-568)). `tests/extraction.sh` runs nine programs over the library's `Nat` on large numbers, each in 4 GB of address space and within 60 s. By counting, most of them would never end.
 - **A recursion stops where its step needs no more** (#592, #599), as it does in an ordinary program ([how](extraction.md#folds-that-stop-early-592-599)). `tests/extraction.sh` gives a merge of two lists of 100,000 items 20 s, and it takes 0.15 s. Before, two lists of 100 would never have ended. It also gives a search and a count over 20 million numbers 150 MB each.
@@ -139,6 +153,7 @@ Eight facts matter to a user:
 - **Finite maps** (#649): writing and finding a million entries takes 0.6 to 1.6 s on three machines, 2 to 5 times as long as with Lean's `Std.HashMap` ([times](../experiments/m12-10-finite-maps.md#times)). `tests/extraction.sh` gives each of four programs with 100,000 entries 20 s, and each needs about 0.2 s or less.
 - **Maps that keep their keys in order** (#678): writing and finding 100,000 entries takes 0.13 s, 3 times as long as with Lean's `Std.TreeMap`. A million take 3.5 to 4.1 s on two machines, 8 to 9 times as long, because the rows of the tree are lists ([times](../experiments/m12-12-ordered-maps.md#times)). `tests/extraction.sh` gives one program 20 s for 100,000 writes and then 100,000 commands of all kinds, and it needs about 1 s. A first version of the map took more than 20 s, because a recursion went on where its step needed no more (#684).
 - **A product of two matrices** (#691) held as lists of rows: two of 400 by 400 take 0.44 s compiled with `-O3`, of which 0.05 s is reading them, and a hand-written Lean program that does the same steps takes 0.34 s for the product ([run.py](../experiments/m12-13-modules-matrices/run.py) measures them on a cloud machine). `tests/extraction.sh` gives two of 200 by 200 20 s without `-O3`, and they take 1 s. A program that looks up each entry in the lists takes more than 25 s there. The [step ladders](../testing.md#step-ladders-adr-33) hold the product's steps to the third power of the size.
+- **Services on bytes** (#715): a job queue answers 400,000 requests in 1.7 s, 10 times as long as a hand-written Lean program, and most of that goes into reading and writing bytes ([times](../experiments/m12-14-small-service.md#times)). The [step ladders](../testing.md#step-ladders-adr-33) hold its steps to the number of requests, and those of a rate limiter whose queue grows. `tests/extraction.sh` gives each of 32 runs on up to 3,000 messages 30 s, and all of them take under a second. Messages with numbers of 65,000 digits, 20 for each service, have to be refused within 8 s (#716), and so must 40,000 names that a client chose to share a hash. Each takes under half a second.
 - **`leanc` does not optimize unless told to.** Adding `-O3` made the longer programs 6 to 16 times faster. The [recipe](../testing.md#3-standalone-compilation--native-verification-recipe) now says so.
 
 ## Engineering

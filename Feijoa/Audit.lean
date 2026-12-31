@@ -3,6 +3,7 @@ import Feijoa.Cost.Size
 import Feijoa.Cost.CountedRun
 import Feijoa.Cost.CountingPrint
 import Feijoa.Cost.FailedTerms
+import Feijoa.Cost.ExtractSearch
 import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Recast
 import Feijoa.Cost.Stored
@@ -1073,15 +1074,43 @@ example : ∀ {p : Feijoa.Extract.FailedTerm → Bool} {p_steps : Feijoa.Extract
   @Feijoa.Extract.FailedTerms.find?_steps_le
 
 example : ∀ {d n m : Nat} (Γ : Ctx d m) (shift : Nat) (hm : m + shift = n) (k : Nat) (hk : k < m),
-    Ctx.lookupFastAux.steps shift hm Γ k hk ≤ Γ.widest + m :=
+    Ctx.lookupFastAux.steps shift hm Γ k hk ≤
+      4 * (Ctx.lookupFastAux shift hm Γ k hk).size + 3 * (Ctx.lookupFastAux shift hm Γ k hk).cofSize + k + 1 :=
   @Feijoa.Syntax.Ctx.lookupFastAux_steps_le
 
-example : ∀ {n : Nat} (Γ : Ctx 0 n) (k x used : Nat),
-    Feijoa.Extract.usedFrom.steps Γ k x used ≤ k * (3 * Γ.widest + n + 3) + 1 :=
+example : ∀ {n : Nat} (Γ : Ctx 0 n) (k x used room : Nat),
+    Feijoa.Extract.usedFrom.steps Γ k x used room ≤ k * (2 * n + 7) + 15 * room + 1 :=
   @Feijoa.Extract.usedFrom_steps_le
 
-example : ∀ (e : Feijoa.Extract.ExtractErr), Feijoa.Extract.ExtractErr.reason.steps e ≤ e.depth + 1 :=
-  @Feijoa.Extract.ExtractErr.reason_steps_le
+-- Issue #698: these read a term up to a limit, or compare it with another. `weight` counts the nodes written out.
+example : ∀ {d n : Nat} (t : Tm d n) (r : Nat), t.room r ≤ r ∧ (t.room r = 0 ∨ t.weight + t.room r ≤ r) ∧
+    Tm.room.steps t r + 6 * t.room r ≤ 6 * r + 1 :=
+  @Feijoa.Syntax.Tm.room_le
+
+example : ∀ {d n : Nat} (t u : Tm d n), Tm.beqFast.steps t u ≤ 4 * u.weight :=
+  @Feijoa.Syntax.Tm.beqFast_steps_le
+
+-- Looking up a term and remembering it take a number of steps that does not depend on the size of the term.
+example : ∀ (failed : Feijoa.Extract.Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Feijoa.Extract.Expected n)),
+    Feijoa.Extract.Failed.why?.steps failed Γ t A ≤
+      (n + 45) * Feijoa.Extract.Problem.room + n * (4 * n + 13) +
+        (4 * Feijoa.Extract.Problem.room + n + 10) * failed.terms.height + 261 :=
+  @Feijoa.Extract.Failed.why?_steps_le
+
+example : ∀ (failed : Feijoa.Extract.Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Feijoa.Extract.Expected n))
+    (why : Feijoa.Extract.ExtractErr),
+    Feijoa.Extract.Failed.add.steps failed Γ t A why ≤
+      (n + 45) * Feijoa.Extract.Problem.room + n * (4 * n + 13) +
+        (4 * Feijoa.Extract.Problem.room + n + 10) * failed.terms.height + 261 :=
+  @Feijoa.Extract.Failed.add_steps_le
+
+-- Issues #690 and #703: the whole search. It asks for so many terms, and no problem is in a table twice.
+example : ∀ (liftBool : Bool) (fuel : Nat) (S : Sig) (tr : Feijoa.Extract.Trail) {n : Nat} {Γ : Ctx 0 n}
+    {irΓ : List Feijoa.Extract.IRTy} (ec : Feijoa.Extract.ECtx n Γ irΓ) (t : Tm 0 n) (A : Option (Feijoa.Extract.Expected n)),
+    let s := (Feijoa.Extract.lowerTm liftBool fuel S tr ec t A {}).2
+    s.asked ≤ 3 * s.parts + (9 * s.largest + 3) * s.failures + 1 ∧ s.Distinct ∧
+      s.missed ≤ Feijoa.Extract.Search.maxMissed + 2 * fuel :=
+  @Feijoa.Extract.lowerTm_asked_le
 
 example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isVarHeaded.steps t ≤ t.size :=
   @Feijoa.Extract.isVarHeaded_steps_le
@@ -1177,18 +1206,17 @@ example : ∀ (p : Feijoa.Extract.ExtractedProg) {M : Nat}, 25 * (p.ir.nodes + p
       Feijoa.Extract.showDefs.steps (e.needs []) ≤ 4000 * (M * (M * M)) :=
   @Feijoa.Extract.ExtractedProg.showSteps_steps_le
 
--- Issue #697: the two numbers that are compared first never hide a term that failed before.
-example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
-    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Feijoa.Extract.Expected n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Feijoa.Extract.Expected m)),
-    Feijoa.Extract.problem Γ t e = Feijoa.Extract.problem Δ u e' →
-    (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
-  @Feijoa.Extract.Failed.why?_inTerm
+-- A term is found exactly if its problem is in the table, and it is there after the term failed.
+example : ∀ {T : Feijoa.Extract.Failed} {log : List Feijoa.Extract.Problem}, T.Holds log →
+    ∀ {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Feijoa.Extract.Expected n)),
+    (T.why? Γ t A).isSome = true ↔ ∃ p ∈ log, Feijoa.Extract.problem? Γ t A = some p :=
+  @Feijoa.Extract.Failed.Holds.why?_iff
 
-example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
-    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Feijoa.Extract.Expected n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Feijoa.Extract.Expected m)),
-    ((err.failed tr).why? Δ u e').isSome = true →
-    (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
-  @Feijoa.Extract.Failed.why?_inTerm_of_isSome
+example : ∀ {T : Feijoa.Extract.Failed} {log : List Feijoa.Extract.Problem}, T.Holds log →
+    ∀ {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (A : Option (Feijoa.Extract.Expected n)) (why : Feijoa.Extract.ExtractErr),
+    ∃ log', (T.add Γ t A why).Holds log' ∧ (∀ p ∈ log, p ∈ log') ∧
+      ∀ p, Feijoa.Extract.problem? Γ t A = some p → p ∈ log' :=
+  @Feijoa.Extract.Failed.Holds.add
 
 end
 
@@ -1544,7 +1572,11 @@ example :
 #print axioms Feijoa.Extract.FailedTerms.find?_steps_le
 #print axioms Feijoa.Syntax.Ctx.lookupFastAux_steps_le
 #print axioms Feijoa.Extract.usedFrom_steps_le
-#print axioms Feijoa.Extract.ExtractErr.reason_steps_le
+#print axioms Feijoa.Syntax.Tm.room_le
+#print axioms Feijoa.Syntax.Tm.beqFast_steps_le
+#print axioms Feijoa.Extract.Failed.why?_steps_le
+#print axioms Feijoa.Extract.Failed.add_steps_le
+#print axioms Feijoa.Extract.lowerTm_asked_le
 #print axioms Feijoa.Extract.isVarHeaded_steps_le
 #print axioms Feijoa.Extract.isRecHeaded_steps_le
 #print axioms Feijoa.Extract.proofForm_steps_le
@@ -1568,8 +1600,8 @@ example :
 #print axioms Feijoa.Extract.ExtractedProg.stepTerm_steps_le
 #print axioms Feijoa.Extract.ExtractedProg.checkSteps_work
 #print axioms Feijoa.Extract.ExtractedProg.showSteps_steps_le
-#print axioms Feijoa.Extract.Failed.why?_inTerm
-#print axioms Feijoa.Extract.Failed.why?_inTerm_of_isSome
+#print axioms Feijoa.Extract.Failed.Holds.why?_iff
+#print axioms Feijoa.Extract.Failed.Holds.add
 #print axioms Feijoa.Frontend.Surface.zonk_ok_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked

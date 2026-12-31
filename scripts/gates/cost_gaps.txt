@@ -20,7 +20,7 @@ branches af967e1f Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.small
 branches ab508205 Feijoa.Extract.CoreIR.Run: Feijoa.Extract.IRExpr.run
 branches bf930992 Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.IRExpr.evalSteps
 branches cf1636e2 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.extNormTyAux
-branches 817c5866 Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.lowerTm
+branches 43d3503e Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.lowerTm
 branches 5e4cd19e Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.isCheap
 branches 40aecba1 Feijoa.Extract.Runtime: Feijoa.Extract.decodeJsonPrefixAux
 branches 602c8ae6 Feijoa.Extract.Runtime: Feijoa.Extract.encodeHalves
@@ -180,7 +180,7 @@ written b0f6e888 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isShaped
 written eb673650 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isTypeVar
 written 1ccdad9a Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isVarHeaded
 written f8003063 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.proofForm
-written 0876ac68 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.usedFrom
+written df7bcf3c Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.listBeq
 written 39f74937 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Syntax.Tm.fold
 written 029f1e91 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Syntax.Tm.renumber
 written b67dcd1a Feijoa.Extract.Residualize.BaseDefs: Feijoa.Syntax.Ty.fold
@@ -195,10 +195,11 @@ written cd0b8da1 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Tm.tsubstFastAt
 written 43159b47 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Ty.dsubstFastAt
 written 2cf70d9f Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Ty.shiftDT
 written 78bc8936 Feijoa.Syntax.FastSubst.Defs: Feijoa.Syntax.Ty.tsubstFastAt
+written 0c367d37 Feijoa.Syntax.TermEq: Feijoa.Syntax.Tm.beqFast
+written acec1e8b Feijoa.Syntax.TermEq: Feijoa.Syntax.Ty.beqFast
 written b27e7e5d Feijoa.Syntax.Uses.Defs: Feijoa.Syntax.Tm.used
 written 3099cfff Feijoa.Syntax.Uses.Defs: Feijoa.Syntax.Ty.used
 walks 756262c4 Feijoa.CLI.CheckModule: Feijoa.CLI.parseCheckModuleArgs
-walks d5759571 Feijoa.CLI.Diagnostics: Feijoa.CLI.diagnosticOfExtractErr
 walks 5df3a817 Feijoa.CLI.Diagnostics: Feijoa.CLI.diagnosticOfFrontErr
 walks fc7d9ecb Feijoa.CLI.Import.Defs: Feijoa.CLI.dedupOffersByRealPathAux
 walks c9234745 Feijoa.CLI.Import.Defs: Feijoa.CLI.dropSeenImportsBy
@@ -619,11 +620,6 @@ walks ed4eae64 Feijoa.Syntax.Term: Feijoa.Syntax.instDecidableEqTm.decEq_1
 walks e8b14868 Feijoa.Syntax.Term: Feijoa.Syntax.instDecidableEqTm.decEq_2
 walks 95af06e3 Feijoa.Syntax.Term: Feijoa.Syntax.instDecidableEqTy.decEq_1
 walks e919d47b Feijoa.Syntax.Term: Feijoa.Syntax.instDecidableEqTy.decEq_2
-walks afa5d5ec Feijoa.Syntax.TermEq: Feijoa.Syntax.Cof.beqFast
-walks 42e9b773 Feijoa.Syntax.TermEq: Feijoa.Syntax.Lvl.beqFast
-walks 93abef4f Feijoa.Syntax.TermEq: Feijoa.Syntax.Lvl.listBeqFast
-walks 0c367d37 Feijoa.Syntax.TermEq: Feijoa.Syntax.Tm.beqFast
-walks acec1e8b Feijoa.Syntax.TermEq: Feijoa.Syntax.Ty.beqFast
 walks 9245c740 Main: parseCheckArgs
 walks 3b772073 Main: parseExtractArgs
 walks 2bd3cb19 Main: parseLspArgs

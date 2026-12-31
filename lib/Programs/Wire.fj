@@ -1,0 +1,378 @@
+-- Origin: written for Feijoa. A service on bytes, made from a service on requests and two formats.
+--
+-- Each request comes in a frame: two bytes that say how long the message is, higher byte first, and then the
+-- message. So a service can go on after a message that it cannot read, and the unfinished message that it
+-- holds never has more than 65,535 bytes. Replies follow each other without frames, because their format says
+-- where each one ends.
+--
+-- `on_bytes` hears one byte at a time. A loop that reads from a file or a socket may cut the input anywhere,
+-- and `replies_app` says that this makes no difference.
+
+module Programs.Wire
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListReverse
+import Combinatorics.NatDivMod
+import Combinatorics.NatDivModLaws
+import Programs.BoolTest
+import Programs.KeyOrder
+import Programs.AssocList
+import Programs.Format
+import Programs.Service
+
+-- 1. Frames
+
+def frame (m : List Nat) : List Nat := cons (nat_div (length m) 256) (cons (nat_mod (length m) 256) m)
+
+-- Between two messages; after the first byte of a length; or in a message, with one byte more than `n` to come.
+-- `got` has the bytes of the message so far, in reverse.
+def Reader : U 0 := Sum Unit (Sum Nat (Nat * List Nat))
+
+def expect (n : Nat) : Reader * Option (List Nat) :=
+  match n with | zero => (inl tt, some nil) | succ k => (inr (inr (k, nil)), none) end
+
+def got_one (n : Nat) (got : List Nat) : Reader * Option (List Nat) :=
+  match n with | zero => (inl tt, some (reverse got)) | succ k => (inr (inr (k, got)), none) end
+
+-- Hear a byte. The answer has the message that this byte ends, if it ends one.
+def hear (b : Nat) (r : Reader) : Reader * Option (List Nat) :=
+  match r with
+  | inl _ => (inr (inl b), none)
+  | inr q =>
+      match q with
+      | inl h => expect (add (mul 256 h) b)
+      | inr p => got_one (fst p) (cons b (snd p))
+      end
+  end
+
+def if_some {A : U 0} (r : Option A) (l : List A) : List A := match r with | inl a => cons a l | inr _ => l end
+
+-- The messages in an input.
+def messages (l : List Nat) : Reader -> List (List Nat) :=
+  match l with
+  | nil => fun _ => nil
+  | cons b t => fun r => if_some (snd (hear b r)) (messages t (fst (hear b r)))
+  end
+
+def reader_after (l : List Nat) : Reader -> Reader :=
+  match l with | nil => fun r => r | cons b t => fun r => reader_after t (fst (hear b r)) end
+
+theorem length_of_frame (n : Nat) : add (mul 256 (nat_div n 256)) (nat_mod n 256) = n := sym (nat_div_mod_spec n 256)
+
+theorem hear_body (m : List Nat) : Pi (got rest : List Nat) -> Pi (b : Nat) ->
+    messages (app (cons b m) rest) (inr (inr (length m, got)))
+      = cons (reverse_onto (cons b got) m) (messages rest (inl tt)) :=
+  match m with
+  | nil => fun got rest b => <i> cons (reverse (cons b got)) (messages rest (inl tt))
+  | cons c t => fun got rest b => hear_body t (cons b got) rest c
+  end
+
+theorem hear_rest (m rest : List Nat) :
+    if_some (snd (expect (length m))) (messages (app m rest) (fst (expect (length m)))) = cons m (messages rest (inl tt)) :=
+  match m with
+  | nil => <i> cons nil (messages rest (inl tt))
+  | cons b t => hear_body t nil rest b
+  end
+
+theorem messages_frame (m rest : List Nat) :
+    messages (app (frame m) rest) (inl tt) = cons m (messages rest (inl tt)) :=
+  trans (<i> if_some (snd (expect ((length_of_frame (length m)) @ i))) (messages (app m rest) (fst (expect ((length_of_frame (length m)) @ i)))))
+    (hear_rest m rest)
+
+def concat {A : U 0} (l : List (List A)) : List A := match l with | nil => nil | cons x t => app x (concat t) end
+
+theorem messages_frames (l : List (List Nat)) : messages (concat (list_map frame l)) (inl tt) = l :=
+  match l with
+  | nil => <i> nil
+  | cons m t =>
+      trans (messages_frame m (concat (list_map frame t))) (<i> cons m ((messages_frames t) @ i))
+  end
+
+-- The two bytes of a length are bytes, up to 65,535.
+theorem frame_bytes (m : List Nat) (h : lt (length m) (mul 256 256)) (b : are_bytes m = true) : are_bytes (frame m) = true :=
+  let n : Nat := length m in
+  let high : leq (nat_div n 256) 255 :=
+    match leq_dichotomy 256 (nat_div n 256) with
+    | inl g => emptyRec _ (lt_irrefl n (leq_trans (succ n) (mul 256 256) n h
+        (leq_trans (mul 256 256) (mul 256 (nat_div n 256)) n (leq_mul_mono_r 256 256 (nat_div n 256) g) (nat_leq_mul_div_l 256 n))))
+    | inr g => g
+    end in
+  andb_intro (is_byte (nat_div n 256)) (are_bytes (cons (nat_mod n 256) m)) (leq_nat_leqb (nat_div n 256) 255 high)
+    (andb_intro (is_byte (nat_mod n 256)) (are_bytes m) (leq_nat_leqb (nat_mod n 256) 255 (nat_mod_lt_r n 256 tt)) b)
+
+-- 2. Every byte is accounted for: an input is the frames of its messages, and then an unfinished frame.
+
+def header (n : Nat) : List Nat := cons (nat_div n 256) (cons (nat_mod n 256) nil)
+
+def unfinished (r : Reader) : List Nat :=
+  match r with
+  | inl _ => nil
+  | inr q =>
+      match q with
+      | inl h => cons h nil
+      | inr p => app (header (add (length (snd p)) (succ (fst p)))) (reverse (snd p))
+      end
+  end
+
+def finished (r : Option (List Nat)) : List Nat := match r with | inl m => frame m | inr _ => nil end
+
+theorem header_heard (h b : Nat) (e : is_byte b = true) : header (add (mul 256 h) b) = cons h (cons b nil) :=
+  let l : lt b 256 := nat_leqb_leq b 255 e in
+  let n : Nat := add (mul 256 h) b in
+  let d : nat_div n 256 = h := nat_div_unique n 256 h b l (<i> n) in
+  let m : nat_mod n 256 = b := nat_mod_unique n 256 h b l (<i> n) in
+  <i> cons (d @ i) (cons (m @ i) nil)
+
+theorem expect_heard (n : Nat) : app (finished (snd (expect n))) (unfinished (fst (expect n))) = header n :=
+  match n with | zero => <i> header 0 | succ k => <i> header (succ k) end
+
+theorem got_one_heard (n b : Nat) (got : List Nat) :
+    app (finished (snd (got_one n (cons b got)))) (unfinished (fst (got_one n (cons b got))))
+      = app (app (header (add (length got) (succ n))) (reverse got)) (cons b nil) :=
+  let r : app (reverse got) (cons b nil) = reverse (cons b got) := sym (reverse_cons b got) in
+  let last : app (app (header (add (length got) (succ n))) (reverse got)) (cons b nil)
+      = app (header (add (length got) (succ n))) (reverse (cons b got)) :=
+    <i> app (header (add (length got) (succ n))) (r @ i) in
+  match n return (n0. app (finished (snd (got_one n0 (cons b got)))) (unfinished (fst (got_one n0 (cons b got))))
+      = app (app (header (add (length got) (succ n0))) (reverse got)) (cons b nil)) with
+  | zero =>
+      let m : List Nat := reverse (cons b got) in
+      let e : length m = add (length got) 1 := trans (length_reverse (cons b got)) (nat_add_comm 1 (length got)) in
+      let p1 : app (frame m) nil = app (header (length m)) m := app_nil (frame m) in
+      let p2 : app (header (length m)) m = app (header (add (length got) 1)) m := <i> app (header (e @ i)) m in
+      let p3 : app (header (add (length got) 1)) m = app (app (header (add (length got) 1)) (reverse got)) (cons b nil) :=
+        <i> app (header (add (length got) 1)) ((sym r) @ i) in
+      trans p1 (trans p2 p3)
+  | succ k =>
+      let e : add (succ (length got)) (succ k) = add (length got) (succ (succ k)) := sym (nat_add_succ_r (length got) (succ k)) in
+      let p1 : app (header (add (succ (length got)) (succ k))) (reverse (cons b got))
+          = app (header (add (length got) (succ (succ k)))) (reverse (cons b got)) :=
+        <i> app (header (e @ i)) (reverse (cons b got)) in
+      trans p1 (<i> app (header (add (length got) (succ (succ k)))) ((sym r) @ i))
+  end
+
+theorem hear_keeps (b : Nat) (e : is_byte b = true) (r : Reader) :
+    app (finished (snd (hear b r))) (unfinished (fst (hear b r))) = app (unfinished r) (cons b nil) :=
+  match r with
+  | inl _ => <i> cons b nil
+  | inr q =>
+      match q with
+      | inl h => trans (expect_heard (add (mul 256 h) b)) (header_heard h b e)
+      | inr p => got_one_heard (fst p) b (snd p)
+      end
+  end
+
+theorem if_some_frame (r : Option (List Nat)) (l : List (List Nat)) (t : List Nat) :
+    app (concat (list_map frame (if_some r l))) t = app (finished r) (app (concat (list_map frame l)) t) :=
+  match r with
+  | inl m => sym (app_assoc (frame m) (concat (list_map frame l)) t)
+  | inr _ => <i> app (concat (list_map frame l)) t
+  end
+
+theorem all_heard (l : List Nat) : Pi (r : Reader) -> are_bytes l = true ->
+    app (unfinished r) l = app (concat (list_map frame (messages l r))) (unfinished (reader_after l r)) :=
+  match l with
+  | nil => fun r _ => app_nil (unfinished r)
+  | cons b t => fun r e =>
+      let f : Reader := fst (hear b r) in
+      let o : Option (List Nat) := snd (hear b r) in
+      let p1 : app (unfinished r) (cons b t) = app (app (unfinished r) (cons b nil)) t := app_assoc (unfinished r) (cons b nil) t in
+      let p2 : app (app (unfinished r) (cons b nil)) t = app (app (finished o) (unfinished f)) t :=
+        <i> app ((sym (hear_keeps b (andb_left (is_byte b) (are_bytes t) e) r)) @ i) t in
+      let p3 : app (app (finished o) (unfinished f)) t = app (finished o) (app (unfinished f) t) :=
+        sym (app_assoc (finished o) (unfinished f) t) in
+      let p4 : app (finished o) (app (unfinished f) t)
+          = app (finished o) (app (concat (list_map frame (messages t f))) (unfinished (reader_after t f))) :=
+        <i> app (finished o) ((all_heard t f (andb_right (is_byte b) (are_bytes t) e)) @ i) in
+      trans p1 (trans p2 (trans p3 (trans p4 (sym (if_some_frame o (messages t f) (unfinished (reader_after t f)))))))
+  end
+
+theorem input_is_frames (l : List Nat) (e : are_bytes l = true) :
+    l = app (concat (list_map frame (messages l (inl tt)))) (unfinished (reader_after l (inl tt))) :=
+  all_heard l (inl tt) e
+
+-- 3. The service on bytes
+
+section Bytes
+variable {A B : U 0} (M : Service A B) (F : Format A) (G : Format B) (bad : B)
+include M bad
+
+-- A message that cannot be read changes nothing, and `bad` is the reply to it.
+def or_bad : Service (Option A) B := Service_mk
+  M.State M.start (fun r s => match r with | inl a => M.step a s | inr _ => (s, bad) end)
+
+include G
+
+-- The replies to whole messages, one after another.
+def answers (l : List (Option A)) (s : M.State) : List Nat := concat (list_map G.enc (replies (or_bad M bad) l s))
+
+include F
+
+def reply_to (o : Option (List Nat)) (s : M.State) : M.State * List Nat :=
+  match o with
+  | inl m => let r : M.State * B := (or_bad M bad).step (decode F m) s in (fst r, G.enc (snd r))
+  | inr _ => (s, nil)
+  end
+
+-- One byte in, and the bytes of the reply out if it ends a request.
+def on_bytes : Service Nat (List Nat) := Service_mk
+  (Reader * M.State)
+  (inl tt, M.start)
+  (fun b s =>
+    let h : Reader * Option (List Nat) := hear b (fst s) in
+    let r : M.State * List Nat := reply_to M F G bad (snd h) (snd s) in
+    ((fst h, fst r), snd r))
+
+theorem on_bytes_from (l : List Nat) : Pi (r : Reader) -> Pi (s : M.State) ->
+    concat (replies (on_bytes M F G bad) l (r, s)) = answers M G bad (list_map (decode F) (messages l r)) s :=
+  match l with
+  | nil => fun _ _ => <i> nil
+  | cons b t => fun r s =>
+      let f : Reader := fst (hear b r) in
+      match snd (hear b r) return (o. app (snd (reply_to M F G bad o s))
+              (concat (replies (on_bytes M F G bad) t (f, fst (reply_to M F G bad o s))))
+          = answers M G bad (list_map (decode F) (if_some o (messages t f))) s) with
+      | inl m =>
+          let a : M.State * B := (or_bad M bad).step (decode F m) s in
+          <i> app (G.enc (snd a)) ((on_bytes_from M F G bad t f (fst a)) @ i)
+      | inr _ => on_bytes_from M F G bad t f s
+      end
+  end
+
+-- Whatever comes in: each message is read and answered in turn.
+theorem on_bytes_right (l : List Nat) :
+    concat (replies (on_bytes M F G bad) l (inl tt, M.start))
+      = answers M G bad (list_map (decode F) (messages l (inl tt))) M.start :=
+  on_bytes_from M F G bad l (inl tt) M.start
+end Bytes
+
+-- 4. What a client sees
+
+section Requests
+variable {A : U 0} (F : Format A)
+include F
+
+def requests (l : List A) : List Nat := concat (list_map (fun a => frame (F.enc a)) l)
+
+theorem requests_read (l : List A) : list_map (decode F) (messages (requests F l) (inl tt)) = list_map (fun a => some a) l :=
+  match l with
+  | nil => <i> nil
+  | cons a t =>
+      let p : messages (app (frame (F.enc a)) (requests F t)) (inl tt) = cons (F.enc a) (messages (requests F t) (inl tt)) :=
+        messages_frame (F.enc a) (requests F t) in
+      let p2 : list_map (decode F) (messages (requests F (cons a t)) (inl tt))
+          = cons (decode F (F.enc a)) (list_map (decode F) (messages (requests F t) (inl tt))) :=
+        <i> list_map (decode F) (p @ i) in
+      trans p2 (<i> cons ((decode_enc F a) @ i) ((requests_read F t) @ i))
+  end
+
+end Requests
+
+theorem or_bad_some {A B : U 0} (M : Service A B) (bad : B) (l : List A) : Pi (s : M.State) -> replies (or_bad M bad) (list_map (fun a => some a) l) s = replies M l s :=
+  match l with
+  | nil => fun _ => <i> nil
+  | cons a t => fun s => <i> cons (snd (M.step a s)) ((or_bad_some M bad t (fst (M.step a s))) @ i)
+  end
+
+theorem answers_bytes {B : U 0} (G : Format B) (l : List B) : are_bytes (concat (list_map G.enc l)) = true :=
+  match l with
+  | nil => <i> true
+  | cons b t => are_bytes_app (G.enc b) (concat (list_map G.enc t)) (answers_bytes G t) (G.enc_bytes b)
+  end
+
+section Client
+variable {A B : U 0} (M : Service A B) (F : Format A) (G : Format B) (bad : B)
+include M F G bad
+
+-- A client that sends requests gets the replies that the service gives, in order, each in its format.
+theorem on_bytes_requests (l : List A) :
+    concat (replies (on_bytes M F G bad) (requests F l) (inl tt, M.start))
+      = concat (list_map G.enc (replies M l M.start)) :=
+  let p : answers M G bad (list_map (decode F) (messages (requests F l) (inl tt))) M.start
+      = answers M G bad (list_map (fun a => some a) l) M.start :=
+    <i> answers M G bad ((requests_read F l) @ i) M.start in
+  trans (on_bytes_right M F G bad (requests F l))
+    (trans p (<i> concat (list_map G.enc ((or_bad_some M bad l M.start) @ i))))
+
+-- What goes out are bytes, whatever comes in.
+theorem on_bytes_bytes (l : List Nat) :
+    are_bytes (concat (replies (on_bytes M F G bad) l (inl tt, M.start))) = true :=
+  trans (<i> are_bytes ((on_bytes_right M F G bad l) @ i))
+    (answers_bytes G (replies (or_bad M bad) (list_map (decode F) (messages l (inl tt))) M.start))
+end Client
+
+-- 5. Services that answer alike do so on bytes too, for every input
+
+section Alike
+variable {A B : U 0} {M N : Service A B} (K : InStep M N) (F : Format A) (G : Format B) (bad : B)
+include K bad
+
+def or_bad_alike : InStep (or_bad M bad) (or_bad N bad) := InStep_mk
+  K.R K.at_start
+  (fun r s t h => match r with | inl a => K.each a s t h | inr _ => (<i> bad, h) end)
+
+include F G
+
+theorem same_bytes (l : List Nat) :
+    concat (replies (on_bytes M F G bad) l (inl tt, M.start)) = concat (replies (on_bytes N F G bad) l (inl tt, N.start)) :=
+  let q : List (Option A) := list_map (decode F) (messages l (inl tt)) in
+  let p : answers M G bad q M.start = answers N G bad q N.start :=
+    let k : InStep (or_bad M bad) (or_bad N bad) := or_bad_alike K bad in
+    <i> concat (list_map G.enc ((@same_replies _ _ (or_bad M bad) (or_bad N bad) k q) @ i)) in
+  trans (on_bytes_right M F G bad l) (trans p (sym (on_bytes_right N F G bad l)))
+end Alike
+
+-- 6. A program for a whole input that is there from the start. It needs no stack for each byte.
+
+theorem reverse_onto_app {A : U 0} (m : List A) : Pi (out l : List A) -> reverse_onto (reverse_onto m out) l = reverse_onto out (app m l) :=
+  match m with
+  | nil => fun out l => <i> reverse_onto out l
+  | cons a t => fun out l => reverse_onto_app t (cons a out) l
+  end
+
+section Loop
+variable {S : U 0} (step : Nat -> S -> S * List Nat)
+include step
+-- `out` has the output so far, in reverse. The step is an argument for the same reason as in `run_with`.
+def serve_with (l : List Nat) : S -> List Nat -> List Nat :=
+  match l with
+  | nil => fun _ out => reverse out
+  | cons b t => fun s out => let r : S * List Nat := step b s in serve_with step t (fst r) (reverse_onto (snd r) out)
+  end
+end Loop
+
+section Whole
+variable (W : Service Nat (List Nat))
+include W
+def serve (l : List Nat) : List Nat := serve_with W.step l W.start nil
+
+theorem serve_with_right (l : List Nat) : Pi (s : W.State) -> Pi (out : List Nat) ->
+    serve_with W.step l s out = reverse_onto out (concat (replies W l s)) :=
+  match l with
+  | nil => fun _ out => <i> reverse out
+  | cons b t => fun s out =>
+      trans (serve_with_right W t (fst (W.step b s)) (reverse_onto (snd (W.step b s)) out))
+        (reverse_onto_app (snd (W.step b s)) out (concat (replies W t (fst (W.step b s)))))
+  end
+
+theorem serve_right (l : List Nat) : serve W l = concat (replies W l W.start) := serve_with_right W l W.start nil
+end Whole
+
+-- What sections 4 and 5 say about the whole program.
+theorem serve_requests {A B : U 0} (M : Service A B) (F : Format A) (G : Format B) (bad : B) (l : List A) :
+    serve (on_bytes M F G bad) (requests F l) = concat (list_map G.enc (run M l)) :=
+  trans (serve_right (on_bytes M F G bad) (requests F l))
+    (trans (on_bytes_requests M F G bad l) (<i> concat (list_map G.enc ((sym (run_right M l)) @ i))))
+
+theorem serve_bytes {A B : U 0} (M : Service A B) (F : Format A) (G : Format B) (bad : B) (l : List Nat) :
+    are_bytes (serve (on_bytes M F G bad) l) = true :=
+  trans (<i> are_bytes ((serve_right (on_bytes M F G bad) l) @ i)) (on_bytes_bytes M F G bad l)
+
+theorem same_serve {A B : U 0} {M N : Service A B} (K : InStep M N) (F : Format A) (G : Format B) (bad : B)
+    (l : List Nat) : serve (on_bytes M F G bad) l = serve (on_bytes N F G bad) l :=
+  trans (serve_right (on_bytes M F G bad) l)
+    (trans (same_bytes K F G bad l) (sym (serve_right (on_bytes N F G bad) l)))

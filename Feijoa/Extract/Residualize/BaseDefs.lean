@@ -1,5 +1,6 @@
 import Feijoa.Extract.CoreIR.Demand
 import Feijoa.Extract.Reduce.Defs
+import Feijoa.Syntax.Room
 
 namespace Feijoa.Extract
 
@@ -8,8 +9,8 @@ open Feijoa.Rules
 
 /-! ## 1. Structured Extraction Errors & Type Erasure -/
 
-/-- Why a term cannot be translated. -/
-inductive Reason where
+/-- Structured extraction failure reasons (zero `String` in verified core). -/
+inductive ExtractErr where
   | unknownEntry (c : DeclId)
   | dependsOnAxiom (chain : List DeclId) (offending : DeclId)
   | dependsOnOpaque (chain : List DeclId) (offending : DeclId)
@@ -24,7 +25,9 @@ inductive Reason where
   | expectedSum
   | expectedList
   | irTypeMismatch
-  deriving DecidableEq, Repr
+  /-- Too many failures could not be remembered (`Failed.missed`). -/
+  | gaveUp (chain : List DeclId)
+  deriving DecidableEq
 
 /-- What to compute from a term, from the leaves up. -/
 structure Fold where
@@ -188,6 +191,27 @@ structure Expected (n : Nat) where
 
 def Expected.renumber (ρ : Nat → Nat) (k : Nat) {m n : Nat} (E : Expected n) : Expected (m + 1) := ⟨E.ty.renumber ρ k, E.sh⟩
 
+/-- What is left of `r` after counting the parts of the shape, as `Ty.room` does for a type. -/
+def EShape.room : EShape → Nat → Nat
+  | .erased, r | .unit, r | .bool, r | .nat, r | .proof, r => r - 1
+  | .sum s1 s2, r | .sigB s1 s2, r | .piKeep s1 s2, r => match r with | 0 => 0 | r + 1 => s2.room (s1.room r)
+  | .list s, r | .sigL s, r | .sigR s, r | .piDrop s, r => match r with | 0 => 0 | r + 1 => s.room r
+
+/-- Whether two shapes are the same. It stops at the first difference. -/
+def EShape.beqFast : EShape → EShape → Bool
+  | .erased, t => match t with | .erased => true | _ => false
+  | .unit, t => match t with | .unit => true | _ => false
+  | .bool, t => match t with | .bool => true | _ => false
+  | .nat, t => match t with | .nat => true | _ => false
+  | .proof, t => match t with | .proof => true | _ => false
+  | .sum a b, t => match t with | .sum c d => (match a.beqFast c with | false => false | true => b.beqFast d) | _ => false
+  | .sigB a b, t => match t with | .sigB c d => (match a.beqFast c with | false => false | true => b.beqFast d) | _ => false
+  | .piKeep a b, t => match t with | .piKeep c d => (match a.beqFast c with | false => false | true => b.beqFast d) | _ => false
+  | .list a, t => match t with | .list c => a.beqFast c | _ => false
+  | .sigL a, t => match t with | .sigL c => a.beqFast c | _ => false
+  | .sigR a, t => match t with | .sigR c => a.beqFast c | _ => false
+  | .piDrop a, t => match t with | .piDrop c => a.beqFast c | _ => false
+
 /-- What the translation of a term depends on, with variables numbered from the last one that it uses. A term gives the
     same problem in two contexts that differ only in variables that it does not use. -/
 structure Problem where
@@ -197,40 +221,90 @@ structure Problem where
   Γ : List (Ty 0 (n + 1))
   t : Tm 0 (n + 1)
   expected : Option (Expected (n + 1))
-  deriving DecidableEq
 
-/-- The variables from `x` on that the binary digits of `used` name, and those in their types, in order. -/
-def usedFrom {n : Nat} (Γ : Ctx 0 n) : (k x : Nat) → (used : Nat) → List (Fin n)
-  | 0, _, _ => []
-  | k + 1, x, used =>
-      if used = 0 then []
+def listBeq {d n : Nat} : List (Ty d n) → List (Ty d n) → Bool
+  | [], other => match other with | [] => true | _ => false
+  | A :: As, other =>
+      match other with
+      | B :: Bs => match A.beqFast B with | false => false | true => listBeq As Bs
+      | [] => false
+
+def Expected.optionBeq {n : Nat} : Option (Expected n) → Option (Expected n) → Bool
+  | none, other => match other with | none => true | _ => false
+  | some A, other =>
+      match other with
+      | some B => match A.ty.beqFast B.ty with | false => false | true => A.sh.beqFast B.sh
+      | _ => false
+
+/-- Whether two problems are the same. It stops at the first difference. -/
+def Problem.beq : Problem → Problem → Bool
+  | ⟨n, Γ, t, A⟩, ⟨m, Δ, u, B⟩ =>
+      if h : m = n then
+        match t.beqFast (h ▸ u) with
+        | false => false
+        | true => match Expected.optionBeq A (h ▸ B) with | false => false | true => listBeq Γ (h ▸ Δ)
+      else false
+
+/-- The variables from `x` on that the binary digits of `used` name, and those in their types, in order. `none` if their
+    types have `room` nodes or more. -/
+def usedFrom {n : Nat} (Γ : Ctx 0 n) : (k x used room : Nat) → Option (List (Fin n))
+  | 0, _, _, _ => some []
+  | k + 1, x, used, room =>
+      if used = 0 then some []
       else if h : x < n then
         if used % 2 = 1 then
-          ⟨x, h⟩ :: usedFrom Γ k (x + 1) ((used ||| ((Γ.lookupFast ⟨x, h⟩).fold freeVars 0 >>> x)) / 2)
-        else usedFrom Γ k (x + 1) (used / 2)
-      else []
-
-/-- The variables that the translation of the term depends on. -/
-def usedVars {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) : List (Fin n) :=
-  usedFrom Γ n 0 (t.fold freeVars 0 ||| (expected.map (·.ty.fold freeVars 0)).getD 0)
+          let room := Γ.room x room
+          if room = 0 then none
+          else
+            match usedFrom Γ k (x + 1) ((used ||| ((Γ.lookupFast ⟨x, h⟩).fold freeVars 0 >>> x)) / 2) room with
+            | none => none
+            | some vars => some (⟨x, h⟩ :: vars)
+        else usedFrom Γ k (x + 1) (used / 2) room
+      else some []
 
 /-- The place of `x` in the list, or its length. -/
 def placeIn {n : Nat} (x : Nat) : List (Fin n) → Nat
   | [] => 0
   | y :: ys => if x = y then 0 else placeIn x ys + 1
 
-/-- The `Problem` that the term gives in the context `Γ`. -/
-def problem {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) : Problem :=
-  let vars := usedVars Γ t expected
-  let ρ := fun x => placeIn x vars
-  { n := vars.length, Γ := vars.map fun x => (Γ.lookupFast x).renumber ρ 0, t := t.renumber ρ 0,
-    expected := expected.map (·.renumber ρ 0) }
+/-- How many nodes a lookup reads. A term with more nodes, written out with the types of its variables, is not
+    remembered. -/
+def Problem.room : Nat := 65536
 
-/-- A hash of the term and the expected type. Equal `Problem`s have equal keys. The types of the variables are left out,
-    because reading them took a third of the time where many variables are in scope (#697). `Failed.why?_inTerm` proves
-    that this and `shapeDigit` hide no term. -/
+/-- What is left of `Problem.room` after counting the nodes of the term and the expected type. -/
+def roomAfter {n : Nat} (t : Tm 0 n) : Option (Expected n) → Nat
+  | none => t.room Problem.room
+  | some A => A.sh.room (A.ty.room (t.room Problem.room))
+
+/-- The free variables of the term and the expected type, as the binary digits of a number. -/
+def usedBy {n : Nat} (t : Tm 0 n) : Option (Expected n) → Nat
+  | none => t.fold freeVars 0
+  | some A => t.fold freeVars 0 ||| A.ty.fold freeVars 0
+
+/-- The `Problem` that the term gives in the context `Γ`, if it is not too large. It is built when it is first used. Most
+    failed terms are never compared with another, and the numbered copy shares nothing with the program. -/
+def problemLater? {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) : Option (Thunk Problem) :=
+  let room := roomAfter t expected
+  if room = 0 then none
+  else
+    match usedFrom Γ n 0 (usedBy t expected) room with
+    | none => none
+    | some vars =>
+        some (.mk fun _ =>
+          let ρ := fun x => placeIn x vars
+          { n := vars.length, Γ := vars.map fun x => (Γ.lookupFast x).renumber ρ 0, t := t.renumber ρ 0,
+            expected := expected.map (·.renumber ρ 0) })
+
+/-- The same, built at once. -/
+def problem? {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) : Option Problem :=
+  match problemLater? Γ t expected with
+  | none => none
+  | some p => some p.get
+
+/-- A hash of the term and the expected type. It is the same for equal `Problem`s. The types of the variables are left
+    out, because reading them took a third of the time where many variables are in scope (#697). -/
 def problemKey {n : Nat} (t : Tm 0 n) (expected : Option (Expected n)) : Nat :=
-  hash.add (t.fold hash 0) ((expected.map fun E => E.ty.fold hash 0 + 1).getD 0)
+  hash.add (t.fold hash 0) (match expected with | none => 0 | some A => A.ty.fold hash 0 + 1)
 
 /-- A number for the head of a call and the kinds of its arguments. It reads at most `k` nodes, on one path of the term,
     and is the same for equal `Problem`s. -/
@@ -245,22 +319,16 @@ def _root_.Feijoa.Syntax.Tm.shape {d n : Nat} : (k : Nat) → Tm d n → Nat
 def shapeDigit {n : Nat} (t : Tm 0 n) (expected : Option (Expected n)) : Nat :=
   (2 * t.shape 64 + (if expected.isSome then 1 else 0)) % 1021
 
-/-- A term that could not be translated, and where. It is found by its `problemKey`. The `Problem` itself is computed only
-    when the keys agree, because it has a copy of each part that the term shares. -/
+/-- A term that could not be translated. It is found by its `problemKey`. -/
 structure FailedTerm where
-  n : Nat
-  Γ : Ctx 0 n
-  t : Tm 0 n
-  expected : Option (Expected n)
-  why : Reason
   key : Nat
-  deriving DecidableEq
+  problem : Thunk Problem
+  why : ExtractErr
 
 /-- Failed terms, in a tree that is searched by the binary digits of `key`, the last one first. -/
 inductive FailedTerms where
   | none
   | node (f : FailedTerm) (even odd : FailedTerms)
-  deriving DecidableEq
 
 /-- Add a term in the first free place on the path of the digits of `k`. -/
 def FailedTerms.add (f : FailedTerm) : FailedTerms → (k : Nat) → FailedTerms
@@ -272,144 +340,169 @@ def FailedTerms.find? (p : FailedTerm → Bool) : FailedTerms → (k : Nat) → 
   | .none, _ => Option.none
   | .node g even odd, k => if p g then some g else if k % 2 = 0 then even.find? p (k / 2) else odd.find? p (k / 2)
 
-/-- What failed so far. A second attempt meets most of the same terms again, and looks them up here. Where attempts are
-    nested, repeating the work would double it at each level (#617, #632, #661). -/
+/-- The terms that failed so far. A second attempt meets most of the same terms again, and looks them up here. Where
+    attempts are nested, repeating the work would double it at each level (#617, #632, #661). -/
 structure Failed where
-  /-- Functions whose bodies cannot be translated. This does not depend on where the function is used. -/
-  consts : List (DeclId × List Lvl × Reason) := []
   terms : FailedTerms := .none
   /-- A binary digit for the shape of each of the terms. Most terms that are looked up have another shape, and need no
       hash. -/
   shapes : Nat := 0
-  deriving DecidableEq
+  /-- How many terms are in the tree. No two have the same `Problem` (`Failed.add_log`). -/
+  saved : Nat := 0
+  /-- How many failed that were in the tree by then, because the attempt met the same term again. -/
+  repeated : Nat := 0
+  /-- How many are not in the tree, because they are too large. -/
+  unsaved : Nat := 0
 
-/-- Structured extraction failure reasons (zero `String` in verified core). -/
-inductive ExtractErr where
-  | unknownEntry (c : DeclId)
-  | dependsOnAxiom (chain : List DeclId) (offending : DeclId)
-  | dependsOnOpaque (chain : List DeclId) (offending : DeclId)
-  | liveCubicalOp (chain : List DeclId)
-  | unsupportedEmptyType
-  | erasedExportType
-  | nonDataExportType
-  | fuelExhausted (chain : List DeclId)
-  | cannotInfer
-  | expectedPi
-  | expectedSigma
-  | expectedSum
-  | expectedList
-  | irTypeMismatch
-  /-- `e`, with all that could not be translated before it. -/
-  | after (failed : Failed) (e : ExtractErr)
-  deriving DecidableEq
+/-- Why the problem `p`, which has the key `key`, failed before. -/
+def Failed.find? (failed : Failed) (p : Thunk Problem) (key : Nat := problemKey p.get.t p.get.expected) :
+    Option ExtractErr :=
+  (failed.terms.find? (fun f => f.key == key && f.problem.get.beq p.get) key).map (·.why)
+
+/-- Why this term failed before. The `Problem` itself is computed only when a failed term has the same shape and the
+    same key. -/
+def Failed.why? (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) :
+    Option ExtractErr :=
+  if !failed.shapes.testBit (shapeDigit t expected) then none
+  else if roomAfter t expected = 0 then none
+  else
+    let key := problemKey t expected
+    if (failed.terms.find? (fun f => f.key == key) key).isNone then none
+    else match problem? Γ t expected with
+    | none => none
+    | some p => failed.find? (.pure p) key
+
+/-- Remember that the term failed. -/
+def Failed.add (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) (why : ExtractErr) :
+    Failed :=
+  match problemLater? Γ t expected with
+  | none => { failed with unsaved := failed.unsaved + 1 }
+  | some p =>
+      let key := problemKey t expected
+      if (failed.find? p key).isSome then { failed with repeated := failed.repeated + 1 }
+      else
+        { failed with
+          terms := failed.terms.add ⟨key, p, why⟩ key
+          shapes := failed.shapes ||| 1 <<< shapeDigit t expected
+          saved := failed.saved + 1 }
+
+/-- How many failures did not add a term. -/
+def Failed.missed (failed : Failed) : Nat := failed.repeated + failed.unsaved
+
+/-- All failures. -/
+def Failed.count (failed : Failed) : Nat := failed.saved + failed.repeated + failed.unsaved
 
 /-- Where the extractor is, and what it has found out on the way. -/
 structure Trail where
   /-- The functions that it went into, from the entry on. -/
   chain : List DeclId
-  failed : Failed := {}
 
 /-- The trail inside the body of the function `c`. -/
 def Trail.into (tr : Trail) (c : DeclId) : Trail := { tr with chain := tr.chain ++ [c] }
 
-def ExtractErr.reason : ExtractErr → Reason
-  | .after _ e => e.reason
-  | .unknownEntry c => .unknownEntry c
-  | .dependsOnAxiom chain c => .dependsOnAxiom chain c
-  | .dependsOnOpaque chain c => .dependsOnOpaque chain c
-  | .liveCubicalOp chain => .liveCubicalOp chain
-  | .unsupportedEmptyType => .unsupportedEmptyType
-  | .erasedExportType => .erasedExportType
-  | .nonDataExportType => .nonDataExportType
-  | .fuelExhausted chain => .fuelExhausted chain
-  | .cannotInfer => .cannotInfer
-  | .expectedPi => .expectedPi
-  | .expectedSigma => .expectedSigma
-  | .expectedSum => .expectedSum
-  | .expectedList => .expectedList
-  | .irTypeMismatch => .irTypeMismatch
-
-def Reason.toErr : Reason → ExtractErr
-  | .unknownEntry c => .unknownEntry c
-  | .dependsOnAxiom chain c => .dependsOnAxiom chain c
-  | .dependsOnOpaque chain c => .dependsOnOpaque chain c
-  | .liveCubicalOp chain => .liveCubicalOp chain
-  | .unsupportedEmptyType => .unsupportedEmptyType
-  | .erasedExportType => .erasedExportType
-  | .nonDataExportType => .nonDataExportType
-  | .fuelExhausted chain => .fuelExhausted chain
-  | .cannotInfer => .cannotInfer
-  | .expectedPi => .expectedPi
-  | .expectedSigma => .expectedSigma
-  | .expectedSum => .expectedSum
-  | .expectedList => .expectedList
-  | .irTypeMismatch => .irTypeMismatch
-
-/-- The error alone. -/
-def ExtractErr.core (e : ExtractErr) : ExtractErr := e.reason.toErr
-
-/-- All that could not be translated before this error, which came up at the trail `tr`. -/
-def ExtractErr.failed (tr : Trail) : ExtractErr → Failed
-  | .after l _ => l
-  | _ => tr.failed
-
 /-- Whether evaluating a part of the term can help. -/
 def ExtractErr.isStuck (e : ExtractErr) : Bool :=
-  match e.reason with
+  match e with
   | .liveCubicalOp _ | .cannotInfer | .irTypeMismatch | .expectedPi => true
   | _ => false
 
 /-- Whether the extractor met something that has no run-time form. -/
 def ExtractErr.isLive (e : ExtractErr) : Bool :=
-  match e.reason with
+  match e with
   | .liveCubicalOp _ => true
   | _ => false
 
 /-- Whether the term may be translated for a known type, or with its value put in place of a variable. -/
 def ExtractErr.isLiveOrUntyped (e : ExtractErr) : Bool :=
-  match e.reason with
+  match e with
   | .liveCubicalOp _ | .cannotInfer => true
   | _ => false
 
+/-- What the search for a translation has found out so far. It keeps every failure until the end, also from inside a term
+    that was translated in the end. Otherwise nested attempts double the work again (#703). -/
+structure Search where
+  /-- Functions whose bodies cannot be translated. This does not depend on where the function is used. -/
+  consts : List (DeclId × List Lvl × ExtractErr) := []
+  /-- Terms that cannot be translated. -/
+  terms : Failed := {}
+  /-- Calls whose function and argument can be translated, with types that do not fit. -/
+  misfits : Failed := {}
+  /-- How many terms the search was asked to translate. This and the next two are for the bound on the search
+      (`Feijoa.Cost.ExtractSearch`). The result does not depend on them. -/
+  asked : Nat := 0
+  /-- How many of the terms are parts of what is translated so far. -/
+  parts : Nat := 0
+  /-- The most parts that one translated term had. -/
+  largest : Nat := 0
+
+/-- After so many failures that did not add a term to a table, the search gives up. They are the failures that can come more
+    than once, and so could double the work at each level again. We know of no program with even one. -/
+def Search.maxMissed : Nat := 1000
+
+/-- A part of the search. It may end with an error. -/
+def LowerM (α : Type) : Type := Search → Except ExtractErr α × Search
+
+namespace LowerM
+variable {α β : Type}
+
+def ok (a : α) : LowerM α := fun s => (.ok a, s)
+def error (e : ExtractErr) : LowerM α := fun s => (.error e, s)
+
+/-- Go on with the result, or with the error. -/
+def next (x : LowerM α) (f : α → LowerM β) (g : ExtractErr → LowerM β) : LowerM β := fun s =>
+  match x s with
+  | (.ok a, s) => f a s
+  | (.error e, s) => g e s
+
+def lift (x : Except ExtractErr α) : LowerM α := fun s => (x, s)
+
+/-- Go on with what the search has found out so far. -/
+def withSearch (f : Search → LowerM α) : LowerM α := fun s => f s s
+
+instance : Monad LowerM where
+  pure := ok
+  bind x f := x.next f error
+
+instance : MonadLift (Except ExtractErr) LowerM := ⟨lift⟩
+
+/-! The three functions below take the state apart by matching on it, and build each new state from its parts. With
+`{ s with .. }` Lean's elaborator had to follow every earlier update to read one part, and proofs about an extraction by
+`rfl` ran out of memory. -/
+
 /-- Remember that the body of the function `c` cannot be translated. -/
-def ExtractErr.inBody (tr : Trail) (c : DeclId) (ls : List Lvl) (e : ExtractErr) : ExtractErr :=
-  if e.isStuck then
-    let failed := e.failed tr
-    .after { failed with consts := (c, ls, e.reason) :: failed.consts } e.core
-  else e
+def inBody (c : DeclId) (ls : List Lvl) (x : LowerM α) : LowerM α := fun s =>
+  match x s with
+  | (.error e, ⟨consts, terms, misfits, asked, parts, largest⟩) =>
+      (.error e, ⟨if e.isStuck then (c, ls, e) :: consts else consts, terms, misfits, asked, parts, largest⟩)
+  | (.ok a, s) => (.ok a, s)
 
-/-- Remember that the term cannot be translated. -/
-def ExtractErr.inTerm (tr : Trail) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n))
-    (e : ExtractErr) : ExtractErr :=
-  let failed := e.failed tr
-  let key := problemKey t expected
-  .after { failed with
-    terms := failed.terms.add ⟨n, Γ, t, expected, e.reason, key⟩ key
-    shapes := failed.shapes ||| 1 <<< shapeDigit t expected } e.core
+/-- Translate the term by `x`, unless it failed before. -/
+def attempt {n : Nat} (chain : List DeclId) (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) (x : LowerM α) :
+    LowerM α := fun ⟨consts, terms, misfits, asked, parts, largest⟩ =>
+  if Search.maxMissed ≤ terms.missed + misfits.missed then
+    (.error (.gaveUp chain), ⟨consts, terms, misfits, asked + 1, parts, largest⟩)
+  else match terms.why? Γ t expected with
+  | some e => (.error e, ⟨consts, terms, misfits, asked + 1, parts, largest⟩)
+  | none =>
+      match x ⟨consts, terms, misfits, asked + 1, 0, largest⟩ with
+      | (.ok a, ⟨consts, terms, misfits, asked, own, largest⟩) =>
+          (.ok a, ⟨consts, terms, misfits, asked, parts + own + 1, max largest (own + 1)⟩)
+      | (.error e, ⟨consts, terms, misfits, asked, _, largest⟩) =>
+          (.error e, ⟨consts, terms.add Γ t expected e, misfits, asked, parts, largest⟩)
 
-/-- Why this term failed before. -/
-def Failed.why? (failed : Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) :
-    Option Reason :=
-  if !failed.shapes.testBit (shapeDigit t expected) then none
-  else
-    let key := problemKey t expected
-    (failed.terms.find? (fun f => f.key == key && decide (problem f.Γ f.t f.expected = problem Γ t expected)) key).map
-      (·.why)
+/-- Translate the term by `direct`. If the types do not fit then, or did not fit before, go on with `other`. -/
+def orElse {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (expected : Option (Expected n)) (direct : LowerM (Except ExtractErr α))
+    (other : ExtractErr → LowerM α) : LowerM α := fun ⟨consts, terms, misfits, asked, parts, largest⟩ =>
+  match misfits.why? Γ t expected with
+  | some e => other e ⟨consts, terms, misfits, asked, parts, largest⟩
+  | none =>
+      match direct ⟨consts, terms, misfits, asked, parts, largest⟩ with
+      | (.ok (.ok a), s) => (.ok a, s)
+      | (.ok (.error e), ⟨consts, terms, misfits, asked, _, largest⟩) =>
+          other e ⟨consts, terms, misfits.add Γ t expected e, asked, parts, largest⟩
+      | (.error e, s) => (.error e, s)
 
-/-- A second attempt `again`, after a first one failed with `e`. It is told what failed. -/
-def ExtractErr.retry {α : Type} (tr : Trail) (e : ExtractErr) (again : Trail → Except ExtractErr α) :
-    Except ExtractErr α :=
-  let tr := { tr with failed := e.failed tr }
-  (again tr).mapError fun e' => .after (e'.failed tr) e'.core
-
-theorem mapError_ok {ε ε' α : Type} {f : ε → ε'} {x : Except ε α} {r : α} (h : x.mapError f = .ok r) : x = .ok r := by
-  cases x with
-  | ok a => simpa [Except.mapError] using h
-  | error e => cases h
-
-theorem ExtractErr.retry_ok {α : Type} {tr : Trail} {e : ExtractErr} {again : Trail → Except ExtractErr α} {r : α}
-    (h : e.retry tr again = .ok r) : ∃ tr', again tr' = .ok r :=
-  ⟨_, mapError_ok h⟩
+end LowerM
 
 /-- Whether programs hold the unit value for every value of the shape. -/
 def EShape.isUnit : EShape → Bool
