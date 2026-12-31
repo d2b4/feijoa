@@ -1,0 +1,27 @@
+# 2026-12-31 — The Rewritten Declarations, Through the Matcher and the Kernel (#670)
+
+- **Question:** do the matcher and the kernel accept what the elaborator makes of a rewritten declaration?
+- **Change:** `tools/FjRewrites.lean` runs them. A repair in `Feijoa/Frontend/Surface/Unify.lean`, proved in `Levels.lean`, and a rule in `Validate/Numbered.lean`.
+
+[The first run](2026-12-31-rewrites.md) only elaborated the rewritten declarations. The kernel checks everything after the elaborator, so a wrong guess of the elaborator shows there first.
+
+## Results
+
+With one rewrite for each declaration of the library, 25 more were refused, 24 of them for one reason. The type was given by a name, and the test had asked the elaborator for its universe.
+
+**The wrong universe.** Where a type is an argument, as in `size (Nat -> A -> Nat)`, the elaborator finds its universe. It went wrong in two ways:
+
+- `Nat` has a code in every universe, which gives the equation `l = max l (max u l)`. It was solved only if `l` was the first or the last part of the maximum. Otherwise `l` became 0.
+- The first universe in the type fixed `l`. So `Pi (B : U u) -> C` got the universe of `U u`, whatever that of `C` was.
+
+I tried 15 kinds of type, and 11 were refused. Now none is. An author could always give the universe, as in `size.{u}`, and the library does that in many places.
+
+**`El A` in the place of a code.** The examples showed a defect of the matcher. In `def t (A : U 0) : U 0 := El A`, the elaborator writes the code `A`, and the matcher had no rule that compares it with `El A`. So each definition that has such a type as its value, or in it, was refused. The new rule compares `a` instead of `El a`.
+
+**Two exceptions.** All rewrites together found two more refusals in the library. In one, a named pair has no expected type, and the elaborator then takes the type without a dependency. In the other, unification unfolds one side too far and guesses the wrong function. Both are in `tests/rewrites_refused.txt`.
+
+The core of all 212 library modules is the same as before, but for the digest of the program that wrote it. Elaborating them takes 86.2 s of processor time (85.8 s before).
+
+## Cost
+
+One rewrite for each declaration takes about 175 s of processor time for the library, against 107 s without the matcher and the kernel. All of them take 6.4 minutes on three processors, and run once a week.

@@ -119,7 +119,7 @@ Modules: `Feijoa.Frontend.Surface.Elab`, `Feijoa.Frontend.Surface.ElabIR`, `Feij
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Frontend.Surface.checkSurfaceCharModules_sound` | `tests/alpha_invariance.py` | Not about the elaborator: the matcher and the kernel check what it returns |
-| Accepts | Partly | `Frontend.Surface.finishLetIn_shares_closed` | `FeijoaTests/Surface/Features.lean`, `FeijoaTests/Surface/Hygiene.lean`, `tests/alpha_invariance.py` | One theorem, on when a `let` may be shared. The largest gap ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Accepts | Partly | `Frontend.Surface.finishLetIn_shares_closed`, `Frontend.Surface.alignHeads_left`, `Frontend.Surface.ELvl.withoutMeta_least` | `tools/FjRewrites.lean`, `FeijoaTests/Surface/Features.lean`, `FeijoaTests/Surface/Hygiene.lean`, `tests/alpha_invariance.py` | A name for the expected type is seen through, and an unknown universe gets the least solution. One theorem says when a `let` may be shared. Each build of the library rewrites its declarations without changing their meaning, and the elaborator, the matcher and the kernel have to accept them. No theorem covers whole programs ([#670](https://github.com/d2b4/feijoa/issues/670)) |
 | Fast | Partly | `Frontend.Surface.finishLetIn_size_le`, `Frontend.Surface.finishLetIn_open_size_eq`, `Frontend.Surface.ETm.tsubst1_steps_le`, `Frontend.Surface.ETm.dsubst1_steps_le`, `Frontend.Surface.ETm.occursMeta_steps_le`, `Frontend.Surface.ETm.closeLets_steps_le` | `tests/boundaries.sh` | Two bounds on the size of a `let`, and the steps of shifting, substituting, searching in a term and closing the `let`s that were kept, for sizes written out. How often elaboration does these is not bounded ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Tactics
@@ -129,7 +129,7 @@ Modules: `Feijoa.Frontend.Surface.Tactic`, `Feijoa.Frontend.Surface.RingNorm`, `
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Kernel.checkDecl_sound` | – | Not about the tactics: the kernel checks the proofs that they write |
-| Accepts | Tested | – | `FeijoaTests/Surface/Recent.lean` | No class of goals is stated that a tactic always solves ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Accepts | Partly | `Frontend.Surface.firstUnfolded_eq_ok_some_iff` | `FeijoaTests/Surface/Recent.lean`, `tools/FjRewrites.lean` | `linarith` finds the relation that a goal or a hypothesis names, and `rewrite` the left side of its equation. No class of goals is stated that a tactic always solves ([#670](https://github.com/d2b4/feijoa/issues/670)) |
 | Fast | Open | – | `tests/boundaries.sh` | `ring` on wide sums, and no bound for the others ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Matcher
@@ -271,7 +271,7 @@ For cost, [the list](../../scripts/gates/cost_gaps.txt) is in the order of work,
 1. **The matcher:** the number of its different questions is polynomial in the text and the core, which gives the first theorem for a whole phase ([#685](https://github.com/d2b4/feijoa/issues/685)).
 2. **The functions that can double,** at the top of the list ([#669](https://github.com/d2b4/feijoa/issues/669)).
 3. **The comparison of types:** which equal types it finds equal ([#671](https://github.com/d2b4/feijoa/issues/671)). Our checker has fuel, so the theorem can do without the axiom of Sozeau et al.: for two types of a stated class, if the comparison ends and says no, the rules do not make them equal. That it ends is a separate question.
-4. **The elaborator:** first the tests with rewrites that keep the meaning, then theorems for the pieces that fail ([#670](https://github.com/d2b4/feijoa/issues/670)).
+4. **The elaborator:** more rewrites that keep the meaning, such as writing out an omitted argument or replacing a name by its definition, and theorems for the pieces that fail ([#670](https://github.com/d2b4/feijoa/issues/670)).
 
 ## Open questions
 

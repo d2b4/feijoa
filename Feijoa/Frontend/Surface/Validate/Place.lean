@@ -621,6 +621,7 @@ def both (xs : List Text) (ys : List Core) : List (Nat × Text × Core) := (xs.z
 def otherPlaced (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) (x : Text) (y : Core) (m : List Mark) : List (List Placed) :=
   match e, x.kids with
   | .proj e f, [xe] => (projsY G f (G.env.length + 2) [] y).map fun ys => place m [(c, e, ys.val)] [(0, xe, ys)]
+  | .unOp .el a, [xa] => [[{ ask := .expr (c, a, t), text := xa, core := y, scope := m }]]
   | .letIn z T? v b, [xv, xb] =>
       if surfaceVarFree z b then
         [[{ ask := .expr (c.add (.val z (letRhsExpr T? v)), b, t), text := xb, core := y,
@@ -777,6 +778,11 @@ theorem otherPlaced_right (hx : TextIs T x e) (hy : CoreIs C y t) (hm : MarksAre
     · have ⟨ys, hys, e⟩ := List.mem_map.mp hw
       subst e
       exact (place_right hm (gs := [(c, a, ys.val)]) (zs := [(0, xe, ys)]) ⟨rfl, hza, ⟨rfl, h2 ys hys⟩, trivial⟩).2
+  · rename_i a xa he hk
+    have ⟨z, hz, hza⟩ := one hr (show _ = [a] by rw [he]; rfl)
+    cases hk.symm.trans hz
+    rw [he]
+    exact .one ⟨rfl, fun p hp => List.mem_singleton.mp hp ▸ ⟨hza, hy, hm⟩⟩
   · rename_i z T? v b xv xb he hk
     have ⟨z1, z2, hz, h1, h2⟩ := two hr (show _ = [letRhsExpr T? v, b] by rw [he]; rfl)
     cases hk.symm.trans hz
@@ -823,7 +829,7 @@ theorem otherPlaced_right (hx : TextIs T x e) (hy : CoreIs C y t) (hm : MarksAre
       rw [hk']
       exact hz ⟨h1, h2⟩ ⟨h4, h5⟩
     · cases hg
-  · rename_i h3 h4 h1 h2
+  · rename_i h3 h4 h1 h0 h2
     refine goals_right hm fun gs hg => ?_
     unfold other at hg
     split at hg
@@ -837,6 +843,9 @@ theorem otherPlaced_right (hx : TextIs T x e) (hy : CoreIs C y t) (hm : MarksAre
     · rename_i a f he
       have ⟨z, hz, _⟩ := one hr (show _ = [a] by rw [he]; rfl)
       exact (h1 _ _ _ he hz).elim
+    · rename_i a he
+      have ⟨z, hz, _⟩ := one hr (show _ = [a] by rw [he]; rfl)
+      exact (h0 _ _ he hz).elim
     · rename_i z T? v b he
       have ⟨z1, z2, hz, _⟩ := two hr (show _ = [letRhsExpr T? v, b] by rw [he]; rfl)
       exact (h2 _ _ _ _ _ _ he hz).elim

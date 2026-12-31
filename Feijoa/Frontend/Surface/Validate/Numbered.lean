@@ -469,6 +469,8 @@ def other (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : List (List Goal)
           if ts.length == leadingImplicits (extractRetModes T) && !ts.isEmpty then [[(c, a, a'), (c, T, T')]] else []
       | _ => []
   | .proj e f, t => projs G c e f (G.env.length + 2) [] t
+  -- `El a` where core has the code `a` itself, as it does wherever the text has a type in the place of a code
+  | .unOp .el a, t => [[(c, a, t)]]
   -- A `let` that core replaced by its value
   | .letIn x T? e b, t => if surfaceVarFree x b then [[(c.add (.val x (letRhsExpr T? e)), b, t)]] else []
   | .var x none, t => match find x c.scope with

@@ -24,7 +24,6 @@ branches 40aecba1 Feijoa.Extract.Runtime: Feijoa.Extract.decodeJsonPrefixAux
 branches 602c8ae6 Feijoa.Extract.Runtime: Feijoa.Extract.encodeHalves
 branches dadff521 Feijoa.Extract.Runtime: Feijoa.Extract.encodeJsonChars
 branches 6e33e7c6 Feijoa.Frontend.ObjectFile.ImportOrder: Feijoa.Frontend.ObjectFile.addImports
-branches b63f1bbc Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.elabSurfaceTerm
 branches abf953ff Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.elabSurfaceType
 branches 7843970a Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.instApplyPremises
 branches d16ac87b Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.instFillShapeE
@@ -54,8 +53,6 @@ branches eb9a4020 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.eWhnf
 branches 43b63e26 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.inferETmType?
 branches 37dc2a4a Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.invertPattern
 branches e8846e33 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unfoldHiddenGlobals
-branches eab356ab Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unifyLvl
-branches 8bd4916d Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unifyWith
 branches e8985169 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.instOk
 branches c7a1aa6f Feijoa.Kernel.Check.Defs: Feijoa.Kernel.checkAll
 branches d15e13d9 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvlExact
@@ -294,7 +291,6 @@ walks 7b04569e Feijoa.Frontend.Resolve.Link.SeparateMatcher: Feijoa.Frontend.Sur
 walks 3f6e8884 Feijoa.Frontend.Resolve.Link.View: Feijoa.Frontend.addIfaceDecls
 walks c7f4816c Feijoa.Frontend.Resolve.Link.View: Feijoa.Frontend.addInterfaces
 walks 2e37162e Feijoa.Frontend.Span: Feijoa.Frontend.FrontErr.withEofSpan
-walks e4c251f0 Feijoa.Frontend.Span: Feijoa.Frontend.modNameEq
 walks dfb269c2 Feijoa.Frontend.Surface.AST: Feijoa.Frontend.Surface.SurfaceBranches.anyScoped
 walks 96fdd423 Feijoa.Frontend.Surface.AST: Feijoa.Frontend.Surface.SurfaceBranches.beq
 walks fe4ad526 Feijoa.Frontend.Surface.AST: Feijoa.Frontend.Surface.SurfaceBranches.foldAcc
@@ -494,7 +490,6 @@ walks 8b5445fc Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.findIdxNat
 walks 71c48fc2 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.invertCof
 walks 6df646f4 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.qualifyGlobalRefs
 walks c2678e4d Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.qualifyGlobalRefsList
-walks 63afb272 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.reifyCode
 walks 86f04195 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.trySameHeadCands.go
 walks 8b4c0277 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unfoldHiddenGlobalsList
 walks b73d6732 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unfoldHiddenGlobalsStep

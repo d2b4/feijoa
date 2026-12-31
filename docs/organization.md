@@ -78,7 +78,7 @@ feijoa/
 │   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, ObjectFiles, CheckModule, Join, Extract/{Defs,Sound,Run,RunSound,RunSteps,CountedDefs,Counted}
 │   ├── LSP/                   # Protocol/{Defs,Sound}, Goals, Server, ElabMemo, Objects, ObjectsSound, IO (+ IO/Sound), BeqSound, ElabMemoSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
-│   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet), and bounds on the steps of our own functions (Steps, Search, MatcherSizes, Evaluator, Room, FailedTerms, ExtractSearch, Hash, StoredConv, Trim, TermOps, Levels, Contexts, ETmOps, LeftOut, Recast, CountedRun, Tables, Lists, ETmSteps, Stored, Counting{Pass,Size,Term,Fun,Check,Print}, ADR-40; `FeijoaCost` library, issues #100, #141); only Audit.lean imports them
+│   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet), and bounds on the steps of our own functions (Steps, Stored, Unfolding, Search, MatcherSizes, Evaluator, Room, FailedTerms, ExtractSearch, Hash, StoredConv, Trim, TermOps, Levels, Contexts, ETmOps, LeftOut, Recast, CountedRun, Tables, Lists, ETmSteps, Counting{Pass,Size,Term,Fun,Check,Print}, ADR-40; `FeijoaCost` library, issues #100, #141); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, SharedEval, StuckCompositions, Frontend, Extract, Kan, F3, F4, F5, F6, Link, Surface/{Base,Core,Hints,Hygiene,Features,Recent}, LSP, Sha256, QuestionHash) & Negative.lean suites, the test-only core reader (CoreText), and the audit fixtures (AuditFixtures)
@@ -102,6 +102,7 @@ feijoa/
 │   ├── FjGoals.lean           # The goal pass agrees with elaboration on one module, for the Bazel build (#414)
 │   ├── OldTypes.lean          # The kernel compares the statements of two builds of the library and the examples (docs/testing.md)
 │   ├── UnusedIncludes.lean    # Lists the declarations of lib/ that take a hypothesis from an `include` and do not use it (#708)
+│   ├── FjRewrites.lean        # Rewrites that keep the meaning must not be refused, on one module, for the Bazel build (#670)
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
 │   ├── feijoa-lsp-ctl.py      # Persistent Unix-socket CLI daemon for warm sub-10 ms agent shell calls
 │   └── feijoa-mcp.py          # Zero-dependency MCP stdio server (3 tools over `feijoa lsp`)
@@ -113,6 +114,7 @@ feijoa/
 │   ├── growth.py              # The rule for growth that steps.py and boundaries.sh share
 │   ├── alpha_invariance.py    # Renaming invariance of the default pipeline
 │   ├── goal_parity.py         # `check` and `check --goals` agree on the examples; negative controls for it and for tools/FjGoals.lean
+│   ├── rewrites_refused.txt   # The rewrites of tools/FjRewrites.lean that are refused, with the reasons
 │   └── lsp_*_precedence.py    # LSP open-document and root precedence tests
 └── docs/
     ├── guide.md               # Author-facing handbook: surface syntax, cubical primitives, tactics, LSP/MCP, Foundations.Prelude & extraction

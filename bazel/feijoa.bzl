@@ -51,6 +51,23 @@ def _root_args(ctx, roots):
 def _check_args(check):
     return ["--module", check.checked.path, check.record.path]
 
+def _rewrites_action(ctx, module, interface, core, imported, all):
+    out = ctx.actions.declare_file(module + (".all-rewrites" if all else ".rewrites"))
+    args = ctx.actions.args()
+    if all:
+        args.add("--all")
+    args.add_all([out, ctx.file.src, interface, core, ctx.file._rewrites_refused])
+    args.add_all(imported)
+    ctx.actions.run(
+        executable = ctx.executable._rewrites,
+        arguments = [args],
+        inputs = depset([ctx.file.src, interface, core, ctx.file._rewrites_refused], transitive = [imported]),
+        outputs = [out],
+        mnemonic = "FeijoaRewrites",
+        progress_message = "Rewriting the declarations of " + module,
+    )
+    return out
+
 def _fj_module_impl(ctx):
     deps = [d[FjInfo] for d in ctx.attr.deps]
     srcs = depset([ctx.file.src], transitive = [d.srcs for d in deps])
@@ -152,11 +169,28 @@ def _fj_module_impl(ctx):
         mnemonic = "FeijoaGoals",
         progress_message = "Checking the goal pass on " + module,
     )
+
+    # Rewrites that must not change the verdict (tools/FjRewrites.lean): one for each declaration with every
+    # build, and all of them in the output group `rewrites`, which only the weekly run asks for.
+    rewrites = [
+        _rewrites_action(
+            ctx,
+            module,
+            interface,
+            core,
+            depset(transitive = [imported, imported_checked]),
+            all,
+        )
+        for all in [False, True]
+    ]
     return [
         # The object files are here so that they are on disk after a build that finds them in the shared
         # cache. `feijoa lsp --objects` reads them.
         DefaultInfo(files = depset([report, interface, core])),
-        OutputGroupInfo(_validation = depset([goals])),
+        OutputGroupInfo(
+            _validation = depset([goals, rewrites[0]]),
+            rewrites = depset([rewrites[1]]),
+        ),
         FjInfo(
             checked = all_checked,
             checks = checks,
@@ -195,6 +229,8 @@ axiom is not inherited: each module that rests on one says so. `fj_modules` decl
         "_feijoa_digest": attr.label(allow_single_file = True, default = "//:feijoa-digest"),
         "_goals": attr.label(cfg = "target", default = "//:fj-goals", executable = True),
         "_join": attr.label(cfg = "target", default = "//:fj-join", executable = True),
+        "_rewrites": attr.label(cfg = "target", default = "//:fj-rewrites", executable = True),
+        "_rewrites_refused": attr.label(allow_single_file = True, default = "//:tests/rewrites_refused.txt"),
     },
 )
 
@@ -211,6 +247,11 @@ def fj_modules(name, modules, allowed_assumptions = {}):
         if module not in own:
             fail("no such module: " + module)
     native.filegroup(name = name, srcs = own.keys())
+    fj_rewrites_test(
+        name = name + "_rewrites_test",
+        modules = own.keys(),
+        tags = ["manual"],
+    )
     for module, m in own.items():
         fj_module(
             name = module,
@@ -220,6 +261,20 @@ def fj_modules(name, modules, allowed_assumptions = {}):
             visibility = ["//visibility:public"],
             deps = m["deps"],
         )
+
+def _fj_rewrites_test_impl(ctx):
+    exe = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.write(exe, "#!/bin/sh\n", is_executable = True)
+    passes = depset(transitive = [m[OutputGroupInfo].rewrites for m in ctx.attr.modules])
+    return [DefaultInfo(executable = exe, runfiles = ctx.runfiles(transitive_files = passes))]
+
+fj_rewrites_test = rule(
+    implementation = _fj_rewrites_test_impl,
+    doc = """Passes when every rewrite of every declaration of `modules` is accepted, or refused as
+`tests/rewrites_refused.txt` says (`tools/FjRewrites.lean`). It takes several times as long as elaborating them.""",
+    attrs = {"modules": attr.label_list(mandatory = True, providers = [FjInfo])},
+    test = True,
+)
 
 def _fj_accepted_test_impl(ctx):
     reports = [m[FjInfo].report for m in ctx.attr.modules]

@@ -11,6 +11,9 @@ import Feijoa.Cost.Steps
 import Feijoa.Cost.Levels
 import Feijoa.Cost.Contexts
 import Feijoa.Cost.ETmOps
+import Feijoa.Cost.Unfolding
+import Feijoa.Frontend.Surface.Levels
+import Feijoa.Frontend.Surface.Names
 import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
 import Feijoa.Cost.Evaluator
@@ -1428,6 +1431,56 @@ end
 #print axioms Feijoa.Frontend.Surface.ETm.abstractVar_steps_le
 #print axioms Feijoa.Frontend.Surface.ETm.occursMeta_steps_le
 #print axioms Feijoa.Frontend.Surface.ETm.hasAnyMeta_steps_le
+
+-- Issue #670: a definition that only names a type is seen through, by `linarith` in its goal and hypotheses, by
+-- `rewrite` in its goal and by unification in the expected type. They say nothing about the rest of what either does.
+section
+open Feijoa.Frontend Feijoa.Frontend.Surface
+
+example : ∀ {α β ε : Type} {step : α → Option α} {p : α → Except ε (Option β)} {r : β} {n : Nat} {t : α},
+    firstUnfolded step p n t = .ok (some r) ↔
+      ∃ k u, k ≤ n ∧ stepped step k t = some u ∧ p u = .ok (some r) ∧
+        ∀ j v, j < k → stepped step j t = some v → p v = .ok none :=
+  @Feijoa.Frontend.Surface.firstUnfolded_eq_ok_some_iff
+
+example : ∀ {globals : List GlobalInfo} {curMod : ModName} {impMods : List ModName} {b u : ETm} {g : GlobalInfo},
+    headDef? globals curMod impMods b = some g → headDef? globals curMod impMods u = some g →
+    ∀ {k n : Nat} {a : ETm}, k < n → stepped (unfoldHead? globals curMod impMods) k a = some u →
+      (∀ j v, j < k → stepped (unfoldHead? globals curMod impMods) j a = some v →
+        ∃ g', headDef? globals curMod impMods v = some g' ∧ declaredAfter g' g globals = true ∧
+          (modNameEq g'.mod g.mod && nameEq g'.name g.name) = false) →
+      alignHeads globals curMod impMods n a b = some (u, b) :=
+  @Feijoa.Frontend.Surface.alignHeads_left
+
+example : ∀ {α β ε : Type} {step : α → Option α} {step_steps : α → Nat} {p : α → Except ε (Option β)}
+    {p_steps : α → Nat} {B : Nat}, (∀ t, step_steps t ≤ B) → (∀ t, p_steps t ≤ B) →
+      ∀ n t, firstUnfolded.steps step step_steps p p_steps n t ≤ (2 * B + 1) * (n + 1) :=
+  @Feijoa.Frontend.Surface.firstUnfolded_steps_le
+
+example : ∀ g1 g2 : GlobalInfo, ∀ gs, declaredAfter.steps g1 g2 gs ≤
+    (g1.name.length + modNameSize g1.mod + 2 * (g2.name.length + modNameSize g2.mod) + 7) * gs.length + 1 :=
+  @Feijoa.Frontend.Surface.declaredAfter_steps_le
+
+example : ∀ {ρ : Name → Nat} {μ : Nat → Nat} {id : Nat} {l : ELvl}, (l.withoutMeta id).occursMeta id = false →
+    let least := (l.withoutMeta id).value ρ μ
+    l.value ρ (fun j => if j = id then least else μ j) = least ∧
+      (∀ ν : Nat → Nat, (∀ j, j ≠ id → ν j = μ j) → ν id = l.value ρ ν → least ≤ ν id) :=
+  @Feijoa.Frontend.Surface.ELvl.withoutMeta_least
+
+example : ∀ (id : Nat) (l : ELvl), ELvl.withoutMeta.steps id l ≤ 2 * l.size :=
+  @Feijoa.Frontend.Surface.ELvl.withoutMeta_steps_le
+
+example : ∀ T : ETm, universesIn.steps T ≤ 3 * T.size :=
+  @Feijoa.Frontend.Surface.universesIn_steps_le
+
+end
+#print axioms Feijoa.Frontend.Surface.firstUnfolded_eq_ok_some_iff
+#print axioms Feijoa.Frontend.Surface.alignHeads_left
+#print axioms Feijoa.Frontend.Surface.firstUnfolded_steps_le
+#print axioms Feijoa.Frontend.Surface.declaredAfter_steps_le
+#print axioms Feijoa.Frontend.Surface.ELvl.withoutMeta_least
+#print axioms Feijoa.Frontend.Surface.ELvl.withoutMeta_steps_le
+#print axioms Feijoa.Frontend.Surface.universesIn_steps_le
 
 -- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
 example :

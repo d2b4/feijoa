@@ -317,6 +317,19 @@ def occursMeta (id : Nat) : ELvl → Bool
   | .lmax a b => a.occursMeta id || b.occursMeta id
   | .lmeta id' => id' == id
 
+/-- The maximum of two levels, without a `0` that adds nothing. -/
+def join : ELvl → ELvl → ELvl
+  | .zero, b => b
+  | a, .zero => a
+  | a, b => .lmax a b
+
+/-- `l` without the metavariable `id` where it is one of the levels that `l` is the maximum of. If nothing of it is left,
+    this is the least solution of `id = l` (`Feijoa/Frontend/Surface/Levels.lean`). -/
+def withoutMeta (id : Nat) : ELvl → ELvl
+  | .lmeta id' => if id' == id then .zero else .lmeta id'
+  | .lmax a b => (a.withoutMeta id).join (b.withoutMeta id)
+  | l => l
+
 def hasAnyMeta : ELvl → Bool
   | .zero | .lparam _ => false
   | .succ l => l.hasAnyMeta

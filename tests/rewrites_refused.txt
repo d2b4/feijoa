@@ -1,0 +1,18 @@
+# Rewrites of tools/FjRewrites.lean that are refused, and why that is right or accepted for now (#670).
+# A line is the declaration and the rewrite. A line that is no longer needed is an error.
+
+# An instance argument that unification finds has to be a hypothesis or a parent of one (ADR-19). Unfolding
+# the name of the type gives the instance as a term instead.
+Combinatorics.FiniteClosure.fcard_arrow name-type
+Hierarchy.ClassicalOrderedField.isorderedfield_classical name-type
+
+# The value of the `let` has `inr` in it, whose other type only the application gives.
+Hierarchy.LtOrEqOrderedRing.ispartialorder_lt_or_eq name-argument-0
+
+# The type of a pair depends on what is expected of it. A `let` without a type expects nothing, and the elaborator then
+# takes the type without a dependency.
+Numbers.CutsConstructiveReals.islimit_cut_lim name-argument-0
+
+# The elaborator looks for a value of `?e` in `fst ?e x = equivFun f x`. It unfolds the right side too far, and takes the
+# function on the outside of the unfolded `f` for `?e`.
+Hierarchy.FinEquiv.isequiv_fin_equiv name-argument-1

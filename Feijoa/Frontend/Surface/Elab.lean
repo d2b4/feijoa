@@ -1194,7 +1194,8 @@ mutual
                 match tyW with
                 | .leaf (.u l) => do
                     let (st1, ty') ← elabSurfaceType fuel env dctx Φ lctx st e
-                    match ← (reifyCode env.fuel env.levelParams st1 l ty').toExcept env.mod env.decl env.span with
+                    match ← (reifyType env.fuel env.levelParams env.globals env.mod env.impMods st1 lctx l ty').toExcept
+                        env.mod env.decl env.span with
                     | some (st2, code) =>
                         match ← (inferETmType? env.fuel env.globals env.mod env.impMods st2 lctx code).toExcept
                             env.mod env.decl env.span with
