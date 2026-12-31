@@ -26,6 +26,13 @@ theorem is_none_path {A : U 0} (r : Option A) : is_none r = true -> r = none :=
 theorem some_ne_none {A : U 0} {a : A} (p : some a = none) : Empty :=
   false_ne_true (<i> is_none (p @ i))
 
+-- A proof by cases on an answer. In each case the proof knows what the answer is.
+theorem by_option.{u} {A : U 0} {C : U u} (r : Option A) (s : Pi (a : A) -> r = some a -> C) (n : r = none -> C) : C :=
+  (match r return (r0. (Pi (a : A) -> r0 = some a -> C) -> (r0 = none -> C) -> C) with
+   | inl a => fun s0 _ => s0 a (<i> some a)
+   | inr _ => fun _ n0 => n0 (<i> none)
+   end) s n
+
 -- The first of two results that is there.
 def or_else {A : U 0} (r s : Option A) : Option A := match r with | inl v => some v | inr _ => s end
 
@@ -230,6 +237,31 @@ theorem once_app (l m : List (K * V)) : once E l = true -> once E m = true ->
         (once_app E t m (andb_right (fresh E (fst h) t) (once E t) o) o0
           (fun j f => d j (fresh_cons E j h t f)))
   end
+
+-- A new entry at the end.
+theorem look_end (j k : K) (v : V) (l : List (K * V)) (n : look E k l = none) :
+    look E j (app l (cons (k, v) nil)) = cond (E.eqb j k) (some v) (look E j l) :=
+  let here : E.eqb j k = true -> or_else (look E j l) (cond (E.eqb j k) (some v) none)
+      = cond (E.eqb j k) (some v) (look E j l) := fun e =>
+    let p : look E j l = none := trans (<i> look E ((E.eqb_path j k e) @ i) l) n in
+    let q : or_else (look E j l) (cond (E.eqb j k) (some v) none) = some v :=
+      <i> or_else (p @ i) (cond (e @ i) (some v) none) in
+    trans q (sym (cond_true (some v) (look E j l) e)) in
+  let there : E.eqb j k = false -> or_else (look E j l) (cond (E.eqb j k) (some v) none)
+      = cond (E.eqb j k) (some v) (look E j l) := fun e =>
+    let q : or_else (look E j l) (cond (E.eqb j k) (some v) none) = or_else (look E j l) none :=
+      <i> or_else (look E j l) (cond (e @ i) (some v) none) in
+    trans q (trans (or_else_none (look E j l)) (sym (cond_false (some v) (look E j l) e))) in
+  trans (look_app E j l (cons (k, v) nil)) (by_test (E.eqb j k) here there)
+
+theorem once_end (k : K) (v : V) (l : List (K * V)) (o : once E l = true) (n : look E k l = none) :
+    once E (app l (cons (k, v) nil)) = true :=
+  once_app E l (cons (k, v) nil) o (<i> true) (fun j f =>
+    let away : E.eqb j k = true -> Empty := fun p =>
+      let q : look E j l = none := trans (<i> look E ((E.eqb_path j k p) @ i) l) n in
+      let r : fresh E j l = true := <i> is_none (q @ i) in
+      true_ne_false (trans (sym r) f) in
+    cond_false (some v) none (false_of_not away))
 end Look
 
 -- 6. Tests of the keys

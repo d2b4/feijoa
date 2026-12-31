@@ -400,6 +400,7 @@ gate_test(
     feijoa = ":feijoa",
     fj_modules = [
         "//examples:MatrixExamples.Product",
+        "//examples:ServiceExamples.Runs",
         "//examples:Surface.LetSharing",
         "//examples:Surface.ListRecursion",
         "//examples:Surface.Primes",

@@ -1,0 +1,454 @@
+-- A rate limiter as a service. A request is the number of a client and a time. The service allows it if the same
+-- client has had fewer than `limit` allowed requests in the last `window` units of time. Otherwise it refuses it.
+--
+-- The service has a clock: the largest time that it has seen. If a request comes with an earlier time, the
+-- service uses the time on the clock instead. So one request with a time far ahead moves the clock for everyone,
+-- and the times should come from a source that the owner of the service trusts.
+--
+-- Where to look. Section 2 is the specification: one list of all allowed requests, and a count. Section 3 is the
+-- program: a map from each client to a queue of times. The map and the queue are arguments. Section 6 has the
+-- theorems, and section 7 has the same service on bytes. Sections 4 and 5 are the proof.
+--
+-- What is proved, for every map, every queue and all requests:
+-- * The program gives the same replies as the specification (`limiter_right`), on bytes too (`limiter_server_right`).
+-- * No client gets more than `limit` allowed requests in any window (`at_most_limit`).
+-- It is not proved how much time and memory the program takes. The comment at `step` gives a reason why it is fast,
+-- not a theorem. The program never forgets a client, so its map grows with the number of clients.
+
+module ServiceExamples.RateLimiter
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.KeyOrder
+import Programs.FiniteMap
+import Programs.Queue
+import Programs.Service
+import Programs.Format
+import Programs.NumberFormat
+import Programs.LimitFormat
+import Programs.Wire
+
+-- 1. What is said
+
+-- The number of a client, and a time.
+def Request : U 0 := Nat * Nat
+
+-- allowed | refused | not a request
+def Reply : U 0 := Sum Unit (Sum Unit Unit)
+
+def allowed : Reply := inl tt
+def refused : Reply := inr (inl tt)
+def not_a_request : Reply := inr (inr tt)
+
+-- 2. The specification
+
+def less (m n : Nat) : Bool := nat_leqb (succ m) n
+
+-- The clock after a request with time `t`.
+def later (clock t : Nat) : Nat := cond (nat_leqb clock t) t clock
+
+def plus_if (b : Bool) (n : Nat) : Nat := match b with | true => succ n | false => n end
+
+-- How many items of a list pass a test.
+def count {A : U 0} (p : A -> Bool) (l : List A) : Nat :=
+  match l with | nil => 0 | cons x t => plus_if (p x) (count p t) end
+
+section Plain
+variable (limit window : Nat)
+include window
+
+-- The time `t` is less than `window` units before `now`.
+def recent (now t : Nat) : Bool := less now (add t window)
+
+def old (now t : Nat) : Bool := notBool (recent window now t)
+
+-- `x` is a recent request of client `c`.
+def recent_of (c now : Nat) (x : Request) : Bool := andb (nat_keys.eqb c (fst x)) (recent window now (snd x))
+
+include limit
+
+-- The state is the clock and all allowed requests, the last one first, each with the time on the clock.
+def plain_step (r : Request) (s : Nat * List Request) : (Nat * List Request) * Reply :=
+  let now : Nat := later (fst s) (snd r) in
+  match less (count (recent_of window (fst r) now) (snd s)) limit with
+  | true => ((now, cons (fst r, now) (snd s)), allowed)
+  | false => ((now, snd s), refused)
+  end
+
+def plain : Service Request Reply := Service_mk (Nat * List Request) (0, nil) (plain_step limit window)
+end Plain
+
+-- 3. The program
+
+-- What the map has for a client: how many times are in its queue, and the queue, with the oldest time first.
+section Program
+variable (C : Queue Nat)
+include C
+
+def Times : U 0 := Nat * C.Q
+
+def no_times : Times C := (0, C.empty)
+
+def add_time (now : Nat) (x : Times C) : Times C := (succ (fst x), C.push now (snd x))
+
+variable (limit window : Nat)
+include window
+
+def drop_old (now : Nat) (x : Times C) : Times C := drop_front C (old window now) (fst x) (snd x)
+
+variable (D : FiniteMap nat_keys)
+include limit D
+
+-- One look at the map, and one change of it if the request is allowed. If it is refused, the client has `limit`
+-- recent times. It never has more than `limit` times, so nothing was dropped and there is nothing to write.
+-- Each time is dropped at most once. So on average a request drops at most one time, whatever `limit` is.
+def step (r : Request) (s : Nat * D.Map (Times C)) : (Nat * D.Map (Times C)) * Reply :=
+  let now : Nat := later (fst s) (snd r) in
+  let x : Times C := drop_old C window now (find_or D (no_times C) (fst r) (snd s)) in
+  match less (fst x) limit with
+  | true => ((now, put D (fst r) (add_time C now x) (snd s)), allowed)
+  | false => ((now, snd s), refused)
+  end
+end Program
+
+def limiter (limit window : Nat) (D : FiniteMap nat_keys) (C : Queue Nat) : Service Request Reply :=
+  Service_mk (Nat * D.Map (Times C)) (0, D.empty (Times C)) (step C limit window D)
+
+-- 4. Numbers and lists, as far as this proof needs them
+
+theorem later_l (a b : Nat) : leq a (later a b) :=
+  by_test (nat_leqb a b)
+    (fun e => coe (i. leq a (cond_true b a e @ i)) 1 0 (nat_leqb_leq a b e))
+    (fun e => coe (i. leq a (cond_false b a e @ i)) 1 0 (leq_refl a))
+
+theorem later_same (a b : Nat) (h : leq a b) : later a b = b := cond_true b a (leq_nat_leqb a b h)
+
+theorem plus_if_swap (a b : Bool) (n : Nat) : plus_if a (plus_if b n) = plus_if b (plus_if a n) :=
+  match a with
+  | true => match b with | true => <i> succ (succ n) | false => <i> succ n end
+  | false => <i> plus_if b n
+  end
+
+theorem plus_if_add (b : Bool) (m n : Nat) : add m (plus_if b n) = add (plus_if b m) n :=
+  match b with | true => nat_add_succ_r m n | false => <i> add m n end
+
+theorem count_end {A : U 0} (p : A -> Bool) (x : A) (l : List A) :
+    count p (app l (cons x nil)) = plus_if (p x) (count p l) :=
+  match l with
+  | nil => <i> plus_if (p x) 0
+  | cons y t => trans (<i> plus_if (p y) (count_end p x t @ i)) (plus_if_swap (p y) (p x) (count p t))
+  end
+
+-- If the second test passes whenever the first does, it passes at least as often.
+theorem count_leq {A : U 0} (p q : A -> Bool) (f : Pi (x : A) -> p x = true -> q x = true) (l : List A) :
+    leq (count p l) (count q l) :=
+  match l with
+  | nil => tt
+  | cons x t =>
+      let ih : leq (count p t) (count q t) := count_leq p q f t in
+      by_test (p x)
+        (fun e => coe (i. leq (plus_if (e @ i) (count p t)) (plus_if (f x e @ i) (count q t))) 1 0 ih)
+        (fun e => coe (i. leq (plus_if (e @ i) (count p t)) (plus_if (q x) (count q t))) 1 0
+          (match q x return (b. leq (count p t) (plus_if b (count q t))) with
+           | true => leq_succ_r (count p t) (count q t) ih | false => ih end))
+  end
+
+-- `rises l a b`: the numbers go up, or stay the same, from `a` through the list to `b`.
+def rises (l : List Nat) : Nat -> Nat -> U 0 :=
+  match l with | nil => fun a b => leq a b | cons t u => fun a b => leq a t * rises u t b end
+
+theorem rises_end (b c : Nat) (h : leq b c) (l : List Nat) : Pi (a : Nat) ->
+    rises l a b -> rises (app l (cons b nil)) a c :=
+  match l with
+  | nil => fun _ r => (r, h)
+  | cons t u => fun _ r => (fst r, rises_end b c h u t (snd r))
+  end
+
+-- 5. The proof. The two states fit if the clocks are the same, and for each client the map has the times in order,
+-- with their number, and as many recent ones as the list has, now and at every later time.
+
+section Recent
+variable (window : Nat)
+include window
+
+theorem recent_up (now t u : Nat) (h : leq t u) (e : recent window now t = true) : recent window now u = true :=
+  nat_leqb_trans (succ now) (add t window) (add u window) e
+    (leq_nat_leqb (add t window) (add u window) (leq_add_mono_r t u window h))
+
+-- What is old stays old.
+theorem old_stays (now z t : Nat) (h : leq now z) (e : recent window now t = false) : recent window z t = false :=
+  false_of_not (fun p => true_ne_false
+    (trans (sym (nat_leqb_trans (succ now) (succ z) (add t window) (leq_nat_leqb now z h) p)) e))
+
+theorem all_recent (now b : Nat) (l : List Nat) : Pi (a : Nat) -> recent window now a = true -> rises l a b ->
+    count (recent window now) l = length l :=
+  match l with
+  | nil => fun _ _ _ => <i> 0
+  | cons t u => fun a e r =>
+      let e1 : recent window now t = true := recent_up window now a t (fst r) e in
+      <i> plus_if (e1 @ i) ((all_recent window now b u t e1 (snd r)) @ i)
+  end
+
+-- `l` is in order at every time from `now` on, and has as many recent times as `n` says.
+def Right (now : Nat) (l : List Nat) (n : Nat -> Nat) : U 0 :=
+  Pi (z : Nat) -> leq now z -> rises l 0 z * (count (recent window z) l = n z)
+
+-- When the old times are dropped, all that are left are recent, and none that is recent now or later is missing.
+def Cleaned (now : Nat) (l m : List Nat) : U 0 :=
+  (count (recent window now) m = length m) * Right window now m (fun z => count (recent window z) l)
+
+theorem drop_while_right (now : Nat) (l : List Nat) : Pi (a : Nat) -> (Pi (z : Nat) -> leq now z -> rises l a z) ->
+    Cleaned window now l (drop_while (old window now) l) :=
+  match l with
+  | nil => fun _ _ => (<i> 0, fun _ _ => (tt, <i> 0))
+  | cons t u => fun a r =>
+      let G : Bool -> U 0 := fun b => Cleaned window now (cons t u)
+        (match notBool b with | true => drop_while (old window now) u | false => cons t u end) in
+      by_test (recent window now t)
+        (fun e =>
+          let all : Cleaned window now (cons t u) (cons t u) :=
+            (all_recent window now now (cons t u) t e (leq_refl t, snd (r now (leq_refl now))),
+              fun z h => ((tt, snd (r z h)), <i> count (recent window z) (cons t u))) in
+          coe (i. G (e @ i)) 1 0 all)
+        (fun e =>
+          let c := drop_while_right window now u t (fun z h => snd (r z h)) in
+          coe (i. G (e @ i)) 1 0 (fst c, fun z h => (fst (snd c z h), trans (snd (snd c z h))
+            (<i> plus_if (sym (old_stays window now z t h e) @ i) (count (recent window z) u)))))
+  end
+
+variable (C : Queue Nat)
+include C
+
+-- What the map has for client `j` agrees with the list of allowed requests.
+def Kept (j now : Nat) (x : Times C) (log : List Request) : U 0 :=
+  (fst x = length (C.items (snd x)))
+    * Right window now (C.items (snd x)) (fun z => count (recent_of window j z) log)
+
+theorem drop_old_right (j now : Nat) (x : Times C) (log : List Request) (g : Kept window C j now x log) :
+    Kept window C j now (drop_old C window now x) log
+      * (fst (drop_old C window now x) = count (recent_of window j now) log) :=
+  let l : List Nat := C.items (snd x) in
+  let d := drop_front_right C (old window now) (fst x) (snd x) (fst g) in
+  let c : Cleaned window now l (C.items (snd (drop_old C window now x))) :=
+    coe (i. Cleaned window now l (fst d @ i)) 1 0 (drop_while_right window now l 0 (fun z h => fst (snd g z h))) in
+  let k : Kept window C j now (drop_old C window now x) log :=
+    (snd d, fun z h => (fst (snd c z h), trans (snd (snd c z h)) (snd (snd g z h)))) in
+  (k, trans (snd d) (trans (sym (fst c)) (snd (snd k now (leq_refl now)))))
+
+-- A new allowed request of client `c`, for that client and for another one.
+theorem kept_add (j c now : Nat) (p : nat_keys.eqb j c = true) (x : Times C) (log : List Request)
+    (g : Kept window C j now x log) : Kept window C j now (add_time C now x) (cons (c, now) log) :=
+  let l : List Nat := C.items (snd x) in
+  let l1 : List Nat := app l (cons now nil) in
+  let n : Nat -> Nat := fun z => count (recent_of window j z) (cons (c, now) log) in
+  let size : succ (fst x) = length l1 :=
+    trans (<i> succ (fst g @ i)) (sym (trans (length_app l (cons now nil)) (nat_add_comm (length l) 1))) in
+  let right : Right window now l1 n := fun z h =>
+    (rises_end now z h l 0 (fst (snd g now (leq_refl now))), trans (count_end (recent window z) now l)
+      (<i> plus_if (andb (sym p @ i) (recent window z now)) (snd (snd g z h) @ i))) in
+  let f : C.items (C.push now (snd x)) = l1 := C.items_push now (snd x) in
+  coe (i. (succ (fst x) = length (f @ i)) * Right window now (f @ i) n) 1 0 (size, right)
+
+theorem kept_other (j c now : Nat) (p : nat_keys.eqb j c = false) (x : Times C) (log : List Request)
+    (g : Kept window C j now x log) : Kept window C j now x (cons (c, now) log) :=
+  (fst g, fun z h => (fst (snd g z h), trans (snd (snd g z h))
+    (<i> plus_if (andb (sym p @ i) (recent window z now)) (count (recent_of window j z) log))))
+end Recent
+
+section Proof
+variable (limit window : Nat) (D : FiniteMap nat_keys) (C : Queue Nat)
+include window D C
+
+def Fits (x : Nat * D.Map (Times C)) (y : Nat * List Request) : U 0 :=
+  (fst x = fst y) * (Pi (j : Nat) -> Kept window C j (fst x) (find_or D (no_times C) j (snd x)) (snd y))
+
+-- The same reply, and states that fit.
+def Agree (x : (Nat * D.Map (Times C)) * Reply) (y : (Nat * List Request) * Reply) : U 0 :=
+  (snd x = snd y) * Fits window D C (fst x) (fst y)
+
+include limit
+
+theorem step_agrees (c t k : Nat) (m : D.Map (Times C)) (log : List Request)
+    (g : Pi (j : Nat) -> Kept window C j k (find_or D (no_times C) j m) log) :
+    Agree window D C (step C limit window D (c, t) (k, m)) (plain_step limit window (c, t) (k, log)) :=
+  let now : Nat := later k t in
+  let look : Nat -> D.Map (Times C) -> Times C := fun j m0 => find_or D (no_times C) j m0 in
+  let x : Times C := drop_old C window now (look c m) in
+  let n : Nat := count (recent_of window c now) log in
+  let g1 : Pi (j : Nat) -> Kept window C j now (look j m) log :=
+    fun j => (fst (g j), fun z h => snd (g j) z (leq_trans k now z (later_l k t) h)) in
+  let r := drop_old_right window C c now (look c m) log (g1 c) in
+  let y : Times C := add_time C now x in
+  let m1 : D.Map (Times C) := put D c y m in
+  let log1 : List Request := cons (c, now) log in
+  let new : Pi (j : Nat) -> Kept window C j now (look j m1) log1 := fun j =>
+    let f : look j m1 = cond (nat_keys.eqb j c) y (look j m) := find_or_put D (no_times C) j c y m in
+    by_test (nat_keys.eqb j c)
+      (fun p =>
+        let h : Kept window C j now x log :=
+          coe (i. Kept window C (nat_keys.eqb_path j c p @ i) now x log) 1 0 (fst r) in
+        coe (i. Kept window C j now (trans f (cond_true y (look j m) p) @ i) log1) 1 0
+          (kept_add window C j c now p x log h))
+      (fun p => coe (i. Kept window C j now (trans f (cond_false y (look j m) p) @ i) log1) 1 0
+        (kept_other window C j c now p (look j m) log (g1 j))) in
+  let G : Bool -> Bool -> U 0 := fun a b => Agree window D C
+    (match a with | true => ((now, m1), allowed) | false => ((now, m), refused) end)
+    (match b with | true => ((now, log1), allowed) | false => ((now, log), refused) end) in
+  coe (i. G (less (snd r @ i) limit) (less n limit)) 1 0
+    (match less n limit return (b. G b b) with
+     | true => (<i> allowed, (<i> now, new))
+     | false => (<i> refused, (<i> now, g1))
+     end)
+
+def in_step : InStep (limiter limit window D C) (plain limit window) := InStep_mk
+  (Fits window D C)
+  (<i> 0, fun j => coe (i. Kept window C j 0 (find_or_empty D (no_times C) j @ i) nil) 1 0
+    (coe (i. (0 = length (C.items_empty @ i)) * Right window 0 (C.items_empty @ i) (fun _ => 0)) 1 0
+      (<i> 0, fun _ _ => (tt, <i> 0))))
+  (fun a x y h => coe (i. Agree window D C (step C limit window D a x)
+      (plain_step limit window a (fst h @ i, snd y))) 0 1
+    (step_agrees limit window D C (fst a) (snd a) (fst x) (snd x) (snd y) (snd h)))
+end Proof
+
+-- 6. What the theorems say
+
+-- Whatever map and queue the program is given, it gives the same replies as the list of all allowed requests.
+theorem limiter_right (limit window : Nat) (D : FiniteMap nat_keys) (C : Queue Nat) (l : List Request) :
+    run (limiter limit window D C) l = run (plain limit window) l := same_run (in_step limit window D C) l
+
+-- The requests with the times on the clock: a time that is too early is replaced by the largest one before it.
+def by_clock (l : List Request) : Nat -> List Request :=
+  match l with
+  | nil => fun _ => nil
+  | cons r t => fun clock => cons (fst r, later clock (snd r)) (by_clock t (later clock (snd r)))
+  end
+
+def if_allowed (y : Reply) (r : Request) (l : List Request) : List Request :=
+  match y with | inl _ => cons r l | inr _ => l end
+
+-- The requests that got the reply `allowed`.
+def granted (l : List Request) : List Reply -> List Request :=
+  match l with
+  | nil => fun _ => nil
+  | cons r t => fun ys => match ys with | nil => nil | cons y u => if_allowed y r (granted t u) end
+  end
+
+-- `x` is a request of client `c`, and `from <= time < from + window`.
+def in_window (window c from : Nat) (x : Request) : Bool :=
+  andb (nat_keys.eqb c (fst x)) (andb (nat_leqb from (snd x)) (less (snd x) (add from window)))
+
+section Limit
+variable (limit window c from : Nat)
+include window c from
+
+-- When a request in the window comes, every request in the window so far is a recent one of the same client.
+theorem window_recent (r x : Request) (e : in_window window c from r = true) (f : in_window window c from x = true) :
+    recent_of window (fst r) (snd r) x = true :=
+  let a : Request -> Bool := fun y => nat_keys.eqb c (fst y) in
+  let b : Request -> Bool := fun y => nat_leqb from (snd y) in
+  let d : Request -> Bool := fun y => less (snd y) (add from window) in
+  let p : c = fst r := nat_keys.eqb_path c (fst r) (andb_left (a r) (andb (b r) (d r)) e) in
+  let q : c = fst x := nat_keys.eqb_path c (fst x) (andb_left (a x) (andb (b x) (d x)) f) in
+  let h : d r = true := andb_right (b r) (d r) (andb_right (a r) (andb (b r) (d r)) e) in
+  let g : b x = true := andb_left (b x) (d x) (andb_right (a x) (andb (b x) (d x)) f) in
+  andb_intro (nat_keys.eqb (fst r) (fst x)) (recent window (snd r) (snd x)) (eqb_same nat_keys (trans (sym p) q))
+    (recent_up window (snd r) from (snd x) (nat_leqb_leq from (snd x) g) h)
+
+include limit
+
+-- One more allowed request does not break the limit.
+theorem one_more (r : Request) (log : List Request)
+    (h : less (count (recent_of window (fst r) (snd r)) log) limit = true)
+    (g : leq (count (in_window window c from) log) limit) : leq (count (in_window window c from) (cons r log)) limit :=
+  let n : Nat := count (in_window window c from) log in
+  let m : Nat := count (recent_of window (fst r) (snd r)) log in
+  by_test (in_window window c from r)
+    (fun e =>
+      let f : leq n m := count_leq (in_window window c from) (recent_of window (fst r) (snd r))
+        (fun x => window_recent window c from r x e) log in
+      coe (i. leq (plus_if (e @ i) n) limit) 1 0 (leq_trans (succ n) (succ m) limit f (nat_leqb_leq (succ m) limit h)))
+    (fun e => coe (i. leq (plus_if (e @ i) n) limit) 1 0 g)
+
+theorem limit_from (l : List Request) : Pi (clock : Nat) -> Pi (log : List Request) ->
+    leq (count (in_window window c from) log) limit ->
+    leq (add (count (in_window window c from) log) (count (in_window window c from)
+      (granted (by_clock l clock) (replies (plain limit window) l (clock, log))))) limit :=
+  match l with
+  | nil => fun _ log g => coe (i. leq (nat_add_zero_r (count (in_window window c from) log) @ i) limit) 1 0 g
+  | cons r t => fun clock log g =>
+      let now : Nat := later clock (snd r) in
+      let x : Request := (fst r, now) in
+      let w : Request -> Bool := in_window window c from in
+      let G : Bool -> U 0 := fun b =>
+        let s : (Nat * List Request) * Reply :=
+          match b with | true => ((now, cons x log), allowed) | false => ((now, log), refused) end in
+        leq (add (count w log)
+          (count w (if_allowed (snd s) x (granted (by_clock t now) (replies (plain limit window) t (fst s)))))) limit in
+      by_test (less (count (recent_of window (fst r) now) log) limit)
+        (fun e =>
+          let m : Nat := count w (granted (by_clock t now) (replies (plain limit window) t (now, cons x log))) in
+          let ih : leq (add (plus_if (w x) (count w log)) m) limit :=
+            limit_from limit window c from t now (cons x log) (one_more limit window c from x log e g) in
+          coe (i. G (e @ i)) 1 0 (coe (i. leq (plus_if_add (w x) (count w log) m @ i) limit) 1 0 ih))
+        (fun e => coe (i. G (e @ i)) 1 0 (limit_from limit window c from t now log g))
+  end
+end Limit
+
+-- At most `limit` requests of one client are allowed in any window, wherever it starts. The times are those on the
+-- clock, and any requests may come in any order.
+theorem at_most_limit (limit window : Nat) (D : FiniteMap nat_keys) (C : Queue Nat) (l : List Request) (c from : Nat) :
+    leq (count (in_window window c from) (granted (by_clock l 0) (run (limiter limit window D C) l))) limit :=
+  let same : run (limiter limit window D C) l = replies (plain limit window) l (0, nil) :=
+    trans (limiter_right limit window D C l) (run_right (plain limit window) l) in
+  coe (i. leq (count (in_window window c from) (granted (by_clock l 0) (same @ i))) limit) 1 0
+    (limit_from limit window c from l 0 nil tt)
+
+-- If times never go down, the clock changes nothing, and `by_clock l 0` is `l` in the theorem above.
+def in_order (l : List Request) : Nat -> U 0 :=
+  match l with | nil => fun _ => Unit | cons r t => fun clock => leq clock (snd r) * in_order t (snd r) end
+
+theorem by_clock_in_order (l : List Request) : Pi (clock : Nat) -> in_order l clock -> by_clock l clock = l :=
+  match l with
+  | nil => fun _ _ => <i> nil
+  | cons r t => fun clock h =>
+      let e : later clock (snd r) = snd r := later_same clock (snd r) (fst h) in
+      let p : by_clock (cons r t) clock = cons r (by_clock t (snd r)) := <i> cons (fst r, e @ i) (by_clock t (e @ i)) in
+      trans p (<i> cons r ((by_clock_in_order t (snd r) (snd h)) @ i))
+  end
+
+-- 7. The same on bytes. A request comes in a frame of two bytes that give its length, and then the two numbers,
+-- which are below 2^63. The reply is 0 for `allowed`, 1 0 for `refused` and 1 1 for `not_a_request`. A message
+-- that is not a request changes nothing.
+
+-- What a client can send, and the request that it means.
+def Sent : U 0 := Passing (below 8) * Passing (below 8)
+
+def heard (r : Sent) : Request := (fst (fst r), fst (snd r))
+
+def request_format : Format Sent := pair_of (number_upto 8) (number_upto 8)
+
+def reply_format : Format Reply := either nothing (either nothing nothing)
+
+def limiter_server (limit window : Nat) (D : FiniteMap nat_keys) (C : Queue Nat) : Service Nat (List Nat) :=
+  on_bytes (before heard (limiter limit window D C)) request_format reply_format not_a_request
+
+def plain_server (limit window : Nat) : Service Nat (List Nat) :=
+  on_bytes (before heard (plain limit window)) request_format reply_format not_a_request
+
+-- For every input, also one that no proper client would send.
+theorem limiter_server_right (limit window : Nat) (D : FiniteMap nat_keys) (C : Queue Nat) (l : List Nat) :
+    serve (limiter_server limit window D C) l = serve (plain_server limit window) l :=
+  same_serve (before_alike heard (in_step limit window D C)) request_format reply_format not_a_request l
+
+-- A client that writes its requests in the format gets the replies of the specification.
+theorem limiter_server_answers (limit window : Nat) (D : FiniteMap nat_keys) (C : Queue Nat) (l : List Sent) :
+    serve (limiter_server limit window D C) (requests request_format l)
+      = concat (list_map reply_format.enc (run (plain limit window) (list_map heard l))) :=
+  trans (limiter_server_right limit window D C (requests request_format l))
+    (trans (serve_requests (before heard (plain limit window)) request_format reply_format not_a_request l)
+      (<i> concat (list_map reply_format.enc ((run_before heard (plain limit window) l) @ i))))

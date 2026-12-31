@@ -1,0 +1,309 @@
+-- Origin: written for Feijoa. Formats with a limit on long numbers and long lists.
+--
+-- Reading a number of `k` digits takes time that grows with the square of `k`, because each digit is an addition
+-- to a number that is getting longer (#716). So a program that hears strangers should read its numbers with
+-- `number_upto k`, which stops after `succ k` digits, and its lists with `list_upto k F`, whose length has at
+-- most `succ k` digits. Protocol Buffers and WebAssembly limit their numbers in the same way. Writing a long
+-- number takes quadratic time too, so a program should not send one without a limit either.
+--
+-- The limit is in the type of the values: `number_upto k` is a format of the numbers below 128^(k+1). The bytes
+-- are those of `number` and `list_of`.
+
+module Programs.LimitFormat
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Foundations.Equiv
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListReverse
+import Combinatorics.NatDivMod
+import Programs.BoolTest
+import Programs.AssocList
+import Programs.Format
+import Programs.NumberFormat
+
+-- 1. The values that pass a test
+
+def Passing {A : U 0} (p : A -> Bool) : U 0 := Sigma (a : A) * (p a = true)
+
+theorem passing_path {A : U 0} (p : A -> Bool) (x y : Passing p) (e : fst x = fst y) : x = y :=
+  @path_sigma_hprop.{0, 0} A (fun (a : A) => p a = true) (fun (a : A) => isSetBool (p a) true) x y e
+
+-- What was read, if it passes.
+def keep {A : U 0} (p : A -> Bool) (r : Read A) : Read A :=
+  match r with | inl q => cond (p (fst q)) (some q) none | inr _ => none end
+
+def pass {A : U 0} (p : A -> Bool) (q : A * List Nat) : Read (Passing p) :=
+  (match p (fst q) return (c. p (fst q) = c -> Read (Passing p)) with
+   | true => fun e => some ((fst q, e), snd q)
+   | false => fun _ => none
+   end) (<i> p (fst q))
+
+theorem pass_yes {A : U 0} (p : A -> Bool) (x : Passing p) (t : List Nat) : pass p (fst x, t) = some (x, t) :=
+  let g : Pi (c : Bool) -> Pi (h : p (fst x) = c) -> c = true ->
+      (match c return (c0. p (fst x) = c0 -> Read (Passing p)) with
+       | true => fun e => some ((fst x, e), t) | false => fun _ => none end) h = some (x, t) := fun c =>
+    match c return (c1. Pi (h : p (fst x) = c1) -> c1 = true ->
+      (match c1 return (c0. p (fst x) = c0 -> Read (Passing p)) with
+       | true => fun e => some ((fst x, e), t) | false => fun _ => none end) h = some (x, t)) with
+    | true => fun h _ => <i> some ((passing_path p (fst x, h) x (<j> fst x)) @ i, t)
+    | false => fun _ e => emptyRec _ (false_ne_true e)
+    end in
+  g (p (fst x)) (<i> p (fst x)) (snd x)
+
+theorem pass_some {A : U 0} (p : A -> Bool) (q : A * List Nat) (r : Passing p * List Nat) :
+    pass p q = some r -> q = (fst (fst r), snd r) :=
+  let g : Pi (c : Bool) -> Pi (h : p (fst q) = c) ->
+      (match c return (c0. p (fst q) = c0 -> Read (Passing p)) with
+       | true => fun e => some ((fst q, e), snd q) | false => fun _ => none end) h = some r -> q = (fst (fst r), snd r) := fun c =>
+    match c return (c1. Pi (h : p (fst q) = c1) ->
+      (match c1 return (c0. p (fst q) = c0 -> Read (Passing p)) with
+       | true => fun e => some ((fst q, e), snd q) | false => fun _ => none end) h = some r -> q = (fst (fst r), snd r)) with
+    | true => fun h e => <i> (fst (fst (isinj_some e @ i)), snd (isinj_some e @ i))
+    | false => fun _ e => emptyRec _ (some_ne_none (sym e))
+    end in
+  g (p (fst q)) (<i> p (fst q))
+
+def checked {A : U 0} (p : A -> Bool) (r : Read A) : Read (Passing p) :=
+  match r with | inl q => pass p q | inr _ => none end
+
+theorem pass_no {A : U 0} (p : A -> Bool) (q : A * List Nat) (n : p (fst q) = false) : pass p q = none :=
+  by_option (pass p q)
+    (fun r e =>
+      let e1 : p (fst (fst r)) = false := trans (<i> p (fst ((sym (pass_some p q r e)) @ i))) n in
+      emptyRec _ (true_ne_false (trans (sym (snd (fst r))) e1)))
+    (fun e => e)
+
+theorem checked_keep {A : U 0} (p : A -> Bool) (r : Read A) : checked p (keep p r) = checked p r :=
+  match r with
+  | inl q =>
+      by_test (p (fst q))
+        (fun t => <i> checked p (cond (t @ i) (some q) none))
+        (fun f => trans (<i> checked p (cond (f @ i) (some q) none)) (sym (pass_no p q f)))
+  | inr _ => <i> none
+  end
+
+-- The format `F` for the values that pass. `d` reads them, and may answer what it likes where `F` reads a value
+-- that does not pass. So it can stop early.
+section Only
+variable {A : U 0} (F : Format A) (p : A -> Bool) (d : List Nat -> Read A)
+variable (same : Pi (l : List Nat) -> keep p (d l) = keep p (F.dec l))
+include F p d same
+
+theorem reads_same (l : List Nat) : checked p (d l) = checked p (F.dec l) :=
+  trans (sym (checked_keep p (d l))) (trans (<i> checked p (same l @ i)) (checked_keep p (F.dec l)))
+
+def only : Format (Passing p) := Format_mk
+  (fun x => F.enc (fst x))
+  (fun l => checked p (d l))
+  (fun x => F.enc_bytes (fst x))
+  (fun x rest => trans (reads_same F p d same (app (F.enc (fst x)) rest))
+    (trans (<i> checked p ((F.dec_enc (fst x) rest) @ i)) (pass_yes p x rest)))
+  (fun l r e =>
+    let e1 : checked p (F.dec l) = some r := trans (sym (reads_same F p d same l)) e in
+    by_option (F.dec l)
+      (fun q h =>
+        let e2 : pass p q = some r := trans (<i> checked p ((sym h) @ i)) e1 in
+        let e3 := pass_some p q r e2 in
+        trans (F.enc_dec l q h) (<i> app (F.enc (fst (e3 @ i))) (snd (e3 @ i))))
+      (fun h => emptyRec _ (some_ne_none (trans (sym e1) (<i> checked p (h @ i))))))
+end Only
+
+-- 2. Numbers with at most `succ k` digits
+
+def below (k n : Nat) : Bool := nat_leqb (succ n) (nat_pow 128 (succ k))
+
+def read_most (l : List Nat) : Nat -> Read Nat :=
+  match l with
+  | nil => fun _ => none
+  | cons b t => fun k =>
+      match nat_leqb b 127 with
+      | true => some (b, t)
+      | false =>
+          match k with
+          | zero => none
+          | succ j => match is_byte b with | true => after (read_most t j) (join b) | false => none end
+          end
+      end
+  end
+
+theorem same_test (a b : Bool) (f : a = true -> b = true) (g : b = true -> a = true) : a = b :=
+  by_test a (fun t => trans t (sym (f t)))
+    (fun n => by_test b (fun t => trans (g t) (sym t)) (fun m => trans n (sym m)))
+
+theorem below_join (k m q : Nat) (h : lt m 128) : below (succ k) (add m (mul 128 q)) = below k q :=
+  let n : Nat := add m (mul 128 q) in
+  let P : Nat := nat_pow 128 (succ k) in
+  same_test (below (succ k) n) (below k q)
+    (fun e =>
+      match leq_dichotomy P q with
+      | inl g =>
+          emptyRec _ (lt_irrefl n (leq_trans (succ n) (mul 128 P) n (nat_leqb_leq (succ n) (mul 128 P) e)
+            (leq_trans (mul 128 P) (mul 128 q) n (leq_mul_mono_r 128 P q g) (leq_add_l m (mul 128 q)))))
+      | inr g => leq_nat_leqb (succ q) P g
+      end)
+    (fun e =>
+      let e1 : lt (add (mul 128 q) m) (mul 128 (succ q)) := nat_lt_mul_succ 128 q m h in
+      let e2 : lt n (mul 128 (succ q)) := transport (fun (z : Nat) => lt z (mul 128 (succ q))) (nat_add_comm (mul 128 q) m) e1 in
+      leq_nat_leqb (succ n) (mul 128 P)
+        (leq_trans (succ n) (mul 128 (succ q)) (mul 128 P) e2 (leq_mul_mono_r 128 (succ q) P (nat_leqb_leq (succ q) P e))))
+
+theorem not_below_zero (m q : Nat) (h : lt zero q) : below 0 (add m (mul 128 q)) = false :=
+  let n : Nat := add m (mul 128 q) in
+  let big : leq (mul 128 1) n := leq_trans (mul 128 1) (mul 128 q) n (leq_mul_mono_r 128 1 q h) (leq_add_l m (mul 128 q)) in
+  false_of_not (fun c => lt_irrefl n (leq_trans (succ n) (mul 128 1) n (nat_leqb_leq (succ n) (mul 128 1) c) big))
+
+theorem digit_below (b : Nat) (c : nat_leqb b 127 = false) (f : is_byte b = true) : lt (sub b 128) 128 :=
+  lt_of_byte b (sub b 128) (nat_add_sub_r_cancel 128 b (leqb_false_lt b 127 c)) (nat_leqb_leq b 255 f)
+
+theorem keep_join (k b : Nat) (h : lt (sub b 128) 128) (r : Read Nat) :
+    keep (below (succ k)) (after r (join b)) = after (keep (below k) r) (join b) :=
+  match r with
+  | inl x =>
+      match fst x return (q. keep (below (succ k)) (join b q (snd x)) = after (cond (below k q) (some (q, snd x)) none) (join b)) with
+      | zero =>
+          match below k zero return (c. @none (Nat * List Nat) = after (cond c (some (zero, snd x)) none) (join b)) with
+          | true => <i> none
+          | false => <i> none
+          end
+      | succ q =>
+          let n : Nat := add (sub b 128) (mul 128 (succ q)) in
+          let g : Pi (c : Bool) -> cond c (some (n, snd x)) none = after (cond c (some (succ q, snd x)) none) (join b) := fun c =>
+            match c return (c0. cond c0 (some (n, snd x)) none = after (cond c0 (some (succ q, snd x)) none) (join b)) with
+            | true => <i> some (n, snd x)
+            | false => <i> none
+            end in
+          trans (<i> cond (below_join k (sub b 128) (succ q) h @ i) (some (n, snd x)) none) (g (below k (succ q)))
+      end
+  | inr _ => <i> none
+  end
+
+theorem keep_join_zero (b : Nat) (r : Read Nat) : keep (below 0) (after r (join b)) = none :=
+  match r with
+  | inl x =>
+      match fst x return (q. keep (below 0) (join b q (snd x)) = none) with
+      | zero => <i> none
+      | succ q =>
+          let n : Nat := add (sub b 128) (mul 128 (succ q)) in
+          <i> cond (not_below_zero (sub b 128) (succ q) tt @ i) (some (n, snd x)) none
+      end
+  | inr _ => <i> none
+  end
+
+theorem most_last (b : Nat) (t : List Nat) (k : Nat) (e : nat_leqb b 127 = true) : read_most (cons b t) k = some (b, t) :=
+  <i> match e @ i with
+      | true => some (b, t)
+      | false =>
+          match k with
+          | zero => none
+          | succ j => match is_byte b with | true => after (read_most t j) (join b) | false => none end
+          end
+      end
+
+theorem most_zero (b : Nat) (t : List Nat) (e : nat_leqb b 127 = false) : read_most (cons b t) 0 = none :=
+  <i> match e @ i with | true => some (b, t) | false => none end
+
+theorem most_more (b : Nat) (t : List Nat) (j : Nat) (e : nat_leqb b 127 = false) (f : is_byte b = true) :
+    read_most (cons b t) (succ j) = after (read_most t j) (join b) :=
+  <i> match e @ i with
+      | true => some (b, t)
+      | false => match f @ i with | true => after (read_most t j) (join b) | false => none end
+      end
+
+theorem most_none (b : Nat) (t : List Nat) (k : Nat) (e : nat_leqb b 127 = false) (f : is_byte b = false) :
+    read_most (cons b t) k = none :=
+  match k with
+  | zero => most_zero b t e
+  | succ j =>
+      <i> match e @ i with
+          | true => some (b, t)
+          | false => match f @ i with | true => after (read_most t j) (join b) | false => none end
+          end
+  end
+
+-- It stops early only where the number is too large.
+theorem read_most_same (l : List Nat) : Pi (k : Nat) -> keep (below k) (read_most l k) = keep (below k) (read_digits l) :=
+  match l with
+  | nil => fun _ => <i> none
+  | cons b t => fun k =>
+      by_test (nat_leqb b 127)
+        (fun c => <i> keep (below k) (trans (most_last b t k c) (sym (read_last b t c)) @ i))
+        (fun c =>
+          by_test (is_byte b)
+            (fun f =>
+              let e : read_digits (cons b t) = after (read_digits t) (join b) := read_more b t c f in
+              match k return (k0. keep (below k0) (read_most (cons b t) k0) = keep (below k0) (read_digits (cons b t))) with
+              | zero =>
+                  trans (<i> keep (below 0) (most_zero b t c @ i))
+                    (sym (trans (<i> keep (below 0) (e @ i)) (keep_join_zero b (read_digits t))))
+              | succ j =>
+                  let h := digit_below b c f in
+                  trans (<i> keep (below (succ j)) (most_more b t j c f @ i))
+                    (trans (keep_join j b h (read_most t j))
+                      (trans (<i> after (read_most_same t j @ i) (join b))
+                        (sym (trans (<i> keep (below (succ j)) (e @ i)) (keep_join j b h (read_digits t))))))
+              end)
+            (fun f => <i> keep (below k) (trans (most_none b t k c f) (sym (read_none b t c f)) @ i)))
+  end
+
+-- The numbers below 128^(k+1).
+def number_upto (k : Nat) : Format (Passing (below k)) :=
+  only number (below k) (fun l => read_most l k) (fun l => read_most_same l k)
+
+-- 3. Lists whose length has at most `succ k` digits
+
+def few (A : U 0) (k : Nat) (s : List A) : Bool := below k (length s)
+
+section Lists
+variable {A : U 0} (F : Format A)
+include F
+
+def read_few (k : Nat) (l : List Nat) : Read (List A) := after (read_most l k) (fun n t => read_items F n nil t)
+
+-- Whether the length passes can be asked before the items are read.
+theorem keep_items (k : Nat) (r : Read Nat) :
+    keep (few A k) (after r (fun n t => read_items F n nil t)) = after (keep (below k) r) (fun n t => read_items F n nil t) :=
+  match r with
+  | inl x =>
+      let n : Nat := fst x in
+      let o : Read (List A) := read_items F n nil (snd x) in
+      let g : keep (few A k) o = cond (below k n) o none :=
+        by_option o
+          (fun p e =>
+            let s := read_items_only F n nil (snd x) p e in
+            let e1 : length (fst p) = n :=
+              trans (<i> length ((sym (fst (snd (snd s)))) @ i))
+                (fst (snd s)) in
+            let p1 : keep (few A k) o = keep (few A k) (some p) := <i> keep (few A k) (e @ i) in
+            let p2 : keep (few A k) (some p) = cond (below k n) (some p) none := <i> cond (below k (e1 @ i)) (some p) none in
+            let p3 : cond (below k n) (some p) none = cond (below k n) o none := <i> cond (below k n) ((sym e) @ i) none in
+            trans p1 (trans p2 p3))
+          (fun e =>
+            let z : Pi (c : Bool) -> @none (List A * List Nat) = cond c none none := fun c =>
+              match c return (c0. @none (List A * List Nat) = cond c0 none none) with | true => <i> none | false => <i> none end in
+            let p1 : keep (few A k) o = none := <i> keep (few A k) (e @ i) in
+            let p2 : cond (below k n) none none = cond (below k n) o none := <i> cond (below k n) ((sym e) @ i) none in
+            trans p1 (trans (z (below k n)) p2)) in
+      let w : Pi (c : Bool) -> cond c o none = after (cond c (some x) none) (fun n0 t => read_items F n0 nil t) := fun c =>
+        match c return (c0. cond c0 o none = after (cond c0 (some x) none) (fun n0 t => read_items F n0 nil t)) with
+        | true => <i> o | false => <i> none end in
+      trans g (w (below k n))
+  | inr _ => <i> none
+  end
+
+theorem read_few_same (k : Nat) (l : List Nat) : keep (few A k) (read_few F k l) = keep (few A k) (list_dec F l) :=
+  trans (keep_items F k (read_most l k))
+    (trans (<i> after (read_most_same l k @ i) (fun n t => read_items F n nil t)) (sym (keep_items F k (read_digits l))))
+
+variable (full : Pi (a : A) -> lt zero (length (F.enc a)))
+include full
+
+def list_upto (k : Nat) : Format (Passing (few A k)) :=
+  only (list_of F full) (few A k) (read_few F k) (read_few_same F k)
+end Lists
+
+-- A string of fewer than 128^(k+1) bytes. With `k = 1` that is 16,383 bytes at most, and with `k = 2` about two million.
+def text_upto (k : Nat) : Format (Passing (few Byte k)) := list_upto byte (fun _ => tt) k
