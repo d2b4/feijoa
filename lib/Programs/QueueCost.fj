@@ -96,6 +96,8 @@ theorem turn_all (b : List A) : Costs (turn_c b nil) (add 1 (mul (length b) (add
   transport (fun (z : Nat) => Costs (turn_c b nil) (add 1 z) (fun r => mul (length r) d))
     (nat_add_zero_r (mul (length b) (add 6 d))) (turn_costs d b nil)
 
+-- `push` puts the new item before `b` and settles the queue. So it takes at most 16 steps beside the `6 + d` credits
+-- that it gives to the new item.
 theorem settle_costs (f b : List A) : Costs (settle_c f b) (add 16 (held d (f, b))) (held d) :=
   match f with
   | nil =>
@@ -107,12 +109,61 @@ theorem settle_costs (f b : List A) : Costs (settle_c f b) (add 16 (held d (f, b
             (sym (nat_add_zero_r (mul (length (snd (turn_c b nil))) d))) (leq_refl (mul (length (snd (turn_c b nil))) d))))
   | cons y g => leq_add_mono_r 3 16 (held d (cons y g, b)) tt
   end
+
+-- The credits of the items that wait after a `pop`.
+def left_by_pop (o : Option (A * (List A * List A))) : Nat := match o with | inl s => held d (snd s) | inr _ => 0 end
+
+-- Taking the first item takes 28 steps beside what the items had for their turn.
+theorem pop_cons (x : A) (f b : List A) : Costs (pop_c (cons x f, b)) (add 28 (held d (f, b))) (left_by_pop d) :=
+  let H : Nat := held d (f, b) in
+  let R : (List A * List A) -> Nat := fun r => add 2 (held d r) in
+  let S : Nat * (List A * List A) := settle_c f b in
+  let K : (List A * List A) -> Nat * Option (A * (List A * List A)) := fun r => (2, some (x, r)) in
+  costs_tick (left_by_pop d) 5 (bnd (tick 5 S) K) (add 23 H)
+    (costs_bnd (left_by_pop d) (tick 5 S) K (add 23 H) R
+      (costs_tick R 5 S (add 18 H) (costs_frame 2 S (add 16 H) (held d) (settle_costs d f b)))
+      (leq_refl (add 2 (held d (snd S)))))
 end Costs
 
 theorem settle_settled {A : U 0} (f b : List A) : Settled (snd (settle_c f b)) :=
   match f with
   | nil => match snd (turn_c b nil) return (l. Settled (l, nil)) with | nil => <i> nil | cons _ _ => tt end
   | cons y g => tt
+  end
+
+-- A look at the first item of a settled queue takes at most 20 steps. The queue stays as it is.
+theorem first_costs {A : U 0} (q : List A * List A) : Settled q -> leq (fst (first_c q)) 20 :=
+  match fst q return (f. Settled (f, snd q) -> leq (fst (first_c (f, snd q))) 20) with
+  | nil => fun h => coe (i. leq (fst (first_c (nil, h @ i))) 20) 1 0 (tt : leq 20 20)
+  | cons x f => fun _ => tt
+  end
+
+-- One `pop` can take long, because it can turn the second list. The items have the credits for that, so `pop` needs only
+-- 28 more. When it finds an item, the `d` credits of that item are free again.
+def freed_by_pop {A : U 0} (d : Nat) (o : Option (A * (List A * List A))) : Nat :=
+  match o with | inl s => add d (held d (snd s)) | inr _ => 0 end
+
+theorem pop_costs {A : U 0} (d : Nat) (q : List A * List A) : Settled q -> Costs (pop_c q) (add 28 (held d q)) (freed_by_pop d) :=
+  match fst q return (f. Settled (f, snd q) -> Costs (pop_c (f, snd q)) (add 28 (held d (f, snd q))) (freed_by_pop d)) with
+  | nil => fun h =>
+      coe (i. Costs (pop_c (nil, h @ i)) (add 28 (held d (nil, h @ i))) (freed_by_pop d)) 1 0 (tt : leq 18 28)
+  | cons x f => fun _ =>
+      let b : List A := snd q in
+      let F : Nat := mul (length f) d in
+      let G : Nat := mul (length b) (add 6 d) in
+      let e1 : add d (add 28 (add F G)) = add 28 (add d (add F G)) := nat_add_swap d 28 (add F G) in
+      let e2 : add 28 (add d (add F G)) = add 28 (add (add d F) G) := <i> add 28 (sym (nat_add_assoc d F G) @ i) in
+      transport (fun (z : Nat) => Costs (pop_c (cons x f, b)) z (freed_by_pop d)) (trans e1 e2)
+        (costs_frame d (pop_c (cons x f, b)) (add 28 (held d (f, b))) (left_by_pop d) (pop_cons d x f b))
+  end
+
+-- The queue that `pop` leaves is settled again.
+def SettledRest {A : U 0} (o : Option (A * (List A * List A))) : U 0 := match o with | inl s => Settled (snd s) | inr _ => Unit end
+
+theorem pop_settled {A : U 0} (q : List A * List A) : Settled q -> SettledRest (snd (pop_c q)) :=
+  match fst q return (f. Settled (f, snd q) -> SettledRest (snd (pop_c (f, snd q)))) with
+  | nil => fun h => coe (i. SettledRest (snd (pop_c (nil, h @ i)))) 1 0 tt
+  | cons x f => fun _ => settle_settled f (snd q)
   end
 
 -- 3. Taking items while they pass a test. `p` takes at most `k` steps.
@@ -183,28 +234,22 @@ theorem drop_costs (n : Nat) : Pi (q : List A * List A) -> Settled q ->
           let F : Nat := mul (length f) d in
           let G : Nat := mul (length b) (add 6 d) in
           let H : Nat := held d (cons x f, b) in
-          let S : Nat * (List A * List A) := settle_c f b in
-          let s : List A * List A := snd S in
-          let E : (List A * List A) -> Nat := fun r => add (add 34 k) (held d r) in
-          let P0 : Nat := add (add 36 k) (add 16 (add F G)) in
-          let Qp : Option (A * (List A * List A)) -> Nat := fun o => match o with | inl r => E (snd r) | inr _ => 0 end in
-          let K1 : (List A * List A) -> Nat * Option (A * (List A * List A)) := fun r => (2, some (x, r)) in
-          let c1 : Costs (tick 5 S) (add 5 P0) (fun r => add 2 (E r)) :=
-            costs_tick (fun r => add 2 (E r)) 5 S P0 (costs_frame (add 36 k) S (add 16 (add F G)) (held d) (settle_costs d f b)) in
-          let c2 : Costs (pop_c (cons x f, b)) (add 10 P0) Qp :=
-            costs_tick Qp 5 (bnd (tick 5 S) K1) (add 5 P0)
-              (costs_bnd Qp (tick 5 S) K1 (add 5 P0) (fun r => add 2 (E r)) c1 (leq_refl (add 2 (E s)))) in
+          let s : List A * List A := snd (settle_c f b) in
+          let Qp : Option (A * (List A * List A)) -> Nat := fun o => add (add 34 k) (left_by_pop d o) in
+          let P : Nat := add (add 34 k) (add 28 (add F G)) in
+          let c2 : Costs (pop_c (cons x f, b)) P Qp :=
+            costs_frame (add 34 k) (pop_c (cons x f, b)) (add 28 (add F G)) (left_by_pop d) (pop_cons d x f b) in
           let K2 : Option (A * (List A * List A)) -> Nat * (Nat * (List A * List A)) := fun o =>
             match o with | inl r => tick 4 (drop_c p j (snd r)) | inr _ => (3, (0, (cons x f, b))) end in
-          let last : Costs (tick 4 (drop_c p j s)) (E s) (left_of k) :=
+          let last : Costs (tick 4 (drop_c p j s)) (add (add 34 k) (held d s)) (left_of k) :=
             costs_tick (left_of k) 4 (drop_c p j s) (add (add 30 k) (held d s)) (drop_costs p k small j s (settle_settled f b)) in
-          let c3 : Costs (taken p j x f b true) (add 16 P0) (left_of k) :=
-            costs_tick (left_of k) 3 (bnd (tick 3 (pop_c (cons x f, b))) K2) (add 13 P0)
-              (costs_bnd (left_of k) (tick 3 (pop_c (cons x f, b))) K2 (add 13 P0) Qp
-                (costs_tick Qp 3 (pop_c (cons x f, b)) (add 10 P0) c2) last) in
-          let e1 : add k (add 16 (add F G)) = add 16 (add k (add F G)) := nat_add_swap k 16 (add F G) in
-          let e2 : add 16 (add k (add F G)) = add 16 (add (add k F) G) := <i> add 16 ((sym (nat_add_assoc k F G)) @ i) in
-          let sum : add 16 P0 = add 15 H := <i> add 52 (trans e1 e2 @ i) in
+          let c3 : Costs (taken p j x f b true) (add 6 P) (left_of k) :=
+            costs_tick (left_of k) 3 (bnd (tick 3 (pop_c (cons x f, b))) K2) (add 3 P)
+              (costs_bnd (left_of k) (tick 3 (pop_c (cons x f, b))) K2 (add 3 P) Qp
+                (costs_tick Qp 3 (pop_c (cons x f, b)) P c2) last) in
+          let e1 : add k (add 28 (add F G)) = add 28 (add k (add F G)) := nat_add_swap k 28 (add F G) in
+          let e2 : add 28 (add k (add F G)) = add 28 (add (add k F) G) := <i> add 28 ((sym (nat_add_assoc k F G)) @ i) in
+          let sum : add 6 P = add 15 H := <i> add 40 (trans e1 e2 @ i) in
           let g : Pi (c : Bool) -> Costs (taken p j x f b c) (add 15 H) (left_of k) := fun c =>
             match c with
             | true => transport (fun (z : Nat) => Costs (taken p j x f b true) z (left_of k)) sum c3

@@ -78,7 +78,7 @@ What this promises, and what it does not:
 **For a program made of library parts,** the library has these since `M12.14`:
 
 - [`Programs/Credits.fj`](../../lib/Programs/Credits.fj): `Costs m p Q`, the same method with credits. It has a rule for `tick`, for `bnd` and for a result, so a proof follows the generated function.
-- [`Programs/QueueCost.fj`](../../lib/Programs/QueueCost.fj) and [`Programs/AssocListCost.fj`](../../lib/Programs/AssocListCost.fj): the counted versions of the operations of `two_list_queue` and of the map that is a list, with their bounds.
+- [`Programs/QueueCost.fj`](../../lib/Programs/QueueCost.fj) and [`Programs/AssocListCost.fj`](../../lib/Programs/AssocListCost.fj): the counted versions of the operations of `two_list_queue` and of the map that is a list, with their bounds. For the queue these are adding an item, a look at the first one, taking it, and taking items while they pass a test.
 - [`Programs/ServiceCost.fj`](../../lib/Programs/ServiceCost.fj): `run_costs`, the loop theorem for services.
 - [`Programs/Sums.fj`](../../lib/Programs/Sums.fj): `sums` proves inequalities between sums of natural numbers by computation, from facts that the author names.
 

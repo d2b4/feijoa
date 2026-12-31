@@ -334,7 +334,7 @@ Feijoa can write a function that returns the steps of a program for each input, 
    ```text
    theorem answers_linear : GrowsLike (fun n => n) length (fun cs => fst (answers_nat_steps cs))
    ```
-3. **Prove it,** with one lemma for each loop, by induction as for the program itself. For a loop with a few expensive turns, `pay` in the same module is one turn of a proof by the potential method. [QueueCost.fj](../examples/program_cost/QueueCost.fj) uses it. If your program uses the library's queue, a map that is a list, or `run` of a service, their costs are proved already, in `Programs.QueueCost`, `Programs.AssocListCost` and `Programs.ServiceCost`. `Programs.Credits` has rules that follow the generated function, and `sums` in `Programs.Sums` adds up the steps. [LimiterCost.fj](../examples/services/LimiterCost.fj) uses these for a whole service.
+3. **Prove it,** with one lemma for each loop, by induction as for the program itself. For a loop with a few expensive turns, `pay` in the same module is one turn of a proof by the potential method. [QueueCost.fj](../examples/program_cost/QueueCost.fj) uses it. If your program uses the library's queue, a map that is a list, or `run` of a service, their costs are proved already, in `Programs.QueueCost`, `Programs.AssocListCost` and `Programs.ServiceCost`. `Programs.Credits` has rules that follow the generated function, and `sums` in `Programs.Sums` adds up the steps. If it stops with `OUT_OF_FUEL`, the constants add up to more than about 500: raise `--fuel`. [LimiterCost.fj](../examples/services/LimiterCost.fj) uses these for a whole service.
 4. **Check that the bound is about your program:**
 
    ```sh
