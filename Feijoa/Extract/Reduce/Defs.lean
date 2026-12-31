@@ -104,15 +104,49 @@ def isVarHeaded {d n : Nat} : Tm d n → Bool
   | .fst p | .snd p | .papp p _ => isVarHeaded p
   | _ => false
 
-/-- Whether every type that the code can stand for holds only proofs, or belongs to a type argument. An example is
-    the code `leq n m`, a recursion on numbers in which every case is `Empty`, `Unit` or `leq` of smaller numbers. -/
-def isProofCode {d n : Nat} : Tm d n → Bool
-  | .cEmpty _ | .cUnit _ | .cPathP _ _ _ | .cId _ _ _ => true
-  | .cPi _ b | .lam _ b => isProofCode b
-  | .cSigma a b => isProofCode a && isProofCode b
-  | .natRec _ u v _ | .boolRec _ _ u v | .sumRec _ u v _ | .listRec _ u v _ => isProofCode u && isProofCode v
-  | .app f _ | .lift f => isProofCode f
-  | t => isVarHeaded t
+/-- What a program keeps of the values of a type: whether it can be the unit value (`kept`), and whether it can be
+    nothing (`dropped`). Both hold for `Empty`, which has no values. -/
+structure ProofForm where
+  kept : Bool
+  dropped : Bool
+  deriving DecidableEq, Repr
+
+/-- The form that fits both. -/
+def ProofForm.and (a b : ProofForm) : ProofForm := ⟨a.kept && b.kept, a.dropped && b.dropped⟩
+
+/-- The form of a pair. Two unit values make a pair, not a unit value, so at most one part can be kept. -/
+def ProofForm.pair (a b : ProofForm) : ProofForm :=
+  ⟨(a.kept && b.dropped) || (a.dropped && b.kept), a.dropped && b.dropped⟩
+
+/-- The form in which a program can hold a proof of any type that the code can stand for. An example is the code
+    `leq n m`, a recursion on numbers in which every case is `Empty`, `Unit` or `leq` of smaller numbers: its proofs can be
+    kept as the unit value.
+
+    `keep` is the form that is tried for the recursive result, and `k` counts the variables that the code itself binds.
+    Another variable is a type argument, and programs leave out its elements. -/
+def proofForm (keep : Bool) : (k : Nat) → {d n : Nat} → Tm d n → ProofForm
+  | _, _, _, .cEmpty _ => ⟨true, true⟩
+  | _, _, _, .cUnit _ => ⟨true, false⟩
+  | _, _, _, .cPathP _ _ _ | _, _, _, .cId _ _ _ => ⟨false, true⟩
+  | k, _, _, .cPi _ b => ⟨false, (proofForm keep (k + 1) b).dropped⟩
+  | k, _, _, .lam _ b => proofForm keep (k + 1) b
+  | k, _, _, .cSigma a b => (proofForm keep k a).pair (proofForm keep (k + 1) b)
+  | k, _, _, .natRec _ u v _ => ((proofForm keep k u).and (proofForm keep (k + 2) v)).and ⟨keep, !keep⟩
+  | k, _, _, .listRec _ u v _ => ((proofForm keep k u).and (proofForm keep (k + 3) v)).and ⟨keep, !keep⟩
+  | k, _, _, .boolRec _ _ u v => (proofForm keep k u).and (proofForm keep k v)
+  | k, _, _, .sumRec _ u v _ => (proofForm keep (k + 1) u).and (proofForm keep (k + 1) v)
+  | k, _, _, .app f _ | k, _, _, .lift f => proofForm keep k f
+  | k, _, _, .var x => if x.val < k then ⟨keep, !keep⟩ else ⟨false, true⟩
+  | _, _, _, t => ⟨false, isVarHeaded t⟩
+
+/-- Whether programs leave out the proofs of every type that the code can stand for. -/
+def isDroppedCode {d n : Nat} (c : Tm d n) : Bool := (proofForm false 0 c).dropped
+
+/-- Whether programs hold the unit value for the proofs of every type that the code can stand for. -/
+def isKeptCode {d n : Nat} (c : Tm d n) : Bool := !isDroppedCode c && (proofForm true 0 c).kept
+
+/-- Whether programs hold proofs of all the types that the code can stand for in one form. -/
+def isProofCode {d n : Nat} (c : Tm d n) : Bool := isDroppedCode c || (proofForm true 0 c).kept
 
 /-- Whether the term is a recursion or a case split, possibly applied to arguments. -/
 def isRecHeaded {d n : Nat} : Tm d n → Bool
@@ -120,8 +154,103 @@ def isRecHeaded {d n : Nat} : Tm d n → Bool
   | .app f _ | .lift f => isRecHeaded f
   | _ => false
 
-/-- Whether erasure can read what a program keeps of a value of type `A` from `A` as it stands. Types, elements of a
-    type argument and proofs whose type is a recursion are left out, so `A` need not be evaluated there. -/
+private theorem lift_lt {m n : Nat} {ρ : TRen m n} {k : Nat} (h : ∀ x, (ρ x).val < k ↔ x.val < k) :
+    ∀ x, (TRen.lift ρ x).val < k + 1 ↔ x.val < k + 1 :=
+  Fin.cases (by simp [TRen.lift]) fun j => by simp [TRen.lift, h]
+
+theorem isVarHeaded_tren {d m n : Nat} (ρ : TRen m n) (t : Tm d n) : isVarHeaded (t.tren ρ) = isVarHeaded t := by
+  cases t with
+  | binOp op f u => cases op <;> first | exact isVarHeaded_tren ρ f | rfl
+  | unOp op p => cases op <;> first | exact isVarHeaded_tren ρ p | rfl
+  | dim1 op p r => cases op <;> first | exact isVarHeaded_tren ρ p | rfl
+  | _ => rfl
+
+theorem isRecHeaded_tren {d m n : Nat} (ρ : TRen m n) (t : Tm d n) : isRecHeaded (t.tren ρ) = isRecHeaded t := by
+  cases t with
+  | binOp op f u => cases op <;> first | exact isRecHeaded_tren ρ f | rfl
+  | unOp op p => cases op <;> first | exact isRecHeaded_tren ρ p | rfl
+  | _ => rfl
+
+theorem proofForm_tren (keep : Bool) (k : Nat) {d m n : Nat} (ρ : TRen m n) (h : ∀ x, (ρ x).val < k ↔ x.val < k)
+    (t : Tm d n) : proofForm keep k (t.tren ρ) = proofForm keep k t := by
+  have hv := congrArg (ProofForm.mk false) (isVarHeaded_tren ρ t)
+  cases t with
+  | var x => simp only [Tm.tren, proofForm, h]
+  | leaf l => cases l <;> rfl
+  | binOp op f u => cases op <;> first | exact proofForm_tren keep k ρ h f | rfl
+  | unOp op p =>
+      cases op <;> first | exact proofForm_tren keep k ρ h p | exact hv
+  | dim1 op p r => cases op <;> exact hv
+  | cBinder op a b =>
+      cases op
+      · simp only [Tm.tren, proofForm, proofForm_tren keep (k + 1) _ (lift_lt h) b]
+      · simp only [Tm.tren, proofForm, proofForm_tren keep k ρ h a, proofForm_tren keep (k + 1) _ (lift_lt h) b]
+  | lam A b => exact proofForm_tren keep (k + 1) _ (lift_lt h) b
+  | natRec C u v t =>
+      simp only [Tm.tren, proofForm, proofForm_tren keep k ρ h u, proofForm_tren keep (k + 2) _ (lift_lt (lift_lt h)) v,
+        TRen.lift2]
+  | listRec C u v t =>
+      have hv := proofForm_tren keep (k + 3) (TRen.lift3 ρ) (lift_lt (lift_lt (lift_lt h))) v
+      simp only [Tm.tren, proofForm, proofForm_tren keep k ρ h u, hv]
+  | boolRec C t u v => simp only [Tm.tren, proofForm, proofForm_tren keep k ρ h u, proofForm_tren keep k ρ h v]
+  | sumRec C u v t =>
+      simp only [Tm.tren, proofForm, proofForm_tren keep (k + 1) _ (lift_lt h) u, proofForm_tren keep (k + 1) _ (lift_lt h) v]
+  | _ => rfl
+
+theorem isKeptCode_tren {d m n : Nat} (ρ : TRen m n) (c : Tm d n) : isKeptCode (c.tren ρ) = isKeptCode c := by
+  have h (keep : Bool) : proofForm keep 0 (c.tren ρ) = proofForm keep 0 c :=
+    proofForm_tren keep 0 ρ (fun x => ⟨fun h => absurd h (Nat.not_lt_zero _), fun h => absurd h (Nat.not_lt_zero _)⟩) c
+  simp only [isKeptCode, isDroppedCode, h]
+
+theorem isVarHeaded_dsubst {k d n : Nat} (σ : DSub k d) (t : Tm d n) : isVarHeaded (t.dsubst σ) = isVarHeaded t := by
+  cases t with
+  | binOp op f u => cases op <;> first | exact isVarHeaded_dsubst σ f | rfl
+  | unOp op p => cases op <;> first | exact isVarHeaded_dsubst σ p | rfl
+  | dim1 op p r => cases op <;> first | exact isVarHeaded_dsubst σ p | rfl
+  | _ => rfl
+
+theorem isRecHeaded_dsubst {k d n : Nat} (σ : DSub k d) (t : Tm d n) : isRecHeaded (t.dsubst σ) = isRecHeaded t := by
+  cases t with
+  | binOp op f u => cases op <;> first | exact isRecHeaded_dsubst σ f | rfl
+  | unOp op p => cases op <;> first | exact isRecHeaded_dsubst σ p | rfl
+  | _ => rfl
+
+theorem proofForm_dsubst (keep : Bool) {k d : Nat} (σ : DSub k d) :
+    ∀ (j : Nat) {n : Nat} (t : Tm d n), proofForm keep j (t.dsubst σ) = proofForm keep j t
+  | _, _, .leaf l => by cases l <;> rfl
+  | j, _, .binOp op f u => by cases op <;> first | exact proofForm_dsubst keep σ j f | rfl
+  | j, _, .unOp op p => by
+      cases op <;> first
+        | exact proofForm_dsubst keep σ j p
+        | exact congrArg (ProofForm.mk false) (isVarHeaded_dsubst σ p)
+        | rfl
+  | _, _, .dim1 op p r => by cases op <;> first | exact congrArg (ProofForm.mk false) (isVarHeaded_dsubst σ p) | rfl
+  | j, _, .cPi a b => by simp only [Tm.dsubst, proofForm, proofForm_dsubst keep σ (j + 1) b]
+  | j, _, .cSigma a b => by
+      simp only [Tm.dsubst, proofForm, proofForm_dsubst keep σ j a, proofForm_dsubst keep σ (j + 1) b]
+  | j, _, .lam A b => proofForm_dsubst keep σ (j + 1) b
+  | j, _, .natRec C u v t => by
+      simp only [Tm.dsubst, proofForm, proofForm_dsubst keep σ j u, proofForm_dsubst keep σ (j + 2) v]
+  | j, _, .listRec C u v t => by
+      simp only [Tm.dsubst, proofForm, proofForm_dsubst keep σ j u, proofForm_dsubst keep σ (j + 3) v]
+  | j, _, .boolRec C t u v => by
+      simp only [Tm.dsubst, proofForm, proofForm_dsubst keep σ j u, proofForm_dsubst keep σ j v]
+  | j, _, .sumRec C u v t => by
+      simp only [Tm.dsubst, proofForm, proofForm_dsubst keep σ (j + 1) u, proofForm_dsubst keep σ (j + 1) v]
+  | _, _, .var _ | _, _, .const _ _ | _, _, .triDim1 _ _ _ _ _ | _, _, .coeHit _ _ _ _ | _, _, .emptyRec _ _
+  | _, _, .plam _ | _, _, .split _ _ _ _ | _, _, .com _ _ _ _ _ _ | _, _, .fhcom _ _ _ _ _ _ | _, _, .ann _ _
+  | _, _, .cPathP _ _ _ | _, _, .cGlue _ _ _ _ | _, _, .glueTm _ _ _ _ _ _ | _, _, .unglue _ _ _ _
+  | _, _, .loop _ | _, _, .s1Rec _ _ _ _ | _, _, .squash _ _ _ | _, _, .truncRec _ _ _ _ | _, _, .idIn _ _
+  | _, _, .idRec _ _ _ _ _ | _, _, .cId _ _ _ | _, _, .quotTrunc _ _ _ _ _ _ | _, _, .quotRec _ _ _ _ _
+  | _, _, .cQuot _ _ | _, _, .pushoutRec _ _ _ _ _ | _, _, .cPushout _ _ _ _ _ => rfl
+
+theorem isKeptCode_dsubst {k d n : Nat} (σ : DSub k d) (c : Tm d n) : isKeptCode (c.dsubst σ) = isKeptCode c := by
+  have h (keep : Bool) : proofForm keep 0 (c.dsubst σ) = proofForm keep 0 c := proofForm_dsubst keep σ 0 c
+  simp only [isKeptCode, isDroppedCode, h]
+
+/-- Whether erasure can read what a program keeps of a value of type `A` from `A` as it stands. A type and an
+    element of a type argument are left out, and a proof whose type is a recursion is left out or held as the unit value, so
+    `A` need not be evaluated there. -/
 def isShaped {d n : Nat} : Ty d n → Bool
   | .empty | .unit | .bool | .nat | .pathP _ _ _ | .id _ _ _ | .u _ => true
   | .sum A B | .binder _ A B => isShaped A && isShaped B

@@ -1061,16 +1061,19 @@ example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isVarHeaded.steps t ≤ t
 example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isRecHeaded.steps t ≤ t.size :=
   @Feijoa.Extract.isRecHeaded_steps_le
 
-example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isProofCode.steps t ≤ 2 * t.size :=
+example : ∀ {d n : Nat} (t : Tm d n) (keep : Bool) (k : Nat), Feijoa.Extract.proofForm.steps keep k t ≤ 3 * t.size :=
+  @Feijoa.Extract.proofForm_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isProofCode.steps t ≤ 8 * t.size :=
   @Feijoa.Extract.isProofCode_steps_le
 
-example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.isShaped.steps A ≤ 4 * A.size :=
+example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.isShaped.steps A ≤ 10 * A.size :=
   @Feijoa.Extract.isShaped_steps_le
 
 example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isTypeVar.steps t ≤ t.size :=
   @Feijoa.Extract.isTypeVar_steps_le
 
-example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.isFixedLine.steps A ≤ 4 * A.size :=
+example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.isFixedLine.steps A ≤ 10 * A.size :=
   @Feijoa.Extract.isFixedLine_steps_le
 
 example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.holdsType.steps A ≤ A.size :=
@@ -1079,8 +1082,11 @@ example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.holdsType.steps A ≤ A.s
 example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.hasEmptyInput.steps A ≤ A.size :=
   @Feijoa.Extract.hasEmptyInput_steps_le
 
+example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasProof.steps s ≤ s.size :=
+  @Feijoa.Extract.EShape.hasProof_steps_le
+
 example : ∀ (s : Feijoa.Extract.EShape) (inPart : Bool) (s' : Feijoa.Extract.EShape),
-    Feijoa.Extract.EShape.agrees.steps inPart s s' ≤ s.size :=
+    Feijoa.Extract.EShape.agrees.steps inPart s s' ≤ s.size + s'.size + 1 :=
   @Feijoa.Extract.EShape.agrees_steps_le
 
 example : ∀ (T : Feijoa.Extract.IRTy) {Γ : List Feijoa.Extract.IRTy}, Feijoa.Extract.dflt.steps (Γ := Γ) T ≤ T.size :=
@@ -1088,7 +1094,7 @@ example : ∀ (T : Feijoa.Extract.IRTy) {Γ : List Feijoa.Extract.IRTy}, Feijoa.
 
 example : ∀ (s s' : Feijoa.Extract.EShape) {T : Feijoa.Extract.IRTy}, s.toIR = some T →
     ∀ (Γ : List Feijoa.Extract.IRTy),
-      Feijoa.Extract.EShape.recast.steps s.size s s' T Γ ≤ (65 * s.size + 1) * (s.size + s'.size) :=
+      Feijoa.Extract.EShape.recast.steps s.size s s' T Γ ≤ (66 * s.size + 2) * (s.size + s'.size) :=
   @Feijoa.Extract.EShape.recast_steps_le
 
 end
@@ -1387,12 +1393,14 @@ example :
 #print axioms Feijoa.Extract.ExtractErr.reason_steps_le
 #print axioms Feijoa.Extract.isVarHeaded_steps_le
 #print axioms Feijoa.Extract.isRecHeaded_steps_le
+#print axioms Feijoa.Extract.proofForm_steps_le
 #print axioms Feijoa.Extract.isProofCode_steps_le
 #print axioms Feijoa.Extract.isShaped_steps_le
 #print axioms Feijoa.Extract.isTypeVar_steps_le
 #print axioms Feijoa.Extract.isFixedLine_steps_le
 #print axioms Feijoa.Extract.holdsType_steps_le
 #print axioms Feijoa.Extract.hasEmptyInput_steps_le
+#print axioms Feijoa.Extract.EShape.hasProof_steps_le
 #print axioms Feijoa.Extract.EShape.agrees_steps_le
 #print axioms Feijoa.Extract.dflt_steps_le
 #print axioms Feijoa.Extract.EShape.recast_steps_le
@@ -3137,15 +3145,16 @@ example : ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
             Feijoa.Extract.ExtRelSh S A t s (some T) v → Feijoa.Extract.ExtRelSh S A t s' (some T') (c.eval (v, ρ)) :=
   @Feijoa.Extract.EShape.recast_sound
 
-/-- The conversion is found for two forms that keep the same data. -/
-example : ∀ {n : Nat} {irΓ : List Feijoa.Extract.IRTy} {D : Feijoa.Syntax.Ty 0 n} {res : Feijoa.Extract.LowerRes n irΓ},
-    res.irTy = Feijoa.Extract.eraseTyOpt res.ty →
-      Feijoa.Extract.EShape.Like (Feijoa.Extract.eraseShape res.ty) (Feijoa.Extract.eraseShape D) →
-        ∃ out, res.retype D = .ok out :=
-  @Feijoa.Extract.LowerRes.retype_total
+/-- A conversion has no loop and no call, and it is at most linear in the two shapes, so it is as fast for a large value
+    as for a small one. -/
+example : ∀ (fuel : Nat) {s s' : Feijoa.Extract.EShape} {T : Feijoa.Extract.IRTy} {Γ : List Feijoa.Extract.IRTy}
+    {T' : Feijoa.Extract.IRTy} {c : Feijoa.Extract.IRExpr (T :: Γ) T'},
+    Feijoa.Extract.EShape.recast fuel s s' T Γ = some ⟨T', c⟩ →
+      ∃ n, c.loopFree = some n ∧ n ≤ 8 * (s.size + s'.size) :=
+  @Feijoa.Extract.EShape.recast_loopFree
 
 #print axioms Feijoa.Extract.EShape.recast_sound
-#print axioms Feijoa.Extract.LowerRes.retype_total
+#print axioms Feijoa.Extract.EShape.recast_loopFree
 #print axioms Feijoa.Extract.extractToIRWith_sound_erased
 #print axioms Feijoa.Extract.extractToIR_sound_erased
 #print axioms Feijoa.Extract.extractWith_sound

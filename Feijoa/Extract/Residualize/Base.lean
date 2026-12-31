@@ -19,15 +19,14 @@ theorem isF2Skeleton_tsubst {d m n : Nat} (γ : TSub d m n) :
 
 theorem eraseShape_dsubst {k d n : Nat} (σ : DSub k d) :
     ∀ (A : Ty d n), eraseShape (A.dsubst σ) = eraseShape A
-  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .el _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
+  | .el c => by
+      show (if (isRecHeaded (c.dsubst σ) && isKeptCode (c.dsubst σ)) = true then _ else _) = _
+      rw [isRecHeaded_dsubst, isKeptCode_dsubst]; rfl
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
   | .sum A B | .sigma A B | .pi A B => by
       simp [Ty.dsubst, eraseShape, eraseShape_dsubst σ A, eraseShape_dsubst σ B]
   | .list A => by
       simp [Ty.dsubst, eraseShape, eraseShape_dsubst σ A]
-
-theorem eraseShape_tsubst1 {d n : Nat} (A : Ty d (n + 1)) (u : Tm d n) :
-    eraseShape (A.tsubst1 u) = eraseShape A :=
-  eraseShape_tsubst (TSub.single u) A
 
 theorem eraseShape_closedShift {d n : Nat} (A : Ty 0 0) :
     eraseShape (A.closedShift (d := d) (n := n)) = eraseShape A := by
@@ -37,14 +36,6 @@ theorem eraseShape_closedShift {d n : Nat} (A : Ty 0 0) :
 theorem eraseTyOpt_dsubst {k d n : Nat} (σ : DSub k d) (A : Ty d n) :
     eraseTyOpt (A.dsubst σ) = eraseTyOpt A := by
   simp only [eraseTyOpt, eraseShape_dsubst]
-
-theorem eraseTyOpt_tsubst {d m n : Nat} (γ : TSub d m n) (A : Ty d n) :
-    eraseTyOpt (A.tsubst γ) = eraseTyOpt A := by
-  simp only [eraseTyOpt, eraseShape_tsubst]
-
-theorem eraseTyOpt_tsubst1 {d n : Nat} (A : Ty d (n + 1)) (u : Tm d n) :
-    eraseTyOpt (A.tsubst1 u) = eraseTyOpt A :=
-  eraseTyOpt_tsubst (TSub.single u) A
 
 theorem eraseTyOpt_closedShift {d n : Nat} (A : Ty 0 0) :
     eraseTyOpt (A.closedShift (d := d) (n := n)) = eraseTyOpt A := by

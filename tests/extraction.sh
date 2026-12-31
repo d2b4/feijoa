@@ -934,9 +934,8 @@ sed 's/^module LeftOut$/module LeftOutAx\naxiom ax : Empty/' "$scratch/LeftOut.f
 [[ "$(run_rc extract --json "$scratch/LeftOutAx.fj" --entry LeftOutAx.left)" == 1 ]] \
   && grep -F UNSUPPORTED_EMPTY_TYPE "$scratch/run_rc.err" > /dev/null \
   || { echo "ERROR: with an axiom in the file, LeftOutAx.left must fail with UNSUPPORTED_EMPTY_TYPE:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
-# A number with a proof about it. The proof's type is a recursion, so for an unknown n a program holds the number alone,
-# and for a known n it can hold a pair with a unit value. In these programs the second form
-# is used where a function, a type line or the program's own type has the first. Two earlier versions refused some of them.
+# A number with a proof about it. The proof's type is a case split on an unknown n in one place, and Unit in another. A
+# program holds the unit value for it in both. Two earlier versions refused some of these programs.
 cat > "$scratch/TwoForms.fj" <<'FJ'
 module TwoForms
 def Holds (n : Nat) : U 0 := match n with | zero => Empty | succ k => Unit end
@@ -966,6 +965,30 @@ for row in 'pair|[]|[3,null]' 'next|[[[1,null],[2,null]]]|[[2,null],[3,null]]' '
   IFS='|' read -r entry input want <<< "$row"
   [[ "$(run_rc extract "$scratch/TwoForms.fj" --entry "TwoForms.$entry" --run "$input")" == 0 && "$(cat "$scratch/run_rc.out")" == "$want" ]] \
     || { echo "ERROR: TwoForms.$entry on $input must be $want:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
+# The same inside loops. An earlier version held no value for a proof with an unknown n, and converted a list or a
+# function each time that it met the other form. These took 24 to 52 s then, and take under 0.1 s.
+cat > "$scratch/FormsInLoops.fj" <<'FJ'
+module FormsInLoops
+def leq (n m : Nat) : U 0 :=
+  match n with | zero => Unit | succ k => match m with | zero => Empty | succ j => leq k j end end
+def AtLeast (a : Nat) : U 0 := Sigma (x : Nat) * leq a x
+def first (a : Nat) (l : List (AtLeast a)) : Nat := match l with | nil => 0 | cons y ys => fst y end
+def fill (k : Nat) (acc : List (AtLeast 0)) : List (AtLeast 0) := match k with | zero => acc | succ j => fill j (cons (j, tt) acc) end
+def spin (k : Nat) (l : List (AtLeast 0)) (r : Nat) : Nat := match k with | zero => r | succ j => spin j l (first 0 l) end
+def read (size k : Nat) : Nat := spin k (fill size nil) 1
+def same (a : Nat) (l : List (AtLeast a)) : List (AtLeast a) := l
+def pass (k : Nat) (l : List (AtLeast 0)) : List (AtLeast 0) := match k with | zero => l | succ j => pass j (same 0 l) end
+def pass_list (size k : Nat) : Nat := succ (first 0 (pass k (fill size nil)))
+def same_fun (a : Nat) (f : AtLeast a -> Nat) : AtLeast a -> Nat := f
+def pass_f (k : Nat) (f : AtLeast 0 -> Nat) : AtLeast 0 -> Nat := match k with | zero => f | succ j => pass_f j (same_fun 0 f) end
+def call (n : Nat) (f : AtLeast 0 -> Nat) (r : Nat) : Nat := match n with | zero => r | succ j => call j f (f (j, tt)) end
+def pass_fun (n k : Nat) : Nat := call n (pass_f k (fun x => succ (fst x))) 0
+FJ
+for row in 'read|0' 'pass_list|1' 'pass_fun|1'; do
+  IFS='|' read -r entry want <<< "$row"
+  got=$(timeout 8 "$feijoa_bin" extract "$scratch/FormsInLoops.fj" --entry "FormsInLoops.$entry" --run '[100000,1000]' 2>&1) || true
+  [[ "$got" == "$want" ]] || { echo "ERROR: FormsInLoops.$entry must give $want within 8 s, got: $got" >&2; exit 1; }
 done
 # A function that takes a structure with a type in it has to be unfolded. An earlier version translated it for
 # an unknown type, and then refused the structure that it is used with.
@@ -1031,6 +1054,13 @@ def any_from (l : List Nat) : Pi (P : Nat -> U 0) -> (Pi (x : Nat) -> Dec (P x))
 -- Whether the item at some place i is at least m - i.
 def any_large (l : List Nat) (m : Nat) : Bool := any_from l (leq m) (dec_leq m)
 def dec_nat (x : Nat) : Dec Nat := inl (succ x)
+-- Refused: the proofs in the list are left out for an unknown P, and each item would have to be converted.
+def collect (k : Nat) : Pi (P : Nat -> U 0) -> (Pi (x : Nat) -> Dec (P x)) -> List (Sigma (x : Nat) * P 0) :=
+  match k with
+  | zero => fun P d => nil
+  | succ j => fun P d => match d 0 with | inl p => cons (j, p) (collect j (fun x => P x) d) | inr np => nil end
+  end
+def list_of (k m : Nat) : Nat := match collect k (leq m) (dec_leq m) with | nil => 0 | cons w _ => succ (fst w) end
 -- Refused: a program would have to hold elements of the unknown types.
 def data (k : Nat) : Nat := match search k (fun x => Nat) dec_nat with | inl w => snd w | inr u => 0 end
 FJ
@@ -1039,9 +1069,11 @@ for row in 'first_from|[1000,900]|901' 'any_large|[[1,2,3],5]|true' 'any_large|[
   [[ "$(run_rc extract "$scratch/ChangingFamily.fj" --entry "ChangingFamily.$entry" --run "$input")" == 0 && "$(cat "$scratch/run_rc.out")" == "$want" ]] \
     || { echo "ERROR: ChangingFamily.$entry on $input must be $want:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
 done
-[[ "$(run_rc extract --json "$scratch/ChangingFamily.fj" --entry ChangingFamily.data)" == 1 ]] \
-  && grep -F LIVE_CUBICAL_OP "$scratch/run_rc.err" > /dev/null \
-  || { echo "ERROR: ChangingFamily.data must fail with LIVE_CUBICAL_OP:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+for entry in list_of data; do
+  [[ "$(run_rc extract --json "$scratch/ChangingFamily.fj" --entry "ChangingFamily.$entry")" == 1 ]] \
+    && grep -F LIVE_CUBICAL_OP "$scratch/run_rc.err" > /dev/null \
+    || { echo "ERROR: ChangingFamily.$entry must fail with LIVE_CUBICAL_OP:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+done
 
 echo "  -> Testing decoded erased-input-preconditions across direct & El/code spellings (M4.7b)"
 cat > "$scratch/ReviewPrecond.fj" <<'FJ'

@@ -1,13 +1,17 @@
 import Feijoa.Extract.Residualize.BaseDefs
 
 /-!
-# From one form of a value to another
+# From one form of a pair to another
 
-One type can be written in two ways that give its values two forms in a program. An example is
-`Tagged n := Nat * P n`, where `P n` is a recursion on `n` whose cases are `Empty` and `Unit`. For an unknown `n` the
-proof is left out, and a program holds the number alone. `Tagged 2` evaluates to `Nat * Unit`, whose values are pairs of
-a number and a unit value. Where a function made for the first form meets a value of the second, `EShape.recast` says how
-to get one from the other: it takes the first part, or adds the unit value.
+A function on types can be translated for a type that is not known. An example is a search that takes a family `P` of types,
+calls itself with another family, and gives a number `x` with an element of `P x`. The program for an unknown `P` holds the
+number alone. Where `P x` is `leq m x`, the result should be a pair of the number and a unit value. `EShape.recast` says how
+to get one form from the other: it takes the first part, or adds the unit value.
+
+Only pairs and sums are converted, which takes a fixed number of steps for each type
+(`EShape.recast_loopFree`, `Feijoa/Cost/Recast.lean`). A list would need a loop over its items, and a function would do
+the work again at each call. Inside a loop of the program that is a large cost which nobody wrote, so the extractor
+refuses such a program instead.
 -/
 
 namespace Feijoa.Extract
@@ -17,7 +21,7 @@ abbrev SomeExpr (Γ : List IRTy) := (T : IRTy) × IRExpr Γ T
 
 /-- The value of a type of which programs keep nothing but unit values, such as `Unit * Unit`. -/
 def EShape.unitValue (Γ : List IRTy) : EShape → Option (SomeExpr Γ)
-  | .unit => some ⟨.unit, .unitLit⟩
+  | .unit | .proof => some ⟨.unit, .unitLit⟩
   | .sigL s | .sigR s | .piDrop s => s.unitValue Γ
   | .sigB s1 s2 =>
       match s1.unitValue Γ, s2.unitValue Γ with
@@ -78,14 +82,6 @@ def SomeExpr.at {Γ : List IRTy} (T : IRTy) : SomeExpr Γ → Option (IRExpr Γ 
       | some ⟨h⟩ => some (h ▸ e)
       | none => none
 
-/-- `f u`, if the types fit. -/
-def appOf {Γ : List IRTy} : SomeExpr Γ → SomeExpr Γ → Option (SomeExpr Γ)
-  | ⟨.arr T1 T2, f⟩, u =>
-      match u.at T1 with
-      | some u => some ⟨T2, .app f u⟩
-      | none => none
-  | _, _ => none
-
 /-- A way to get values of one shape from those of another. The expression has the given value as its last variable. -/
 abbrev Recast := EShape → EShape → (T : IRTy) → (Γ : List IRTy) → Option (SomeExpr (T :: Γ))
 
@@ -126,38 +122,6 @@ def sum (r : Recast) (s1 s2 : EShape) : EShape → (T : IRTy) → (Γ : List IRT
       | _, _ => none
   | _, _, _ => none
 
-def list (r : Recast) (s1 : EShape) : EShape → (T : IRTy) → (Γ : List IRTy) → Option (SomeExpr (T :: Γ))
-  | .list s1', .list T1, Γ =>
-      match r.item s1 s1' T1 (.list (itemTy s1') :: .list T1 :: T1 :: .list T1 :: Γ) with
-      | some c =>
-          some ⟨.list (itemTy s1'), .listFold .nil
-            (.cons (.letIn (.var (.there (.there .here))) c) (.var .here)) (.var .here)⟩
-      | none => none
-  | _, _, _ => none
-
-/-- The function `f` at an argument, where `arg` is the shape of the argument if `f` takes one, and `u` gives it. -/
-def call {Γ : List IRTy} (arg : Option EShape) (f : SomeExpr Γ) (u : EShape → Option (SomeExpr Γ)) :
-    Option (SomeExpr Γ) :=
-  match arg with
-  | none => some f
-  | some s1 =>
-      match u s1 with
-      | none => none
-      | some u => appOf f u
-
-/-- For a function with a result of the shape `s2`, which takes its argument if `arg` gives a shape for it. -/
-def pi (r : Recast) (arg : Option EShape) (s2 : EShape) :
-    EShape → (T : IRTy) → (Γ : List IRTy) → Option (SomeExpr (T :: Γ))
-  | .piDrop s2', T, Γ => r.part s2 s2' (call arg ⟨T, .var .here⟩ fun s1 => s1.unitValue (T :: Γ))
-  | .piKeep s1' s2', T, Γ =>
-      match s1'.toIR with
-      | none => none
-      | some T1' =>
-          match r.part s2 s2' (call arg ⟨T, .var (.there .here)⟩ fun s1 => r s1' s1 T1' (T :: Γ)) with
-          | some ⟨T2', c⟩ => some ⟨.arr T1' T2', .lam c⟩
-          | none => none
-  | _, _, _ => none
-
 def sigma (r : Recast) (s s' : EShape) (T : IRTy) (Γ : List IRTy) : Option (SomeExpr (T :: Γ)) :=
   match s.sigParts, s'.sigParts with
   | some (s1, s2), some (s1', s2') =>
@@ -175,14 +139,11 @@ def EShape.recast : Nat → Recast
       else
         match s with
         | .sum s1 s2 => (EShape.recast fuel).sum s1 s2 s' T Γ
-        | .list s1 => (EShape.recast fuel).list s1 s' T Γ
-        | .piDrop s2 => (EShape.recast fuel).pi none s2 s' T Γ
-        | .piKeep s1 s2 => (EShape.recast fuel).pi (some s1) s2 s' T Γ
         | s => (EShape.recast fuel).sigma s s' T Γ
 
 /-- The number of nodes of a shape. -/
 def EShape.size : EShape → Nat
-  | .erased | .unit | .bool | .nat => 1
+  | .erased | .unit | .proof | .bool | .nat => 1
   | .list s | .sigL s | .sigR s | .piDrop s => s.size + 1
   | .sum s1 s2 | .sigB s1 s2 | .piKeep s1 s2 => s1.size + s2.size + 1
 

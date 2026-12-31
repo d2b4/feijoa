@@ -309,35 +309,47 @@ Object-level HoTT propositions (`isProp P := Π x y : P, PathP (_. P) x y`) expr
 
 **The problem.** A proof of `leq n m` has a type that is a recursion on `n`. With `n` unknown that type cannot be evaluated, so a function that takes such a proof was refused with `LIVE_CUBICAL_OP`, although the program never looks at the proof. The same happened to a recursion that takes a type or a family of types. An example is the library's search `decidable_sigma_fin n P`, which calls itself with another family `P`.
 
-**What the extractor does.** `isShaped A` says whether erasure can read off what a program keeps of a value of type `A`, with `A` as it stands. Three kinds of type now keep nothing, and are not evaluated:
+**What the extractor does.** `isShaped A` says whether erasure can read off what a program keeps of a value of type `A`, with `A` as it stands. Three kinds of type are now read without evaluating them:
 
-- **a universe,** so a type passed as an argument is dropped;
-- **a type argument or a part of one** (`isVarHeaded`);
-- **a proof whose type is a recursion** in which every case is `Empty`, `Unit`, a path, an identity type or a type argument, or is built from these: a function into one of them, a pair of two, or again such a recursion (`isProofCode`).
+- **a universe:** a type passed as an argument is dropped;
+- **a type argument or a part of one** (`isVarHeaded`): its elements are dropped;
+- **a proof whose type is a recursion or a case split,** in one of two ways (`proofForm`):
+  - if every case is `Empty`, a path, an identity type, a type argument, or a function into such a type, a pair of two or a recursion again, a program keeps nothing;
+  - if every case is `Empty` or `Unit`, or such a type again, as in `leq n m`, a program keeps the unit value. A pair counts too if one of its parts is left out.
 
 **A function on types is unfolded first, as before.** What a program keeps of an element of an unknown type `A` is nothing, and of an element of the type that is put for `A` it may be a number. So `eraseTermTy` refuses to translate a function whose type holds a universe (`holdsType`), and the extractor unfolds it. Only a recursion or a case split on an unknown value cannot be unfolded, so there the types are left out (`typesUnknown`). If such a recursion is then used at a type whose elements a program has to keep, such as `Nat`, the program is refused with `LIVE_CUBICAL_OP`, as before. To try the unknown type first for every function doubled the work at each level ([what we tried](../research-log/2026-12-31-parts-left-out.md#the-type-has-to-be-known-first)).
 
-**The same proof can have two shapes.** `leq n m` is `erased`, and `leq 0 m` evaluates to `Unit`, whose value a program holds. Where the proof is a part of a sum or an item of a list, both programs hold the unit value. So a term has the same values at both shapes, which `EShape.agrees` checks and `ExtRelSh.agrees` proves. In any other place the two forms differ, and the extractor converts one to the other ([below](#one-type-in-two-forms)).
+**A proof has one form everywhere.** `leq n m` is read as "the unit value" (the shape `proof`), and `leq 0 m` evaluates to `Unit`, whose value a program holds as well. So a function that is made for an unknown `n` takes the values that others make for a known one, with nothing to convert. The program never computes such a proof: wherever one is expected, it gets the unit value (`EShape.isUnit`). What a program leaves out in a part of a sum or an item of a list is held as the unit value there, so it agrees with a proof too. `EShape.agrees` checks this, and `ExtRelSh.agrees` proves it.
 
 **The type of an entry follows the old rule.** It is evaluated first. Then every part must be plain data, a function, a path or an identity type (`isF2Skeleton`), because callers read it.
 
-**What is proved.** `lowerTmWith_sound` says as before that a term is related to its program's value. The relation at the shape `erased` promises only that the term is well typed, and more types have that shape now.
+**What is proved.** `lowerTmWith_sound` says as before that a term is related to its program's value. The relation at the shapes `erased` and `proof` promises only that the term is well typed, and more types have these shapes now. That a type has the same shape at both ends of a line, or under other variables, rests on `isKeptCode_dsubst` and `isKeptCode_tren`.
 
 **What it costs.** Each of these questions takes a number of steps that is linear in the size of the type (`isShaped_steps_le` and the others in `Feijoa/Cost/LeftOut.lean`). Finding a conversion takes at most quadratically many steps in the size of the two shapes (`EShape.recast_steps_le`).
 
 **Alternatives.** *Ask the author to mark proofs as irrelevant,* as Agda and Rocq's `SProp` do. That needs a rule in the kernel. *Hold a proof as a value of an unknown type,* as Lean does. Every value of `CoreIR` has a type, and the proofs use it.
 
-**What it does not do.** A type by recursion that holds data in some case, such as vectors, stays refused.
+**What it does not do.** A type by recursion that holds data in some case, such as vectors, stays refused for an unknown number. So does a proof type that fits neither of the two ways: one with both `Unit` and a path among its cases, a recursion with a pair of two unit values such as `Unit * P k`, or a function into a type with `Unit` among its cases.
 
 #### One type in two forms
 
-**The problem.** Take a function `ident n` on `Tagged n := Nat * P n`, where `P n` is a proof by recursion on `n`. For an unknown `n` a program leaves the proof out, and an element of `Tagged n` is one number. `Tagged 2` evaluates to `Nat * Unit`, and its elements are pairs of a number and a unit value. So in `ident 2 x` the function and its argument have different run-time types, although the argument has the right type.
+**The problem.** A type argument can stand for a type whose values a program holds. The library's search `decidable_sigma_fin n P` calls itself with another family `P` at each step, so it has to be translated for an unknown `P`, and gives a number without the proof. Used with `leq m` for `P`, its result should be a pair of a number and a unit value.
 
-**What the extractor does.** `LowerRes.retype` puts a result at the type where it is used. If the two forms differ, `EShape.recast` gives the program that converts them: it takes the first part of the pair, or adds the unit value. It goes through pairs, sums, lists and functions.
+**What the extractor does.** The result of a function comes in the form that the function gives, which `LowerRes.sh` records. Where a pair or a sum is used in the other form, `EShape.recast` gives the program that converts it: it takes the first part, or adds the unit value. A list or a function is not converted. If its two forms differ, the program is refused with `LIVE_CUBICAL_OP`, as before ADR-35.
 
-**What is proved.** The converted value belongs to the same term (`EShape.recast_sound`). And a conversion is found whenever the two forms differ only in which proofs hold a unit value (`LowerRes.retype_total`), so a program is never refused here for that reason.
+**What is proved.**
 
-**What it costs at run time.** Converting a pair or a function takes a few steps. Converting a list goes through the whole list, once for each place where the two forms meet.
+- The converted value belongs to the same term (`EShape.recast_sound`).
+- A conversion has no loop and no call, and its size is at most linear in the two shapes (`EShape.recast_loopFree`). So it takes the same time for a large value as for a small one, wherever it stands in a program.
+
+**Why lists and functions are not converted.** An earlier version did both, and kept `leq n m` out of a program while it held `leq 0 m`. So the forms met at ordinary calls. A loop that passed a list of 100,000 numbers 1,000 times to a function on lists of numbers with a proof took 24 s, and 0.1 s with the extractor before that version ([log](../research-log/2026-12-31-parts-left-out.md#a-conversion-inside-a-loop)). Nothing in the source shows such a cost. A refusal is better, because the author sees it.
+
+**Alternatives.**
+
+- *Keep one form inside a program, and convert only where an entry is read and printed.* This is what happens for proofs now. The one form is the form that the entry's type shows, so there is nothing to convert at the entry either. It does not work for a type argument: the program for an unknown `P` holds nothing of its elements, and a `P` that stands for `Nat` needs them. To hold every value as one of an unknown type, as Lean does, would allow it, but every value of `CoreIR` has a type, and the proofs use it.
+- *Leave out `Unit` everywhere.* Then no proof is held. But `Unit -> A` would be the same as `A`, and a program that delays work with such a function would do it at once. The JSON form of a pair with a `Unit` in it would change too.
+- *Unfold the function where the forms differ.* A recursion on an unknown value cannot be unfolded, and that is the case that needs a conversion.
+- *Hold one unit value for each type with a single value, such as `Unit * Unit`.* This would let more proofs through, and callers would see another JSON form for such pairs.
 
 ## The extraction correctness theorems (`Feijoa/Audit.lean`, `[propext, Quot.sound]`)
 
