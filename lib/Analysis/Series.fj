@@ -1,0 +1,122 @@
+-- Ported from Quince: theories/Analysis/Series.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Series of reals: `infinite_sum f l` holds when the partial sums `sum_f_R0 f n` converge to `l`.
+-- The sum is unique; sums, opposites, differences and scalar multiples of convergent series converge
+-- to the corresponding sums; a series of non-negative terms has a non-negative sum, and termwise
+-- comparison of two convergent series compares their sums; the terms of a convergent series tend to
+-- zero. The comparison test for convergence needs completeness and is in `Analysis.AbsoluteSeries`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`. Every ported
+-- declaration but `infinite_sum` is a `Lemma ... Qed` in Quince, so a `theorem` here.
+
+module Analysis.Series
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Hierarchy.RangeSum
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Analysis.LimitOrder
+import Reals.PartSum
+
+-- ============================================================================
+-- 1. `infinite_sum`; uniqueness and linearity
+-- ============================================================================
+
+def infinite_sum (lem : ExcludedMiddle.{1}) (f : Nat -> R) (l : R) : U 1 :=
+  Un_cv lem (fun (n : Nat) => sum_f_R0 f n) l
+
+theorem infinite_sum_zero (lem : ExcludedMiddle.{1}) : infinite_sum lem (fun _ => R0) R0 :=
+  Un_cv_ext lem (fun _ => R0) (fun (n : Nat) => sum_f_R0 (fun _ => R0) n) R0
+    (fun (n : Nat) =>
+      let N : R := INR (succ n) in
+      let p : R0 = Rmult R0 N := by { ring R_cring } in
+      trans.{1} p (sym.{1} (sum_cte R0 n)))
+    (Un_cv_const lem R0)
+
+theorem infinite_sum_unique (lem : ExcludedMiddle.{1}) (f : Nat -> R) (l1 l2 : R) :
+    infinite_sum lem f l1 -> infinite_sum lem f l2 -> l1 = l2 :=
+  UL_sequence lem (fun (n : Nat) => sum_f_R0 f n) l1 l2
+
+theorem infinite_sum_ext (lem : ExcludedMiddle.{1}) (f g : Nat -> R) (l : R) (h : Pi (i : Nat) -> f i = g i) :
+    infinite_sum lem f l -> infinite_sum lem g l :=
+  Un_cv_ext lem (fun (n : Nat) => sum_f_R0 f n) (fun (n : Nat) => sum_f_R0 g n) l
+    (fun (n : Nat) => sum_eq f g n (fun (i : Nat) (_ : leq i n) => h i))
+
+theorem infinite_sum_plus (lem : ExcludedMiddle.{1}) (f g : Nat -> R) (l m : R) :
+    infinite_sum lem f l -> infinite_sum lem g m -> infinite_sum lem (fun i => Rplus (f i) (g i)) (Rplus l m) :=
+  fun hf hg =>
+    Un_cv_ext lem (fun (n : Nat) => Rplus (sum_f_R0 f n) (sum_f_R0 g n))
+      (fun (n : Nat) => sum_f_R0 (fun (i : Nat) => Rplus (f i) (g i)) n) (Rplus l m)
+      (fun (n : Nat) => sym.{1} (plus_sum f g n))
+      (CV_plus lem (fun (n : Nat) => sum_f_R0 f n) (fun (n : Nat) => sum_f_R0 g n) l m hf hg)
+
+theorem infinite_sum_scal (lem : ExcludedMiddle.{1}) (c : R) (f : Nat -> R) (l : R) :
+    infinite_sum lem f l -> infinite_sum lem (fun i => Rmult c (f i)) (Rmult c l) :=
+  fun hf =>
+    Un_cv_ext lem (fun (n : Nat) => Rmult c (sum_f_R0 f n))
+      (fun (n : Nat) => sum_f_R0 (fun (i : Nat) => Rmult c (f i)) n) (Rmult c l)
+      (fun (n : Nat) => sym.{1} (sum_f_R0_scal f n c))
+      (CV_scal lem c (fun (n : Nat) => sum_f_R0 f n) l hf)
+
+theorem infinite_sum_opp (lem : ExcludedMiddle.{1}) (f : Nat -> R) (l : R) :
+    infinite_sum lem f l -> infinite_sum lem (fun i => Ropp (f i)) (Ropp l) :=
+  fun hf =>
+    Un_cv_ext lem (fun (n : Nat) => Ropp (sum_f_R0 f n))
+      (fun (n : Nat) => sum_f_R0 (fun (i : Nat) => Ropp (f i)) n) (Ropp l)
+      (fun (n : Nat) => sym.{1} (sum_range_neg.{1} R_ring f (succ n)))
+      (CV_opp lem (fun (n : Nat) => sum_f_R0 f n) l hf)
+
+theorem infinite_sum_minus (lem : ExcludedMiddle.{1}) (f g : Nat -> R) (l m : R) :
+    infinite_sum lem f l -> infinite_sum lem g m ->
+      infinite_sum lem (fun i => Rplus (f i) (Ropp (g i))) (Rplus l (Ropp m)) :=
+  fun hf hg =>
+    Un_cv_ext lem (fun (n : Nat) => Rplus (sum_f_R0 f n) (Ropp (sum_f_R0 g n)))
+      (fun (n : Nat) => sum_f_R0 (fun (i : Nat) => Rplus (f i) (Ropp (g i))) n) (Rplus l (Ropp m))
+      (fun (n : Nat) => sym.{1} (minus_sum f g n))
+      (CV_minus lem (fun (n : Nat) => sum_f_R0 f n) (fun (n : Nat) => sum_f_R0 g n) l m hf hg)
+
+-- ============================================================================
+-- 2. Order
+-- ============================================================================
+
+theorem infinite_sum_nonneg (lem : ExcludedMiddle.{1}) (f : Nat -> R) (l : R) :
+    (Pi (n : Nat) -> Rle R0 (f n)) -> infinite_sum lem f l -> Rle R0 l :=
+  fun h hf => Un_cv_ge_const lem (fun (n : Nat) => sum_f_R0 f n) l R0 hf (fun (n : Nat) => cond_pos_sum f n h)
+
+theorem infinite_sum_le (lem : ExcludedMiddle.{1}) (f g : Nat -> R) (l m : R) :
+    (Pi (n : Nat) -> Rle (f n) (g n)) -> infinite_sum lem f l -> infinite_sum lem g m -> Rle l m :=
+  fun h hf hg =>
+    Un_cv_le lem (fun (n : Nat) => sum_f_R0 f n) (fun (n : Nat) => sum_f_R0 g n) l m hf hg
+      (fun (n : Nat) => sum_Rle f g n (fun (i : Nat) (_ : leq i n) => h i))
+
+-- ============================================================================
+-- 3. The terms tend to zero
+-- ============================================================================
+
+theorem infinite_sum_cv_0 (lem : ExcludedMiddle.{1}) (f : Nat -> R) (l : R) :
+    infinite_sum lem f l -> Un_cv lem f R0 :=
+  fun hf =>
+    let s : Nat -> R := fun (n : Nat) => sum_f_R0 f n in
+    Un_cv_unshift_S lem f R0
+      (Un_cv_ext lem (fun (n : Nat) => Rplus (s (succ n)) (Ropp (s n))) (fun (n : Nat) => f (succ n)) R0
+        (fun (n : Nat) =>
+          let a : R := sum_f_R0 f n in
+          let b : R := f (succ n) in
+          let p : Rplus (Rplus a b) (Ropp a) = b := by { ring R_cring } in
+          p)
+        (transport.{1, 1} (Un_cv lem (fun (n : Nat) => Rplus (s (succ n)) (Ropp (s n)))) (Rplus_opp_r l)
+          (CV_minus lem (fun (n : Nat) => s (succ n)) s l l (Un_cv_shift_S lem s l hf) hf)))

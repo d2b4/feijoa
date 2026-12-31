@@ -197,3 +197,4 @@ import Reals.Archimedean
 import Analysis.LimitOrder
 import Analysis.CauchyComplete
 import Analysis.PowLimit
+import Analysis.Series
