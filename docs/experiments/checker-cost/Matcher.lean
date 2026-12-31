@@ -36,6 +36,16 @@ def next : Question → List (List Question)
   | .inl (a, e, t) => (bodyWays a e t).map fun w => w.1.map .inr ++ w.2.toList.map .inl
   | .inr (c, e, t) => (ways G c e t).map fun gs => gs.map .inr
 
+/-- The same questions when core says which `let` it keeps. The mark of a kept `let` is the name of its function here, and the
+variable of the `let` stands for its size, because no two are the same in these cases. Another `let` can then only be put in. -/
+def marked (q : Question) : List (List Question) :=
+  let (e, t) := match q with | .inl (_, e, t) => (e, t) | .inr (_, e, t) => (e, t)
+  let other := match e, t with
+    | .letIn x _ _ _, .binOp .app (.lam m _ _) _ => m != "_".toList && m != x
+    | _, _ => false
+  let core : Question → ETm | .inl (_, _, t) => t | .inr (_, _, t) => t
+  if other then (next q).filter (·.all fun p => decide (core p = t)) else next q
+
 /-- An untrusted search that writes a record. It works backwards from the table of `solve`. -/
 partial def write (T : Ask.Tab Question) (q : Question) : Option Ask.Record :=
   let good (p : Question) := T.seen.lookup p == some true
@@ -45,12 +55,14 @@ partial def write (T : Ask.Tab Question) (q : Question) : Option Ask.Record :=
 
 partial def Ask.Record.size : Ask.Record → Nat | .take _ rs => 1 + (rs.map size).sum
 
-/-- The answer, and the comparisons made: by the matcher of today, by the search with a table, and with a record. -/
+/-- The answer, and the comparisons made: by the matcher of today, by the search with a table, with a table and marks,
+and with a record. -/
 def run (e : SurfaceExpr) (t : ETm) : List (Bool × Nat) :=
   let a : At := { c := {}, left := [] }
   let r := Ask.solve next (fun _ => 1) 500 (.inl (a, e, t)) {}
+  let m := Ask.solve marked (fun _ => 1) 500 (.inl (a, e, t)) {}
   let w := write r.2 (.inl (a, e, t))
-  [(checkBody G 500 a e t, checkBody.steps G 500 a e t), (r.1, r.2.work),
+  [(checkBody G 500 a e t, checkBody.steps G 500 a e t), (r.1, r.2.work), (m.1, m.2.work),
    match w with | none => (false, 0) | some w => (Ask.follow next w (.inl (a, e, t)), w.size)]
 
 /-! Case 1 (#668): `true` under `k` annotations against `false` under `k` annotations. Refused. -/
@@ -70,9 +82,9 @@ def letsS (k : Nat) : Nat → SurfaceExpr
   | n + 1 => .letIn (nm 'x' (k - n)) none (.leaf .zero) (.letIn (nm 'y' (k - n)) none (.leaf .zero) (letsS k n))
 def bodyC (k : Nat) : Nat → ETm
   | 0 => .leaf .tt | n + 1 => .binOp .pair (.leaf .zero) (.binOp .pair (.lvar (k - (n + 1))) (bodyC k n))
-def redexes (b : ETm) : Nat → ETm
-  | 0 => b | n + 1 => .binOp .app (.lam "_".toList (.leaf .nat) (redexes b n)) (.leaf .zero)
-#eval [1, 2, 3, 4, 5].map fun k => (k, run (letsS k k) (redexes (bodyC k k) k))
+def redexes (k : Nat) (b : ETm) : Nat → ETm
+  | 0 => b | n + 1 => .binOp .app (.lam (nm 'y' (k - n)) (.leaf .nat) (redexes k b n)) (.leaf .zero)
+#eval [1, 2, 3, 4, 5].map fun k => (k, run (letsS k k) (redexes k (bodyC k k) k))
 
 /-! Case 3: `let x1 := (x0, x0) in let x2 := (x1, x1) in ... xk`, with each `let` put in. Core has `2 ^ k` leaves. -/
 def dblS (k : Nat) : Nat → SurfaceExpr

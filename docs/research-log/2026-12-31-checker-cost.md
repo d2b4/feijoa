@@ -53,16 +53,17 @@ They were found by asking of each search and comparison in the code what it repe
 
 ## The trials
 
-- **`Ask.lean`** has a search with a table and a check that follows a record, for any function `next` that lists the ways to answer a question, with the three theorems that the proposal shows. An earlier version remembered a question as "no" while it was still open and when the fuel ran out. Its yes was proved right, and two reviewers each proved in Lean that its no could be wrong. Now a question is stored when it is finished, and the theorem needs a measure that gets smaller.
-- **`Matcher.lean`** counts the steps of the real `checkBody` with `count_steps` and four counts written by hand, and runs the same `bodyWays` and `ways` through `Ask`. The table in the proposal comes from here. For `2k` `let`s, every other one kept:
+- **`Ask.lean`** has a search with a table and a check that follows a record, for any function `next` that lists the ways to answer a question, with the theorems that the proposal shows. An earlier version remembered a question as "no" while it was still open and when the fuel ran out. Its yes was proved right, and two reviewers each proved in Lean that its no could be wrong. Now a question is stored when it is finished, and the theorem needs a measure that gets smaller.
+- **`Matcher.lean`** counts the steps of the real `checkBody` with `count_steps` and four counts written by hand, and runs the same `bodyWays` and `ways` through `Ask`. For the marks, core says of each kept `let` which one it is, and the ways that keep another are left out. The table in the proposal comes from here. For `2k` `let`s, every other one kept:
 
   | `k` | 1 | 2 | 3 | 4 | 5 |
   | --- | ---: | ---: | ---: | ---: | ---: |
-  | Today | 18 | 124 | 716 | 3,674 | 17,701 |
+  | As it was at 7b2e3db | 18 | 124 | 716 | 3,674 | 17,701 |
   | With a table | 16 | 60 | 212 | 769 | 2,874 |
+  | With a table and marks | 10 | 18 | 26 | 34 | 42 |
   | With a record | 10 | 18 | 26 | 34 | 42 |
 
-  An earlier version measured `check`, which compares the terms inside a body, and missed that `checkBody` tries each `let` once more. Where core repeats a part, a table does better than a record: for a chain of 6 `let`s that each use the one before twice, 262 comparisons today, 22 with a table and 262 with a record. That is the size of the core term, which is #680. The proof that the questions of the matcher get smaller, which the table would need, is not written.
+  An earlier version measured `check`, which compares the terms inside a body, and missed that `checkBody` tries each `let` once more. Where core repeats a part, a table does better than a record: for a chain of 6 `let`s that each use the one before twice, 262 comparisons as it was, 22 with a table and 262 with a record. That is the size of the core term, which is #680. An earlier version of the proposal chose the record. The marks came with [#689](https://github.com/d2b4/feijoa/pull/689), and we then added them to the trial. The proof that the questions of the matcher get smaller, which the table needs, is in #689 and not here.
 - **`Chain.lean`** proves that functions with linear bounds can make a program that takes at least `2 ^ k` steps.
 - **`auto.py`** runs `count_steps`, as it was at d4bd132, and one tactic on each function of `cost_gaps.txt`:
 
@@ -75,8 +76,8 @@ They were found by asking of each search and comparison in the code what it repe
 
   The most frequent reasons for no count: an operation of an instance argument (106), a function whose steps are not known (55), and a function that data carries (38). Two runs gave the same totals. The size of a number is its value here, so a bound may be linear in the fuel. To get further, the trial counts eight more operations on characters and numbers as free.
 
-- **Proofs:** `work_le`, `solve_iff` and `program_ge` print `[propext, Quot.sound]`, and `follow_iff` prints `[propext]`.
-- **Replay:**
+- **Proofs:** `work_le`, `solve_iff` and `program_ge` print `[propext, Quot.sound]`, `follow_iff` prints `[propext]`, and `Yes.mono` uses no axiom.
+- **Replay,** with `Feijoa/` as at e9f2ba9, because #689 replaces the functions that `Matcher.lean` counts:
 
   ```bash
   E=docs/experiments/checker-cost

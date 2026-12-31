@@ -1,5 +1,5 @@
 /-
-Trial: two ways to make a search fast, with their theorems.
+Trial: ways to make a search fast, with their theorems.
 
 `next q` lists the ways to answer yes to the question `q`. A way is a list of questions that all need a yes.
 
@@ -12,6 +12,11 @@ variable {Q : Type u}
 
 inductive Yes (next : Q → List (List Q)) : Q → Prop where
   | way {q w} : w ∈ next q → (∀ p ∈ w, Yes next p) → Yes next q
+
+/-- A mark that only takes ways away never adds a yes. -/
+theorem Yes.mono {next next' : Q → List (List Q)} (h : ∀ q, ∀ w ∈ next' q, w ∈ next q) {q : Q} (y : Yes next' q) : Yes next q := by
+  induction y with
+  | way hw _ ih => exact .way (h _ _ hw) ih
 
 /-! ## A search with a table -/
 
@@ -210,3 +215,4 @@ end Ask
 #print axioms Ask.work_le
 #print axioms Ask.solve_iff
 #print axioms Ask.follow_iff
+#print axioms Ask.Yes.mono

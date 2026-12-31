@@ -1,6 +1,6 @@
 # What a Proof That Feijoa is Fast Has to Say
 
-**Status:** proposal, 2026-12-31. [ADR-41](../decisions/adr-41-checker-cost.md) adopts it. It adds to [proof coverage](proof-coverage.md) (ADR-40), which decides how the steps of Feijoa's own functions are counted. Nothing in the checker has changed yet.
+**Status:** proposal, 2026-12-31. [ADR-41](../decisions/adr-41-checker-cost.md) adopts it. It adds to [proof coverage](proof-coverage.md) (ADR-40), which decides how the steps of Feijoa's own functions are counted. It changes nothing in the checker by itself.
 
 **The questions.** Feijoa's own Lean code has often taken exponential time. What would prove that it is efficient? And is that the right way to prove it for the programs that users write in Feijoa?
 
@@ -8,7 +8,7 @@
 
 1. **A bound on the steps of each function is needed and is not enough.** It would have ruled out 9 to 14 of the 29 slowdowns that we had recorded in Feijoa's own code.
 2. **A pass that builds terms also needs a bound on the size of its result,** from the source of a declaration to its core. Functions with linear bounds can make an exponential program ([proved](#why-a-bound-on-steps-is-not-enough)).
-3. **A checked search should not search.** The untrusted part that made the choices writes them down, and the checked part follows them. A trial on Feijoa's matcher made 42 comparisons where it makes 17,701 today, and gives the same answers.
+3. **A checked search asks no question twice, and is told the choices that multiply its questions.** A table does the first. For the second, the untrusted part that made such a choice writes it down. In a trial on Feijoa's matcher, 17,701 comparisons fell to 2,874 with a table, and to 42 when core also said which `let`s it keeps.
 4. **For evaluation and the comparison of terms, no useful bound in the size of the terms exists,** as long as the terms are all that the checker gets. There we claim that no work is repeated, and we test how the time grows.
 5. **Users' programs get the same method and not the same claims.** In both cases Feijoa generates the count from the code, tests it at growing sizes, and proves a bound in the size of the input. The two counts are made on different code, and proved in different systems ([table](#users-programs-and-feijoas-own-code)).
 
@@ -63,17 +63,9 @@ The aim for the front end is one theorem: the core of a declaration without tact
 
 ### 2. Functions that search
 
-A search tries more than one way: the matcher, the elaborator where it tries again with an expected type, the extractor's attempts to translate a term, unification, instance search, the solver for faces. Call each call with its arguments a **question**. A search is slow when it asks a question again, or when there are too many different ones. There are three ways out, and we take the first that applies.
+A search tries more than one way: the matcher, the elaborator where it tries again with an expected type, the extractor's attempts to translate a term, unification, instance search, the solver for faces. Call each call with its arguments a **question**. A search is slow when it asks a question again, or when there are too many different ones. The first two steps cure one each, and the third is for what remains.
 
-**First: write the choice down.** Part of Feijoa is untrusted and has already chosen. If it writes down which way it took at each point, the checked part has nothing to search. [`Ask.lean`](../experiments/checker-cost/Ask.lean) defines this for any function `next` that lists the ways to answer a question, and proves that nothing is lost:
-
-```lean
-theorem follow_iff : (∃ r, follow next r q = true) ↔ Yes next q
-```
-
-A record is accepted only for a question that has a derivation, and each such question has a record. `follow` makes at most one comparison for each entry of the record. The bound that is left is of the first kind.
-
-**Second: keep a table.** Where nobody has chosen before, the search keeps a table of the questions that it has answered. For every `next`:
+**First: ask no question twice.** The search keeps a table of the questions that it has answered. [`Ask.lean`](../experiments/checker-cost/Ask.lean) defines this for any function `next` that lists the ways to answer a question, and proves:
 
 ```lean
 theorem work_le (hq : q ∈ U) (hn : m q < n) : (solve next cost n q {}).2.work ≤ (U.map cost).sum
@@ -82,17 +74,28 @@ theorem solve_iff (hq : q ∈ U) (hn : m q < n) : (solve next cost n q {}).1 = t
 
 Here `U` is any set of questions that contains the first one and is closed under `next`, `cost q` is what it takes to list the ways of `q` and go through them, and `m` is a measure that gets smaller from each question to those it leads to. The first theorem says that every question is paid for once, and the second that yes and no are both right. The measure is needed. Two reviewers of an earlier version found that a "no" can be wrong if it is remembered while the question is still open, or because the fuel ran out. So a table comes with three proofs: the measure, a polynomial bound on the length of `U`, and one on `cost`.
 
+**Second: write down a choice that multiplies the questions.** If a choice changes every question after it, `n` such choices make up to `2 ^ n` different questions, and no table helps. In the matcher and in the kernel, an untrusted part has already chosen. It leaves a mark, and the checked part skips the ways that do not fit the mark. The mark is not trusted. It only takes ways away, so a wrong one can lead to a refusal and never to a wrong yes:
+
+```lean
+theorem Yes.mono (h : ∀ q, ∀ w ∈ next' q, w ∈ next q) : Yes next' q → Yes next q
+```
+
+At the far end every choice is written down. Then the checked part does not search at all, needs no table, and makes at most one comparison for each entry of the record (`follow_iff`). We mark only what the table cannot cure, because marks have to be made and stored, and a record of everything is as long as the comparison is without a table.
+
 **Third: treat it like evaluation.** Some searches have no polynomial bound to find. Deciding which faces cover a face can encode satisfiability of formulas (3-SAT). The extractor runs a recursion over a number in the source. For these, and for unification and instance search, we claim what the next part claims.
 
-**The matcher takes the first way.** We ran its real comparison of a declaration's body, `checkBody`, in all three forms ([`Matcher.lean`](../experiments/checker-cost/Matcher.lean)). The answers are the same each time, and the columns count comparisons and not time:
+**The matcher needs the first two.** We ran its real comparison of a declaration's body, `checkBody`, in four forms ([`Matcher.lean`](../experiments/checker-cost/Matcher.lean)). The answers are the same each time, and the columns count comparisons and not time:
 
-| Input | Comparisons today | With a table | With a record |
-| --- | ---: | ---: | ---: |
-| `true` against `false`, each under 10 annotations, refused (#668) | 4,094 | 77 | no record exists |
-| the same with `true` twice, accepted | 22 | 13 | 22 |
-| 10 `let`s, every other one kept, accepted (#673) | 17,701 | 2,874 | 42 |
+| Input | As it was | With a table | With a table and marks | With a full record |
+| --- | ---: | ---: | ---: | ---: |
+| `true` against `false`, each under 10 annotations, refused (#668) | 4,094 | 77 | 77 | no record exists |
+| the same with `true` twice, accepted | 22 | 13 | 13 | 22 |
+| 10 `let`s, every other one kept, accepted (#673) | 17,701 | 2,874 | 42 | 42 |
+| 6 `let`s that each use the one before twice, accepted | 262 | 22 | 22 | 262 |
 
-The table repairs #668. For #673 it only helps, because the matcher then still meets too many different questions: it does not know which `let`s the elaborator kept. The record repairs both, and the relation that the matcher's theorems speak about (`Body`) stays as it is.
+The table repairs #668. For #673 it only helps, because the matcher does not know which `let`s the elaborator kept, and each guess gives other questions. The marks in the trial say that and nothing else.
+
+**Someone else came to the same repair,** starting from the matcher and not from this proposal. Pull request [#689](https://github.com/d2b4/feijoa/pull/689), open when this was written, gives the matcher a table with the proofs asked for above, except the bound on the number of questions ([#685](https://github.com/d2b4/feijoa/issues/685)). In core, a `let` that is kept carries the size of that `let` in the text. The relation that the matcher's theorems speak about asks for that size, so they still say that the matcher accepts exactly what the relation allows. It also tried the table alone, and reports 2.8 s at 18 `let`s, and less than 0.01 s with the sizes.
 
 ### 3. Evaluation and the comparison of terms
 
@@ -117,7 +120,7 @@ The count is read off the Lean definition. Three things are outside it, and keep
 | Who writes the count | `count_steps` | `feijoa extract` ([planned](program-cost.md#what-to-build)) |
 | Where the bound is proved | In Lean | In Feijoa, with the library's facts about the user's own data |
 | What ties the count to what runs | Trust in `count_steps`, and tests | Two of three statements are proved |
-| What is claimed | A bound in the size of the input, a record that is followed, or no repeated work, by the kind of function | A bound in the size of the input, and one on the size of numbers |
+| What is claimed | A bound in the size of the input, a bound in the number of different questions, or no repeated work, by the kind of function | A bound in the size of the input, and one on the size of numbers |
 | What is not | The compiled code: Lean's compiler is the last step of both | The same |
 
 **The method is the same** because the reasons are. A count written by hand drifts from the code or changes it. A bound that repeats the code proves nothing, as ADR-25 found. And a count can be run before anything is proved, which finds most defects.
@@ -141,9 +144,9 @@ We compare them on what this proposal changes: what the work is bounded by, for 
 | [Metamath Zero](../bibliography.md#carneiro-2019) | The length of the proof times the longest statement. The proof says where to unfold a definition, so the checker does not look for it | On paper |
 | [Lean's kernel](../bibliography.md#lean-4-kernel-evaluator) | Nothing is stated. It keeps tables of inferred types, of reduced terms, of comparisons that succeeded, and of a shortcut that failed | Practice |
 | [Isabelle's time functions](../bibliography.md#isabelle-time-functions) | The size of the input, for the functions of a library | Proved, with a generated count that is trusted, as in ADR-40 |
-| This proposal | One of three, by the kind of function | The theorems about records and tables are proved. The bounds are to be proved pass by pass |
+| This proposal | One of three, by the kind of function | The theorems about tables, marks and records are proved. The bounds are to be proved pass by pass |
 
-We found no proof assistant with a machine-checked bound on the time of its own checker. We searched for verified conversion checkers, for tools that generate running-time functions in Lean, and for time bounds of type checkers. We take from Metamath Zero, and from the conclusion of Courant and Leroy, that a checker which is told the choices does not have to search, from Ganzinger and McAllester that the thing to count in a search is distinct questions, and from Courant and Leroy that the size of the input is the wrong measure for a comparison.
+We found no proof assistant with a machine-checked bound on the time of its own checker. We searched for verified conversion checkers, for tools that generate running-time functions in Lean, and for time bounds of type checkers. We take from Metamath Zero, and from the conclusion of Courant and Leroy, that a checker which is told a choice does not have to look for it, from Ganzinger and McAllester that the thing to count in a search is distinct questions, and from Courant and Leroy that the size of the input is the wrong measure for a comparison.
 
 [Guéneau, Charguéraud and Pottier](../bibliography.md#guéneau-et-al-2018) warn about bounds with exact constants, because a caller's proof breaks when a constant changes, and about `O` in an induction, which can prove false things. Our bounds have numbers in them, and hold for all inputs. If repairing constants becomes a burden, the way out is to state "for some constant" at the outside and keep numbers inside the proof.
 
@@ -152,7 +155,8 @@ We found no proof assistant with a machine-checked bound on the time of its own 
 | Alternative | Why not |
 | --- | --- |
 | **Do nothing beyond ADR-40** | It covers 9 to 14 of the 29, and its list would look finished while terms can still double in size |
-| **A table in the matcher instead of a record** | It leaves #673 exponential. It needs a fast test whether two questions are equal, and a proof that questions get smaller |
+| **A table alone in the matcher** | It leaves #673 exponential |
+| **A record of every choice in the matcher, and no table.** An earlier version of this proposal chose this | It repairs both defects too. But the elaborator would have to write it, core files would have to hold it, and the matcher would be complete only for those who have the right record. The marks need one number for each `let` that is kept |
 | **Record the choices in each comparison of terms too,** as Metamath Zero does for every step, and as [Courant and Leroy](../bibliography.md#courant-and-leroy-2026) suggest in their conclusion for the unfoldings that are not obvious | It would give the kernel a bound in the size of the record. The record can be as long as the computation, and core files would hold it. Worth weighing in the proposal for #677 |
 | **A limit on the total number of steps** ([step budget](step-budget.md)) | It turns a hang into a refusal. The correct file of #673 would be refused. It can stand beside this proposal |
 | **Count in Lean's compiled code** ([#521](https://github.com/d2b4/feijoa/issues/521)) | It measures and proves nothing about other input. It is the best test for the parts without a bound, because it can also count repeated questions |
@@ -163,14 +167,14 @@ We found no proof assistant with a machine-checked bound on the time of its own 
 ## The costs
 
 - **More to prove.** A generic attempt is no substitute for that. We ran `count_steps` and one tactic on all 553 functions, with no help by hand. 59 got a proved linear bound, where a number such as the fuel counts with its value, and 225 more a count without a bound. For 234 the count could not be made, mostly because a function takes an operation of an unknown instance (a class argument) or gets a function as data. The other 35 gave no answer in ten minutes for their module.
-- **The record has to be stored.** A core file is matched again without the elaborator, so the file has to hold the record, or an untrusted search has to find it again. For 10 `let`s it has 42 entries, one for each comparison. Most points have only one way, and need no entry in a real format.
-- **What "the matcher accepts" means gets weaker.** Today the matcher finds every match that its relation allows, given enough fuel. Then it accepts every one for which it gets a right record. Whether the elaborator writes a right one is tested, and not proved.
+- **A table is more code to trust or to prove,** and it takes memory. It needs a fast test whether two questions are equal, and a proof that questions get smaller.
+- **A mark becomes part of what core has to say.** Core from which it is missing or in which it is wrong is refused, though it may be a right translation. So each mark changes the relation that the theorems speak about, and the format of core files.
 - **Bounds that chain break together.** If one pass gets slower, the bounds after it move.
 
 ## What to build
 
 1. **Generated growth tests** ([#521](https://github.com/d2b4/feijoa/issues/521)) for each pass, on accepted and on refused files. The four new defects were found in this way by hand in one evening.
-2. **Records in the matcher** (#668 and #673 together). It is the test of this design: the matcher is on every path, and both defects are open.
+2. **The matcher** (#668 and #673). It is the test of this design, because it is on every path. #689 builds the table and the marks. The bound on the number of questions is left (#685).
 3. **The elaborator's second attempt** (#681), which needs no design.
 4. **The copied `let`** (#680): a design proposal, because the repair may change core. Then the theorem on the size of core.
 5. **The comparison of terms** (#677): a design proposal after ADR-36 is built, because the table of values changes what a question looks like.
@@ -179,8 +183,8 @@ The bounds on steps go on beside this in [#669](https://github.com/d2b4/feijoa/i
 
 ## What is open
 
-- **How does the elaborator know its choices?** It knows which `let`s it kept. Where the matcher has other ways to choose from, someone has to list them and look. The trial's records were written by a search with a table, and not by the elaborator.
-- **How large are the records of the library?** Not measured. This and the first point decide whether the answers that ADR-41 gives to [questions 5 and 6](specification.md#open-questions) of the specification hold.
+- **Are the matcher's questions few?** With the marks we know of no input where they are many. A theorem is missing (#685). Before it is proved, another choice like that of the `let`s could still hide there.
+- **Which other searches have a choice that multiplies their questions?** We looked for one only in the matcher.
 - **Is "no question twice" enough for the comparison?** Its questions carry a context and a type, and may differ in ways that do not matter. Then a table finds nothing. Untried.
 - **Is the sorting of the slowdowns right?** One agent did it from the issues. Another did it again, and agreed on most. Its doubts are in the log.
 
