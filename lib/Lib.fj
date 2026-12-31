@@ -227,3 +227,4 @@ import Foundations.IntIteration
 import Algebra.AbHom
 import Algebra.IntPower
 import Algebra.Subgroup
+import Algebra.KernelImage
