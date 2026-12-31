@@ -228,10 +228,11 @@ mutual
   ...
 end
 
-abbrev convTy (fuel : Nat) (S : Sig) … := convTyWith true fuel S …
 ```
 
-Since `D18`, the step functions take a `tryFast` flag and a second, non-fast recursive call for each judgment form (`Feijoa/Kernel/Conv/Core.lean`); `convTy` is `convTyWith true`.
+Since [ADR-44](../decisions/adr-44-conversion-table.md) the checker runs the same steps with a table of answers, and `convTyWith`, `convTmWith` and `convNeutWith` are their specification ([design](conversion-table.md)). `convTy` and `convTm` are the versions with the table. The steps therefore take their recursive calls in any type that can pass on an outcome (the class `Steps`).
+
+Since `D18`, the step functions take a `tryFast` flag and a second, non-fast recursive call for each judgment form (`Feijoa/Kernel/Conv/Core.lean`); `convTy` answers what `convTyWith true` answers.
 
 - Using `termination_by structural fuel` compiles via `Nat.brecOn` rather than
   `@[irreducible] WellFounded.fix` + `PSum`/`PSigma` boxing, so both Lean kernel `rfl`/`decide`

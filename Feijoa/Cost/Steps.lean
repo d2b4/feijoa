@@ -65,6 +65,12 @@ theorem Tm.shiftDT_steps_le {d n d' n' : Nat} (dc dd : Nat) (hd : d + dd ≤ d')
 
 /-! ## Term substitution -/
 
+count_steps rank
+
+theorem rank_steps_le : ∀ b x : Nat, rank.steps b x ≤ x + 1
+  | _, 0 => by unfold_steps; omega
+  | b, x + 1 => by have h := rank_steps_le (b / 2) x; unfold_steps; omega
+
 count_steps shiftTerm FastTSub.applyVar Tm.tsubstFastAt
 
 theorem shiftTerm_steps_le {d0 m0 d : Nat} (dd td : Nat) (hd : d0 + dd = d) (u : Tm d0 m0) :
@@ -76,13 +82,14 @@ theorem shiftTerm_steps_le {d0 m0 d : Nat} (dd td : Nat) (hd : d0 + dd = d) (u :
     · use_bounds [Tm.shiftDT_steps_le]; omega
   · use_bounds [Tm.shiftDT_steps_le]; omega
 
-/-- A bound on the steps of shifting any one term that `s` puts in place of a variable. -/
+/-- A bound on the steps of finding and shifting any one term that `s` puts in place of a variable. -/
 def FastTSub.weight {d m n : Nat} : FastTSub d m n → Nat
   | .single u | .replace0 u | .head _ u => 4 * u.size + 3 * u.cofSize
   | .pair2 u1 u0 => max (4 * u1.size + 3 * u1.cofSize) (4 * u0.size + 3 * u0.cofSize)
   | .pair3 u2 u1 u0 =>
       max (4 * u2.size + 3 * u2.cofSize)
         (max (4 * u1.size + 3 * u1.cofSize) (4 * u0.size + 3 * u0.cofSize))
+  | .pick (n := n) _ => n
   | .spine args _ => (args.toList.map fun u => 4 * u.size + 3 * u.cofSize).foldr max 0
   | _ => 0
 
@@ -104,6 +111,10 @@ theorem FastTSub.applyVar_steps_le {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) 
   · omega
   · split <;> simp only [weight]
     case h_12 =>
+      have h1 := rank_steps_le ‹Nat› (x.val - td)
+      have := x.isLt
+      omega
+    case h_13 =>
       rename Array _ => args
       split
       · exact Nat.succ_le_succ

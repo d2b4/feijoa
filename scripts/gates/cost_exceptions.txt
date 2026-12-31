@@ -3,3 +3,13 @@
 #   KIND FINGERPRINT MODULE: NAME | REASON
 # as `bash scripts/gates/cost_coverage.sh` prints it. The reason names the issue for the bound, or starts with
 # "Accepted: " and says why there can be none.
+branches ae75b2d2 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convNeutWith | Accepted: it is the specification of the comparison, which runs the user's program. It is one of three, with convTmWith and convTyWith
+branches 8477a92a Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTmWith | Accepted: as convNeutWith
+branches e43783b1 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTyWith | Accepted: as convNeutWith
+branches 3e0696af Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.convNeutStored | Accepted: it runs the user's program. Question.stored_steps_le bounds the steps of the comparison by the number of different questions, and it asks them without their unused variables (#720). What a step costs is #730
+branches 75531ff2 Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.convTmStored | Accepted: as convNeutStored
+branches 02413108 Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.convTyStored | Accepted: as convNeutStored
+branches a4187c46 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convBranches | Accepted: it asks one question for each face, and Question.stored_steps_le counts them
+walks dde0ab46 Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.Answers.add | it takes one path of the tree and compares the questions on it that have the same hash. Equality of terms has no count yet (#669)
+walks 01be20e3 Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.Answers.find? | as Answers.add (#669)
+walks f972c930 Feijoa.Syntax.Term: Feijoa.Syntax.instDecidableEqCtx.decEq | the equality of terms, for each type in a list (#669)

@@ -1,4 +1,5 @@
 import Feijoa.Kernel.Conv.SoundTm
+import Feijoa.Kernel.Conv.Mono
 
 namespace Feijoa.Kernel
 
@@ -147,7 +148,7 @@ private theorem convNeutCoeHitStep_sound {S : Sig} (hSig : SigWf S)
     (h : convNeutCoeHitStep cty ctm Φ Γ H1 H2 r1 r1' b1 r2 r2' b2 = .ok (some T0)) :
     TmEq S Φ Γ (.coeHit H1 r1 r1' b1) (.coeHit H2 r2 r2' b2) T0 ∧
       TyEq S Φ Γ T0 T1 ∧ TyEq S Φ Γ T0 T2 := by
-  dsimp only [convNeutCoeHitStep] at h
+  dsimp only [convNeutCoeHitStep, Steps.give_outcome, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome] at h
   cases hcond : (entailsDec d Φ (.ceq r1 r2) && entailsDec d Φ (.ceq r1' r2')) with
   | false => simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h; cases h
   | true =>
@@ -281,7 +282,7 @@ private theorem convNeutStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     (ihTy : ConvTySound S cty) (ihTm : ConvTmSound S ctm) (ihNeut : ConvNeutSound S cneut) :
     ConvNeutSound S (convNeutStep fuel S cty ctm cneut) := by
   intro d n Φ Γ t u T1 T2 T0 ht hu h
-  dsimp only [convNeutStep] at h
+  dsimp only [convNeutStep, Steps.give_outcome, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome] at h
   split at h
   · -- var
     next x =>
@@ -1176,12 +1177,13 @@ private theorem conv_sound_all {S : Sig} (hSig : SigWf S) :
 theorem convTy_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {A B : Ty d n} (hA : TyWf S Φ Γ A) (hB : TyWf S Φ Γ B)
     (h : convTy fuel S Φ Γ A B = .ok true) : TyEq S Φ Γ A B :=
-  (conv_sound_all hSig fuel).1 true hA hB h
+  have ⟨F, hF⟩ := convTy_ev_convTyWith fuel S Φ Γ A B
+  (conv_sound_all hSig F).1 true hA hB ((hF F (Nat.le_refl F)).ok_eq h)
 
 theorem convTm_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {t u : Tm d n} {A : Ty d n} (ht : HasType S Φ Γ t A) (hu : HasType S Φ Γ u A)
     (h : convTm fuel S Φ Γ t u A = .ok true) : TmEq S Φ Γ t u A :=
-  (conv_sound_all hSig fuel).2.1 true ht hu h
-
+  have ⟨F, hF⟩ := convTm_ev_convTmWith fuel S Φ Γ t u A
+  (conv_sound_all hSig F).2.1 true ht hu ((hF F (Nat.le_refl F)).ok_eq h)
 
 end Feijoa.Kernel

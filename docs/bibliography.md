@@ -586,7 +586,7 @@ The Rocq development team. *Primitive objects,* in the reference manual of Rocq 
 
 The Lean developers. The kernel of Lean 4.36.0, `src/kernel/type_checker.cpp` and `instantiate.cpp`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/kernel/type_checker.cpp)
 
-Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables, and for [the cost of the checker](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) the fields of `type_checker.h`, among them the table of comparisons that succeeded and the one of pairs whose arguments did not match, which the kernel goes on to unfold. Each node of a term holds its hash, computed from those of its parts when the node is built, so finding a term in a table does not begin by reading it: `Expr.Data`, `Expr.mkData` and `Expr.hash` in [`src/Lean/Expr.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean), read for the same section and not stored. The other files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
+Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables, and for [the cost of the checker](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) the fields of `type_checker.h`, among them the table of comparisons that succeeded and the one of pairs whose arguments did not match, which the kernel goes on to unfold. For [comparing each pair once](design/conversion-table.md#what-others-do): `is_def_eq_core`, `lazy_delta_reduction_step` and `cache_failure`. Each node of a term holds its hash, computed from those of its parts when the node is built, so finding a term in a table does not begin by reading it: `Expr.Data`, `Expr.mkData` and `Expr.hash` in [`src/Lean/Expr.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean), read for the same section and not stored. The other files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
 
 ### Rocq shared terms
 
@@ -1032,6 +1032,12 @@ The Rocq Prover. [rocq-prover.org](https://rocq-prover.org/)
 
 The proof assistant in which Loquat and Quince are written; `lib/`'s ports are of Quince's Rocq files.
 
+### Rocq comparison of terms
+
+The Rocq development team. The comparison of terms in the kernel of Rocq's development version, `kernel/conversion.ml`, read on 2026-12-31. [Source](https://github.com/rocq-prover/rocq/blob/master/kernel/conversion.ml)
+
+It has an optional table of comparisons, which holds the two terms with their pending shifts and whether they were equal. Versions 9.0 to 9.3 do not have it ([comparison](design/conversion-table.md#what-others-do)). Read: the uses of `ConvCache`, and a search for it in the five earlier versions. No copy is stored. The hash of the text that was read is `sha256:be29d6c14fea9e947788792e8bed6943d4b09af192198249a439b0ff530e8bdf`.
+
 ### Rocq compiled libraries
 
 The Rocq Prover developers. *The Rocq Prover commands*, in the reference manual, and `vernac/library.ml`, both at commit `3e800ca`. [Manual source](https://github.com/rocq-prover/rocq/blob/3e800caf0b3145ea62d022de123cf5a8ecde45dc/doc/sphinx/practical-tools/coq-commands.rst) · [code](https://github.com/rocq-prover/rocq/blob/3e800caf0b3145ea62d022de123cf5a8ecde45dc/vernac/library.ml)
@@ -1096,7 +1102,7 @@ A checker for a Cartesian cubical type theory, built for speed. Its notes explai
 
 András Kovács. *smalltt.* Source repository, at commit `ea99b0f`. [README](https://github.com/AndrasKovacs/smalltt/blob/ea99b0f478e50dcb81ea19e40bfb4262339b22aa/README.md)
 
-A demonstration of fast elaboration with dependent types. Definitions are evaluated when needed and most arguments at once ([comparison](design/shared-evaluation.md#what-others-do)). The source of the name *glued evaluation* ([terminology](terminology.md#glued-evaluation)). Read: the sections on glued evaluation and on strict and lazy evaluation. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
+A demonstration of fast elaboration with dependent types. Definitions are evaluated when needed and most arguments at once ([comparison](design/shared-evaluation.md#what-others-do)). The source of the name *glued evaluation* ([terminology](terminology.md#glued-evaluation)). Read: the sections on glued evaluation and on strict and lazy evaluation, and for [comparing each pair once](design/conversion-table.md#what-others-do) the part on conversion, where the arguments are tried at most once. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
 
 ### Loquat
 

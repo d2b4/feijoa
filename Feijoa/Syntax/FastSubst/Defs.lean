@@ -349,6 +349,15 @@ def Ctx.dshiftFast {d : Nat} : ∀ {n : Nat}, Ctx d n → Ctx (d + 1) n
   | _ + 1, .snoc Γ A => .snoc Γ.dshiftFast A.dshiftFast
 
 
+/-- Which number the variable `x` has among those with a bit in `b`: how many bits are below its own. -/
+def rank : (b x : Nat) → Nat
+  | _, 0 => 0
+  | b, x + 1 => rank (b / 2) x + b % 2
+
+/-- Give the variables with a bit in `b` new numbers below `m`, in the same order. For the others there is `tt`. -/
+def TSub.pick {d n : Nat} (b m : Nat) : TSub d m n := fun x =>
+  if h : rank b x < m then .var ⟨rank b x, h⟩ else .tt
+
 /-- Defunctionalized representation of every parallel term substitution used by the kernel. -/
 inductive FastTSub : Nat → Nat → Nat → Type where
   | single {d n : Nat} (u : Tm d n) : FastTSub d n (n + 1)
@@ -365,6 +374,8 @@ inductive FastTSub : Nat → Nat → Nat → Type where
       `TSub.quotEqSub`, `TSub.quotSetP`/`quotSetQ`, `TSub.quotTruncSub` and the renamings
       `TRen.quotEqL`/`quotEqR`/`quotSetX`/`quotSetY` (issue #125). -/
   | head {d n : Nat} (k : Nat) (u : Tm d (n + k + 1)) : FastTSub d (n + k + 1) (n + 1)
+  /-- `TSub.pick`. -/
+  | pick {d m n : Nat} (b : Nat) : FastTSub d m n
   | spine {d m k : Nat} (args : Array (Tm d m)) (hlen : args.size = k) : FastTSub d m (m + k)
 
 
@@ -423,6 +434,9 @@ def FastTSub.applyVar {d0 m0 n0 d n : Nat}
     | .head k u =>
         if h0 : x.val = td then shiftTerm dd td hd u
         else (.var ⟨x.val + k, by omega⟩)
+    | .pick b =>
+        let y := rank b (x.val - td)
+        if h : y < m0 then .var ⟨y + td, by omega⟩ else .tt
     | .spine args hlen =>
         let k := args.size
         if hsp : x.val < td + k then

@@ -2927,6 +2927,33 @@ def w301s(n):  # n nested splits on i = 0 \/ i = 1 inside one such hcom (#301; #
     return (f"module R301s{n}\ntheorem t (x : Nat) : x = x :=\n  <i> hcom Nat 0 1 [i = 0 \\/ i = 1 -> j. {body}] x\n",
             [], 0)
 
+# Three ways in which the comparison of terms asked the same question twice at each level (#677). 20 links of the
+# first took 8.6 s, and 18 levels of the others 4.8 s and 2.4 s. The table keeps answers only after the first 4,096
+# steps, so the ladders start at 20.
+def w677(n):  # two chains of n definitions that each use the one before twice
+    args = "(op : Nat -> Nat -> Nat) (z : Nat)"
+    defs = "".join(f"def {c}0 {args} : Nat := z\n" +
+                   "".join(f"def {c}{i + 1} {args} : Nat := op ({c}{i} op z) ({c}{i} op z)\n" for i in range(n))
+                   for c in "ab")
+    return f"module R677{n}\n{defs}theorem t {args} : Path Nat (a{n} op z) (b{n} op z) := <i> a{n} op z\n", [], 0
+
+AXIOMS677 = "axiom P : Nat -> Nat -> Nat\naxiom Q : Nat -> U 0\n"
+def w677i(n):  # an argument that the definition ignores differs, so comparing the arguments fails and is tried again
+    chain = "".join(f"def f{i + 1} (x : Nat) : Nat := P (f{i} x) (f{i} x)\n" for i in range(n))
+    return (f"module R677i{n}\n{AXIOMS677}def one (x : Nat) : Nat := x\ndef f0 (x : Nat) : Nat := P x x\n{chain}"
+            f"def g (x c : Nat) : Nat := f{n} x\ndef t (a b c : Nat) (q : Q (g (one a) b)) : Q (g a c) := q\n", [], 0)
+
+def w677d(n):  # the same with n nested calls
+    a, one_a = "d (" * n + "a" + ")" * n, "d (" * n + "one a" + ")" * n
+    return (f"module R677d{n}\n{AXIOMS677}def one (x : Nat) : Nat := x\ndef d (x : Nat) : Nat := P x x\n"
+            f"def g (x c : Nat) : Nat := x\ndef t (a b c : Nat) (q : Q (g ({one_a}) b)) : Q (g ({a}) c) := q\n", [], 0)
+
+def w720(n):  # two chains of function types: each link asks for the one before twice, once under one more variable
+    defs = "".join(f"def {c}0 (X : U 0) : U 0 := X\n" +
+                   "".join(f"def {c}{i + 1} (X : U 0) : U 0 := cPi (x : {c}{i} X) -> {c}{i} X\n" for i in range(n))
+                   for c in "ab")
+    return f"module R720{n}\n{defs}theorem t (X : U 0) : Path (U 0) (a{n} X) (b{n} X) := <i> a{n} X\n", [], 0
+
 # 1. Usage: --stats needs --json and refuses runs that list goals or emit files.
 good = write("StatsGood", f"module StatsGood\n{TRANS}theorem t (x : Nat) (p : x = x) : x = x := trans p p\n")
 bad = write("StatsBad", "module StatsBad\ntheorem t (x : Nat) (p : x = succ x) : x = x := p\n")
@@ -2985,7 +3012,9 @@ def ladder(name, wl, n, p):
 
 CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#603", w603, 60, 2), ("#249", w249, 10, 1), ("D17", wD17, 4096, 0),
          ("D18", wD18, 15, 2), ("#301h", w301h, 8, 2), ("#301s/#152", w301s, 16, 2),
-         ("#258", w258, 10, 1), ("#412t", w412t, 5, 2), ("#412q", w412q, 5, 2)]
+         ("#258", w258, 10, 1), ("#412t", w412t, 5, 2), ("#412q", w412q, 5, 2),
+         ("#677", w677, 20, 1), ("#677i", w677i, 20, 1), ("#677d", w677d, 20, 1),
+         ("#720", w720, 20, 1)]
 for name, wl, n, p in CASES:
     why = ladder(name, wl, n, p)
     assert why is None, why

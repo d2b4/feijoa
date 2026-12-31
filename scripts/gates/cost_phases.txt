@@ -3,5 +3,5 @@
 read | Feijoa.Frontend.Surface.parseSurfaceChars | #737
 elaborate | Feijoa.Frontend.Surface.elabSurfaceModules | #681
 match | Feijoa.Frontend.Surface.checkSurfaceModsMatches | #685
-check | Feijoa.Kernel.checkDecl | #677
+check | Feijoa.Kernel.checkDecl | #730
 extract | Feijoa.Extract.extractToIRWith | #736

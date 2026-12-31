@@ -1,6 +1,7 @@
-# Runs every check on main once a week from scratch, `bazel test //...` without any
-# saved build (issue #333), and //:weekly_tests, which elaborate the library from
-# source in one load and replay the Lean code in Lean's kernel.
+# Runs `bazel test //...` on main once a week from scratch, without any saved build
+# (issue #333). That is every check but the two that compare with other commits
+# (scripts/verify.sh), which find nothing on main. Also runs //:weekly_tests, which
+# elaborate the library from source in one load and replay the Lean code in Lean's kernel.
 #
 # verify.yml takes finished steps from the shared cache, so a stale or wrong
 # output there would go unseen. This run uses no cache and catches that

@@ -184,13 +184,13 @@ Modules: `Feijoa.Kernel.Eval`, `Feijoa.Kernel.Outcome`
 
 ### Type checker
 
-Modules: `Feijoa.Kernel.Check`, `Feijoa.Kernel.Conv`
+Modules: `Feijoa.Kernel.Check`, `Feijoa.Kernel.Conv`, `Feijoa.Kernel.Question`
 
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Kernel.checkDecl_sound`, `Kernel.checkSig_sound`, `Kernel.convTy_sound`, `Kernel.convTm_sound` | `FeijoaTests/Negative.lean` | – |
-| Accepts | Partly | `Kernel.checkDecl_complete`, `Kernel.canonSig_complete`, `Kernel.convTm_closed` | `FeijoaTests/F3.lean` | Complete for annotated terms, given the comparison of types, which misses some equal types ([#671](https://github.com/d2b4/feijoa/issues/671)) |
-| Fast | Open | – | `tests/boundaries.sh` | It evaluates types, so the same limit holds as for the evaluator. The walk around the evaluator can be bounded ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Accepts | Partly | `Kernel.checkDecl_complete`, `Kernel.canonSig_complete`, `Kernel.convTm_closed`, `Kernel.convTyWith_le_convTy`, `Kernel.convTmWith_le_convTm` | `FeijoaTests/F3.lean` | Complete for annotated terms, given the comparison of types, which misses some equal types ([#671](https://github.com/d2b4/feijoa/issues/671)) |
+| Fast | Partly | `Kernel.Question.stored_steps_le`, `Kernel.Question.hash_steps_le`, `Kernel.Question.trim_steps_le` | `tests/boundaries.sh` | It evaluates types, so the same limit holds as for the evaluator. All steps of a comparison together are bounded by the number of different questions, and the work for one look-up without the size of the terms ([design](conversion-table.md)). Variables that a question does not use don't make it another question. The walk of `checkDecl` around it can be bounded ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Checking modules apart
 
