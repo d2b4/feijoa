@@ -225,3 +225,4 @@ import Analysis.Exp
 import Analysis.ExpDerivative
 import Foundations.IntIteration
 import Algebra.AbHom
+import Algebra.IntPower
