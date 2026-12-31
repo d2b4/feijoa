@@ -237,6 +237,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     # and of looking up a term that the extractor could not translate
     "Feijoa.Syntax.Ty.fold_steps_le",
     "Feijoa.Syntax.Tm.fold_steps_le",
+    "Feijoa.Syntax.Tm.size_not_bounded_by_stored",
     "Feijoa.Syntax.Ty.renumber_steps_le",
     "Feijoa.Syntax.Tm.renumber_steps_le",
     "Feijoa.Syntax.Tm.shape_steps_le",
