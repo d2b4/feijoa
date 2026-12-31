@@ -12,6 +12,7 @@ import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
 import Feijoa.Cost.Evaluator
 import Feijoa.Cost.ElabLet
+import Feijoa.Cost.Tables
 import Feijoa.Syntax.FastSubst.Shape
 import Lean.Meta.Basic
 
@@ -1001,6 +1002,33 @@ example : ∀ {d n d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d
     (hn : n0 + td = n) (t : Tm d n), Tm.tsubstFastAt.steps s dd td hd hn t ≤ (s.weight + 3) * t.size :=
   @Feijoa.Syntax.Tm.tsubstFastAt_steps_le
 
+example : ∀ {α : Type} (depth h : Nat) (t : Feijoa.Frontend.Trie α),
+    Feijoa.Frontend.Trie.get.steps depth h t ≤ depth + 1 :=
+  @Feijoa.Frontend.Trie.get_steps_le
+
+example : ∀ {α : Type} (x : α) (depth h : Nat) (t : Feijoa.Frontend.Trie α),
+    Feijoa.Frontend.Trie.insert.steps x depth h t ≤ depth + 1 :=
+  @Feijoa.Frontend.Trie.insert_steps_le
+
+example : ∀ {α κ : Type} {key : α → κ} {key_steps : α → Nat} {hash : κ → Nat} {hash_steps : κ → Nat}
+    {w : Nat}, (∀ x, key_steps x + hash_steps (key x) ≤ w) → ∀ xs : List α,
+      Feijoa.Frontend.Trie.ofList.steps key key_steps hash hash_steps xs ≤
+        (w + Feijoa.Frontend.Trie.depth + 4) * xs.length + 1 :=
+  @Feijoa.Frontend.Trie.ofList_steps_le
+
+example : ∀ (cs : List Char) (acc : List Nat) (count : Nat),
+    Feijoa.Frontend.takeDigits.steps acc count cs ≤ 2 * cs.length + 1 :=
+  @Feijoa.Frontend.takeDigits_steps_le
+
+-- Issue #629: the numeral whose digits are joined two by two is the one read digit by digit.
+example : ∀ (d : Nat) (cs : List Char),
+    Feijoa.Frontend.takeNatChars d cs = Feijoa.Frontend.readDigits d 1 cs :=
+  Feijoa.Frontend.takeNatChars_eq
+
+example : ∀ (e : Feijoa.Frontend.Surface.ETm) (ns : List Feijoa.Frontend.Name),
+    Feijoa.Frontend.globalNames.steps e ns ≤ (ns.length + e.size + 3) * e.size :=
+  @Feijoa.Frontend.globalNames_steps_le
+
 example : ∀ {d : Nat} (φ : Cof d) {k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = d),
     Cof.dsubstFastAt.steps s dd hd φ ≤ 9 * φ.size :=
   @Feijoa.Syntax.Cof.dsubstFastAt_steps_le
@@ -1333,10 +1361,19 @@ example :
 example :
     ∀ (whnfFuel : Nat) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
       (st : Feijoa.Frontend.Surface.ElabState) (lctx : List Feijoa.Frontend.Surface.LocalEntry)
-      (target : Nat) (t : Feijoa.Frontend.Surface.ETm) (exp? : Option Feijoa.Frontend.Surface.ETm),
+      (target : Nat) (t : Feijoa.Frontend.Surface.ETm) (exp? : Thunk (Option Feijoa.Frontend.Surface.ETm)),
       (Feijoa.Frontend.Surface.scanVarUsage whnfFuel globals st lctx target t exp?).count =
         t.countVar target :=
   Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar
+
+-- Issue #660: a term that does not use the variable has no dependent use of it.
+example :
+    ∀ (whnfFuel : Nat) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
+      (st : Feijoa.Frontend.Surface.ElabState) (lctx : List Feijoa.Frontend.Surface.LocalEntry)
+      (target : Nat) (t : Feijoa.Frontend.Surface.ETm) (exp? : Thunk (Option Feijoa.Frontend.Surface.ETm)),
+      (Feijoa.Frontend.Surface.scanVarUsage whnfFuel globals st lctx target t exp?).count = 0 →
+      (Feijoa.Frontend.Surface.scanVarUsage whnfFuel globals st lctx target t exp?).depUse = false :=
+  Feijoa.Frontend.Surface.scanVarUsage_depUse_eq_false
 
 -- Issue #98: on `zonk`-produced inputs (as passed by `elabSurfaceTerm`), `finishLetIn` leaves zero
 -- solved term metavariables on BOTH the β-sharing branch and the zeta-expansion branch.
@@ -1550,6 +1587,12 @@ example :
 #print axioms Feijoa.Syntax.FastTSub.applyVar_steps_le
 #print axioms Feijoa.Syntax.Ty.tsubstFastAt_steps_le
 #print axioms Feijoa.Syntax.Tm.tsubstFastAt_steps_le
+#print axioms Feijoa.Frontend.Trie.get_steps_le
+#print axioms Feijoa.Frontend.Trie.insert_steps_le
+#print axioms Feijoa.Frontend.Trie.ofList_steps_le
+#print axioms Feijoa.Frontend.takeDigits_steps_le
+#print axioms Feijoa.Frontend.takeNatChars_eq
+#print axioms Feijoa.Frontend.globalNames_steps_le
 #print axioms Feijoa.Syntax.Ty.dsubstFastAt_steps_le
 #print axioms Feijoa.Syntax.Tm.dsubstFastAt_steps_le
 #print axioms Feijoa.Syntax.Cof.dshiftAt_steps_le
@@ -1607,6 +1650,7 @@ example :
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_size_le
 #print axioms Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar
+#print axioms Feijoa.Frontend.Surface.scanVarUsage_depUse_eq_false
 #print axioms Feijoa.Frontend.Surface.finishLetIn_zonked_all
 #print axioms Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
 #print axioms Feijoa.Syntax.Lvl.leDec_iff
@@ -2678,7 +2722,8 @@ example {f : Feijoa.Syntax.DeclId → Feijoa.Syntax.DeclId} {lib : Feijoa.Fronte
               assumptions := cd.assumptions.map f } :: lib.revDecls
           syms := ⟨cd.mod, cd.source.name, lib.sig.len, cd.source.kind⟩ :: lib.syms
           sig := lib.sig.snoc (cd.core.cmap f)
-          ledger := (lib.sig.len, cd.assumptions.map f) :: lib.ledger } cds :=
+          ledger := (lib.sig.len, cd.assumptions.map f) :: lib.ledger
+          tables := lib.tables.push _ _ } cds :=
   rfl
 
 example {view : Feijoa.Frontend.CheckState} :
@@ -2780,7 +2825,8 @@ example (F : Feijoa.Frontend.CheckedInterface) (view : Feijoa.Frontend.CheckStat
        else
         let place := fun c => (place? c).getD 0
         some (⟨view.revDecls, syms, view.sig.snoc (d.core.cmap place),
-          (view.sig.len, d.axioms.map place) :: view.ledger⟩ : Feijoa.Frontend.CheckState)).bind
+          (view.sig.len, d.axioms.map place) :: view.ledger,
+          view.tables.push _ _⟩ : Feijoa.Frontend.CheckState)).bind
           fun view' => Feijoa.Frontend.addIfaceDecls F view' ds :=
   ⟨rfl, rfl⟩
 

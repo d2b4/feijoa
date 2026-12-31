@@ -71,7 +71,8 @@ def fastAddDecls (number : ModName × Name → Option DeclId) (mod : ModName) (r
           { revDecls := view.revDecls
             syms := ⟨mod, d.name, n, d.kind⟩ :: view.syms
             sig := view.sig.snoc (d.core.cmap (fastPlace refs base))
-            ledger := (n, d.axioms.map (fastPlace refs base)) :: view.ledger } ds
+            ledger := (n, d.axioms.map (fastPlace refs base)) :: view.ledger
+            tables := view.tables.push _ _ } ds
       else none
 
 def fastAddInterfaces (number : ModName × Name → Option DeclId) :
@@ -133,7 +134,7 @@ theorem fastAddDecls_eq {number : ModName × Name → Option DeclId} {F : Checke
       case isFalse => cases h
       rename_i hc
       obtain ⟨hnum, hall⟩ := hc
-      generalize hs : (⟨F.name, d.name, view.sig.len, d.kind⟩ : SymEntry) :: view.syms = syms at h
+      generalize hs : (⟨F.name, d.name, view.sig.len, d.kind⟩ : SymEntry) :: view.syms = syms
       have hnew : (⟨F.name, d.name, view.sig.len, d.kind⟩ : SymEntry) ∈ syms := by
         rw [← hs]; exact List.mem_cons_self ..
       have hsub : ∀ e ∈ view.syms, e ∈ syms := fun e he => by
@@ -188,14 +189,18 @@ theorem fastAddDecls_eq {number : ModName × Name → Option DeclId} {F : Checke
         have h1 := hN.syms e he
         rw [hm, hn, hnum] at h1
         exact absurd (hN.lt e he) (Option.some.inj h1 ▸ Nat.lt_irrefl _)
+      have hsome : ((declDeps d.core ++ d.axioms).all fun c => (F.place? syms c).isSome) = true :=
+        List.all_eq_true.mpr fun c hc => by rw [hplace c hc]; rfl
+      subst hs
       have hstep : addIfaceDecl F view d = some
-          { revDecls := view.revDecls, syms
+          { revDecls := view.revDecls
+            syms := ⟨F.name, d.name, view.sig.len, d.kind⟩ :: view.syms
             sig := view.sig.snoc (d.core.cmap (fastPlace refs base))
-            ledger := (view.sig.len, d.axioms.map (fastPlace refs base)) :: view.ledger } := by
-        have hsome : ((declDeps d.core ++ d.axioms).all fun c => (F.place? syms c).isSome) = true :=
-          List.all_eq_true.mpr fun c hc => by rw [hplace c hc]; rfl
+            ledger := (view.sig.len, d.axioms.map (fastPlace refs base)) :: view.ledger
+            tables := view.tables.push _ _ } := by
         unfold addIfaceDecl
-        simp only [hs, hfresh, hsome]
+        dsimp only
+        rw [hfresh, hsome]
         rw [Decl.cmap_congr fun a ha => hplace' a (List.mem_append_left _ ha),
           List.map_congr_left fun a ha => hplace' a (List.mem_append_right _ ha)]
         rfl
@@ -204,7 +209,6 @@ theorem fastAddDecls_eq {number : ModName × Name → Option DeclId} {F : Checke
         hown' h
       · intro e he
         rw [Sig.len_snoc]
-        rw [← hs] at he
         rcases List.mem_cons.mp he with rfl | he
         · exact Nat.lt_succ_self _
         · exact Nat.lt_succ_of_lt (hN.lt e he)
