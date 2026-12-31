@@ -248,7 +248,12 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.FailedTerms.find?_steps_le",
     "Feijoa.Syntax.Ctx.lookupFastAux_steps_le",
     "Feijoa.Extract.usedFrom_steps_le",
-    "Feijoa.Extract.ExtractErr.reason_steps_le",
+    # and of the whole search for a translation
+    "Feijoa.Syntax.Tm.room_le",
+    "Feijoa.Syntax.Tm.beqFast_steps_le",
+    "Feijoa.Extract.Failed.why?_steps_le",
+    "Feijoa.Extract.Failed.add_steps_le",
+    "Feijoa.Extract.lowerTm_asked_le",
     # and of the functions around the counter of a program's steps (ADR-33)
     "Feijoa.Extract.IRTy.counted_steps_le",
     "Feijoa.Extract.EnvC.get_steps_le",
@@ -263,8 +268,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.ExtractedProg.checkSteps_work",
     "Feijoa.Extract.ExtractedProg.showSteps_steps_le",
     # a term that the extractor could not translate is found again
-    "Feijoa.Extract.Failed.why?_inTerm",
-    "Feijoa.Extract.Failed.why?_inTerm_of_isSome",
+    "Feijoa.Extract.Failed.Holds.why?_iff",
+    "Feijoa.Extract.Failed.Holds.add",
     "Feijoa.Frontend.Surface.zonk_ok_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_body_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_retTy_zonked",

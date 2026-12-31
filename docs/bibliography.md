@@ -512,9 +512,9 @@ A complete typechecker for Lean 4 written in Lean, with a proof of correctness f
 
 ### MetaRocq
 
-Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM 72(1), pp. 1–74, 2025. [doi:10.1145/3706056](https://doi.org/10.1145/3706056) · [GitHub](https://github.com/MetaRocq/metarocq)
+Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Botsch Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM 72(1), pp. 1–74, 2025. [doi:10.1145/3706056](https://doi.org/10.1145/3706056) · [GitHub](https://github.com/MetaRocq/metarocq)
 
-A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq. Its erasure reduces types with the checker's verified reduction, a precedent for [ADR-30](decisions/adr-30-one-evaluator.md). For that we read sections 6.4 and 7 to 7.2 in the submitted version (stored copy: `sha256:d3c7dcb0096dfe85e463ad998c20019076512644a2a110231d206b573c9b2183`), and in the [source](https://github.com/MetaRocq/metarocq/tree/c8cd460) of the 9.1 branch at commit `c8cd460` the imports of the checker and erasure modules and the statements `erase_correct` and `erase_correct_strong` (stored copy: `sha256:b69dec80f664c0d83627d7c82a5d55cb624f0b68ceb6f2b4ec7a601d5cbb0a6b`). For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we searched `safechecker/theories/PCUICSafeReduce.v` on the branch `coq-8.20`, at commit `0fae53f`, and read its reduction machine (stored with [Lean's evaluator](#lean-4-kernel-evaluator)).
+A type checker and erasure for Coq (now Rocq) verified in Coq; its algorithm does not handle η-laws, the gap [vision](vision.md) notes for Rocq. The checker is sound and complete with respect to a specification, the precedent for a theorem that a checker accepts enough ([proof coverage](design/proof-coverage.md#how-others-do-it)). It assumes that the evaluation of a well-typed term ends (§5.5), and leaves out modules, template polymorphism and primitive types. §4.4 describes the fault that the proof found in Coq: when Coq checked a `match` on a cumulative inductive type, it asked that the type of the matched term be equal to the type that the return type expects, where a smaller type is enough. For that we read §1, §§4.2 to 4.4, §5.5, §§6.2.3 to 6.4.1 and the part of §8 on type checkers. Its erasure reduces types with the checker's verified reduction, a precedent for [ADR-30](decisions/adr-30-one-evaluator.md). For that we read sections 6.4 and 7 to 7.2 in the submitted version (stored copy: `sha256:d3c7dcb0096dfe85e463ad998c20019076512644a2a110231d206b573c9b2183`), and in the [source](https://github.com/MetaRocq/metarocq/tree/c8cd460) of the 9.1 branch at commit `c8cd460` the imports of the checker and erasure modules and the statements `erase_correct` and `erase_correct_strong` (stored copy: `sha256:b69dec80f664c0d83627d7c82a5d55cb624f0b68ceb6f2b4ec7a601d5cbb0a6b`). For the [comparison](design/shared-evaluation.md#what-others-do) of how systems share work we searched `safechecker/theories/PCUICSafeReduce.v` on the branch `coq-8.20`, at commit `0fae53f`, and read its reduction machine (stored with [Lean's evaluator](#lean-4-kernel-evaluator)).
 
 ### Agda compiler
 
@@ -622,7 +622,7 @@ The kernel and the compiler treat `Nat` specially and use binary numbers for it,
 
 The Lean developers. `Lean.Expr` in Lean 4.36.0. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean)
 
-Each expression stores a 32-bit hash and its approximate depth, computed from those of its parts when it is built, so no comparison of hashes visits an expression ([comparison](design/extraction.md#deeply-nested-programs-617-632-661)). Read: `Expr.Data`, `Expr.mkData` and the computed field `Expr.data`, in the Lean release that this repository pins.
+Each expression stores a 32-bit hash and its approximate depth, computed from those of its parts when it is built, so no comparison of hashes visits an expression ([comparison](design/extraction-search.md#the-alternatives)). Read: `Expr.Data`, `Expr.mkData` and the computed field `Expr.data`, in the Lean release that this repository pins.
 
 ### Lean 4 finite numbers
 
@@ -818,6 +818,18 @@ Andrea Condoluci, Beniamino Accattoli and Claudio Sacerdoti Coen. *Sharing Equal
 
 Decides in linear time whether two λ-terms with shared parts are equal when written out. Cited in [what others do](design/checker-cost.md#what-others-do) for how a comparison can be bounded by the size with sharing. Read: the introduction. Stored copy: `sha256:a6e3bd27a78064fad96a30dc1ae06a9d2bbd2504385a0a1bfe98829205ad1528`.
 
+### Ford 2002
+
+Bryan Ford. *Packrat Parsing: Simple, Powerful, Lazy, Linear Time.* ICFP 2002. [doi:10.1145/581478.581483](https://doi.org/10.1145/581478.581483) · [arXiv:cs/0603077](https://arxiv.org/abs/cs/0603077)
+
+A parser that tries its choices in order, with unlimited lookahead, takes linear time if it keeps every answer. The model for [the extractor's search](design/extraction-search.md#the-algorithm). Read: the abstract and §§1 and 2. Stored copy: `sha256:4fde97d8dd3815da2e17043aceac97e6a9e4bcec5efe4363cd8d04acbde77a3c`.
+
+### Maziarz et al. 2021
+
+Krzysztof Maziarz, Tom Ellis, Alan Lawrence, Andrew Fitzgibbon and Simon Peyton Jones. *Hashing Modulo Alpha-Equivalence.* PLDI 2021. [doi:10.1145/3453483.3454088](https://doi.org/10.1145/3453483.3454088) · [arXiv:2105.02856](https://arxiv.org/abs/2105.02856)
+
+Computes a hash for every part of a term, equal for parts that differ in the names of bound variables, in `O(n (log n)²)`. One of the [alternatives](design/extraction-search.md#the-alternatives) for the extractor's table of failed terms. Read: the abstract and §1. Stored copy: `sha256:37cda15bd6ff8605da609667e1eb54d8bc407455d5a19ec509c3403c7f51008d`.
+
 ### Carneiro 2019
 
 Mario Carneiro. *Metamath Zero: The Cartesian Theorem Prover.* Preprint, 2019. [arXiv:1910.10703](https://arxiv.org/abs/1910.10703)
@@ -860,9 +872,9 @@ Two distributed systems proved in Dafny, with the code that turns messages into 
 
 ### Fonseca et al. 2017
 
-Pedro Fonseca, Kaiyuan Zhang, Xi Wang and Arvind Krishnamurthy. *An Empirical Study on the Correctness of Formally Verified Distributed Systems.* EuroSys 2017. [doi:10.1145/3064176.3064183](https://doi.org/10.1145/3064176.3064183) · [author's copy](https://www.cs.purdue.edu/homes/pfonseca/papers/eurosys2017-dsbugs.pdf)
+Pedro Fonseca, Kaiyuan Zhang, Xi Wang and Arvind Krishnamurthy. *An Empirical Study on the Correctness of Formally Verified Distributed Systems.* EuroSys 2017, pp. 328–343. [doi:10.1145/3064176.3064183](https://doi.org/10.1145/3064176.3064183) · [author's copy](https://www.cs.purdue.edu/homes/pfonseca/papers/eurosys2017-dsbugs.pdf)
 
-Sixteen faults in three verified systems. None was in the proved protocols, and eleven were in the unproved code between the program and the operating system. Nine of the eleven made a server crash or hang, and none was in IronFleet, the system with the fewest unproved parts. Read: the findings, and the account of each of the eleven. Stored copy: `f296afc2f134fc30f3791340faac224b06f41e35517d2dea556304862c7d281b`.
+Sixteen faults in three verified systems, IronFleet, Verdi and Chapar. None was in the proved protocols. Eleven were in the unproved code between the program and the operating system, three in the tools that run the verifier and two in specifications (Figure 3). Nine of the eleven made a server crash or hang, and none was in IronFleet, the system with the fewest unproved parts. Two of the faults in the tools reported success when the prover had crashed or been interrupted. The authors also change a program at random to find what its specification leaves out (§5.2). Cited in [proof coverage](design/proof-coverage.md#how-others-do-it), and in [programs with effects](design/programs-with-effects.md#the-problem) for the faults around the program. Read: §§1–8, in the revised version of 19 April 2017. Stored copy: `sha256:f296afc2f134fc30f3791340faac224b06f41e35517d2dea556304862c7d281b`.
 
 ### Férée et al. 2018
 
@@ -926,19 +938,11 @@ Advice from ordinary software: write a protocol as code that takes bytes and ret
 
 ## Proofs and the defects they leave
 
-Neither of these two could be opened from the machine that added them on 2026-12-31. The descriptions rest on their abstracts and on excerpts that a web search returned. No copy is stored yet.
-
 ### Yang et al. 2011
 
-Xuejun Yang, Yang Chen, Eric Eide and John Regehr. *Finding and Understanding Bugs in C Compilers.* PLDI 2011, pp. 283–294. [doi:10.1145/1993316.1993532](https://doi.org/10.1145/1993316.1993532)
+Xuejun Yang, Yang Chen, Eric Eide and John Regehr. *Finding and Understanding Bugs in C Compilers.* PLDI 2011, pp. 283–294. [doi:10.1145/1993498.1993532](https://doi.org/10.1145/1993498.1993532) · [authors' version](https://web.stanford.edu/class/cs343/resources/finding-bugs-compilers.pdf)
 
-Generates random C programs without undefined behaviour and found more than 325 unknown bugs in C compilers, among them some in the unproved parts of the verified compiler CompCert. Cited in [proof coverage](design/proof-coverage.md#how-others-do-it) for where the bugs of verified software are. Read: excerpts only.
-
-### Sozeau et al. 2025
-
-Matthieu Sozeau, Yannick Forster, Meven Lennon-Bertrand, Jakob Nielsen, Nicolas Tabareau and Théo Winterhalter. *Correct and Complete Type Checking and Certified Erasure for Coq, in Coq.* Journal of the ACM. [doi:10.1145/3706056](https://doi.org/10.1145/3706056)
-
-Proves a type checker for most of Coq's kernel sound and complete with respect to a specification, and reports a source of incompleteness in Coq's own checker, since repaired. The precedent for a theorem that a checker accepts enough ([proof coverage](design/proof-coverage.md#how-others-do-it)). Read: the abstract only.
+Generates random C programs without undefined behaviour, and found more than 325 unknown bugs in eleven C compilers. §3.1 tells what it found in the verified CompCert: six bugs in the unproved front end, two where the model of the PowerPC lacked a limit on a number, which the assembler caught, and a handful of crashes. After about six CPU-years of tests, the version then in development was the only compiler left without a wrong-code error. Cited in [proof coverage](design/proof-coverage.md#how-others-do-it) for where the bugs of verified software are. Read: the abstract, §1, §3.1 on CompCert, and the discussion of testing and verification, in the authors' version. Stored copy: `sha256:4381d8634181d8da3818cd72c27687abdbe90d33468f56aad26a8b2211df0424`.
 
 ## Temporal logic and fairness
 

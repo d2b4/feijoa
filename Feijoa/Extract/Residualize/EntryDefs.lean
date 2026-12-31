@@ -71,7 +71,7 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool := 
                 match irTyToExportSig T with
                 | none => .error .nonDataExportType
                 | some es => do
-                    let res ← (lowerTm liftBool fuel S { chain := [entry] } .nil body (some (.of A'))).mapError .core
+                    let res ← (lowerTm liftBool fuel S { chain := [entry] } .nil body (some (.of A')) {}).1
                     let ir ← expectIR es.toIRTy res
                     .ok { sig := es, shape := sh, ir := ir.optCase.optNat.optDemand }
 

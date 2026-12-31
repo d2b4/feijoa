@@ -1,6 +1,7 @@
 import FeijoaTests.Negative
 import FeijoaTests.Core
 import FeijoaTests.SharedEval
+import FeijoaTests.StuckCompositions
 import FeijoaTests.Link
 import FeijoaTests.Frontend
 import FeijoaTests.Extract
