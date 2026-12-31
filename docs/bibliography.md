@@ -762,11 +762,17 @@ Benedikt Ahrens, Paolo Capriotti and Régis Spadotti. *Non-wellfounded Trees in 
 
 Constructs coinductive types from natural numbers and univalence, so that Feijoa could have interaction trees as library code. Read: abstract and main theorem. Stored copy: `c0b45aac44de8e9e62429132fd5d3828fb248ee3012040cad14fa19d407808bf`.
 
+### Hawblitzel et al. 2015
+
+Chris Hawblitzel, Jon Howell, Manos Kapritsos, Jacob R. Lorch, Bryan Parno, Michael L. Roberts, Srinath Setty and Brian Zill. *IronFleet: Proving Practical Distributed Systems Correct.* SOSP 2015, pp. 1–17, 2015. [doi:10.1145/2815400.2815428](https://doi.org/10.1145/2815400.2815428) · [author's copy](https://www.andrew.cmu.edu/user/bparno/papers/ironfleet.pdf)
+
+Two distributed systems proved in Dafny, with the code that turns messages into bytes. A short main loop and a description of the network calls are trusted. Read: §§2.5 and 3.7, part of §3.4, and what it says of messages and effort. Stored copy: `a780f9b0ac2676e0153952a96f8a5a2d9b1afd9b4386e802d3fc485f3f8d5fb9`.
+
 ### Fonseca et al. 2017
 
 Pedro Fonseca, Kaiyuan Zhang, Xi Wang and Arvind Krishnamurthy. *An Empirical Study on the Correctness of Formally Verified Distributed Systems.* EuroSys 2017. [doi:10.1145/3064176.3064183](https://doi.org/10.1145/3064176.3064183) · [author's copy](https://www.cs.purdue.edu/homes/pfonseca/papers/eurosys2017-dsbugs.pdf)
 
-Sixteen faults in three verified systems. None was in the proved protocols, and eleven were in the unproved code between the program and the operating system. Read: the account of each of the eleven. Stored copy: `f296afc2f134fc30f3791340faac224b06f41e35517d2dea556304862c7d281b`.
+Sixteen faults in three verified systems. None was in the proved protocols, and eleven were in the unproved code between the program and the operating system. Nine of the eleven made a server crash or hang, and none was in IronFleet, the system with the fewest unproved parts. Read: the findings, and the account of each of the eleven. Stored copy: `f296afc2f134fc30f3791340faac224b06f41e35517d2dea556304862c7d281b`.
 
 ### Férée et al. 2018
 
@@ -792,17 +798,23 @@ Andrei Popescu, Peter Lammich and Ping Hou. *CoCon: A Conference Management Syst
 
 A state machine extracted from Isabelle and used for two conferences. A data race in the unproved layer around it mixed up two users' tokens. Read: sections 1, 2 and 5. Stored copy: `1739a7c38df78b12d64b1ff768d3d863d7b14404bfc6fcbfc33235cfc8a6de89`.
 
+### Erbsen et al. 2021
+
+Andres Erbsen, Samuel Gruetter, Joonwon Choi, Clark Wood and Adam Chlipala. *Integration Verification across Software and Hardware for a Simple Embedded System.* PLDI 2021, pp. 604–619, 2021. [doi:10.1145/3453483.3454065](https://doi.org/10.1145/3453483.3454065) · [author's copy](https://adam.chlipala.net/papers/LightbulbPLDI21/LightbulbPLDI21.pdf)
+
+A controller for a light bulb, proved in Rocq by one theorem from its program down to the processor. Read: §§3.1, 5.9 and 7, and parts of §§1 and 6. Stored copy: `1f75988c76c9d655de8a9cf83f434ade06574d3aab6bd9a63f6f6156252c43c5`.
+
 ### Zhang et al. 2021
 
 Hengchu Zhang, Wolf Honoré, Nicolas Koh, Yao Li, Yishuai Li, Li-yao Xia, Lennart Beringer, William Mansky, Benjamin Pierce and Steve Zdancewic. *Verifying an HTTP Key-Value Server with Interaction Trees and VST.* ITP 2021, LIPIcs 193, 32:1–32:19, 2021. [doi:10.4230/LIPIcs.ITP.2021.32](https://doi.org/10.4230/LIPIcs.ITP.2021.32)
 
 Testing found that some clients could hang, which the proof did not exclude. Read: most. Stored copy: `f159b5ea9b2cbde408d7fd37fbdde308a27d999431ecd4dd944d2c9a7e72b04c`.
 
-### Andrici et al. 2023
+### Andrici et al. 2024
 
-Cezar-Constantin Andrici, Ștefan Ciobâcă, Cătălin Hrițcu, Guido Martínez, Exequiel Rivas, Éric Tanter and Théo Winterhalter. *Securing Verified IO Programs Against Unverified Code in F\*.* Preprint, version 3, 2023. [arXiv:2303.01350](https://arxiv.org/abs/2303.01350)
+Cezar-Constantin Andrici, Ștefan Ciobâcă, Cătălin Hrițcu, Guido Martínez, Exequiel Rivas, Éric Tanter and Théo Winterhalter. *Securing Verified IO Programs Against Unverified Code in F\*.* Proceedings of the ACM on Programming Languages 8(POPL), pp. 2226–2259, 2024. [doi:10.1145/3632916](https://doi.org/10.1145/3632916) · [arXiv:2303.01350](https://arxiv.org/abs/2303.01350)
 
-Input and output as an effect in the types of a language, with contracts about the calls made so far. Read: abstract, and what it leaves out of scope. Stored copy: `98ed2ef8bdb718df24ef8a446310247c3cc2ecb9763124a96bbd9f31ef9a9478`.
+Input and output as an effect in the types of a language, with contracts about the calls made so far. Read: abstract, and what it leaves out of scope, in the preprint's version 3. Stored copy: `98ed2ef8bdb718df24ef8a446310247c3cc2ecb9763124a96bbd9f31ef9a9478`.
 
 ### Moon and Varshney 2026
 
@@ -812,9 +824,9 @@ Proves in Dafny that the program around an AI model keeps to a policy whatever t
 
 ### Agda's interaction trees
 
-*Cubical/Codata/M/itree.agda*, in the cubical library of Agda, on its `master` branch on 2026-12-31. [GitHub](https://github.com/agda/cubical/blob/master/Cubical/Codata/M/itree.agda)
+*Cubical/Codata/M/itree.agda*, in the cubical library of Agda, at commit `374ed76`. [GitHub](https://github.com/agda/cubical/blob/374ed7622f9f22181c4dd7e4baa3cd0396d5c83e/Cubical/Codata/M/itree.agda)
 
-Interaction trees in a cubical type theory, defined from a type of possibly infinite trees. Read: the definitions. Not stored.
+Interaction trees in a cubical type theory, defined from a type of possibly infinite trees. Read: the definitions. Stored copy: `986dd8cc367e9bb96bf4de392a8485b78f81fcc4e48ed06881c2b6fe5607336e`.
 
 ### Sans-I/O
 
