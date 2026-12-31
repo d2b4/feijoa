@@ -21,6 +21,8 @@ private def named (m : String) : Option String :=
       structure Sized (A : U 0) : U 0 where\n  size : Nat\nend\n\
       def Three : U 0 := Sum (Sum Unit Unit) Unit\n\
       def three_rot : Op.{0} Three := fun t => t\n\
+      def Foo (x : tt = tt) : U 0 := Nat\n\
+      def foo_id : Op.{0} (Foo e) := fun t => t\n\
       instance def sized_three : Sized Three := Sized_mk (succ (succ (succ zero)))\n\
       def count {A : U 0} [s : Sized A] (op : Op.{0} A) : Nat := s.size\n"
   else none
@@ -35,6 +37,11 @@ private def namedOk (body : String) : Bool :=
 #guard namedOk "theorem t (b : Box.{0} flip) : b.item.low = b.item.low := <i> b.item.low\n"
 -- `Two` unfolds to a type that names `Deep`, which this module does not import.
 #guard match checkFiles (fun k => if k == "User" then some "module User\nimport Lib\ndef BoxFlip : U 0 := Box.{0} flip\n"
+    else named k) "User" 128 with
+  | .ok _ => true
+  | .error _ => false
+-- `Foo e` names `Deep` in its argument, which this module does not import. What it unfolds to does not.
+#guard match checkFiles (fun k => if k == "User" then some "module User\nimport Lib\ndef BoxFoo : U 0 := Box.{0} foo_id\n"
     else named k) "User" 128 with
   | .ok _ => true
   | .error _ => false

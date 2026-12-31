@@ -1331,13 +1331,18 @@ private def isElMeta : ETm → Bool
   | _ => false
 
 /-- `El ?m …` and `El c`, on either side, where `c` applies a transparent global: the metavariable, its
-    spine and `c`. -/
+    spine and `c`. Not if `c` names a declaration of a module that this one doesn't import, because the
+    solution is written into this module. -/
 private def elMetaAgainstName? (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) :
     ETm → ETm → Option (Nat × List EDim × List ETm × ETm)
   | .unOp .el (.emeta id ds ts), .unOp .el c | .unOp .el c, .unOp .el (.emeta id ds ts) =>
       match (eAppSpine c []).1 with
       | .leaf (.gvar m? n _) =>
+          let hidden : ELeaf → Bool
+            | .gvar (some m) _ _ => !(modNameEq m curMod || impMods.any (modNameEq m))
+            | _ => false
           if ((lookupGlobalInfo globals curMod impMods m? n).bind (·.body?)).isSome && !c.occursMeta id
+              && !c.anyLeaf hidden
           then some (id, ds, ts, c) else none
       | _ => none
   | _, _ => none

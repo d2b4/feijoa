@@ -214,13 +214,13 @@ git worktree remove --force "$work/base" && rm -r "$work"
 
 If the base is older than [ADR-29](decisions/adr-29-core-and-surface-names.md), which renamed the flag that `core` passes, merge `main` into the branch first. If the branch changes nothing that `feijoa` is built from, skip the second build and the `clean`, and copy the program to the same path in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. The last command prints nothing if no result gained or lost an assumption. None of this covers Lean, which has its own command.
 
-A change to the elaborator can write many statements differently that still mean the same, as when it fills in `Fin 3` where it filled in `Sum (Fin 2) Unit`. Then have the kernel compare them. For each declaration of `lib/` whose type has another text, `old-types` checks a theorem over the new library that has the old type and whose proof is the new declaration, so the kernel accepts it only if the two types are equal by computation. It compares the bodies of `def`s in the same way, with a constant path. It takes a second after both builds:
+A change to the elaborator can write many statements differently that still mean the same, as when it fills in `Fin 3` where it filled in `Sum (Fin 2) Unit`. Then have the kernel compare them. For each declaration of `lib/` and `examples/` whose type has another text, `old-types` checks a theorem over the new build that has the old type and whose proof is the new declaration, so the kernel accepts it only if the two types are equal by computation. It compares the bodies of `def`s in the same way, with a constant path. It takes a few seconds after both builds:
 
 ```sh
 for d in "$work/base" "$PWD"; do
-  (cd "$d" && bash scripts/bazel.sh build --remote_download_outputs=all //lib:all)
+  (cd "$d" && bash scripts/bazel.sh build --remote_download_outputs=all //lib:all //examples:all)
 done
-bash scripts/bazel.sh run //:old-types -- "$work/base/.bazel/bin/lib" "$PWD/.bazel/bin/lib"
+bash scripts/bazel.sh run //:old-types -- "$work/base/.bazel/bin" "$PWD/.bazel/bin"
 ```
 
 It prints each statement that the kernel refuses and each declaration that is gone. Each of those needs an entry. The others need one entry together, with the counts that it prints.

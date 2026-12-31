@@ -103,7 +103,7 @@ lean_binary(
     main = ":FjGoals",
 )
 
-# Whether each statement of //lib still means the same after a change to the elaborator (docs/testing.md).
+# Whether each statement of //lib and //examples still means the same after a change to the elaborator (docs/testing.md).
 lean_binary(
     name = "old-types",
     main = ":OldTypes",
@@ -346,6 +346,7 @@ lean_env(
             [
                 "scripts/bench.sh",
                 "scripts/compare-builds.py",
+                ":old-types",
             ],
             [],
             [":fj-goals"],
