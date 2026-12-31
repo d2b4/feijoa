@@ -15,8 +15,9 @@ counted as in `Feijoa.Cost.Steps`:
 - `isNormTy_steps_le`: at most `20 * size` steps to see that a type is already in its normal form;
 - `isFixedLine_steps_le`: at most `10 * size` steps to see that a transport along a type line keeps the value;
 - `isTypeVar_steps_le`, `holdsType_steps_le`: at most `size` steps;
-- `EShape.isUnit_steps_le`, `EShape.hasProof_steps_le`, `EShape.hasFin_steps_le`: at most as many steps as the shape has
-  nodes, to see that its values are the unit value, or that it has a part `proof` or `fin`;
+- `EShape.isUnit_steps_le`, `EShape.hasProof_steps_le`, `EShape.hasFin_steps_le`, `EShape.hasErased_steps_le`,
+  `EShape.hasErasedInput_steps_le`: at most as many steps as the shape has nodes, to see that its values are the unit
+  value, or that it has a part `proof` or `fin`, or a part that a program leaves out;
 - `EShape.agrees_steps_le`: comparing two shapes takes at most one step more than they have nodes together;
 - `dflt_steps_le`: the value for code that never runs takes at most one step for each node of its type.
 -/
@@ -30,7 +31,8 @@ private theorem isNone_steps {α : Type u} (o : Option α) : Option.isNone.steps
 
 count_steps isVarHeaded ProofForm.and ProofForm.pair proofForm isDroppedCode isKeptCode isProofCode isRecHeaded Tm.isVar0 uLvl?
   cEmptyLvl? cUnitLvl? finStepLvl? finLvls? finIndex?
-  isShaped isNormTy isTypeVar isFixedLine holdsType EShape.isUnit EShape.hasProof EShape.agrees EShape.hasFin dflt
+  isShaped isNormTy isTypeVar isFixedLine holdsType EShape.isUnit EShape.hasProof EShape.agrees EShape.hasFin EShape.hasErased
+  EShape.hasErasedInput dflt
 
 /-- Takes both branches of each `&&` and `||`, then `omega`. -/
 local macro "both_branches" : tactic => `(tactic|
@@ -125,6 +127,12 @@ theorem EShape.agrees_steps_le (s : EShape) :
 
 theorem EShape.hasFin_steps_le (s : EShape) : hasFin.steps s ≤ s.size := by
   induction s <;> unfold_steps <;> simp only [size] <;> use_bounds [] <;> both_branches
+
+theorem EShape.hasErased_steps_le (s : EShape) : hasErased.steps s ≤ s.size := by
+  induction s <;> unfold_steps <;> simp only [size] <;> use_bounds [] <;> both_branches
+
+theorem EShape.hasErasedInput_steps_le (s : EShape) : hasErasedInput.steps s ≤ s.size := by
+  induction s <;> unfold_steps <;> simp only [size] <;> use_bounds [hasErased_steps_le] <;> both_branches
 
 /-- The number of nodes of a run-time type. -/
 def IRTy.size : IRTy → Nat

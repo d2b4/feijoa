@@ -8,6 +8,7 @@ import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Recast
 import Feijoa.Cost.Loops
 import Feijoa.Cost.LoopSizes
+import Feijoa.Cost.Stored
 import Feijoa.Cost.Steps
 import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
@@ -1181,6 +1182,12 @@ example : ∀ (s : Feijoa.Extract.EShape) (inPart : Bool) (s' : Feijoa.Extract.E
 example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasFin.steps s ≤ s.size :=
   @Feijoa.Extract.EShape.hasFin_steps_le
 
+example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasErased.steps s ≤ s.size :=
+  @Feijoa.Extract.EShape.hasErased_steps_le
+
+example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasErasedInput.steps s ≤ s.size :=
+  @Feijoa.Extract.EShape.hasErasedInput_steps_le
+
 example : ∀ (T : Feijoa.Extract.IRTy) {Γ : List Feijoa.Extract.IRTy}, Feijoa.Extract.dflt.steps (Γ := Γ) T ≤ T.size :=
   @Feijoa.Extract.dflt_steps_le
 
@@ -1710,6 +1717,8 @@ example :
 #print axioms Feijoa.Extract.EShape.hasProof_steps_le
 #print axioms Feijoa.Extract.EShape.agrees_steps_le
 #print axioms Feijoa.Extract.EShape.hasFin_steps_le
+#print axioms Feijoa.Extract.EShape.hasErased_steps_le
+#print axioms Feijoa.Extract.EShape.hasErasedInput_steps_le
 #print axioms Feijoa.Extract.dflt_steps_le
 #print axioms Feijoa.Extract.EShape.recast_steps_le
 #print axioms Feijoa.Extract.IRTy.counted_steps_le
@@ -5067,5 +5076,10 @@ example :
 #print axioms Feijoa.CLI.loadTransitiveImportsFrom_unreached_congr
 #print axioms Feijoa.CLI.loadTransitiveImportsFrom_ambiguous_head
 #print axioms Feijoa.CLI.loadTransitiveImportsFrom_batch_lsp_agrees
+
+example : ∀ (F : Feijoa.Extract.Fold) (k : Nat),
+    ∃ t : Feijoa.Syntax.Tm 0 0, t.StoredIn (k + 1) ∧ 2 ^ k ≤ Feijoa.Syntax.Tm.fold.steps F 0 t :=
+  @Feijoa.Syntax.Tm.size_not_bounded_by_stored
+#print axioms Feijoa.Syntax.Tm.size_not_bounded_by_stored
 
 end Feijoa.Audit

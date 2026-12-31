@@ -183,21 +183,7 @@ inductive EShape where
   | sigB (s1 s2 : EShape)
   | piDrop (s2 : EShape)
   | piKeep (s1 s2 : EShape)
-  deriving DecidableEq, Repr
-
-/-- An expected type, with the shape at which the caller wants the result (`LowerRes.sh`). -/
-structure Expected (n : Nat) where
-  ty : Ty 0 n
-  sh : EShape
-  deriving DecidableEq
-
-def Expected.renumber (ρ : Nat → Nat) (k : Nat) {m n : Nat} (E : Expected n) : Expected (m + 1) := ⟨E.ty.renumber ρ k, E.sh⟩
-
-/-- What is left of `r` after counting the parts of the shape, as `Ty.room` does for a type. -/
-def EShape.room : EShape → Nat → Nat
-  | .erased, r | .unit, r | .bool, r | .nat, r | .proof, r | .fin, r => r - 1
-  | .sum s1 s2, r | .sigB s1 s2, r | .piKeep s1 s2, r => match r with | 0 => 0 | r + 1 => s2.room (s1.room r)
-  | .list s, r | .sigL s, r | .sigR s, r | .piDrop s, r => match r with | 0 => 0 | r + 1 => s.room r
+  deriving Repr
 
 /-- Whether two shapes are the same. It stops at the first difference. -/
 def EShape.beqFast : EShape → EShape → Bool
@@ -214,6 +200,36 @@ def EShape.beqFast : EShape → EShape → Bool
   | .sigL a, t => match t with | .sigL c => a.beqFast c | _ => false
   | .sigR a, t => match t with | .sigR c => a.beqFast c | _ => false
   | .piDrop a, t => match t with | .piDrop c => a.beqFast c | _ => false
+
+theorem EShape.beqFast_self (s : EShape) : s.beqFast s = true := by
+  induction s <;> simp only [EShape.beqFast, *]
+
+theorem EShape.beqFast_eq : ∀ {s t : EShape}, s.beqFast t = true → s = t := by
+  intro s
+  induction s <;> intro t h <;> cases t <;> simp only [EShape.beqFast, Bool.false_eq_true] at h <;>
+    first
+    | rfl
+    | (split at h
+       · cases h
+       next h1 => rename_i i1 i2 _ _ _; rw [i1 h1, i2 h])
+    | (rename_i i1 _; rw [i1 h])
+
+instance : DecidableEq EShape := fun s t =>
+  if h : s.beqFast t = true then .isTrue (EShape.beqFast_eq h) else .isFalse fun e => h (e ▸ s.beqFast_self)
+
+/-- An expected type, with the shape at which the caller wants the result (`LowerRes.sh`). -/
+structure Expected (n : Nat) where
+  ty : Ty 0 n
+  sh : EShape
+  deriving DecidableEq
+
+def Expected.renumber (ρ : Nat → Nat) (k : Nat) {m n : Nat} (E : Expected n) : Expected (m + 1) := ⟨E.ty.renumber ρ k, E.sh⟩
+
+/-- What is left of `r` after counting the parts of the shape, as `Ty.room` does for a type. -/
+def EShape.room : EShape → Nat → Nat
+  | .erased, r | .unit, r | .bool, r | .nat, r | .proof, r | .fin, r => r - 1
+  | .sum s1 s2, r | .sigB s1 s2, r | .piKeep s1 s2, r => match r with | 0 => 0 | r + 1 => s2.room (s1.room r)
+  | .list s, r | .sigL s, r | .sigR s, r | .piDrop s, r => match r with | 0 => 0 | r + 1 => s.room r
 
 /-- What the translation of a term depends on, with variables numbered from the last one that it uses. A term gives the
     same problem in two contexts that differ only in variables that it does not use. -/

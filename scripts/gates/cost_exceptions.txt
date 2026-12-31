@@ -1,0 +1,19 @@
+# Functions that came or changed since ADR-45 and got no bound on their steps, each with the reason that the
+# reviewers accepted (docs/design/checker-cost.md, "The rule"). A line is
+#   KIND FINGERPRINT MODULE: NAME | REASON
+# as `bash scripts/gates/cost_coverage.sh` prints it. The reason names the issue for the bound, or starts with
+# "Accepted: " and says why there can be none.
+branches c11c67ab Feijoa.Extract.Reduce.Defs: Feijoa.Extract.extNormTyAux | #736. It evaluates each part of the type once, as before, and for a type given by an application also the function (`exposeFin`)
+branches f2e4a2c1 Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.lowerTm | #736. The number of terms that it is asked to translate keeps its bound (`lowerTm_asked_le`). The case split on `Fin n` is new
+branches 6a2af0ca Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.isCheap | #736. It only passes on the new parameter `fin`
+loops f2d92a8e Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.evalIndex | #736. It evaluates once for each successor of a number, for a transport along a line where `Fin i` is written with different numbers
+loops 48d7b358 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callHead | #736. It only passes on the new parameter `fin`
+loops 2d311060 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callTy | #736. It only passes on the new parameter `fin`
+loops 038a8ac0 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.headStep | #736. It only passes on the new parameter `fin`
+written 896344ed Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isFixedLine | #736. It visits each part of a type once, and now asks at each whether it is `Fin i`, in at most 8 steps
+written 1e44d230 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isNormTy | #736. It visits each part of a type once, and asks at each whether it is `Fin i`, in at most 8 steps
+written 79b26c7e Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isShaped | #736. It visits each part of a type once, and now asks at each whether it is `Fin i`, in at most 8 steps
+walks 028c90cd Feijoa.Extract.Reduce.Defs: Feijoa.Extract.exposeFin | #736. It evaluates at most three times, and calls itself only under `lift`
+walks 318355d0 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.eraseShape | #736. It visits each part of a type once, and now asks at each whether it is `Fin i`, in at most 8 steps
+walks 155b54b7 Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.evalFins | #736. It visits each part of a type once, and calls `evalIndex` for each `Fin i`
+walks 44b8362d Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.sameFin | #736. It visits each part of a type once, and compares each index `i` once with a copy that has no variables of the line

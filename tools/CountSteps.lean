@@ -29,7 +29,7 @@ steps of `g` on its arguments. If `g` changes in a recursion, write it after the
 **Nothing is left out silently.** A call of a function with no count is an error. So is a function that
 is passed where the type is a variable, an instance whose operations are not visible, and a call of a
 function that some data carries. The ways out are to count that function too, or to write its
-`steps` by hand, which `cost_gaps.txt` then records.
+`steps` by hand, which then needs a line in `cost_exceptions.txt`.
 
 **For proofs.** `unfold_steps` unfolds the counts in a goal once, and `use_bounds [h, ..]` adds what
 hypotheses and `h, ..` say about those that are left. A bound that holds under a premise needs a tactic
