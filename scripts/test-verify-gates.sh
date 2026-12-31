@@ -232,6 +232,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (troot / "Feijoa/CLI").mkdir()
     (troot / "Feijoa/Rules").mkdir()
     (troot / "Feijoa/Cost").mkdir()
+    (troot / "Feijoa/Frontend").mkdir()
     (troot / "Feijoa/Kernel/Clean.lean").write_text(
         "-- sorry admit axiom partial unsafe native_decide implemented_by extern csimp opaque\n"
         "/- nested /- sorry opaque implemented_by -/ extern csimp -/\n"

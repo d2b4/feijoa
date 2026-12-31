@@ -119,19 +119,19 @@ private theorem Tables.collectDepAssumps_eq {syms : List SymEntry}
   | [], _ => rfl
   | dep :: rest, acc => by
       have h : ∀ l : List (DeclId × List DeclId),
-          lookupAssumptions l dep = lookupAssumptions (l.filter (·.1 == dep)) dep := by
+          lookupAssumptions l dep = lookupAssumptions (l.filter fun e => decide (e.1 = dep)) dep := by
         intro l
         induction l with
         | nil => rfl
         | cons e l ih =>
             by_cases he : dep = e.1
-            · simp [lookupAssumptions, he]
-            · rw [List.filter_cons_of_neg (by simpa using Ne.symm he), lookupAssumptions, ite_eq_right he, ih]
+            · rw [List.filter_cons_of_pos (p := fun e : DeclId × List DeclId => decide (e.1 = dep)) (decide_eq_true he.symm)]; simp only [lookupAssumptions, he, ↓reduceIte]
+            · rw [List.filter_cons_of_neg (fun h => he (of_decide_eq_true h).symm), lookupAssumptions, ite_eq_right he, ih]
       rw [Tables.collectDepAssumps, t.collectDepAssumps_eq rest, Feijoa.Frontend.collectDepAssumps, h,
         h ledger, t.2]
       exact congrArg (fun l => Feijoa.Frontend.collectDepAssumps ledger rest
           (unionIds (lookupAssumptions l dep) acc))
-        (Trie.filter_get_ofList Prod.fst id dep _ (fun _ h => by simpa using h) ledger)
+        (Trie.filter_get_ofList Prod.fst id dep _ (fun _ h => of_decide_eq_true h) ledger)
 
 /-- Compute the transitive axiom list for a new declaration `d` at index `c`. -/
 def computeDeclAssumps (ledger : List (DeclId × List DeclId)) (c : DeclId) (d : Decl) :

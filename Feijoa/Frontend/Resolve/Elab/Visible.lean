@@ -141,13 +141,19 @@ private theorem elabTyTm_agree {syms syms' : List SymEntry} (curMod : ModName)
       simp only [globalNames, agree_globalNames, agree_nil, and_true] at h
       constructor <;> simp_all only [elabTy, elabTm]
 
+/-- Like `List.filter_eq_nil_iff`, whose proof in Lean's library uses the axiom of choice. -/
+private theorem filter_nil_of_not {α : Type} {p : α → Bool} : ∀ {l : List α}, (∀ x ∈ l, ¬ p x = true) → l.filter p = []
+  | [], _ => rfl
+  | x :: l, h => by
+      rw [List.filter_cons_of_neg (h x (.head _)), filter_nil_of_not fun y hy => h y (.tail _ hy)]
+
 private theorem filter_flatMap_of_nodup {α κ : Type} (key : α → κ) (f : κ → List α) (k : κ)
     (hf : ∀ k', ∀ x ∈ f k', key x = k') (p : α → Bool) (hp : ∀ x, p x = true → key x = k) :
     ∀ ks : List κ, ks.Nodup → k ∈ ks → (ks.flatMap f).filter p = (f k).filter p
   | [], _, h => nomatch h
   | k' :: ks, hn, hk => by
       have hnil : ∀ ks : List κ, k ∉ ks → (ks.flatMap f).filter p = [] := fun ks hks =>
-        List.filter_eq_nil_iff.mpr fun x hx hpx => by
+        filter_nil_of_not fun x hx hpx => by
           obtain ⟨j, hj, hxj⟩ := List.mem_flatMap.mp hx
           exact hks ((hp x hpx).symm.trans (hf j x hxj) ▸ hj)
       rw [List.flatMap_cons, List.filter_append]
@@ -155,9 +161,8 @@ private theorem filter_flatMap_of_nodup {α κ : Type} (key : α → κ) (f : κ
       cases hk with
       | head => rw [hnil ks hk', List.append_nil]
       | tail _ hk =>
-          rw [filter_flatMap_of_nodup key f k hf p hp ks hn hk, List.filter_eq_nil_iff.mpr, List.nil_append]
-          intro x hx hpx
-          exact hk' ((hp x hpx).symm.trans (hf k' x hx) ▸ hk)
+          rw [filter_flatMap_of_nodup key f k hf p hp ks hn hk, filter_nil_of_not, List.nil_append]
+          exact fun x hx hpx => hk' ((hp x hpx).symm.trans (hf k' x hx) ▸ hk)
 
 private theorem filter_namedSyms {syms : List SymEntry} {ledger : List (DeclId × List DeclId)}
     (t : Tables syms ledger) (sd : CoreDecl) {x : Name} (hx : x ∈ declNames sd) (p : SymEntry → Bool)
