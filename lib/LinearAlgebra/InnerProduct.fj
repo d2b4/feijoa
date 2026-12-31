@@ -1,0 +1,150 @@
+-- Ported from Quince: theories/LinearAlgebra/InnerProduct.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- An inner product on a left module `V` over an ordered field is a symmetric map that is linear in its
+-- first argument, non-negative on the diagonal, and zero there only at zero. It is then linear in its
+-- second argument too, and satisfies the Cauchy-Schwarz inequality in squared form. Every ordered
+-- field is an inner product space over itself by multiplication.
+
+module LinearAlgebra.InnerProduct
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.Operations
+import Hierarchy.Orders
+import Hierarchy.Monoid
+import Hierarchy.Group
+import Hierarchy.Ring
+import Hierarchy.Field
+import Hierarchy.OrderedRing
+import Hierarchy.OrderedField
+import Hierarchy.OrderedSquares
+import Hierarchy.RingTactic
+import Algebra.Module
+
+-- 1. Inner products
+
+-- A module can have many inner products, so `ip` is an explicit argument.
+structure IsInnerProduct.{u, v, w} {F : U u} {V : U w} (plus : Plus.{u} F) (mult : Mult.{u} F) (z : Zero.{u} F)
+    (o : One.{u} F) (le : Le.{u, v} F) (plusV : Plus.{w} V) (zV : Zero.{w} V) (negV : Neg.{w} V)
+    (scalar : Scalar.{u, w} F V) (ip : V -> V -> F) : U (max u (max v w)) where
+  inner_module : IsLeftModule.{u, w} plus mult o plusV zV negV scalar;
+  inner_sym : Pi (u v : V) -> ip u v = ip v u;
+  inner_plus_l : Pi (u v w : V) -> ip (plusV u v) w = plus (ip u w) (ip v w);
+  inner_scalar_l : Pi (r : F) (u v : V) -> ip (scalar r u) v = mult r (ip u v);
+  inner_self_nonneg : Pi (v : V) -> le z (ip v v);
+  inner_self_zero : Pi (v : V) -> ip v v = z -> v = zV
+end
+
+section Identities
+  universe u
+  variable {F : U u} {plus : Plus.{u} F} {mult : Mult.{u} F} {z : Zero.{u} F} {o : One.{u} F} {neg : Neg.{u} F}
+    (C : IsCommutativeRing.{u} plus mult z o neg)
+  include C
+
+  theorem inner_combination_ring (a c p q r : F) :
+      plus (mult a (plus (mult a p) (mult c q))) (mult c (plus (mult a q) (mult c r))) =
+        plus (plus (mult (mult a a) p) (mult (plus (mult a c) (mult a c)) q)) (mult (mult c c) r) :=
+    by { ring C }
+
+  theorem inner_cauchy_schwarz_ring (p q r : F) :
+      plus (plus (mult (mult r r) p) (mult (plus (mult r (neg q)) (mult r (neg q))) q)) (mult (mult (neg q) (neg q)) r) =
+        mult r (plus (mult p r) (neg (mult q q))) :=
+    by { ring C }
+end Identities
+
+section Inner
+  universe u v w x
+  variable {F : U u} {plus : Plus.{u} F} {mult : Mult.{u} F} {z : Zero.{u} F} {o : One.{u} F} {neg : Neg.{u} F}
+    {inv : Inv.{u} F} {le : Le.{u, v} F} {lt : Lt.{u, w} F} (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt)
+    {V : U x} {plusV : Plus.{x} V} {zV : Zero.{x} V} {negV : Neg.{x} V} {scalar : Scalar.{u, x} F V}
+    {ip : V -> V -> F} (I : IsInnerProduct.{u, v, x} plus mult z o le plusV zV negV scalar ip)
+  include OF I
+
+  -- 2. Linearity in the second argument
+
+  theorem inner_plus_r (u v w : V) : ip u (plusV v w) = plus (ip u v) (ip u w) :=
+    trans (I.inner_sym u (plusV v w))
+      (trans (I.inner_plus_l v w u) (ap011 plus (I.inner_sym v u) (I.inner_sym w u)))
+
+  theorem inner_scalar_r (r : F) (u v : V) : ip u (scalar r v) = mult r (ip u v) :=
+    trans (I.inner_sym u (scalar r v)) (trans (I.inner_scalar_l r v u) (ap (mult r) (I.inner_sym v u)))
+
+  theorem inner_zero_l (v : V) : ip zV v = z :=
+    let R1 := OF.ordered_field_decfield.toIsCommutativeRing.toIsRing in
+    trans (ap (fun w => ip w v) (sym (scalar_zero_l R1 I.inner_module zV)))
+      (trans (I.inner_scalar_l z zV v) (ring_mult_0_l R1 (ip zV v)))
+
+  theorem inner_zero_r (u : V) : ip u zV = z := trans (I.inner_sym u zV) (inner_zero_l OF I u)
+
+  theorem inner_neg_l (u v : V) : ip (negV u) v = neg (ip u v) :=
+    let R1 := OF.ordered_field_decfield.toIsCommutativeRing.toIsRing in
+    let L := I.inner_module in
+    trans (ap (fun w => ip w v) (trans (ap negV (sym (L.scalar_one u))) (sym (scalar_neg_l R1 L o u))))
+      (trans (I.inner_scalar_l (neg o) u v)
+        (trans (ring_neg_mult_l R1 o (ip u v)) (ap neg (R1.ring_mult_monoid.monoid_unit_l (ip u v)))))
+
+  theorem inner_neg_r (u v : V) : ip u (negV v) = neg (ip u v) :=
+    trans (I.inner_sym u (negV v)) (trans (inner_neg_l OF I v u) (ap neg (I.inner_sym v u)))
+
+  -- 3. Cauchy-Schwarz
+
+  theorem inner_combination_self (a c : F) (u v : V) :
+      ip (plusV (scalar a u) (scalar c v)) (plusV (scalar a u) (scalar c v)) =
+        plus (plus (mult (mult a a) (ip u u)) (mult (plus (mult a c) (mult a c)) (ip u v)))
+          (mult (mult c c) (ip v v)) :=
+    let w : V := plusV (scalar a u) (scalar c v) in
+    let e : Pi (y : V) -> ip y w = plus (mult a (ip y u)) (mult c (ip y v)) := fun y =>
+      trans (inner_plus_r OF I y (scalar a u) (scalar c v))
+        (ap011 plus (inner_scalar_r OF I a y u) (inner_scalar_r OF I c y v)) in
+    trans (I.inner_plus_l (scalar a u) (scalar c v) w)
+      (trans
+        (ap011 plus (trans (I.inner_scalar_l a u w) (ap (mult a) (e u)))
+          (trans (I.inner_scalar_l c v w)
+            (ap (mult c) (trans (e v) (ap (fun y => plus (mult a y) (mult c (ip v v))) (I.inner_sym v u))))))
+        (inner_combination_ring OF.ordered_field_decfield.toIsCommutativeRing a c (ip u u) (ip u v) (ip v v)))
+
+  theorem inner_cauchy_schwarz (u v : V) : le (mult (ip u v) (ip u v)) (mult (ip u u) (ip v v)) :=
+    let p : F := ip u u in
+    let q : F := ip u v in
+    let r : F := ip v v in
+    let SOR := OF.ordered_field_strict_ordered_ring in
+    let OR := SOR.strict_ordered_ring_ordered_ring in
+    let C := OF.ordered_field_decfield.toIsCommutativeRing in
+    let h : le z (mult r (plus (mult p r) (neg (mult q q)))) :=
+      transport (fun y => le z y) (trans (inner_combination_self OF I r (neg q) u v) (inner_cauchy_schwarz_ring C p q r))
+        (I.inner_self_nonneg (plusV (scalar r u) (scalar (neg q) v))) in
+    match OF.ordered_field_trichotomy z r return (_. le (mult q q) (mult p r)) with
+    | inl s =>
+        match s return (_. le (mult q q) (mult p r)) with
+        | inl l =>
+            le_of_sub_nonneg {{OR}} (mult q q) (mult p r)
+              (nonneg_of_mult_pos_l {{OF}} r (plus (mult p r) (neg (mult q q))) l h)
+        | inr e =>
+            let v0 : v = zV := I.inner_self_zero v (sym e) in
+            let q0 : q = z := trans (ap (ip u) v0) (inner_zero_r OF I u) in
+            transport (fun y => le y (mult p r)) (sym (trans (ap (fun y => mult y q) q0) (ring_mult_0_l C.toIsRing q)))
+              (transport (fun y => le z y) (sym (trans (ap (mult p) (sym e)) (ring_mult_0_r C.toIsRing p)))
+                (OR.ordered_ring_partial_order.preorder_reflexive z))
+        end
+    | inr g => emptyRec _ (strict_ordered_ring_lt_not_le SOR r z g (I.inner_self_nonneg v))
+    end
+end Inner
+
+-- 4. A field over itself
+
+section Self
+  universe u v w
+  variable {F : U u} {plus : Plus.{u} F} {mult : Mult.{u} F} {z : Zero.{u} F} {o : One.{u} F} {neg : Neg.{u} F}
+    {inv : Inv.{u} F} {le : Le.{u, v} F} {lt : Lt.{u, w} F} (OF : IsOrderedField.{u, v, w} plus mult z o neg inv le lt)
+  include OF
+
+  theorem isinnerproduct_self :
+      IsInnerProduct.{u, v, u} plus mult z o le plus z neg (scalar_self.{u} mult) mult :=
+    let C := OF.ordered_field_decfield.toIsCommutativeRing in
+    IsInnerProduct_mk (isleftmodule_self C.toIsRing) C.cring_mult_comm C.ring_distr_r
+      (fun r u v => sym (C.ring_mult_monoid.sg_assoc r u v)) (square_nonneg {{OF}}) (square_zero {{OF}})
+
+  theorem inner_cauchy_schwarz_self (x y : F) : le (mult (mult x y) (mult x y)) (mult (mult x x) (mult y y)) :=
+    inner_cauchy_schwarz OF (isinnerproduct_self OF) x y
+end Self
