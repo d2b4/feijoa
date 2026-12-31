@@ -335,6 +335,49 @@ def feijoa_binary(name, module, entry):
     lean_module(name = name + "_lean", src = name + "_extracted")
     lean_binary(name = name, main = name + "_lean")
 
+def _fj_counted_test_impl(ctx):
+    module = ctx.attr.module[FjInfo]
+    log = ctx.actions.declare_file(ctx.label.name + ".log")
+    ctx.actions.run_shell(
+        command = 'log=$1; shift; "$@" > "$log" 2>&1 || { cat "$log" >&2; exit 1; }',
+        arguments = [
+            log.path,
+            ctx.executable._feijoa.path,
+            "extract",
+            _root_args(ctx, module.roots),
+            module.src.path,
+            "--entry",
+            ctx.attr.entry,
+            "--counted-by",
+            ctx.attr.counter,
+        ],
+        # With the report, a module whose own target fails is not looked at.
+        inputs = depset([module.report], transitive = [module.srcs]),
+        tools = [ctx.executable._feijoa],
+        outputs = [log],
+        mnemonic = "FeijoaCounted",
+        progress_message = "Checking that {} counts the steps of {}".format(ctx.attr.counter, ctx.attr.entry),
+    )
+    exe = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.write(exe, "#!/bin/sh\n", is_executable = True)
+    return [DefaultInfo(executable = exe, runfiles = ctx.runfiles([log]))]
+
+fj_counted_test = rule(
+    implementation = _fj_counted_test_impl,
+    doc = """Passes when `counter` counts the steps of the extracted program of `entry`, for every input (ADR-33).
+
+`module` is an `fj_module` that imports both, such as the one with the bound on `counter`. When the test
+fails after a change of the program or of Feijoa, write the module of `counter` again with
+`feijoa extract --steps-module`.""",
+    attrs = {
+        "counter": attr.string(mandatory = True),
+        "entry": attr.string(mandatory = True),
+        "module": attr.label(mandatory = True, providers = [FjInfo]),
+        "_feijoa": attr.label(cfg = "target", default = "//:feijoa", executable = True),
+    },
+    test = True,
+)
+
 def _env_audit_test_impl(ctx):
     toolchain = ctx.toolchains[LEAN_TOOLCHAIN]
     exe = ctx.actions.declare_file(ctx.label.name)
