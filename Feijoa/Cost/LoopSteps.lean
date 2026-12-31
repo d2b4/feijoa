@@ -1,4 +1,5 @@
 import CountSteps
+import Feijoa.Cost.Nodes
 import Feijoa.Cost.Recast
 import Feijoa.Extract.CoreIR.Loops
 
@@ -11,16 +12,6 @@ one variable, with the binders counted.
 -/
 
 namespace Feijoa.Extract
-
-/-- The number of nodes. -/
-def IRExpr.size {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Nat
-  | .var _ | .unitLit | .bLit _ | .nLit _ | .nil => 1
-  | .succ e | .fst e | .snd e | .inl e | .inr e | .lam e => e.size + 1
-  | .natOp _ a b | .pair a b | .cons a b | .app a b | .letIn a b => a.size + b.size + 1
-  | .ite c t e => c.size + t.size + e.size + 1
-  | .natCase z s n | .natFold z s n | .natFoldFun z s n | .natFoldStop z s n => z.size + s.size + n.size + 1
-  | .sumCase u v s => u.size + v.size + s.size + 1
-  | .listCase z c xs | .listFold z c xs | .listFoldFun z c xs | .listFoldStop z c xs => z.size + c.size + xs.size + 1
 
 /-- The largest number of variables bound above a node. -/
 def IRExpr.depth {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Nat
@@ -38,16 +29,16 @@ def IRExpr.depth {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Nat
   | .listFold z c xs => max z.depth (max (c.depth + 3) xs.depth)
   | .listFoldFun z c xs => max z.depth (max (c.depth + 4) xs.depth)
 
-count_steps IRMem.isAt IRExpr.uses IRExpr.isValue IRExpr.fits IRMem.idx IRExpr.counter? optMap optBind
+count_steps IRMem.isAt IRExpr.uses IRExpr.isValue IRExpr.fits IRExpr.counter? optMap optBind
   IRPRen.lift IRExpr.prename IRRen.lift IRExpr.rename IRExpr.weaken1 IRSub.lift IRExpr.subst
   IRPRen.cons IRPRen.past IRExpr.isAtom IRExpr.subS IRExpr.maxS IRExpr.settled IRExpr.settles IRExpr.waits
 
-theorem IRExpr.size_pos {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : 1 ≤ e.size := by
-  induction e <;> simp only [size] <;> omega
+theorem IRExpr.nodes_pos {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : 1 ≤ e.nodes := by
+  induction e <;> simp only [nodes] <;> omega
 
-theorem IRExpr.size_rename {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
-    ∀ {Δ : List IRTy} (r : IRRen Δ Γ), (e.rename r).size = e.size ∧ (e.rename r).depth = e.depth := by
-  induction e <;> intro Δ r <;> simp only [rename, size, depth, *, and_self]
+theorem IRExpr.nodes_rename {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
+    ∀ {Δ : List IRTy} (r : IRRen Δ Γ), (e.rename r).nodes = e.nodes ∧ (e.rename r).depth = e.depth := by
+  induction e <;> intro Δ r <;> simp only [rename, nodes, depth, *, and_self]
 
 theorem IRMem.isAt_steps_le {Γ : List IRTy} {A : IRTy} (m : IRMem Γ A) : ∀ i, isAt.steps m i ≤ i + 1 := by
   induction m with
@@ -63,23 +54,23 @@ theorem IRMem.idx_steps_le {Γ : List IRTy} {A : IRTy} (m : IRMem Γ A) : idx.st
 
 /-- Counting the uses of a variable. -/
 theorem IRExpr.uses_steps_le (K : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
-    ∀ i, i + e.depth ≤ K → uses.steps i e ≤ e.size * (K + 2) := by
-  induction e <;> intro i h <;> simp only [depth] at h <;> simp only [size, Nat.add_mul, Nat.one_mul]
+    ∀ i, i + e.depth ≤ K → uses.steps i e ≤ e.nodes * (K + 2) := by
+  induction e <;> intro i h <;> simp only [depth] at h <;> simp only [nodes, Nat.add_mul, Nat.one_mul]
   all_goals (unfold_steps; use_bounds [IRMem.isAt_steps_le] using omega)
   all_goals omega
 
-theorem IRExpr.isValue_steps_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : isValue.steps e ≤ e.size := by
-  induction e <;> simp only [size] <;> unfold_steps <;> (try simp only [cond_eq_ite]) <;> (repeat' split) <;> omega
+theorem IRExpr.isValue_steps_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : isValue.steps e ≤ e.nodes := by
+  induction e <;> simp only [nodes] <;> unfold_steps <;> (try simp only [cond_eq_ite]) <;> (repeat' split) <;> omega
 
-theorem IRExpr.fits_steps_le : ∀ (k : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A), fits.steps k e ≤ e.size
-  | 0, _, _, e => by have := e.size_pos; unfold_steps; omega
+theorem IRExpr.fits_steps_le : ∀ (k : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A), fits.steps k e ≤ e.nodes
+  | 0, _, _, e => by have := e.nodes_pos; unfold_steps; omega
   | k + 1, _, _, e => by
-      cases e <;> simp only [size] <;> unfold_steps <;> use_bounds [fits_steps_le] <;> (try simp only [cond_eq_ite]) <;>
+      cases e <;> simp only [nodes] <;> unfold_steps <;> use_bounds [fits_steps_le] <;> (try simp only [cond_eq_ite]) <;>
         (repeat' split) <;> omega
 
 theorem IRExpr.counter?_steps_le {Γ : List IRTy} {A : IRTy} (k : Nat) (e : IRExpr Γ A) :
-    counter?.steps k e ≤ e.size + Γ.length := by
-  induction e <;> simp only [size] <;> unfold_steps <;> use_bounds [IRMem.idx_steps_le] <;> (repeat' split) <;> omega
+    counter?.steps k e ≤ e.nodes + Γ.length := by
+  induction e <;> simp only [nodes] <;> unfold_steps <;> use_bounds [IRMem.idx_steps_le] <;> (repeat' split) <;> omega
 
 /-! ### Renaming and substitution
 
@@ -94,8 +85,8 @@ theorem IRRen.lift_steps_le {Δ Γ : List IRTy} {X : IRTy} (r : IRRen Δ Γ) {rs
 
 theorem IRExpr.rename_steps_le (K : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
     ∀ {Δ : List IRTy} (r : IRRen Δ Γ) {rs : ∀ {A : IRTy}, IRMem Γ A → Nat} {w : Nat}
-      (_ : ∀ {A : IRTy} (m : IRMem Γ A), rs m ≤ w), w + e.depth ≤ K → rename.steps r rs e ≤ e.size * (K + 1) := by
-  induction e <;> intro Δ r rs w hw h <;> simp only [depth] at h <;> simp only [size, Nat.add_mul, Nat.one_mul]
+      (_ : ∀ {A : IRTy} (m : IRMem Γ A), rs m ≤ w), w + e.depth ≤ K → rename.steps r rs e ≤ e.nodes * (K + 1) := by
+  induction e <;> intro Δ r rs w hw h <;> simp only [depth] at h <;> simp only [nodes, Nat.add_mul, Nat.one_mul]
   case var m => have := hw m; unfold_steps; (try dsimp only); omega
   all_goals
     unfold_steps
@@ -112,8 +103,8 @@ theorem IRPRen.lift_steps_le {Δ Γ : List IRTy} {X : IRTy} (r : IRPRen Δ Γ) {
 
 theorem IRExpr.prename_steps_le (K : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
     ∀ {Δ : List IRTy} (r : IRPRen Δ Γ) {rs : ∀ {A : IRTy}, IRMem Γ A → Nat} {w : Nat}
-      (_ : ∀ {A : IRTy} (m : IRMem Γ A), rs m ≤ w), w + 2 * e.depth ≤ K → prename.steps r rs e ≤ e.size * (K + 4) := by
-  induction e <;> intro Δ r rs w hw h <;> simp only [depth] at h <;> simp only [size, Nat.add_mul, Nat.one_mul]
+      (_ : ∀ {A : IRTy} (m : IRMem Γ A), rs m ≤ w), w + 2 * e.depth ≤ K → prename.steps r rs e ≤ e.nodes * (K + 4) := by
+  induction e <;> intro Δ r rs w hw h <;> simp only [depth] at h <;> simp only [nodes, Nat.add_mul, Nat.one_mul]
   case var m =>
     have := hw m; unfold_steps; (try dsimp only); unfold optMap.steps; (repeat' split) <;> (try dsimp only) <;> omega
   all_goals
@@ -122,13 +113,13 @@ theorem IRExpr.prename_steps_le (K : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExp
     (repeat' split) <;> (try dsimp only) <;> omega
 
 theorem IRExpr.weaken1_steps_le {Γ : List IRTy} {A B : IRTy} (e : IRExpr Γ A) :
-    weaken1.steps (B := B) e ≤ e.size * (e.depth + 1) + 1 := by
+    weaken1.steps (B := B) e ≤ e.nodes * (e.depth + 1) + 1 := by
   have := e.rename_steps_le e.depth (fun m => .there (B := B) m) (rs := fun _ => 0) (w := 0) (fun _ => Nat.le_refl _)
     (by omega)
   unfold_steps; omega
 
 /-- What it costs to put a value under one more binder, and two more. -/
-def IRExpr.moveCost {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : Nat := e.size * (e.depth + 1) + 2
+def IRExpr.moveCost {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : Nat := e.nodes * (e.depth + 1) + 2
 
 theorem IRSub.lift_moveCost_le {Δ Γ : List IRTy} {X : IRTy} (σ : IRSub Δ Γ) {C : Nat} (h3 : 3 ≤ C)
     (hC : ∀ {A : IRTy} (m : IRMem Γ A), (σ m).moveCost ≤ C) {A : IRTy} (m : IRMem (X :: Γ) A) :
@@ -136,7 +127,7 @@ theorem IRSub.lift_moveCost_le {Δ Γ : List IRTy} {X : IRTy} (σ : IRSub Δ Γ)
   cases m with
   | here => exact h3
   | there m =>
-      have h := (σ m).size_rename (fun m => .there (B := X) m)
+      have h := (σ m).nodes_rename (fun m => .there (B := X) m)
       have := hC m
       unfold IRExpr.moveCost at *
       simp only [lift, IRExpr.weaken1, h.1, h.2]; exact this
@@ -156,8 +147,8 @@ theorem IRSub.lift_steps_le {Δ Γ : List IRTy} {X : IRTy} (σ : IRSub Δ Γ) {�
 theorem IRExpr.subst_steps_le (C J : Nat) (h3 : 3 ≤ C) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
     ∀ {Δ : List IRTy} (r : IRSub Δ Γ) {rs : ∀ {A : IRTy}, IRMem Γ A → Nat} {j : Nat}
       (_ : ∀ {A : IRTy} (m : IRMem Γ A), (r m).moveCost ≤ C) (_ : ∀ {A : IRTy} (m : IRMem Γ A), rs m ≤ j * C),
-      j + e.depth ≤ J → subst.steps r rs e ≤ e.size * (J * C + 2) := by
-  induction e <;> intro Δ r rs j hC hw h <;> simp only [depth] at h <;> simp only [size, Nat.add_mul, Nat.one_mul]
+      j + e.depth ≤ J → subst.steps r rs e ≤ e.nodes * (J * C + 2) := by
+  induction e <;> intro Δ r rs j hC hw h <;> simp only [depth] at h <;> simp only [nodes, Nat.add_mul, Nat.one_mul]
   case var m =>
     have := hw m; have := Nat.mul_le_mul_right C (Nat.le_trans (Nat.le_add_right _ _) h)
     unfold_steps; (try dsimp only); omega
@@ -187,33 +178,33 @@ theorem IRExpr.maxS_steps_le {Γ : List IRTy} (a b : IRExpr Γ .nat) : maxS.step
 
 theorem IRExpr.settled_steps_le (K : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) (k : Nat) {Δ : List IRTy}
     (r : IRPRen Δ Γ) {rs : ∀ {A : IRTy}, IRMem Γ A → Nat} {w : Nat} (hw : ∀ {A : IRTy} (m : IRMem Γ A), rs m ≤ w)
-    (h : w + 2 * e.depth ≤ K) : settled.steps k r rs e ≤ e.size * (K + 2 * Γ.length + 10) := by
-  have hp := e.size_pos
+    (h : w + 2 * e.depth ≤ K) : settled.steps k r rs e ≤ e.nodes * (K + 2 * Γ.length + 10) := by
+  have hp := e.nodes_pos
   cases e with
   | natOp o a b =>
       simp only [depth] at h
       have h1 := a.counter?_steps_le k; have h2 := b.counter?_steps_le k
       have h3 := a.prename_steps_le K r (rs := fun a => rs a) hw (by omega)
       have h4 := b.prename_steps_le K r (rs := fun a => rs a) hw (by omega)
-      have h5 := Nat.mul_le_mul_left a.size (show K + 5 ≤ K + 2 * Γ.length + 10 by omega)
-      have h6 := Nat.mul_le_mul_left b.size (show K + 5 ≤ K + 2 * Γ.length + 10 by omega)
-      have h7 : a.size * (K + 5) = a.size * (K + 4) + a.size := Nat.mul_succ _ _
-      have h8 : b.size * (K + 5) = b.size * (K + 4) + b.size := Nat.mul_succ _ _
-      simp only [size, Nat.add_mul, Nat.one_mul]
+      have h5 := Nat.mul_le_mul_left a.nodes (show K + 5 ≤ K + 2 * Γ.length + 10 by omega)
+      have h6 := Nat.mul_le_mul_left b.nodes (show K + 5 ≤ K + 2 * Γ.length + 10 by omega)
+      have h7 : a.nodes * (K + 5) = a.nodes * (K + 4) + a.nodes := Nat.mul_succ _ _
+      have h8 : b.nodes * (K + 5) = b.nodes * (K + 4) + b.nodes := Nat.mul_succ _ _
+      simp only [nodes, Nat.add_mul, Nat.one_mul]
       cases o <;> unfold_steps <;> (try dsimp only) <;> (repeat' split) <;>
         (try use_bounds [isAtom_steps_le, subS_steps_le]) <;> omega
-  | _ => simp only [size, Nat.add_mul, Nat.one_mul]; unfold_steps; omega
+  | _ => simp only [nodes, Nat.add_mul, Nat.one_mul]; unfold_steps; omega
 
 /-- Reading off the value of a condition: `L` bounds the number of variables. -/
 theorem IRExpr.settles_steps_le (K L : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
     ∀ (k : Nat) {Δ : List IRTy} (r : IRPRen Δ Γ) {rs : ∀ {A : IRTy}, IRMem Γ A → Nat} {w : Nat}
       (_ : ∀ {A : IRTy} (m : IRMem Γ A), rs m ≤ w), w + 2 * e.depth ≤ K → Γ.length + e.depth ≤ L →
-      settles.steps k r rs e ≤ e.size * (K + 2 * L + 10) := by
-  induction e <;> intro k Δ r rs w hw h hL <;> simp only [size, Nat.add_mul, Nat.one_mul]
+      settles.steps k r rs e ≤ e.nodes * (K + 2 * L + 10) := by
+  induction e <;> intro k Δ r rs w hw h hL <;> simp only [nodes, Nat.add_mul, Nat.one_mul]
   case natCase Γ' _ z s c ihz ihs _ =>
     simp only [depth] at h hL
     have h1 := c.settled_steps_le K k r (rs := fun a => rs a) hw (by omega)
-    have h2 := Nat.mul_le_mul_left c.size (show K + 2 * Γ'.length + 10 ≤ K + 2 * L + 10 by omega)
+    have h2 := Nat.mul_le_mul_left c.nodes (show K + 2 * Γ'.length + 10 ≤ K + 2 * L + 10 by omega)
     have h3 := ihz k r (rs := fun a => rs a) hw (by omega) (by omega)
     have h4 := ihs (k + 1) (IRPRen.past r) (rs := fun a => IRPRen.past.steps r rs a) (IRPRen.past_steps_le r hw) (by omega)
       (by simp only [List.length]; omega)
@@ -223,13 +214,13 @@ theorem IRExpr.settles_steps_le (K L : Nat) {Γ : List IRTy} {A : IRTy} (e : IRE
 theorem IRExpr.waits_steps_le (K L : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
     ∀ (k i : Nat) {Δ : List IRTy} (r : IRPRen Δ Γ) {rs : ∀ {A : IRTy}, IRMem Γ A → Nat} {w : Nat}
       (_ : ∀ {A : IRTy} (m : IRMem Γ A), rs m ≤ w), w + 2 * e.depth ≤ K → Γ.length + e.depth ≤ L →
-      waits.steps k i r rs e ≤ e.size * (K + 2 * L + 10) := by
-  induction e <;> intro k i Δ r rs w hw h hL <;> simp only [size, Nat.add_mul, Nat.one_mul]
+      waits.steps k i r rs e ≤ e.nodes * (K + 2 * L + 10) := by
+  induction e <;> intro k i Δ r rs w hw h hL <;> simp only [nodes, Nat.add_mul, Nat.one_mul]
   case var m => have := m.idx_steps_le; unfold_steps; omega
   case natCase Γ' _ z s c ihz ihs _ =>
     simp only [depth] at h hL
     have h1 := c.settled_steps_le K k r (rs := fun a => rs a) hw (by omega)
-    have h2 := Nat.mul_le_mul_left c.size (show K + 2 * Γ'.length + 10 ≤ K + 2 * L + 10 by omega)
+    have h2 := Nat.mul_le_mul_left c.nodes (show K + 2 * Γ'.length + 10 ≤ K + 2 * L + 10 by omega)
     have h3 := ihz k i r (rs := fun a => rs a) hw (by omega) (by omega)
     have h4 := ihs (k + 1) (i + 1) (IRPRen.past r) (rs := fun a => IRPRen.past.steps r rs a) (IRPRen.past_steps_le r hw)
       (by omega) (by simp only [List.length]; omega)
@@ -272,22 +263,22 @@ theorem IRExpr.passOn_steps_le {hit : ∀ {Γ : List IRTy} {A : IRTy}, Nat → I
     {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
     ∀ {Δ : List IRTy} (r : IRPRen Δ Γ) {rs : ∀ {A : IRTy}, IRMem Γ A → Nat} {w : Nat} (d : Nat) (q : IRMem Δ B)
       (_ : ∀ {A : IRTy} (m : IRMem Γ A), rs m ≤ w), w + 2 * e.depth ≤ K → Γ.length + e.depth ≤ L →
-      passOn.steps hit (fun d e => hs d e) r rs d q e ≤ e.size * (K + H + B.size + 8) := by
+      passOn.steps hit (fun d e => hs d e) r rs d q e ≤ e.nodes * (K + H + B.size + 8) := by
   have base : ∀ {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) {Δ : List IRTy} (r : IRPRen Δ Γ)
       {rs : ∀ {A : IRTy}, IRMem Γ A → Nat} {w : Nat} (_ : ∀ {A : IRTy} (m : IRMem Γ A), rs m ≤ w),
-      w + 2 * e.depth ≤ K → prename.steps r (fun a => rs a) e + 1 ≤ e.size * (K + H + B.size + 8) := by
+      w + 2 * e.depth ≤ K → prename.steps r (fun a => rs a) e + 1 ≤ e.nodes * (K + H + B.size + 8) := by
     intro Γ A e Δ r rs w hw h
     have h1 := e.prename_steps_le K r (rs := fun a => rs a) hw h
-    have h2 := Nat.mul_le_mul_left e.size (show K + 5 ≤ K + H + B.size + 8 by omega)
-    have h3 : e.size * (K + 5) = e.size * (K + 4) + e.size := Nat.mul_succ _ _
-    have := e.size_pos
+    have h2 := Nat.mul_le_mul_left e.nodes (show K + 5 ≤ K + H + B.size + 8 by omega)
+    have h3 : e.nodes * (K + 5) = e.nodes * (K + 4) + e.nodes := Nat.mul_succ _ _
+    have := e.nodes_pos
     omega
   induction e <;> intro Δ r rs w d q hw h hL
   case var | unitLit | bLit | nLit | nil | lam | natFold | natFoldFun | natFoldStop | listFold | listFoldFun | listFoldStop =>
     all_goals (unfold_steps; exact base _ r hw h)
   all_goals (try (rename_i f a _ _; have := hH d (.app f a) (by omega)))
   all_goals
-    simp only [depth] at h hL; simp only [size, Nat.add_mul, Nat.one_mul]
+    simp only [depth] at h hL; simp only [nodes, Nat.add_mul, Nat.one_mul]
     unfold_steps; (try dsimp only); (try unfold optBind.steps); (try unfold optMap.steps)
     use_bounds [same_steps_le_left] using
       repeat' first | omega | exact hw _ | apply IRPRen.lift_steps_le | (simp only [List.length]; omega) | intro

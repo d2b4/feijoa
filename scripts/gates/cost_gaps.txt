@@ -82,7 +82,6 @@ Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.headStep
 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.isCheap
 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.spineTy
 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.timesUsed
-Feijoa.Extract.Runtime: Feijoa.Extract.DataTy.toIR
 Feijoa.Extract.Runtime: Feijoa.Extract.HostArgs
 Feijoa.Extract.Runtime: Feijoa.Extract.IRTy.denote
 Feijoa.Extract.Runtime: Feijoa.Extract.decodeArgsInnerAux

@@ -23,7 +23,8 @@ Building or taking apart a constructor and the operations in `freeOps` take no s
 Proofs and types take none, since they do not run.
 
 **Functions as arguments.** If `f` takes a function `g`, then `f.steps` takes `g_steps` after it, the
-steps of `g` on its arguments.
+steps of `g` on its arguments. If `g` changes in a recursion, write it after the `match`, as in
+`| .succ e => fun g => ..`: a pattern for `g` would hide which function it is.
 
 **Nothing is left out silently.** A call of a function with no count is an error. So is a function that
 is passed where the type is a variable, an instance whose operations are not visible, and a call of a
@@ -82,6 +83,21 @@ def plus (a b : Expr) : Expr :=
 
 def stepsType (type : Expr) (n : Nat) : MetaM Expr :=
   forallBoundedTelescope type n fun xs _ => mkForallFVars xs (mkConst ``Nat)
+
+/-- `k` with the next `n` arguments of a function of this type. A function argument is followed by its own
+    count, which `funs` then has. -/
+partial def withCountedArgs {α : Type} (type : Expr) (n : Nat) (k : (args counted : Array Expr) → CountM α)
+    (args counted : Array Expr := #[]) : CountM α := do
+  if n == 0 then return ← k args counted
+  forallBoundedTelescope type (some 1) fun xs type => do
+    let x := xs[0]!
+    let t ← inferType x
+    let args := args.push x
+    match ← funArity? t with
+    | some m => withLocalDeclD ((← x.fvarId!.getUserName).appendAfter "_steps") (← stepsType t m) fun s =>
+        withReader (fun c => { c with funs := c.funs.insert x.fvarId! s }) <|
+          withCountedArgs type (n - 1) k args (counted ++ #[x, s])
+    | none => withCountedArgs type (n - 1) k args (counted.push x)
 
 mutual
 
@@ -202,7 +218,7 @@ partial def matchCost (m : MatcherApp) : CountM Expr := do
   let k := m.remaining.size
   let motive ← lambdaBoundedTelescope m.motive m.discrs.size fun xs b => do
     let b ← whnfR b
-    mkLambdaFVars xs (← stepsType b k)
+    withCountedArgs b k fun _ ys => do mkLambdaFVars xs (← mkForallFVars ys (mkConst ``Nat))
   let mut allZero := true
   let mut alts := #[]
   for a in m.alts, i in 0...* do
@@ -210,15 +226,19 @@ partial def matchCost (m : MatcherApp) : CountM Expr := do
     let n := info.numFields + info.numOverlaps + (if info.hasUnitThunk then 1 else 0) + (m.discrInfos.filter (·.hName?.isSome)).size
     let alt ← forallBoundedTelescope (← inferType a) n fun xs _ => do
       let a := a.beta xs
-      forallBoundedTelescope (← inferType a) k fun ys _ => do
-        let c ← cost (a.beta ys)
+      withCountedArgs (← inferType a) k fun args ys => do
+        let c ← cost (a.beta args)
         return (← mkLambdaFVars xs (← mkLambdaFVars ys c), c == zero)
     allZero := allZero && alt.2
     alts := alts.push alt.1
   let d := plus (← costArgs m.discrs) (← costArgs m.remaining)
   if allZero then return d
   let lvls := match m.uElimPos? with | some i => m.matcherLevels.set! i 1 | none => m.matcherLevels
-  return plus d (mkAppN (.const m.matcherName lvls.toList) (m.params ++ #[motive] ++ m.discrs ++ alts ++ m.remaining))
+  let mut remaining := #[]
+  for a in m.remaining do
+    remaining := remaining.push a
+    if let some n ← funArity? (← inferType a) then remaining := remaining.push (← funCost a n)
+  return plus d (mkAppN (.const m.matcherName lvls.toList) (m.params ++ #[motive] ++ m.discrs ++ alts ++ remaining))
 end
 
 /-- Put `+ 1` where a value of the counted function is reached. -/

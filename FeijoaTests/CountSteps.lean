@@ -141,6 +141,26 @@ count_steps countdown
 
 example : countdown.steps 3 = 4 := by simp [countdown.steps]
 
+/-! A function argument after the `match` may change in a recursion, and its count changes with it. -/
+
+inductive Chain where
+  | stop (n : Nat)
+  | next (n : Nat) (c : Chain)
+
+def Chain.run : Chain → (Nat → Nat) → Nat
+  | .stop n => fun g => g n
+  | .next n c => fun g => c.run (fun m => g (m + n))
+
+count_steps Chain.run
+
+-- `g` takes 3 steps, and each link adds one for itself. The addition in the new function is free.
+example : Chain.run.steps (.next 1 (.next 2 (.stop 0))) (fun m => m) (fun _ => 3) = 6 := by decide
+
+-- `g` takes as many steps as its argument says, so the count follows what the links add: 3 and 3 more.
+example : Chain.run.steps (.next 1 (.next 2 (.stop 0))) (fun m => m) (fun m => m) = 6 := by decide
+
+example : Chain.run.steps (.next 1 (.next 2 (.stop 4))) (fun m => m) (fun m => m) = 10 := by decide
+
 /-! What can't be counted is an error. -/
 
 def callsLen (xs : List Nat) : Nat := (find (fun _ => true) xs).toNat

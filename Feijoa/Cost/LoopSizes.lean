@@ -35,9 +35,9 @@ theorem IRExpr.top_le_runs {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.top
   cases e <;> simp only [top, runs] <;> omega
 
 /-- Each node other than `succ` has at most `runs` nodes `succ` right above it. -/
-theorem IRExpr.size_le_nodes_mul {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
-    ∀ K, e.runs ≤ K → e.size + (K - e.top) ≤ e.nodes * (K + 1) := by
-  induction e <;> intro K h <;> simp only [runs] at h <;> simp only [size, nodes, top, Nat.add_mul, Nat.one_mul]
+theorem IRExpr.nodes_le_weight_mul {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
+    ∀ K, e.runs ≤ K → e.nodes + (K - e.top) ≤ e.weight * (K + 1) := by
+  induction e <;> intro K h <;> simp only [runs] at h <;> simp only [nodes, weight, top, Nat.add_mul, Nat.one_mul]
   case succ e ih => have := ih K (by omega); omega
   case fst ih | snd ih | inl ih | inr ih | lam ih => have := ih K h; omega
   case natOp ha hb | pair ha hb | cons ha hb | app ha hb | letIn ha hb =>
@@ -48,9 +48,9 @@ theorem IRExpr.size_le_nodes_mul {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
   all_goals omega
 
 /-- All the `succ` of an expression, and its other nodes, are its nodes. -/
-theorem IRExpr.runs_add_nodes_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.runs + e.nodes ≤ e.size := by
-  have key : e.runs + e.nodes ≤ e.size ∧ e.top + e.nodes ≤ e.size := by
-    induction e <;> simp only [runs, size, nodes, top] <;> omega
+theorem IRExpr.runs_add_weight_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.runs + e.weight ≤ e.nodes := by
+  have key : e.runs + e.weight ≤ e.nodes ∧ e.top + e.weight ≤ e.nodes := by
+    induction e <;> simp only [runs, nodes, weight, top] <;> omega
   exact key.1
 
 theorem IRExpr.runs_rename {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
@@ -163,8 +163,8 @@ theorem IRExpr.runs_sndS_le {Γ : List IRTy} {A B : IRTy} (p : IRExpr Γ (.pair 
   · exact Nat.le_refl _
 
 /-- Simplifying makes no run of `succ` longer than all the `succ` of the program together. -/
-theorem IRExpr.runs_simp_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.simp.runs + e.nodes ≤ e.size := by
-  induction e <;> simp only [simp, nodes, size, runs] <;> try omega
+theorem IRExpr.runs_simp_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.simp.runs + e.weight ≤ e.nodes := by
+  induction e <;> simp only [simp, weight, nodes, runs] <;> try omega
   case succ e _ => have := e.simp.top_le_runs; omega
   case natCase z s n _ _ _ => have := runs_natS_le z.simp s.simp n.simp; omega
   case sumCase u v s _ _ _ => have := runs_sumS_le u.simp v.simp s.simp; omega
@@ -175,11 +175,11 @@ theorem IRExpr.runs_simp_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.si
   case letIn e b _ _ => have := runs_letS_le e.simp b.simp; omega
 
 /-- The result of simplifying has at most as many nodes as the square of the size of the program, with `succ` counted. -/
-theorem IRExpr.simp_size_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.simp.size ≤ e.size * e.size := by
-  have h1 := e.simp.size_le_nodes_mul e.simp.runs (Nat.le_refl _)
+theorem IRExpr.simp_nodes_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.simp.nodes ≤ e.nodes * e.nodes := by
+  have h1 := e.simp.nodes_le_weight_mul e.simp.runs (Nat.le_refl _)
   have h2 := e.runs_simp_le
-  have h3 := e.simp_nodes_le
-  have h4 := e.one_le_nodes
+  have h3 := e.simp_weight_le
+  have h4 := e.one_le_weight
   exact Nat.le_trans (by omega) (Nat.le_trans h1 (Nat.mul_le_mul (by omega) (by omega)))
 
 /-! ### The pass that makes loops -/
@@ -271,24 +271,24 @@ theorem IRExpr.runs_foldPass_le {Γ : List IRTy} {A B : IRTy} (z : IRExpr Γ (.a
   · omega
 
 theorem IRExpr.runs_optIndex_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
-    e.optIndex.runs + e.nodes ≤ e.size + 7 ∧ e.nodes ≤ e.size := by
-  induction e <;> simp only [optIndex, runs, nodes, size]
+    e.optIndex.runs + e.weight ≤ e.nodes + 7 ∧ e.weight ≤ e.nodes := by
+  induction e <;> simp only [optIndex, runs, weight, nodes]
   case succ e _ => have := e.optIndex.top_le_runs; omega2
   case natFold z s n _ _ _ => have := runs_foldFrom_le z.optIndex s.optIndex n.optIndex; omega2
   case natFoldFun z s n _ _ _ => have := runs_foldPass_le z.optIndex s.optIndex n.optIndex; omega2
   all_goals omega2
 
-theorem IRExpr.natFolds_le_nodes {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.natFolds ≤ e.nodes := by
-  induction e <;> simp only [natFolds, nodes] <;> omega
+theorem IRExpr.natFolds_le_weight {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : e.natFolds ≤ e.weight := by
+  induction e <;> simp only [natFolds, weight] <;> omega
 
 /-- Making loops keeps the size below a multiple of its square. -/
-theorem IRExpr.optIndex_size_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
-    e.optIndex.size ≤ 267 * e.size * (e.size + 7) := by
-  have h1 := e.optIndex.size_le_nodes_mul _ (Nat.le_refl _)
-  have h2 := e.optIndex_nodes_le
-  have h3 := e.natFolds_le_nodes
+theorem IRExpr.optIndex_nodes_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
+    e.optIndex.nodes ≤ 267 * e.nodes * (e.nodes + 7) := by
+  have h1 := e.optIndex.nodes_le_weight_mul _ (Nat.le_refl _)
+  have h2 := e.optIndex_weight_le
+  have h3 := e.natFolds_le_weight
   have h4 := e.runs_optIndex_le
-  have h5 := e.one_le_nodes
+  have h5 := e.one_le_weight
   exact Nat.le_trans (Nat.le_trans (Nat.le_add_right _ _) h1) (Nat.mul_le_mul (by omega) (by omega))
 
 end Feijoa.Extract

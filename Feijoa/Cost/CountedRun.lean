@@ -1,4 +1,4 @@
-import CountSteps
+import Feijoa.Cost.Lists
 import Feijoa.Extract.CoreIR.Steps
 
 /-!
@@ -73,7 +73,7 @@ theorem listFoldLoopC_steps_le {α β : Type} {f : α → List α → β → Cou
 
 /-! ## The arguments and the result -/
 
-count_steps List.map DataTy.toCounted DataTy.ofCounted
+count_steps DataTy.toCounted DataTy.ofCounted
 
 /-- The number of constructors and numbers in a value. -/
 def DataTy.valueSize : (D : DataTy) → HostTy D → Nat

@@ -5,6 +5,9 @@ import Feijoa.Extract.Residualize
 import Feijoa.Extract.Codec
 import Feijoa.Extract.EmitLean
 import Feijoa.Extract.KernelRfl
+import Feijoa.Extract.Counting.CountSound
+import Feijoa.Extract.Counting.CheckSound
+import Feijoa.Extract.Counting.Print
 
 /-!
 # Feijoa Program Extraction (`Feijoa/Extract.lean`)
@@ -21,4 +24,6 @@ Re-exports the three-stage verified extraction pipeline:
 4. `Feijoa.Extract.EmitLean`: Stage 3 self-certifying Lean 4 emitter.
 5. `Feijoa.Extract.KernelRfl`: the kernel-only `kernel_rfl` tactic that `--verify` certificates
    import to close `exported_matches_ir` (issue #261).
+6. `Feijoa.Extract.Counting`: the Feijoa function that returns the steps of an extracted program with its
+   result, its proof, and the check that a function of a project is that one (ADR-33).
 -/
