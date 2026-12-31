@@ -101,7 +101,7 @@ Surface syntax, flags, exit codes and JSON change only as the [compatibility pol
 
 ### Checker efficiency
 
-The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and sets no number. Here the goal is that checking time grows in step with the input. Six mechanisms guard this:
+The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and sets no number. Here the goal is that checking time grows in step with the input. Seven mechanisms guard this:
 
 | Mechanism | What it catches | What it cannot see |
 | --- | --- | --- |
@@ -111,6 +111,7 @@ The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and s
 | Library gate budget of 600 s | A severalfold slowdown of the whole library | Anything smaller |
 | Limit of 30 s on ten numbers that come out of loops ([`ClosedNumbers.fj`](../../examples/surface/ClosedNumbers.fj), checked in `tests/boundaries.sh`) | A slowdown of about eight times in computing winding numbers, univalence included, since the check takes about 4 s | Anything smaller, and other computations with paths |
 | Limit of 20 s on products, powers, differences, quotients and a greatest common divisor of large numbers (`tests/boundaries.sh`, `[#594]`) | A return to one step for each unit of a number | Comparisons, which still take one ([#595](https://github.com/d2b4/feijoa/issues/595)), and smaller slowdowns |
+| Limit of 120 MB on a loop and on reversing, sorting and reading a list of 1,000 elements (`tests/boundaries.sh`, `[#623]`) | The evaluator keeping arguments that no step needs any more | Anything smaller. These take up to 73 MB |
 
 The step-count proofs that once covered part of the checker were retired on 2026-12-19. ADR-25 records what that gave up.
 
@@ -127,7 +128,7 @@ Most other forms measured grew about linearly or quadratically.
 
 ### Speed of extracted programs
 
-Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md), and `feijoa extract --run --steps` counts the steps of a run. Proving a bound is not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the sponsor's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates on time and memory are on nine programs over large numbers, on reading and printing one, on a merge, on four programs over finite maps, on one over maps in order, on the memory of a search and a count, and on that of a loop under `--run`, below. The [step ladders](../testing.md#step-ladders-adr-33) gate the number of steps of fourteen programs. They catch a listed program that takes more steps than before, and see neither other programs, nor the cost of long numbers, nor the time that one step takes.
+Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md), and `feijoa extract --run --steps` counts the steps of a run. Proving a bound is not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the sponsor's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates on time and memory are those in `tests/extraction.sh` and `tests/steps.py` that the facts below name. The [step ladders](../testing.md#step-ladders-adr-33) gate the number of steps of a list of programs. They catch a listed program that takes more steps than before, and see neither other programs, nor the cost of long numbers, nor the time that one step takes.
 
 Eight facts matter to a user:
 
@@ -137,7 +138,7 @@ Eight facts matter to a user:
 - **Long numbers are read and printed fast** (#586): a number of 477,122 digits in well under a second. The same test gives this 20 s.
 - **Finite maps** (#649): writing and finding a million entries takes 0.6 to 1.6 s on three machines, 2 to 5 times as long as with Lean's `Std.HashMap` ([times](../experiments/m12-10-finite-maps.md#times)). `tests/extraction.sh` gives each of four programs with 100,000 entries 20 s, and each needs about 0.2 s or less.
 - **Maps that keep their keys in order** (#678): writing and finding 100,000 entries takes 0.13 s, 3 times as long as with Lean's `Std.TreeMap`. A million take 3.5 to 4.1 s on two machines, 8 to 9 times as long, because the rows of the tree are lists ([times](../experiments/m12-12-ordered-maps.md#times)). `tests/extraction.sh` gives one program 20 s for 100,000 writes and then 100,000 commands of all kinds, and it needs about 1 s. A first version of the map took more than 20 s, because a recursion went on where its step needed no more (#684).
-- **A product of two matrices** (#691) held as lists of rows: two of 400 by 400 take 0.44 s compiled with `-O3`, of which 0.05 s is reading them, and a hand-written Lean program that does the same steps takes 0.34 s for the product ([run.py](../experiments/m12-13-modules-matrices/run.py) measures them on a cloud machine). `tests/extraction.sh` gives two of 200 by 200 20 s without `-O3`, and they take 1 s. A program that looks up each entry in the lists takes more than 25 s there.
+- **A product of two matrices** (#691) held as lists of rows: two of 400 by 400 take 0.44 s compiled with `-O3`, of which 0.05 s is reading them, and a hand-written Lean program that does the same steps takes 0.34 s for the product ([run.py](../experiments/m12-13-modules-matrices/run.py) measures them on a cloud machine). `tests/extraction.sh` gives two of 200 by 200 20 s without `-O3`, and they take 1 s. A program that looks up each entry in the lists takes more than 25 s there. The [step ladders](../testing.md#step-ladders-adr-33) hold the product's steps to the third power of the size.
 - **`leanc` does not optimize unless told to.** Adding `-O3` made the longer programs 6 to 16 times faster. The [recipe](../testing.md#3-standalone-compilation--native-verification-recipe) now says so.
 
 ## Engineering

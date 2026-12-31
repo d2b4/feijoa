@@ -6,7 +6,7 @@ import Feijoa.Extract.CoreIR.Sound
 `IRExpr.run` computes what `IRExpr.eval` does (`IRExpr.run_eq`) and differs from it in two cases, the folds
 to functions, which it writes so that a loop whose recursive call is the last thing that a turn does runs in
 constant stack. `IRExpr.eval` says what a program means, so it keeps the plain form. The evaluator that counts
-steps, `IRExpr.runSteps`, has such loops too. To run it and drop the count would need no evaluator here, but a
+steps, `IRExpr.evalSteps`, has such loops too. To run it and drop the count would need no evaluator here, but a
 `--run` would then take the time of a `--run --steps`, up to 1.6 times as long in the programs we tried.
 -/
 

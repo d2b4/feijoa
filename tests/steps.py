@@ -20,6 +20,7 @@ from growth import ladder_failure
 FEIJOA = sys.argv[1]
 COUNTS, LISTS, NUMBERS, SHARING = (f"examples/surface/{f}.fj" for f in
                                    ("StepCounts", "ListRecursion", "Primes", "LetSharing"))
+MATRICES = "examples/matrices/Product.fj"
 
 def feijoa(file, entry, args, *flags):
     return subprocess.run([FEIJOA, "extract", "--root", "lib", file, "--entry", entry, *flags, "--run", "-"],
@@ -48,6 +49,9 @@ def fibonacci(n):  # two neighbours, for which Euclid's algorithm takes about n 
     return [b, a]
 
 evens_odds = lambda n: [list(range(0, 2 * n, 2)), list(range(1, 2 * n, 2))]
+def matrices(n):  # two of n by n
+    return [n, [[i + j for j in range(n)] for i in range(n)], [[i * j for j in range(n)] for i in range(n)]]
+
 jobs = [[1, 3], [2, 0], [3, 9], [4, 20], [5, 2]]
 
 # file, entry, arguments for the size n, N, p, ceiling on the steps for each unit of n^p
@@ -63,6 +67,8 @@ CASES = [
     (LISTS, "Surface.ListRecursion.last_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 85),
     (LISTS, "Surface.ListRecursion.passed_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 90),
     (NUMBERS, "Surface.Primes.gcd", fibonacci, 50, 1, 90),
+    # Looking up each entry of a list of rows by its position would take the fourth power (#691).
+    (MATRICES, "MatrixExamples.Product.product", matrices, 5, 3, 32),
     # Each would take far more steps if a value named with `let` were computed again at each use (#593).
     (SHARING, "Surface.LetSharing.halve_often", lambda n: [n], 50, 1, 105),
     (SHARING, "Surface.LetSharing.count_from_zero", lambda n: [n], 50, 1, 15),

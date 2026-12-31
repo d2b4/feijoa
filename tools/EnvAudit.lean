@@ -143,7 +143,8 @@ def strictIrAllow : List (String × Nat) := [("Feijoa.Syntax.FastDSub.applyDim._
     `convTyWith`, `inferType` to `bidir`), so the check follows the whole closure (issue #116). -/
 def kernelCostRoots : List Name := [
   `Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut,
-  `Feijoa.Kernel.whnfTy, `Feijoa.Kernel.whnfTm, `Feijoa.Kernel.checkTyWf,
+  `Feijoa.Kernel.whnfTy, `Feijoa.Kernel.whnfTm, `Feijoa.Kernel.Shared.whnfTy, `Feijoa.Kernel.Shared.whnfTm,
+  `Feijoa.Kernel.checkTyWf,
   `Feijoa.Kernel.inferType, `Feijoa.Kernel.checkType
 ]
 
@@ -177,7 +178,8 @@ def costRatchets : List CostRatchet := [
     roots := [`Feijoa.Kernel.convTy, `Feijoa.Kernel.convTm, `Feijoa.Kernel.convNeut]
     allow := [] },
   { label := "Whnf"
-    roots := [`Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
+    roots := [`Feijoa.Kernel.Shared.whnfTm, `Feijoa.Kernel.Shared.whnfTy,
+      `Feijoa.Kernel.whnfTm, `Feijoa.Kernel.whnfTy]
     allow := [] },
   -- The matcher (ADR-31). Most of its slow comparisons are of the numbers of binders, and `goParents`
   -- walks the parents of a structure to find a field. Matching takes 4% of the time of elaborating

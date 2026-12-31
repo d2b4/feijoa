@@ -424,14 +424,14 @@ private def arithPow (a k : Nat) : Tm 0 0 :=
   arithVal (.snd (arithDiv 3 a b)) == .ok (some (b - a % (b + 1)))
 #guard (List.range 7).all fun x => (List.range 4).all fun y => (List.range 6).all fun u =>
   let p : Tm 0 0 := .app (.app (arith2 3 x y) (.natLit 2)) (.natLit u)
-  match whnfTm 64 true arithSig (d := 0) [] .nil p, arithVal (.fst p), arithVal (.snd p) with
+  match headTm 64 true arithSig (d := 0) [] .nil p, arithVal (.fst p), arithVal (.snd p) with
   | .ok (.pair q r), .ok (some q'), .ok (some r') =>
       arithVal q == .ok (some q') && arithVal r == .ok (some r')
   | _, _, _ => false
 -- Near misses are not taken for the operation.
 #guard arithVal (arith2 4 3 5) == .ok (some 18)
 #guard evalNatLit 64 arithSig (d := 0) [] .nil (arith2 5 3 5) == .ok (some 2)
-#guard whnfTm 64 true arithSig (d := 0) [] .nil (.snd (arithDiv 6 4 2)) == .ok (.natLit 2)
+#guard headTm 64 true arithSig (d := 0) [] .nil (.snd (arithDiv 6 4 2)) == .ok (.natLit 2)
 #guard arithVal (arith2 7 3 5) == .ok (some 15)
 #guard !isMulConst arithSig 4 [] && !isMulConst arithSig 7 [] && isMulConst arithSig 1 []
 #guard (subArg? arithSig (.app (.const 5) .zero : Tm 0 0)).isNone
@@ -565,7 +565,7 @@ private def d18WrapN : Nat → Tm 0 0 → Tm 0 0
 #guard convTm 128 d18WrapSig (d := 0) [] .nil
     (.app (.const 1) (d18WrapN 20 .zero)) (.app (.const 1) (d18WrapN 20 (.succ .zero))) .nat == .ok true
 
--- Phase 11.3b: `FastTSub.spine` multi-argument parallel β-reduction (`whnfTm` & `stripLazyHead`)
+-- Phase 11.3b: `FastTSub.spine` multi-argument parallel β-reduction (`headTm` & `stripLazyHead`)
 -- Differential checks against iterated `tsubst1`, over-applied & under-applied spines, and binder capture safety.
 private def p113bSpineBody : Tm 0 4 :=
   .pair (.pair (.var 3) (.var 2)) (.pair (.var 1) (.var 0))
@@ -579,11 +579,11 @@ private def p113bSpineArgs : Array (Tm 0 1) :=
   let res := p113bSpineBody.tsubstFast (.spine p113bSpineArgs rfl)
   res == .pair (.pair (.var 0) .zero) (.pair (.succ .zero) (.var 0))
 
--- Exact 3-arg β-spine, under-applied 2-arg β-spine, and over-applied 4-arg β-spine in `whnfTm` & `stripLazyHead`
+-- Exact 3-arg β-spine, under-applied 2-arg β-spine, and over-applied 4-arg β-spine in `headTm` & `stripLazyHead`
 private def p113bLam3 : Tm 0 0 :=
   .lam .nat (.lam .nat (.lam .nat (.pair (.var 2) (.pair (.var 1) (.var 0)))))
 
-#guard whnfTm 8 true .nil (d := 0) [] .nil
+#guard headTm 8 true .nil (d := 0) [] .nil
     (.app (.app (.app p113bLam3 .zero) (.succ .zero)) (.succ (.succ .zero))) ==
   .ok (.pair .zero (.pair (.succ .zero) (.succ (.succ .zero))))
 
@@ -595,9 +595,9 @@ private def p113bLam3 : Tm 0 0 :=
 #guard stripLazyHead (d := 0) [] (.app (.app p113bLam3 .zero) (.succ .zero)) ==
   .lam .nat (.pair .zero (.pair (.succ .zero) (.var 0)))
 
--- Over-applied spine: 2 args to a 1-lam returning `fun y => y` reduces in `whnfTm` and preserves remainder in `stripLazyHead`
+-- Over-applied spine: 2 args to a 1-lam returning `fun y => y` reduces in `headTm` and preserves remainder in `stripLazyHead`
 private def p113bId2 : Tm 0 0 := .lam (.pi .nat .nat) (.var 0)
-#guard whnfTm 8 true .nil (d := 0) [] .nil
+#guard headTm 8 true .nil (d := 0) [] .nil
     (.app (.app p113bId2 (.lam .nat (.succ (.var 0)))) .zero) ==
   .ok (.succ .zero)
 #guard stripLazyHead (d := 0) []
@@ -639,24 +639,24 @@ private def wfSig : Sig := .snoc .nil { ty := .nat, kind := .defDecl (.natLit 3)
 private def wfComConst : Tm 0 1 := .com (.sum .nat .bool) .zero .one .cbot .abort (.var 0)
 private def wfComDep : Tm 0 1 :=
   .com (.sum (.glue (.ceq (.var 0) .zero) .nat .zero .nat) .bool) .zero .one .cbot .abort (.var 0)
-#guard whnfTm 8 true .nil [] wfGamma wfComConst ==
+#guard headTm 8 true .nil [] wfGamma wfComConst ==
   .ok (.fhcom (.sum .nat .bool) .zero .one .cbot .abort (.var 0))
-#guard whnfTm 8 true .nil [] wfGamma wfComDep == .ok wfComDep
+#guard headTm 8 true .nil [] wfGamma wfComDep == .ok wfComDep
 -- `fhcom` at `Nat` with no face returns a literal cap whole.
-#guard whnfTm 8 true .nil (d := 0) [] .nil (.fhcom .nat .zero .one .cbot .abort (.natLit 5)) ==
+#guard headTm 8 true .nil (d := 0) [] .nil (.fhcom .nat .zero .one .cbot .abort (.natLit 5)) ==
   .ok (.natLit 5)
 -- `unglue` computes on a `glueTm` whose annotations agree after evaluation (issue #544); the
 -- rest of its tests are in `FeijoaTests/Kan.lean`.
 private def wfGlue (e : Tm 0 0) : Tm 0 0 := .glueTm .cbot .nat e .nat .zero (.succ .zero)
-#guard whnfTm 8 true .nil [] .nil (.unglue .cbot .zero .nat (wfGlue .zero)) == .ok (.succ .zero)
+#guard headTm 8 true .nil [] .nil (.unglue .cbot .zero .nat (wfGlue .zero)) == .ok (.succ .zero)
 -- A path variable at endpoint `0` reduces to its boundary through neutral type synthesis.
-#guard whnfTm 8 true .nil [] wfPathCtx (.papp (.var 0) .zero) == .ok .zero
+#guard headTm 8 true .nil [] wfPathCtx (.papp (.var 0) .zero) == .ok .zero
 -- δ-unfolding checks the level arity: right arity unfolds, wrong arity is stuck.
-#guard whnfTm 8 true wfSig (d := 0) [] .nil (.const 0 []) == .ok (.natLit 3)
-#guard whnfTm 8 true wfSig (d := 0) [] .nil (.const 0 [.zero]) == .ok (.const 0 [.zero])
-#guard whnfTm 8 false wfSig (d := 0) [] .nil (.const 0 []) == .ok (.const 0 [])
--- Fuel: zero fuel is out of fuel, and `El` of a code decodes.
-#guard whnfTm 0 true .nil (d := 0) [] .nil .zero == .outOfFuel .whnf
-#guard whnfTy 4 .nil (d := 0) [] .nil (.el (.cNat .zero)) == .ok .nat
+#guard headTm 8 true wfSig (d := 0) [] .nil (.const 0 []) == .ok (.natLit 3)
+#guard headTm 8 true wfSig (d := 0) [] .nil (.const 0 [.zero]) == .ok (.const 0 [.zero])
+#guard headTm 8 false wfSig (d := 0) [] .nil (.const 0 []) == .ok (.const 0 [])
+-- Fuel: a step with zero fuel is out of fuel, and `El` of a code decodes.
+#guard headTm 0 true .nil (d := 0) [] .nil (.fst (.pair .zero .zero)) == .outOfFuel .whnf
+#guard headTy 4 .nil (d := 0) [] .nil (.el (.cNat .zero)) == .ok .nat
 
 end Feijoa.Kernel.Tests

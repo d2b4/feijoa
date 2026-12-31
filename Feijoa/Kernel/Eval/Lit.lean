@@ -1,3 +1,4 @@
+import Feijoa.Kernel.Eval.HeadSound
 import Feijoa.Kernel.Eval.LitArith
 
 /-!
@@ -268,7 +269,7 @@ theorem litHead_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : 
   · rename_i f a
     obtain ⟨f', hf_ok, h⟩ := CheckOutcome.bind_ok h
     obtain ⟨A, B, hf, ha, hTyEq⟩ := ht.inv_app hSig
-    obtain ⟨hfEq, hf'⟩ := whnfTm_sound hSig fuel true hf hf_ok
+    obtain ⟨hfEq, hf'⟩ := headTm_sound hSig fuel true hf hf_ok
     have hCong : TmEq S Φ Γ (.app f a) (.app f' a) .nat := .conv (.app_cong hfEq (.refl ha)) hTyEq
     split at h
     · rename_i A' body
@@ -283,7 +284,7 @@ theorem litHead_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : 
       exact hstep.trans (hev (hstep.hasTypes hSig).2 h)
     · cases h
   · obtain ⟨t1, ht1_ok, h⟩ := CheckOutcome.bind_ok h
-    obtain ⟨ht1Eq, ht1⟩ := whnfTm_sound hSig fuel true ht ht1_ok
+    obtain ⟨ht1Eq, ht1⟩ := headTm_sound hSig fuel true ht ht1_ok
     split at h
     · cases h; exact ht1Eq
     · cases h; exact ht1Eq.trans (TmEq.natLit_zero hΓ).sym
@@ -521,9 +522,9 @@ theorem litHead_le {c₁ c₂ : GlueCmp} [GlueCmp.Le c₁ c₂] {f₁ f₂ : Nat
         | axiomDecl => rfl
   · exact hev _ hb
   · rename_i f a
-    have hw := whnfTm_le (c₁ := c₁) (c₂ := c₂) hle true S Φ Γ f
+    have hw := headTm_le (c₁ := c₁) (c₂ := c₂) hle true S Φ Γ f
     revert hw
-    cases whnfTm (cmp := c₁) f₁ true S Φ Γ f with
+    cases headTm (cmp := c₁) f₁ true S Φ Γ f with
     | outOfFuel _ => intro _; trivial
     | error e => intro h; simp only [OutcomeLe] at h; rw [h]; rfl
     | ok f' =>
@@ -534,9 +535,9 @@ theorem litHead_le {c₁ c₂ : GlueCmp} [GlueCmp.Le c₁ c₂] {f₁ f₂ : Nat
         split
         · exact hev _ hb
         · rfl
-  · have hw := whnfTm_le (c₁ := c₁) (c₂ := c₂) hle true S Φ Γ t
+  · have hw := headTm_le (c₁ := c₁) (c₂ := c₂) hle true S Φ Γ t
     revert hw
-    cases whnfTm (cmp := c₁) f₁ true S Φ Γ t with
+    cases headTm (cmp := c₁) f₁ true S Φ Γ t with
     | outOfFuel _ => intro _; trivial
     | error e => intro h; simp only [OutcomeLe] at h; rw [h]; rfl
     | ok t1 =>

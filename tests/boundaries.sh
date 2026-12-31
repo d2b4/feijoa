@@ -19,8 +19,10 @@
 #          grow with --fuel (32 vs 8192), and still rejects a corrupted higher-path proof
 #   #125   `check --stats --json` allocation counts repeat exactly, leave verdicts unchanged, and grow
 #          by bounded, non-rising ratios over N, 2N and 4N on the workloads of #97, #98, #152, #249,
-#          #258, #301, #493, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
+#          #258, #301, #493, #623, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
 #          `extract --stats` counts do the same for #18's arity, a Q sum and #503
+#   #623   the evaluator frees the arguments that it no longer needs: the memory of a loop and of programs
+#          that take lists apart has a ceiling
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -528,7 +530,7 @@ XDG_RUNTIME_DIR="$scratch/rt" python3 tools/feijoa-lsp-ctl.py --json status > /d
 echo "  -> [D10] --fuel bounds depth, --timeout-ms bounds time"
 python3 - "$scratch/Blow.fj" <<'PY'
 import sys
-n = 30
+n = 100
 num = "succ (" * n + "zero" + ")" * n
 open(sys.argv[1], "w").write(f"""module Blow
 
@@ -538,13 +540,13 @@ def andb (a b : Bool) : Bool :=
   | false => false
   end
 
-def blow (n : Nat) : Bool :=
-  match n with
-  | zero => true
-  | succ k => andb (blow k) (blow k)
+def blow (n : Nat) : Bool -> Bool :=
+  match n return (k. Bool -> Bool) with
+  | zero => fun b => true
+  | succ k => fun b => andb (blow k true) (blow k b)
   end
 
-theorem t : blow ({num}) = true := <i> true
+theorem t : blow ({num}) true = true := <i> true
 """)
 PY
 start=$(date +%s)
@@ -2770,7 +2772,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, D17, D18, #409 (with a ceiling a slot), extract --stats ladders for arity, Q and #503"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, #623, D17, D18, #409 (with a ceiling a slot), extract --stats ladders for arity, Q and #503"
 # Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
@@ -2895,14 +2897,16 @@ def andb (a b : Bool) : Bool :=
   | true => b
   | false => false
   end
-def blow (n : Nat) : Bool :=
-  match n with
-  | zero => true
-  | succ k => andb (blow k) (blow k)
+def blow (n : Nat) : Bool -> Bool :=
+  match n return (k. Bool -> Bool) with
+  | zero => fun b => true
+  | succ k => fun b => andb (blow k true) (blow k b)
   end
-theorem t : blow ({num}) = true := <i> true
+theorem t : blow ({num}) true = true := <i> true
 """
-def wBlow(n):  # negative control: D10's blow n does 2^n work at any fuel
+# D10's blow n does 2^n work at any fuel. Its two recursive calls have different arguments, so the
+# evaluator cannot share them (#623).
+def wBlow(n):
     return (BLOW.replace("{n}", str(n)).replace("{num}", "succ (" * n + "zero" + ")" * n), [], 0)
 
 def w301h(n):  # n nested hcom systems on the disjunctive face i = 0 \/ i = 1 (#301: 2^n DNF branches)
@@ -2996,9 +3000,51 @@ for name, wl in (("#493p", w493("decodePos", "inl")), ("#493n", w493("decodeNeg"
     why = ladder_failure(name, [(n, allocations(name, wl, n) - base) for n in (2, 4, 8)], 2)
     assert why is None, why
 
+# #623: a recursive result, or an argument, that is used twice is computed once. While the evaluator
+# computed it again at each use, every program here took 2^n steps and stopped only at the time limit.
+XOR = """def nxor (a b : Bool) : Bool :=
+  match a with
+  | true => (match b with | true => false | false => true end)
+  | false => b
+  end
+"""
+def w623(source, claim):
+    return lambda n: (f"module R623_{n}\n{XOR}{source}\ntheorem t : Path Bool ({claim.format(n=n)}) := <i> false\n", [], 0)
+for name, wl in (
+    ("#623 result", w623("def f (n : Nat) : Bool := match n with | zero => true | succ k => nxor (f k) (f k) end",
+                         "f {n}) (false")),
+    ("#623 argument", w623("def twice (a : Bool) : Bool := nxor a a\n"
+                           "def f (n : Nat) : Bool := match n with | zero => true | succ k => twice (f k) end",
+                           "f {n}) (false")),
+    # Three steps lead from (true, false) back to it, and each n is a multiple of 3.
+    ("#623 pair", w623("def f (n : Nat) : Sigma (_ : Bool) * Bool := match n with | zero => (true, false)"
+                       " | succ k => (snd (f k), nxor (fst (f k)) (snd (f k))) end", "snd (f {n})) (false")),
+    ("#623 accumulator", w623("def f (n : Nat) : Bool -> Bool := match n return (k. Bool -> Bool) with"
+                              " | zero => fun a => a | succ k => fun a => f k (nxor a a) end", "f {n} true) (false")),
+    # The same for a definition: each one here uses the one before twice (#636).
+    ("#636 definitions", lambda n: w623("def b0 : Bool := true\n" + "".join(
+        f"def b{i} : Bool := nxor b{i - 1} b{i - 1}\n" for i in range(1, n + 1)), "b{n}) (false")(n)),
+):
+    why = ladder(name, wl, 48, 1)
+    assert why is None, why
+
+# #623's own program: the search for a value that n + 1 points in Fin n take twice. Its cost grew by
+# about 1.6 for each point; now it grows like a power of n, from 135,000 allocations above those of the
+# imports at n = 8 to 10.6 million at n = 32.
+def w623s(n):
+    return ("module R623s\nimport Foundations.Naturals\nimport Hierarchy.Fin\nimport Hierarchy.FinSegments\n"
+            "import Hierarchy.FinNat\nimport Combinatorics.FiniteType\nimport Combinatorics.FiniteDecidable\n"
+            "import Combinatorics.FiniteInjSurj\ndef repeated_in (n : Nat) : Nat :=\n"
+            "  fst (@finite_enumeration_repeats.{0} (Fin (succ n)) finite_fin (fun k => @fin_nat n k))\n"
+            + (f"theorem t : Path Nat (repeated_in {n - 1}) 0 := <i> 0\n" if n else ""), ["--root", "lib"], 0)
+with ThreadPoolExecutor(4) as pool:
+    found = list(pool.map(lambda n: allocations("#623 search", w623s, n), (0, 8, 16, 32)))
+why = ladder_failure("#623 search", [(n, a - found[0]) for n, a in zip((8, 16, 32), found[1:])], 4)
+assert why is None, why
+
 # 4. Negative controls. D10's blow n does 2^n work, and the counter must see it. A planted quadratic,
-# declared linear (p = 1), passes the N-vs-2N check this block ran before #365 at N = 32 but fails the
-# ladder on its 2N-to-4N ratio. blow declared with a loose bound (p = 5) stays under the ratio bound
+# declared linear (p = 1), passes the N-vs-2N check this block ran before #365 at N = 16 but fails the
+# ladder on its 2N-to-4N ratio. blow declared with a loose bound (p = 6) stays under the ratio bound
 # from 3 to 12, and fails only for its rising exponent.
 b1, b2 = allocations("Blow", wBlow, 8), allocations("Blow", wBlow, 16)
 assert b2 > 50 * b1, f"blow control: the counter missed 2^n work ({b1} -> {b2})"
@@ -3012,11 +3058,11 @@ def wQuad(n):  # planted: quad n calls lin k for every k <= n, so n^2/2 steps
             "  | succ k => andb (lin (succ k)) (quad k)\n  end\n"
             f"theorem t : quad ({lit}) = true := <i> true\n", [], 0)
 
-q = [(n, allocations("Quad", wQuad, n)) for n in (32, 64, 128)]
-assert q[1][1] <= 2.5 * q[0][1], f"planted quadratic: the old N-vs-2N check should pass at N = 32: {q}"
+q = [(n, allocations("Quad", wQuad, n)) for n in (16, 32, 64)]
+assert q[1][1] <= 2.5 * q[0][1], f"planted quadratic: the old N-vs-2N check should pass at N = 16: {q}"
 why = ladder_failure("Quad", q, 1)
 assert why is not None and why.startswith("Quad: ratio ") and "from 2N to 4N exceeds the bound 2.5" in why, (why, q)
-why = ladder("Blow", wBlow, 3, 5)
+why = ladder("Blow", wBlow, 3, 6)
 assert why is not None and why.startswith("Blow: rising exponent"), why
 
 # 5. Extraction ladders (`extract --stats`, issue #365). The arity workload is #18's: a type family
@@ -3141,8 +3187,9 @@ def anyFin (n : Nat) : (Fin n -> Bool) -> Bool :=
 """
 
 # Once a term has failed, the extractor looks up every term before it tries it. The lookup read the types of
-# all variables that the term needs, so a search over all pairs of `Fin 100` cost 30.4M allocations. It costs
-# 21.9M now, and cost 21.5M before failed terms were remembered.
+# all variables that the term needs, so a search over all pairs of `Fin 100` cost 30.4M allocations, and 21.8M
+# after the repair. The evaluator that computes each argument once (#623) makes more steps for a search that
+# uses nothing twice: 35.9M now, and 44.4M with the lookup that read all the types.
 SEARCH = ANY + """def around (n : Nat) : (Fin n -> Fin n -> Bool) -> Nat :=
   match n return (k. (Fin k -> Fin k -> Bool) -> Nat) with
   | zero => fun r => 0
@@ -3152,11 +3199,11 @@ SEARCH = ANY + """def around (n : Nat) : (Fin n -> Fin n -> Bool) -> Nat :=
 def e : Nat := around 100 (fun x y => true)
 """
 report, _ = extract("XSearch", SEARCH)
-assert report["stats"]["allocations"] <= 25_000_000, ("search", report["stats"])
+assert report["stats"]["allocations"] <= 40_000_000, ("search", report["stats"])
 
 # The lookup also visited a part that a term shares once for each way to reach it. That allocates nothing, so
 # this compares the processor time with the time to check the file. Here the first 21 values of a sequence in
-# `Fin 20` are searched for one that repeats. That took 26 times as long as the check, and takes 3 times now.
+# `Fin 20` are searched for one that repeats. That took 26 times as long as the check, and takes as long now.
 REPEATS = """import Hierarchy.Fin
 import Hierarchy.FinSegments
 import Combinatorics.FiniteType
@@ -3681,6 +3728,52 @@ for name, right, wrong in [("eightLoops", "int_of_nat 8", "int_of_nat 7"),
     r = check(bad)
     assert r.returncode == 1 and '"code":"PATH_BOUNDARY_MISMATCH"' in r.stderr and name in r.stderr, \
         (name, r.returncode, r.stderr[-500:])
+PY
+
+echo "  -> [#623] The evaluator frees what it no longer needs: a loop and three programs on lists of 1,000 stay under 120 MB"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "a check that shares its arguments keeps too many of them"
+# The evaluator stores each argument, to compute it once, and collects those that no waiting step needs.
+# These took 17 to 71 MB when the test was written. While every argument was kept they took 209 to 399 MB,
+# and with collections only between the parts of a term the lists took 178 to 276 MB (ADR-36).
+import pathlib, resource, subprocess, sys
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2])
+N, LIMIT = 1000, 120
+LOOP = """def neg (b : Bool) : Bool := match b with | true => false | false => true end
+def even (n : Nat) : Bool := match n with | zero => true | succ k => neg (even k) end
+def same (a b : Bool) : Bool := match a with | true => b | false => neg b end
+def all (n : Nat) : Bool :=
+  match n with | zero => true | succ k => (match same (even k) (even k) with | true => all k | false => false end) end
+"""
+LISTS = """def app (xs ys : List Nat) : List Nat := match xs with | nil => ys | cons h t => cons h (app t ys) end
+def rev (xs : List Nat) : List Nat := match xs with | nil => nil | cons h t => app (rev t) (cons h nil) end
+def upto (n : Nat) : List Nat := match n with | zero => nil | succ k => cons k (upto k) end
+def nth (xs : List Nat) (i : Nat) : Nat :=
+  match xs with | nil => 0 | cons h t => (match i with | zero => h | succ j => nth t j end) end
+def pred (n : Nat) : Nat := match n with | zero => 0 | succ k => k end
+def sub (n m : Nat) : Nat := match m with | zero => n | succ k => pred (sub n k) end
+def below (n m : Nat) : Bool := match sub n m with | zero => true | succ k => false end
+def ins (x : Nat) (xs : List Nat) : List Nat :=
+  match xs with
+  | nil => cons x nil
+  | cons h t => (match below x h with | true => cons x (cons h t) | false => cons h (ins x t) end)
+  end
+def sort (xs : List Nat) : List Nat := match xs with | nil => nil | cons h t => ins h (sort t) end
+def full (xs : List Nat) : List Nat := match nth xs 1000000 with | zero => xs | succ k => nil end
+"""
+# The peak is over all programs that have run, so the first that fails is the one named.
+for name, source, claim in (
+    ("loop", LOOP, f"Path Bool (all {N}) true := <i> true"),
+    ("reverse", LISTS, f"Path Nat (nth (rev (rev (upto {N}))) {N - 1}) 0 := <i> 0"),
+    # The checker reads the reversed list to its end, and then again for one element.
+    ("read twice", LISTS, f"Path Nat (nth (full (rev (rev (upto {N})))) 5) {N - 6} := <i> {N - 6}"),
+    ("sort", LISTS, f"Path Nat (nth (sort (rev (upto {N}))) {N - 1}) {N - 1} := <i> {N - 1}"),
+):
+    path = scratch / "Mem623.fj"
+    path.write_text(f"module Mem623\n{source}theorem t : {claim}\n")
+    r = subprocess.run([feijoa, "check", "--fuel", "100000", str(path)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, (name, r.returncode, r.stderr[-500:])
+    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024
+    assert peak <= LIMIT, f"{name}: {peak} MB for n = {N}, over the limit of {LIMIT} MB"
 PY
 
 echo "  -> Boundary and parity tests PASSED."

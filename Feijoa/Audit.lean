@@ -3,6 +3,7 @@ import Feijoa.Cost.Size
 import Feijoa.Cost.CountedRun
 import Feijoa.Cost.FailedTerms
 import Feijoa.Cost.Steps
+import Feijoa.Cost.Evaluator
 import Feijoa.Cost.ElabLet
 import Feijoa.Syntax.FastSubst.Shape
 import Lean.Meta.Basic
@@ -1005,6 +1006,25 @@ example : ∀ {d n k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = 
     Tm.dsubstFastAt.steps s dd hd t ≤ 13 * t.size + 9 * t.cofSize :=
   @Feijoa.Syntax.Tm.dsubstFastAt_steps_le
 
+example : ∀ {d n : Nat} (A : Ty d n) (l k : Nat), Ty.used.steps l k A ≤ A.size :=
+  @Feijoa.Syntax.Ty.used_steps_le
+
+example : ∀ {d n : Nat} (l k : Nat) (t : Tm d n), Tm.used.steps l k t ≤ t.size :=
+  @Feijoa.Syntax.Tm.used_steps_le
+
+open Feijoa.Kernel.Shared in
+example : ∀ {d n k : Nat} (ρ : Env d n k) (x : Nat) (h : x < k), Env.get.steps ρ x h ≤ x + 1 :=
+  @Feijoa.Kernel.Shared.Env.get_steps_le
+
+open Feijoa.Kernel.Shared in
+example : ∀ {α : Type} (t : Tree α) (key path : Nat), Tree.find.steps key path t ≤ t.height + 1 :=
+  @Feijoa.Kernel.Shared.Tree.find_steps_le
+
+open Feijoa.Kernel.Shared in
+example : ∀ {α : Type} (key : Nat) (v : α) (t : Tree α) (path : Nat),
+    Tree.insert.steps key v path t ≤ t.height + 1 :=
+  @Feijoa.Kernel.Shared.Tree.insert_steps_le
+
 -- The same for what the extractor runs to look up a term that it could not translate (#661).
 example : ∀ (F : Feijoa.Extract.Fold) {d n : Nat} (A : Ty d n) (k : Nat),
     Ty.fold.steps F k A + 1 ≤ 5 * A.size :=
@@ -1381,6 +1401,11 @@ example :
 #print axioms Feijoa.Syntax.Tm.dsubstFastAt_steps_le
 #print axioms Feijoa.Syntax.Cof.dshiftAt_steps_le
 #print axioms Feijoa.Syntax.Cof.dsubstFastAt_steps_le
+#print axioms Feijoa.Syntax.Ty.used_steps_le
+#print axioms Feijoa.Syntax.Tm.used_steps_le
+#print axioms Feijoa.Kernel.Shared.Env.get_steps_le
+#print axioms Feijoa.Kernel.Shared.Tree.find_steps_le
+#print axioms Feijoa.Kernel.Shared.Tree.insert_steps_le
 #print axioms Feijoa.Syntax.Ty.fold_steps_le
 #print axioms Feijoa.Syntax.Tm.fold_steps_le
 #print axioms Feijoa.Syntax.Ty.renumber_steps_le
@@ -1953,38 +1978,49 @@ example :
 -- Computing with closed forms loses no answer that unrolling every operation gives, with the same
 -- fuel or more: for the literal evaluator, and for the comparison of terms and of types.
 example :
-    ∀ (g : Feijoa.Kernel.GlueWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+    ∀ (g : Feijoa.Kernel.GlueWay) (w : Feijoa.Kernel.HeadWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
       ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
         (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (t : Feijoa.Syntax.Tm d n),
         Feijoa.Kernel.OutcomeLe
-          (Feijoa.Kernel.evalNatLit (cmp := ⟨g, .unrolled⟩) f₁ S Φ Γ t)
-          (Feijoa.Kernel.evalNatLit (cmp := ⟨g, .closed⟩) f₂ S Φ Γ t) :=
+          (Feijoa.Kernel.evalNatLit (cmp := ⟨g, .unrolled, w⟩) f₁ S Φ Γ t)
+          (Feijoa.Kernel.evalNatLit (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ t) :=
   @Feijoa.Kernel.evalNatLit_closed
 
 example :
-    ∀ (g : Feijoa.Kernel.GlueWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+    ∀ (g : Feijoa.Kernel.GlueWay) (w : Feijoa.Kernel.HeadWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
       ∀ (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n)
         (t u : Feijoa.Syntax.Tm d n) (A : Feijoa.Syntax.Ty d n),
         Feijoa.Kernel.OutcomeLe
-          (Feijoa.Kernel.convTm (cmp := ⟨g, .unrolled⟩) f₁ S Φ Γ t u A)
-          (Feijoa.Kernel.convTm (cmp := ⟨g, .closed⟩) f₂ S Φ Γ t u A) :=
+          (Feijoa.Kernel.convTm (cmp := ⟨g, .unrolled, w⟩) f₁ S Φ Γ t u A)
+          (Feijoa.Kernel.convTm (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ t u A) :=
   @Feijoa.Kernel.convTm_closed
 
 example :
-    ∀ (g : Feijoa.Kernel.GlueWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+    ∀ (g : Feijoa.Kernel.GlueWay) (w : Feijoa.Kernel.HeadWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
       ∀ (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n)
         (A B : Feijoa.Syntax.Ty d n),
         Feijoa.Kernel.OutcomeLe
-          (Feijoa.Kernel.convTy (cmp := ⟨g, .unrolled⟩) f₁ S Φ Γ A B)
-          (Feijoa.Kernel.convTy (cmp := ⟨g, .closed⟩) f₂ S Φ Γ A B) :=
+          (Feijoa.Kernel.convTy (cmp := ⟨g, .unrolled, w⟩) f₁ S Φ Γ A B)
+          (Feijoa.Kernel.convTy (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ A B) :=
   @Feijoa.Kernel.convTy_closed
 
--- What the check of a declaration accepts with either way of comparing annotations and either way of
--- computing numbers, the check that runs accepts with the same fuel.
+-- What the check of a declaration accepts with either way of comparing annotations, either way of
+-- computing numbers and either evaluator, the check that runs accepts with the same fuel.
 example :
     ∀ [Feijoa.Kernel.GlueCmp] {fuel : Nat} {S : Feijoa.Syntax.Sig} {d : Feijoa.Syntax.Decl},
       Feijoa.Kernel.checkDeclWith fuel S d = .ok () → Feijoa.Kernel.checkDecl fuel S d = .ok () :=
   @Feijoa.Kernel.checkDecl_of_with
+
+-- Computing each argument once changes no answer (ADR-36): the check of a declaration gives the same one,
+-- errors included, with the evaluator that shares and with the one that does not, given enough fuel.
+example : Feijoa.Kernel.checkDeclHead .shared = Feijoa.Kernel.checkDecl :=
+  Feijoa.Kernel.checkDeclHead_shared
+
+example :
+    ∀ (w₁ w₂ : Feijoa.Kernel.HeadWay) (fuel : Nat) (S : Feijoa.Syntax.Sig) (d : Feijoa.Syntax.Decl),
+      Feijoa.Kernel.OutcomeEv (Feijoa.Kernel.checkDeclHead w₁ fuel S d)
+        fun F => Feijoa.Kernel.checkDeclHead w₂ F S d :=
+  @Feijoa.Kernel.checkDeclHead_ev
 
 example :
     ∀ {S : Feijoa.Syntax.Sig} {d : Feijoa.Syntax.Decl},
@@ -2054,6 +2090,8 @@ example :
 #print axioms Feijoa.Kernel.evalNatLit_closed
 #print axioms Feijoa.Kernel.convTm_closed
 #print axioms Feijoa.Kernel.convTy_closed
+#print axioms Feijoa.Kernel.checkDeclHead_shared
+#print axioms Feijoa.Kernel.checkDeclHead_ev
 #print axioms Feijoa.Kernel.checkDecl_of_with
 #print axioms Feijoa.Kernel.checkDecl_complete
 #print axioms Feijoa.Kernel.checkSig_complete
@@ -2068,7 +2106,9 @@ example :
 
 `Feijoa.Kernel.Shared.whnfTy` and `whnfTm` against `Feijoa.Kernel.whnfTy` and `whnfTm`: every answer is an
 answer of those with enough fuel, every answer of those is found with the same fuel, and more fuel
-changes no answer. The checker and the extractor do not use it yet. -/
+changes no answer. The checker and the extractor run it, through `headTy` and `headTm`
+(`Feijoa/Kernel/Eval/Head.lean`). So `whnfTy_sound` and `whnfTm_sound` are about its specification, and
+`checkDeclHead_shared` and `checkDeclHead_ev` above say what running it changes for the checker. -/
 
 example :
     ∀ [Feijoa.Kernel.GlueCmp] {d n : Nat} {S : Feijoa.Syntax.Sig}
