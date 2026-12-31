@@ -27,6 +27,7 @@ The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, c
 | [Bounded checking](#bounded-checking) | Proved to terminate, time limit gated | Mostly | No limit on work that is the same on every machine |
 | [Checker efficiency](#checker-efficiency) | Gated on past incidents | Partly | Elaboration, `ring`, wide structures and whole-library time |
 | [Speed of extracted programs](#speed-of-extracted-programs) | Measured, gated for programs on large numbers | Partly | A yardstick for our own work. What to promise users is open ([proposal 3](#proposals)), and there are gates only where a defect was found |
+| [Speed of extraction](#speed-of-extraction) | Search proved, time gated on past incidents | Partly | The passes over the translated program have no bound, and a program can come out larger than it has to be |
 | [Fast answers for agents](#fast-answers-for-agents) | Reuse gated, time measured | Partly | No gate on time, and large library files take far longer than the quoted figure |
 | [Useful errors](#useful-errors) | Gated on chosen cases | Mostly | Some codes are untested, and some kernel errors do not locate the term |
 | [Stable interfaces](#stable-interfaces) | Gated | Yes | |
