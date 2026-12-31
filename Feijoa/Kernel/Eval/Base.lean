@@ -803,11 +803,11 @@ variable [cmp : GlueCmp]
           | .sigma Dom Cod => wTm unfoldConst Φ Γ (comSigmaReductFast Dom Cod r r' φ u b)
           | .pathP Body a0 a1 => wTm unfoldConst Φ Γ (comPathPReductFast Body a0 a1 r r' φ u b)
           | .sum A0 B0 =>
-              let fallback : Unit → CheckOutcome (Tm d _) := fun _ =>
+              let fallback : Tm (d + 1) _ → Tm d _ → CheckOutcome (Tm d _) := fun v c =>
                 match tyDown0 (.sum A0 B0) with
                 | some (.sum A1 B1) =>
-                    wTm unfoldConst Φ Γ (.fhcom (.sum A1 B1) r r' φ u b)
-                | _ => .ok (.com (.sum A0 B0) r r' φ u b)
+                    wTm unfoldConst Φ Γ (.fhcom (.sum A1 B1) r r' φ v c)
+                | _ => .ok (.com (.sum A0 B0) r r' φ v c)
               (wTm true Φ Γ b).bind fun b' =>
                 match b' with
                 | .inl b0 =>
@@ -817,7 +817,7 @@ variable [cmp : GlueCmp]
                       (whnfSideWith (fun Φ' t => wTm true Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                         match u' with
                         | .inl u0 => wTm unfoldConst Φ Γ (.inl (.com A0 r r' φ u0 b0))
-                        | _ => fallback ()
+                        | _ => fallback u' b'
                 | .inr b0 =>
                     if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                       wTm unfoldConst Φ Γ (.inr (.com B0 r r' φ .abort b0))
@@ -825,14 +825,14 @@ variable [cmp : GlueCmp]
                       (whnfSideWith (fun Φ' t => wTm true Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                         match u' with
                         | .inr u0 => wTm unfoldConst Φ Γ (.inr (.com B0 r r' φ u0 b0))
-                        | _ => fallback ()
-                | _ => fallback ()
+                        | _ => fallback u' b'
+                | _ => fallback u b'
           | .list A0 =>
-              let fallback : Unit → CheckOutcome (Tm d _) := fun _ =>
+              let fallback : Tm (d + 1) _ → Tm d _ → CheckOutcome (Tm d _) := fun v c =>
                 match tyDown0 (.list A0) with
                 | some (.list A1) =>
-                    wTm unfoldConst Φ Γ (.fhcom (.list A1) r r' φ u b)
-                | _ => .ok (.com (.list A0) r r' φ u b)
+                    wTm unfoldConst Φ Γ (.fhcom (.list A1) r r' φ v c)
+                | _ => .ok (.com (.list A0) r r' φ v c)
               (wTm true Φ Γ b).bind fun b' =>
                 match b' with
                 | .nil =>
@@ -842,7 +842,7 @@ variable [cmp : GlueCmp]
                       (whnfSideWith (fun Φ' t => wTm true Φ' Γ.dshiftFast t) .list Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                         match u' with
                         | .nil => .ok .nil
-                        | _ => fallback ()
+                        | _ => fallback u' b'
                 | .cons bh bt =>
                     if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                       wTm unfoldConst Φ Γ (.cons (.com A0 r r' φ .abort bh) (.com (.list A0) r r' φ .abort bt))
@@ -851,8 +851,8 @@ variable [cmp : GlueCmp]
                         match u' with
                         | .cons uh ut =>
                             wTm unfoldConst Φ Γ (.cons (.com A0 r r' φ uh bh) (.com (.list A0) r r' φ ut bt))
-                        | _ => fallback ()
-                | _ => fallback ()
+                        | _ => fallback u' b'
+                | _ => fallback u b'
           | .u _ => wTm unfoldConst Φ Γ (comUReductFast r r' φ u b)
           | .glue α T0 f0 B0 =>
               wTm unfoldConst Φ Γ (comGlueReductFast α T0 f0 B0 r r' φ (liveTube Φ φ u) b)
@@ -874,7 +874,7 @@ variable [cmp : GlueCmp]
                     (whnfSideWith (fun Φ' t => wTm true Φ' Γ.dshiftFast t) .bool Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                       match u' with
                       | .true => .ok .true
-                      | _ => .ok (.fhcom .bool r r' φ u b)
+                      | _ => .ok (.fhcom .bool r r' φ u' b')
               | .false =>
                   if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                     .ok .false
@@ -882,8 +882,8 @@ variable [cmp : GlueCmp]
                     (whnfSideWith (fun Φ' t => wTm true Φ' Γ.dshiftFast t) .bool Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                       match u' with
                       | .false => .ok .false
-                      | _ => .ok (.fhcom .bool r r' φ u b)
-              | _ => .ok (.fhcom .bool r r' φ u b)
+                      | _ => .ok (.fhcom .bool r r' φ u' b')
+              | _ => .ok (.fhcom .bool r r' φ u b')
         | .nat =>
             (wTm true Φ Γ b).bind fun b' =>
               -- With no face holding, composition at `Nat` is its cap: a literal cap is returned
@@ -898,7 +898,7 @@ variable [cmp : GlueCmp]
                     (whnfSideWith (fun Φ' t => wTm true Φ' Γ.dshiftFast t) .nat Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                       match natCanon u' with
                       | .zero => .ok .zero
-                      | _ => .ok (.fhcom .nat r r' φ u b)
+                      | _ => .ok (.fhcom .nat r r' φ u' b')
               | .succ b0 =>
                   if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                     wTm unfoldConst Φ Γ (.succ (.fhcom .nat r r' φ .abort b0))
@@ -906,8 +906,8 @@ variable [cmp : GlueCmp]
                     (whnfSideWith (fun Φ' t => wTm true Φ' Γ.dshiftFast t) .nat Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                       match natCanon u' with
                       | .succ u0 => wTm unfoldConst Φ Γ (.succ (.fhcom .nat r r' φ u0 b0))
-                      | _ => .ok (.fhcom .nat r r' φ u b)
-              | _ => .ok (.fhcom .nat r r' φ u b)
+                      | _ => .ok (.fhcom .nat r r' φ u' b')
+              | _ => .ok (.fhcom .nat r r' φ u b')
         | .sum A0 B0 =>
             (wTm true Φ Γ b).bind fun b' =>
               match b' with
@@ -918,7 +918,7 @@ variable [cmp : GlueCmp]
                     (whnfSideWith (fun Φ' t => wTm true Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                       match u' with
                       | .inl u0 => wTm unfoldConst Φ Γ (.inl (.com A0.dshiftFast r r' φ u0 b0))
-                      | _ => .ok (.fhcom (.sum A0 B0) r r' φ u b)
+                      | _ => .ok (.fhcom (.sum A0 B0) r r' φ u' b')
               | .inr b0 =>
                   if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                     wTm unfoldConst Φ Γ (.inr (.com B0.dshiftFast r r' φ .abort b0))
@@ -926,8 +926,8 @@ variable [cmp : GlueCmp]
                     (whnfSideWith (fun Φ' t => wTm true Φ' Γ.dshiftFast t) .sum Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                       match u' with
                       | .inr u0 => wTm unfoldConst Φ Γ (.inr (.com B0.dshiftFast r r' φ u0 b0))
-                      | _ => .ok (.fhcom (.sum A0 B0) r r' φ u b)
-              | _ => .ok (.fhcom (.sum A0 B0) r r' φ u b)
+                      | _ => .ok (.fhcom (.sum A0 B0) r r' φ u' b')
+              | _ => .ok (.fhcom (.sum A0 B0) r r' φ u b')
         | .list A0 =>
             (wTm true Φ Γ b).bind fun b' =>
               match b' with
@@ -938,7 +938,7 @@ variable [cmp : GlueCmp]
                     (whnfSideWith (fun Φ' t => wTm true Φ' Γ.dshiftFast t) .list Φ.dshiftFast u φ.dshiftFast).bind fun u' =>
                       match u' with
                       | .nil => .ok .nil
-                      | _ => .ok (.fhcom (.list A0) r r' φ u b)
+                      | _ => .ok (.fhcom (.list A0) r r' φ u' b')
               | .cons bh bt =>
                   if entailsDec (d + 1) (φ.dshiftFast :: Φ.dshiftFast) .cbot then
                     wTm unfoldConst Φ Γ (.cons (.com A0.dshiftFast r r' φ .abort bh) (.fhcom (.list A0) r r' φ .abort bt))
@@ -947,8 +947,8 @@ variable [cmp : GlueCmp]
                       match u' with
                       | .cons uh ut =>
                           wTm unfoldConst Φ Γ (.cons (.com A0.dshiftFast r r' φ uh bh) (.fhcom (.list A0) r r' φ ut bt))
-                      | _ => .ok (.fhcom (.list A0) r r' φ u b)
-              | _ => .ok (.fhcom (.list A0) r r' φ u b)
+                      | _ => .ok (.fhcom (.list A0) r r' φ u' b')
+              | _ => .ok (.fhcom (.list A0) r r' φ u b')
         | _ => .ok (.fhcom A r r' φ u b)
   | .cGlue φ u e b =>
       if entailsDec d Φ φ then

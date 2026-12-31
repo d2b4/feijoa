@@ -395,41 +395,43 @@ theorem stepTm_ev {f₁ : Nat} {f₂ : Nat → Nat} (hle : ∃ F, ∀ F', F ≤ 
         | .pushout _ _ _ _ _
         | .pi _ _ | .sigma _ _ | .pathP _ _ _ | .u _ | .glue _ _ _ _ => exact ihTm u Φ Γ _
         | .sum A0 B0 =>
-            have hfb : OutcomeEv
+            have hfb : ∀ v c, OutcomeEv
                 (match tyDown0 (.sum A0 B0) with
-                 | some (.sum A1 B1) => wTm₁ u Φ Γ (.fhcom (.sum A1 B1) r r' φ t1 b)
-                 | _ => .ok (.com (.sum A0 B0) r r' φ t1 b))
+                 | some (.sum A1 B1) => wTm₁ u Φ Γ (.fhcom (.sum A1 B1) r r' φ v c)
+                 | _ => .ok (.com (.sum A0 B0) r r' φ v c))
                 (fun F => match tyDown0 (.sum A0 B0) with
-                 | some (.sum A1 B1) => wTm₂ F u Φ Γ (.fhcom (.sum A1 B1) r r' φ t1 b)
-                 | _ => .ok (.com (.sum A0 B0) r r' φ t1 b)) := by
+                 | some (.sum A1 B1) => wTm₂ F u Φ Γ (.fhcom (.sum A1 B1) r r' φ v c)
+                 | _ => .ok (.com (.sum A0 B0) r r' φ v c)) := by
+              intro v c
               split <;> first | exact ihTm u Φ Γ _ | exact .refl _
             refine (ihTm true Φ Γ b).bind fun b' => ?_
             split
             · refine .ite (ihTm u Φ Γ _) ?_
               refine (whnfSideWith_ev (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
-              split <;> first | exact ihTm u Φ Γ _ | exact hfb
+              split <;> first | exact ihTm u Φ Γ _ | exact hfb _ _
             · refine .ite (ihTm u Φ Γ _) ?_
               refine (whnfSideWith_ev (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
-              split <;> first | exact ihTm u Φ Γ _ | exact hfb
-            · exact hfb
+              split <;> first | exact ihTm u Φ Γ _ | exact hfb _ _
+            · exact hfb _ _
         | .list A0 =>
-            have hfb : OutcomeEv
+            have hfb : ∀ v c, OutcomeEv
                 (match tyDown0 (.list A0) with
-                 | some (.list A1) => wTm₁ u Φ Γ (.fhcom (.list A1) r r' φ t1 b)
-                 | _ => .ok (.com (.list A0) r r' φ t1 b))
+                 | some (.list A1) => wTm₁ u Φ Γ (.fhcom (.list A1) r r' φ v c)
+                 | _ => .ok (.com (.list A0) r r' φ v c))
                 (fun F => match tyDown0 (.list A0) with
-                 | some (.list A1) => wTm₂ F u Φ Γ (.fhcom (.list A1) r r' φ t1 b)
-                 | _ => .ok (.com (.list A0) r r' φ t1 b)) := by
+                 | some (.list A1) => wTm₂ F u Φ Γ (.fhcom (.list A1) r r' φ v c)
+                 | _ => .ok (.com (.list A0) r r' φ v c)) := by
+              intro v c
               split <;> first | exact ihTm u Φ Γ _ | exact .refl _
             refine (ihTm true Φ Γ b).bind fun b' => ?_
             split
             · refine .ite (.refl _) ?_
               refine (whnfSideWith_ev (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
-              split <;> first | exact .refl _ | exact hfb
+              split <;> first | exact .refl _ | exact hfb _ _
             · refine .ite (ihTm u Φ Γ _) ?_
               refine (whnfSideWith_ev (fun Φ t => ihTm true Φ Γ.dshiftFast t) _ _ t1 _).bind fun u' => ?_
-              split <;> first | exact ihTm u Φ Γ _ | exact hfb
-            · exact hfb
+              split <;> first | exact ihTm u Φ Γ _ | exact hfb _ _
+            · exact hfb _ _
     | .fhcom A r r' φ t1 b =>
         simp only [stepTm]
         refine .ite (ihTm u Φ Γ b) (.ite (ihTm u Φ Γ (t1.dsubst1Fast r')) ?_)
