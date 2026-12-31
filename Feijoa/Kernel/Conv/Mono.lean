@@ -228,6 +228,7 @@ private theorem inferCodeLvlExact_le (S : Sig) :
       refine (whnfTm_le hle true S Φ' Γ' t').bind fun t'' => ?_
       exact .ite (.refl _) (inferCodeLvlExact_le S f₁ hle' Φ' Γ' t'')
 
+mutual
 private theorem inferCodeLvl_le {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) :
     ∀ {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n),
       OutcomeLe (inferCodeLvl (cmp := w₁) f₁ S Φ Γ t) (inferCodeLvl (cmp := w₂) f₂ S Φ Γ t)
@@ -264,11 +265,15 @@ private theorem inferCodeLvl_le {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig
         | some _ => (inferCodeLvl_le hle S Φ Γ b).bind fun
             | none => .refl _
             | some _ => (inferCodeLvl_le hle S Φ Γ c).bind fun _ => .refl _
+  | _, _, Φ, Γ, .app f _ =>
+      (inferCodeLvlExact_le S f₁ hle Φ Γ _).bind fun
+        | some _ => .refl _
+        | none => inferBodyLvl_le hle S 0 Φ Γ f
   | _, _, Φ, Γ, .var _ | _, _, Φ, Γ, .const _ _ | _, _, Φ, Γ, .emptyRec _ _
   | _, _, Φ, Γ, .tt | _, _, Φ, Γ, .true | _, _, Φ, Γ, .false | _, _, Φ, Γ, .boolRec _ _ _ _
   | _, _, Φ, Γ, .zero | _, _, Φ, Γ, .natLit _ | _, _, Φ, Γ, .succ _ | _, _, Φ, Γ, .natRec _ _ _ _
   | _, _, Φ, Γ, .inl _ | _, _, Φ, Γ, .inr _ | _, _, Φ, Γ, .sumRec _ _ _ _
-  | _, _, Φ, Γ, .lam _ _ | _, _, Φ, Γ, .app _ _ | _, _, Φ, Γ, .pair _ _
+  | _, _, Φ, Γ, .lam _ _ | _, _, Φ, Γ, .pair _ _
   | _, _, Φ, Γ, .fst _ | _, _, Φ, Γ, .snd _ | _, _, Φ, Γ, .plam _ | _, _, Φ, Γ, .papp _ _
   | _, _, Φ, Γ, .abort | _, _, Φ, Γ, .split _ _ _ _ | _, _, Φ, Γ, .com _ _ _ _ _ _
   | _, _, Φ, Γ, .fhcom _ _ _ _ _ _ | _, _, Φ, Γ, .ann _ _ | _, _, Φ, Γ, .glueTm _ _ _ _ _ _
@@ -282,6 +287,35 @@ private theorem inferCodeLvl_le {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig
   | _, _, Φ, Γ, .inlP _ | _, _, Φ, Γ, .inrP _ | _, _, Φ, Γ, .glueP _ _ _ _
   | _, _, Φ, Γ, .pushoutRec _ _ _ _ _ =>
       inferCodeLvlExact_le S f₁ hle Φ Γ _
+termination_by _ _ _ _ t => sizeOf t
+
+private theorem inferBodyLvl_le {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig)
+    (k : Nat) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t : Tm d n) :
+      OutcomeLe (inferBodyLvl (cmp := w₁) f₁ S k Φ Γ t) (inferBodyLvl (cmp := w₂) f₂ S k Φ Γ t) := by
+  have _ := hw   -- used through `inferCodeLvl_le`, which the check for unused variables doesn't see
+  cases t with
+  | binOp op f u =>
+      cases op with
+      | app => simp only [inferBodyLvl]; exact inferBodyLvl_le hle S (k + 1) Φ Γ f
+      | _ => simp only [inferBodyLvl]; exact OutcomeLe.refl _
+  | lam A b =>
+      cases k with
+      | succ k => simp only [inferBodyLvl]; exact inferBodyLvl_le hle S k Φ (.snoc Γ A) b
+      | zero =>
+          cases b with
+          | cBinder op a b =>
+              cases op with
+              | pi => simp only [inferBodyLvl]; exact inferCodeLvl_le hle S Φ (.snoc Γ A) (.cPi a b)
+              | sigma => simp only [inferBodyLvl]; exact inferCodeLvl_le hle S Φ (.snoc Γ A) (.cSigma a b)
+          | cQuot a r => simp only [inferBodyLvl]; exact inferCodeLvl_le hle S Φ (.snoc Γ A) (.cQuot a r)
+          | binOp op f u =>
+              cases op with
+              | app => simp only [inferBodyLvl]; exact inferBodyLvl_le hle S 0 Φ (.snoc Γ A) f
+              | _ => simp only [inferBodyLvl]; exact OutcomeLe.refl _
+          | _ => simp only [inferBodyLvl]; exact OutcomeLe.refl _
+  | _ => simp only [inferBodyLvl]; exact OutcomeLe.refl _
+termination_by sizeOf t
+end
 
 private theorem convTmCanonCore_u_le {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig)
     {ctm₁ ctm₂ : ConvTmFn} {cneut₁ cneut₂ : ConvNeutFn}

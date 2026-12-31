@@ -990,6 +990,50 @@ private theorem inferCodeLvlExact_sound {S : Sig} (hSig : SigWf S) :
         · have ht' := (whnfTm_sound hSig (fuel + 1) true ht hW_ok).2
           exact inferCodeLvlExact_sound hSig fuel ht' hrec) ha h
 
+/-- `T'` is the type `T` of a function of `k` variables with the type of its values replaced by the
+    universe of level `l`. -/
+private def EndsInU (S : Sig) {d : Nat} (Φ : FaceCtx d) (l : Lvl) :
+    (k : Nat) → {n : Nat} → Ctx d n → Ty d n → Ty d n → Prop
+  | 0, _, _, _, T' => T' = .u l
+  | k + 1, _, Γ, T, T' =>
+      ∃ A B B', TyEq S Φ Γ T (.pi A B) ∧ T' = .pi A B' ∧ EndsInU S Φ l k (.snoc Γ A) B B'
+
+omit cmp in
+private theorem EndsInU.tsubst {S : Sig} (hSig : SigWf S) {d : Nat} {Φ : FaceCtx d} {l : Lvl} :
+    ∀ (k : Nat) {n m : Nat} {Γ : Ctx d n} {Δ : Ctx d m} {T T' : Ty d n} {γ : TSub d m n},
+      CtxWf S Φ Δ → SubValid S Φ Δ Γ γ → EndsInU S Φ l k Γ T T' →
+      EndsInU S Φ l k Δ (T.tsubst γ) (T'.tsubst γ)
+  | 0, _, _, _, _, _, _, _, _, _, h => by
+      simp only [EndsInU] at h ⊢
+      subst h; rfl
+  | k + 1, _, _, _, _, _, _, _, hΔ, hγ, ⟨A, B, B', hT, hT', hB⟩ => by
+      subst hT'
+      have hT := hT.tsubst hΔ hγ
+      have hA := (hT.tyWfs hSig).2.inv_pi.1
+      exact ⟨_, _, _, hT, rfl, hB.tsubst hSig k (.snoc hΔ hA) (hγ.lift hΔ A hA)⟩
+
+omit cmp in
+private theorem EndsInU.congr {S : Sig} {d n : Nat} {Φ : FaceCtx d} {l : Lvl} {Γ : Ctx d n}
+    {T₁ T T' : Ty d n} (hT : TyEq S Φ Γ T₁ T) :
+    ∀ (k : Nat), EndsInU S Φ l k Γ T T' → EndsInU S Φ l k Γ T₁ T'
+  | 0, h => h
+  | _ + 1, ⟨A, B, B', h, hT', hB⟩ => ⟨A, B, B', hT.trans h, hT', hB⟩
+
+omit cmp in
+/-- An applied function whose values are in the universe of level `l` is there too. -/
+private theorem EndsInU.app {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {l : Lvl}
+    {Γ : Ctx d n} {f u : Tm d n} {A T : Ty d n} {B : Ty d (n + 1)} {T' : Ty d n} (k : Nat)
+    (hu : HasType S Φ Γ u A) (hT : TyEq S Φ Γ (B.tsubst1 u) T)
+    (hf : HasType S Φ Γ f T') (h : EndsInU S Φ l (k + 1) Γ (.pi A B) T') :
+    ∃ T'', HasType S Φ Γ (.app f u) T'' ∧ EndsInU S Φ l k Γ T T'' := by
+  obtain ⟨A₁, B₁, B', hPi, hT', hB⟩ := h
+  subst hT'
+  obtain ⟨hA, hBB⟩ := hPi.pi_inj hSig
+  have hu₁ := hu.conv hA
+  exact ⟨_, hf.app hu₁, (hB.tsubst hSig k hu.ctxWf (.single hu.ctxWf hu₁)).congr
+    (hT.sym.trans (hBB.tsubst1 hu.ctxWf hu)) k⟩
+
+mutual
 private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
     ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {l k : Lvl},
       HasType S Φ Γ a (.u l) →
@@ -1133,6 +1177,18 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
                   obtain ⟨_, _, _, ha1, hb1, hc1, hf1, hg1, _⟩ := ha.inv_cPushout hSig
                   exact .cPushout (inferCodeLvl_sound hSig fuel ha1 ha_ok)
                     (inferCodeLvl_sound hSig fuel hb1 hb_ok) (inferCodeLvl_sound hSig fuel hc1 hc_ok) hf1 hg1
+  | _, _, _, _, .app f u, _, _, ha, h => by
+      simp only [inferCodeLvl] at h
+      obtain ⟨o, h_ok, h⟩ := CheckOutcome.bind_ok h
+      cases o with
+      | some k1 =>
+          cases h
+          exact .conv ha (inferCodeLvlExact_sound hSig fuel ha h_ok)
+      | none =>
+          obtain ⟨A, B, hf, hu, hT⟩ := ha.inv_app hSig
+          obtain ⟨T', hf', hE⟩ := inferBodyLvl_sound hSig fuel 0 hf h
+          obtain ⟨_, happ, rfl⟩ := hE.app hSig 0 hu hT hf'
+          exact happ
   | _, _, Φ, Γ, .var _, _, _, ha, h
   | _, _, Φ, Γ, .const _ _, _, _, ha, h
   | _, _, Φ, Γ, .emptyRec _ _, _, _, ha, h
@@ -1148,7 +1204,6 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
   | _, _, Φ, Γ, .inr _, _, _, ha, h
   | _, _, Φ, Γ, .sumRec _ _ _ _, _, _, ha, h
   | _, _, Φ, Γ, .lam _ _, _, _, ha, h
-  | _, _, Φ, Γ, .app _ _, _, _, ha, h
   | _, _, Φ, Γ, .pair _ _, _, _, ha, h
   | _, _, Φ, Γ, .fst _, _, _, ha, h
   | _, _, Φ, Γ, .snd _, _, _, ha, h
@@ -1183,6 +1238,59 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
   | _, _, Φ, Γ, .pushoutRec _ _ _ _ _, _, _, ha, h => by
       simp only [inferCodeLvl] at h
       exact .conv ha (inferCodeLvlExact_sound hSig fuel ha h)
+termination_by _ _ _ _ a => sizeOf a
+
+private theorem inferBodyLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
+    ∀ (k : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {T : Ty d n} {l : Lvl},
+      HasType S Φ Γ t T →
+      inferBodyLvl fuel S k Φ Γ t = .ok (some l) →
+      ∃ T', HasType S Φ Γ t T' ∧ EndsInU S Φ l (k + 1) Γ T T'
+  | k, _, _, _, Γ, t, _, _, ht, h => by
+      cases t with
+      | binOp op f u =>
+          cases op with
+          | app =>
+              simp only [inferBodyLvl] at h
+              obtain ⟨A, B, hf, hu, hT⟩ := ht.inv_app hSig
+              obtain ⟨T', hf', hE⟩ := inferBodyLvl_sound hSig fuel (k + 1) hf h
+              exact hE.app hSig (k + 1) hu hT hf'
+          | _ => simp [inferBodyLvl] at h
+      | lam A b =>
+          obtain ⟨B, hA, hb, hT⟩ := ht.inv_lam hSig
+          cases k with
+          | succ k =>
+              simp only [inferBodyLvl] at h
+              obtain ⟨B', hb', hE⟩ := inferBodyLvl_sound hSig fuel k hb h
+              exact ⟨_, .lam hA hb', A, B, B', hT.sym, rfl, hE⟩
+          | zero =>
+              cases b with
+              | cBinder op a b =>
+                  cases op with
+                  | pi =>
+                      simp only [inferBodyLvl] at h
+                      obtain ⟨_, _, _, _, hU⟩ := hb.inv_cPi hSig
+                      exact ⟨_, .lam hA (inferCodeLvl_sound hSig fuel (hb.conv hU.sym) h), A, B, _, hT.sym, rfl, rfl⟩
+                  | sigma =>
+                      simp only [inferBodyLvl] at h
+                      obtain ⟨_, _, _, _, hU⟩ := hb.inv_cSigma hSig
+                      exact ⟨_, .lam hA (inferCodeLvl_sound hSig fuel (hb.conv hU.sym) h), A, B, _, hT.sym, rfl, rfl⟩
+              | cQuot a r =>
+                  simp only [inferBodyLvl] at h
+                  obtain ⟨_, _, _, _, hU⟩ := hb.inv_cQuot hSig
+                  exact ⟨_, .lam hA (inferCodeLvl_sound hSig fuel (hb.conv hU.sym) h), A, B, _, hT.sym, rfl, rfl⟩
+              | binOp op f u =>
+                  cases op with
+                  | app =>
+                      simp only [inferBodyLvl] at h
+                      obtain ⟨A₁, B₁, hf, hu, hT₁⟩ := hb.inv_app hSig
+                      obtain ⟨T', hf', hE⟩ := inferBodyLvl_sound hSig fuel 0 hf h
+                      obtain ⟨_, happ, rfl⟩ := hE.app hSig 0 hu hT₁ hf'
+                      exact ⟨_, .lam hA happ, A, B, _, hT.sym, rfl, rfl⟩
+                  | _ => simp [inferBodyLvl] at h
+              | _ => simp [inferBodyLvl] at h
+      | _ => simp [inferBodyLvl] at h
+termination_by _ _ _ _ _ t => sizeOf t
+end
 
 private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {ctm : ConvTmFn} {cneut : ConvNeutFn}

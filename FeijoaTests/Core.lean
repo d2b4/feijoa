@@ -480,6 +480,30 @@ example :
     (.cPi (.app (.lam (.u 0) (.var 0)) (.cPi (.cBool 0) (.cNat 0)))
           (.app (.lam (.u 0) (.var 0)) (.cEmpty 0)))
     (.cPi (.cPi (.cBool 0) (.cNat 0)) (.cEmpty 0)) (.u 0) == .ok true
+
+/-! ## #588: a codomain that is an application whose value is a function type, a sigma type or a quotient
+
+To compare two function types, conversion needs the level of each part. It has to be found for
+`(fun (x : Nat) => Nat -> Bool) y` too, also under several arguments and in a function applied in the body. -/
+
+private def fun588 {n : Nat} : Tm 0 n := .cPi (.cNat 0) (.cBool 0)
+private def eq588 (t u : Tm 0 0) : Bool := convTm 16 .nil (d := 0) [] .nil t u (.u 0) == .ok true
+
+#guard eq588 (.cPi (.cNat 0) (.app (.lam .nat fun588) (.var 0))) (.cPi (.cNat 0) fun588)
+#guard eq588 (.cPi (.cNat 0) fun588) (.cPi (.cNat 0) (.app (.lam .nat fun588) (.var 0)))
+#guard eq588 (.cSigma (.cNat 0) (.app (.lam .nat fun588) (.var 0))) (.cSigma (.cNat 0) fun588)
+#guard eq588 (.cPi (.cNat 0) (.app (.lam .nat (.cSigma (.cNat 0) fun588)) (.var 0)))
+  (.cPi (.cNat 0) (.cSigma (.cNat 0) fun588))
+#guard eq588 (.cPi (.cNat 0) (.app (.lam .nat (.cQuot (.cNat 0) (.cUnit 0))) (.var 0)))
+  (.cPi (.cNat 0) (.cQuot (.cNat 0) (.cUnit 0)))
+-- Two arguments, and a function applied in the body of another.
+#guard eq588 (.cPi (.cNat 0) (.app (.app (.lam .nat (.lam .bool fun588)) (.var 0)) .true)) (.cPi (.cNat 0) fun588)
+#guard eq588 (.cPi (.cNat 0) (.app (.lam .nat (.app (.lam .nat fun588) (.var 0))) (.var 0))) (.cPi (.cNat 0) fun588)
+-- In the domain.
+#guard eq588 (.cPi (.app (.lam .nat fun588) .zero) (.cNat 0)) (.cPi fun588 (.cNat 0))
+-- The level comes from under the binder, and the rest is still compared.
+#guard !eq588 (.cPi (.cNat 0) (.app (.lam .nat fun588) (.var 0))) (.cPi (.cNat 0) (.cPi (.cNat 0) (.cNat 0)))
+#guard !eq588 (.cPi (.cNat 0) (.app (.lam .nat fun588) (.var 0))) (.cPi (.cNat 0) (.cSigma (.cNat 0) (.cBool 0)))
 -- D16 negative control: unequal reduced domains (`cNat 0` vs `cUnit 0`) must still be rejected.
 #guard convTm 16 .nil (d := 0) [] .nil
     (.cPi (.app (.lam (.u 0) (.var 0)) (.cNat 0)) (.cEmpty 0))
