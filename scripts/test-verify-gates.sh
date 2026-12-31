@@ -344,6 +344,9 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/CLI/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
         (troot / "Feijoa/LSP/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
         (troot / "Feijoa/Kernel/BadCostDag.lean", "import Feijoa.Cost.Size\n"),
+        # The front end may import two modules of the extractor (#629), and no other.
+        (troot / "Feijoa/Frontend/BadExtractDag.lean", "import Feijoa.Extract.Runtime\nimport Feijoa.Extract.Reduce\n"),
+        (troot / "Feijoa/Kernel/BadRuntimeDag.lean", "import Feijoa.Extract.Runtime\n"),
         (troot / "Feijoa/Cost/BadDag.lean", "import Feijoa.Model.Interp\n"),
         (troot / "Feijoa/Cost/BadCliDag.lean", "import Feijoa.CLI.Main\n"),
         (troot / "Feijoa/Cost/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
@@ -370,6 +373,10 @@ with tempfile.TemporaryDirectory() as tmp:
         "module\npublic import Feijoa.Rules.X import Feijoa.Syntax.Y\nmeta import all Feijoa.Kernel.Z\n")
     expect_ok(run_gate5(troot), "module file importing within the layer DAG")
     (troot / "Feijoa/Kernel/OkMod.lean").unlink()
+    (troot / "Feijoa/Frontend/OkRuntime.lean").write_text(
+        "import Feijoa.Extract.Runtime\nimport Feijoa.Extract.Codec\n")
+    expect_ok(run_gate5(troot), "front end importing the runtime's numerals")
+    (troot / "Feijoa/Frontend/OkRuntime.lean").unlink()
 
     # 8a. Gate [5/7] negative: the `feijoa` binary's import graph never reaches the cost proofs (#100),
     #     directly from either root or through a module that has no layer

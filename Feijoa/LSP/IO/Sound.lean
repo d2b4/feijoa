@@ -45,7 +45,7 @@ private theorem lexSurfaceLoop_acc :
             | (cases digitVal c with
                | some d =>
                    dsimp only
-                   cases takeNatChars d 1 rest with
+                   cases takeNatChars d rest with
                    | mk n p =>
                        cases p with
                        | mk count rest' =>

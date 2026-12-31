@@ -3500,6 +3500,18 @@ r = subprocess.run([feijoa, "check", "--root", "lib", "--timeout-ms", "2000", "-
 assert r.returncode == 0 and '"status":"ok"' in r.stdout, (r.returncode, r.stdout[-300:], r.stderr[-500:])
 PY
 
+echo "  -> [#629] Reading a numeral of 200,000 digits takes under 1.5 s (4.9 s when each digit multiplied the whole number)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#629 numeral time bound failed"
+import pathlib, resource, subprocess, sys
+
+path = pathlib.Path(sys.argv[2]) / "R629.fj"
+path.write_text(f"module R629\n\ndef x : Nat := {'7' * 200_000}\n")
+r = subprocess.run([sys.argv[1], "check", str(path)], capture_output=True, text=True, timeout=60)
+t = resource.getrusage(resource.RUSAGE_CHILDREN)
+assert r.returncode == 0, (r.returncode, r.stdout[-300:], r.stderr[-500:])
+assert t.ru_utime + t.ru_stime < 1.5, f"{t.ru_utime + t.ru_stime:.1f} s of processor time; expected about 0.1 s"
+PY
+
 echo "  -> [#494] A composition at Bool, Nat, Sum or List computes when its sides do on each face, and stays stuck when one does not"
 c494="$scratch/c494"; mkdir -p "$c494"
 cat > "$c494/Sides.fj" <<'FJ'

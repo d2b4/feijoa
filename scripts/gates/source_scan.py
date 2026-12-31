@@ -188,6 +188,11 @@ ALLOWED_LAYER_IMPORTS = {
     # Cost measures and proofs (issue #100): only Feijoa/Audit.lean imports them.
     "Cost":     {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "Cost"},
 }
+# Single modules that a layer may import besides: the lexer reads numerals with the extracted
+# programs' own functions (issue #629), which import nothing.
+ALLOWED_MODULE_IMPORTS = {
+    "Frontend": {"Feijoa.Extract.Runtime", "Feijoa.Extract.Codec"},
+}
 # Roots that build the `feijoa` binary must never pull in the cost proofs.
 NO_COST_ROOTS = {pathlib.Path("Feijoa.lean"), pathlib.Path("Main.lean")}
 
@@ -275,7 +280,8 @@ for lf in mainline_files:
             errors.append(f"{lf}: mainline module imports {imp}")
         if owner_layer is not None and imp.startswith("Feijoa."):
             target_layer = imp.split(".")[1]
-            if target_layer not in ALLOWED_LAYER_IMPORTS[owner_layer]:
+            if (target_layer not in ALLOWED_LAYER_IMPORTS[owner_layer]
+                    and imp not in ALLOWED_MODULE_IMPORTS.get(owner_layer, ())):
                 errors.append(
                     f"{lf}: layer DAG violation ({owner_layer} cannot import {imp}; allowed: {sorted(ALLOWED_LAYER_IMPORTS[owner_layer])})"
                 )

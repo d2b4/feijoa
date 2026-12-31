@@ -137,7 +137,8 @@ private theorem digitsValue_joinPairs (b : Nat) : ∀ ds : List Nat,
       simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.singleton_append, digitsValue]
       rw [digitsValue_joinPairs b ds, Nat.add_mul, Nat.mul_assoc, Nat.add_assoc]
 
-private theorem digitsValueFast_eq : ∀ (fuel b : Nat) (ds : List Nat),
+/-- Joining in pairs gives the value of the digits, whatever the bound on the rounds. -/
+theorem digitsValueFast_eq : ∀ (fuel b : Nat) (ds : List Nat),
     digitsValueFast fuel b ds = digitsValue b ds
   | fuel, b, [d] => by cases fuel <;> simp [digitsValueFast, digitsValue]
   | 0, _, [] | 0, _, _ :: _ :: _ => rfl
