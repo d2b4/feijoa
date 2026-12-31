@@ -62,19 +62,6 @@ def EShape.pairOf {Γ : List IRTy} : EShape → Option (SomeExpr Γ) → Option 
   | .sigB _ _, some ⟨T1, e1⟩, some ⟨T2, e2⟩ => some ⟨.pair T1 T2, .pair e1 e2⟩
   | _, _, _ => none
 
-/-- The proof that two types are the same, if they are. -/
-def IRTy.same : (A B : IRTy) → Option (PLift (A = B))
-  | .unit, .unit | .bool, .bool | .nat, .nat => some ⟨rfl⟩
-  | .list A, .list A' =>
-      match A.same A' with
-      | some ⟨h⟩ => some ⟨congrArg _ h⟩
-      | none => none
-  | .pair A B, .pair A' B' | .sum A B, .sum A' B' | .arr A B, .arr A' B' =>
-      match A.same A', B.same B' with
-      | some ⟨h⟩, some ⟨h'⟩ => some ⟨h ▸ h' ▸ rfl⟩
-      | _, _ => none
-  | _, _ => none
-
 /-- The expression, if it has the type `T`. -/
 def SomeExpr.at {Γ : List IRTy} (T : IRTy) : SomeExpr Γ → Option (IRExpr Γ T)
   | ⟨T', e⟩ =>

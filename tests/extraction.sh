@@ -1206,6 +1206,50 @@ sed 's/^module FinNumbers$/module FinNumbersAx\naxiom ax : Empty/' "$scratch/Fin
   && [[ "$(run_rc extract "$scratch/FinNumbersAx.fj" --entry FinNumbersAx.ones10 --run '[]')" == 0 && "$(cat "$scratch/run_rc.out")" == 10 ]] \
   || { echo "ERROR: with an axiom in the file, ones must fail with LIVE_CUBICAL_OP and ones10 must give 10:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
 
+echo "  -> Recursions over the numbers below n run as loops (ADR-35, #615)"
+# The programs of FinNumbers.fj, next to the same programs over Nat. Without the passes of CoreIR/Loops.lean the sum
+# over 10,000 elements ran for over 10 s, and so did both searches at 1,000.
+{ sed 's/^module FinNumbers$/module FinLoops/' "$scratch/FinNumbers.fj"; cat <<'FJ'
+-- The same searches as ordinary programs over Nat.
+def anyBelow (n : Nat) (p : Nat -> Bool) : Bool := match n with | zero => false | succ k => match p k with | true => true | false => anyBelow k p end end
+def repeatsBelow (n : Nat) (f : Nat -> Nat) : Bool :=
+  match n with | zero => false | succ k => match anyBelow k (fun x => eqn (f x) (f k)) with | true => true | false => repeatsBelow k f end end
+def repeat_nat (n : Nat) : Bool := repeatsBelow n (fun x => mul x x)
+def sumBelow (n : Nat) (c : Nat -> Nat) : Nat := match n with | zero => 0 | succ k => add (sumBelow k c) (c k) end
+def sum_nat (n : Nat) : Nat := sumBelow n (fun x => mul x x)
+FJ
+} > "$scratch/FinLoops.fj"
+python3 - "$feijoa_bin" "$scratch/FinLoops.fj" <<'PY'
+import os, subprocess, sys
+
+feijoa, src = sys.argv[1:]
+def run(entry, n, expected):
+    before = os.times()
+    r = subprocess.run([feijoa, "extract", src, "--entry", f"FinLoops.{entry}", "--run", f"[{n}]"], capture_output=True, text=True, timeout=60)
+    after = os.times()
+    if r.returncode != 0 or r.stdout.strip() != expected:
+        sys.exit(f"ERROR: {entry} at {n} gave exit {r.returncode}, {r.stdout[:80]} {r.stderr[:300]}")
+    return after.children_user - before.children_user
+for n in (1000, 10000, 100000):
+    took = run("sum_squares", n, str((n - 1) * n * (2 * n - 1) // 6))
+    if took > 1: sys.exit(f"ERROR: the sum over {n} elements took {took:.2f} s")
+# The searches make n * n / 2 comparisons. They take 4 to 5 times as long as over Nat.
+for n in (1000, 2000):
+    ordinary = run("repeat_nat", n, "false")
+    for entry in ("repeat_squares", "repeat_fin"):
+        took = run(entry, n, "false")
+        if took > 12 * ordinary + 0.5: sys.exit(f"ERROR: {entry} at {n} took {took:.2f} s, and the same search over Nat {ordinary:.2f} s")
+PY
+# A chain of functions that each call the one before twice. Its program grew by a factor of two with each function, to
+# 11 MB for 18 of them, when the passes copied short functions.
+{ printf 'module Chain\ndef go (g : Nat -> Nat) (a : Nat) : Nat :=\n  let f0 : Nat -> Nat := fun x => succ (g x) in\n'
+  for i in $(seq 18); do echo "  let f$i : Nat -> Nat := fun x => f$((i - 1)) (f$((i - 1)) x) in"; done
+  printf '  f18 a\ndef pick (b : Bool) (a : Nat) : Nat := go (match b with | true => fun x => x | false => fun x => succ x end) a\n'
+} > "$scratch/Chain.fj"
+"$feijoa_bin" extract "$scratch/Chain.fj" --entry Chain.pick --output "$scratch/chain.lean" > /dev/null
+(( $(wc -c < "$scratch/chain.lean") < 100000 )) \
+  || { echo "ERROR: the program Chain.pick has $(wc -c < "$scratch/chain.lean") characters, and may have 100,000" >&2; exit 1; }
+
 echo "  -> Testing decoded erased-input-preconditions across direct & El/code spellings (M4.7b)"
 cat > "$scratch/ReviewPrecond.fj" <<'FJ'
 module ReviewPrecond

@@ -31,7 +31,8 @@ function that some data carries. The ways out are to count that function too, or
 `steps` by hand, which `cost_gaps.txt` then records.
 
 **For proofs.** `unfold_steps` unfolds the counts in a goal once, and `use_bounds [h, ..]` adds what
-hypotheses and `h, ..` say about those that are left. Then `omega` usually finishes.
+hypotheses and `h, ..` say about those that are left. A bound that holds under a premise needs a tactic
+for it, as in `use_bounds [h] using omega`. Then `omega` usually finishes.
 -/
 
 public meta section
@@ -283,8 +284,11 @@ def unfoldSteps (e : Expr) : MetaM Expr :=
 elab "unfold_steps" : tactic => Tactic.liftMetaTactic1 fun g => g.withContext do
   g.replaceTargetDefEq (← unfoldSteps (← instantiateMVars (← g.getType)))
 
-/-- `use_bounds [h, ..]`: for each count in the goal, add what the local hypotheses and `h, ..` say about it. -/
-elab "use_bounds" "[" hs:ident,* "]" : tactic => Tactic.withMainContext do
+/-- `use_bounds [h, ..]`: for each count in the goal, add what the local hypotheses and `h, ..` say about it.
+    `use_bounds [h, ..] using tac` also takes what they say under a premise that `tac` proves. -/
+syntax "use_bounds" "[" ident,* "]" (" using " tacticSeq)? : tactic
+
+elab_rules : tactic | `(tactic| use_bounds [$hs,*] $[using $tac]?) => Tactic.withMainContext do
   let mut facts := #[]
   for h in hs.getElems do facts := facts.push (← Term.withSynthesize <| Term.elabTerm (← `(@$h)) none)
   for d in ← getLCtx do
@@ -301,11 +305,16 @@ elab "use_bounds" "[" hs:ident,* "]" : tactic => Tactic.withMainContext do
         let (xs, _, body) ← forallMetaTelescopeReducing type
         let some p := body.find? fun e => isStepsCall e && e.getAppFn == c.getAppFn | failure
         unless ← withReducible (isDefEq p c) do failure
+        if let some tac := tac then
+          for x in xs do
+            unless (← instantiateMVars x).isMVar && (← isProp (← inferType x)) do continue
+            unless (← Tactic.run x.mvarId! (Tactic.evalTactic tac)).isEmpty do failure
         let pr ← instantiateMVars (mkAppN f xs)
         if pr.hasExprMVar then failure
-        return pr
-      if let some pr := r then
-        let (_, g') ← (← g.assert `bound (← instantiateMVars (← inferType pr)) pr).intro1
+        let p ← instantiateMVars p
+        return (pr, (← instantiateMVars (← inferType pr)).replace fun e => if e == p then some c else none)
+      if let some (pr, type) := r then
+        let (_, g') ← (← g.assert `bound type pr).intro1
         g := g'
   Tactic.replaceMainGoal [g]
 

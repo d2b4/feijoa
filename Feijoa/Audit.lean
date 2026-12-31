@@ -4,6 +4,8 @@ import Feijoa.Cost.CountedRun
 import Feijoa.Cost.FailedTerms
 import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Recast
+import Feijoa.Cost.Loops
+import Feijoa.Cost.LoopSizes
 import Feijoa.Cost.Steps
 import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
@@ -1172,6 +1174,69 @@ example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m
     (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
   @Feijoa.Extract.Failed.why?_inTerm_of_isSome
 
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A),
+    e.simp.nodes ≤ e.nodes :=
+  @Feijoa.Extract.IRExpr.simp_nodes_le
+
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A),
+    e.optIndex.nodes ≤ e.nodes + 266 * e.natFolds :=
+  @Feijoa.Extract.IRExpr.optIndex_nodes_le
+
+-- The same with `succ` counted, which `simp` can copy.
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A),
+    e.simp.size ≤ e.size * e.size :=
+  @Feijoa.Extract.IRExpr.simp_size_le
+
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A),
+    e.optIndex.size ≤ 267 * e.size * (e.size + 7) :=
+  @Feijoa.Extract.IRExpr.optIndex_size_le
+
+-- The walks of the loop pass (ADR-35). `K`, `L`, `C`, `J` and `H` bound the work at one node.
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (m : Feijoa.Extract.IRMem Γ A) (i : Nat),
+    Feijoa.Extract.IRMem.isAt.steps m i ≤ i + 1 :=
+  @Feijoa.Extract.IRMem.isAt_steps_le
+
+example : ∀ (K : Nat) {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A) (i : Nat), i + e.depth ≤ K →
+    Feijoa.Extract.IRExpr.uses.steps i e ≤ e.size * (K + 2) :=
+  @Feijoa.Extract.IRExpr.uses_steps_le
+
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A), Feijoa.Extract.IRExpr.isValue.steps e ≤ e.size :=
+  @Feijoa.Extract.IRExpr.isValue_steps_le
+
+example : ∀ (k : Nat) {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A), Feijoa.Extract.IRExpr.fits.steps k e ≤ e.size :=
+  @Feijoa.Extract.IRExpr.fits_steps_le
+
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (k : Nat) (e : Feijoa.Extract.IRExpr Γ A),
+    Feijoa.Extract.IRExpr.counter?.steps k e ≤ e.size + Γ.length :=
+  @Feijoa.Extract.IRExpr.counter?_steps_le
+
+example : ∀ (C J : Nat), 3 ≤ C → ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A) {Δ : List Feijoa.Extract.IRTy} (r : Feijoa.Extract.IRSub Δ Γ)
+    {rs : ∀ {A : Feijoa.Extract.IRTy}, Feijoa.Extract.IRMem Γ A → Nat} {j : Nat}, (∀ {A : Feijoa.Extract.IRTy} (m : Feijoa.Extract.IRMem Γ A), (r m).moveCost ≤ C) →
+    (∀ {A : Feijoa.Extract.IRTy} (m : Feijoa.Extract.IRMem Γ A), rs m ≤ j * C) → j + e.depth ≤ J →
+    Feijoa.Extract.IRExpr.subst.steps r rs e ≤ e.size * (J * C + 2) :=
+  @Feijoa.Extract.IRExpr.subst_steps_le
+
+example : ∀ (K L : Nat) {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A) (k : Nat) {Δ : List Feijoa.Extract.IRTy} (r : Feijoa.Extract.IRPRen Δ Γ)
+    {rs : ∀ {A : Feijoa.Extract.IRTy}, Feijoa.Extract.IRMem Γ A → Nat} {w : Nat}, (∀ {A : Feijoa.Extract.IRTy} (m : Feijoa.Extract.IRMem Γ A), rs m ≤ w) →
+    w + 2 * e.depth ≤ K → Γ.length + e.depth ≤ L →
+    Feijoa.Extract.IRExpr.settles.steps k r rs e ≤ e.size * (K + 2 * L + 10) :=
+  @Feijoa.Extract.IRExpr.settles_steps_le
+
+example : ∀ (K L : Nat) {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A) (k i : Nat) {Δ : List Feijoa.Extract.IRTy} (r : Feijoa.Extract.IRPRen Δ Γ)
+    {rs : ∀ {A : Feijoa.Extract.IRTy}, Feijoa.Extract.IRMem Γ A → Nat} {w : Nat}, (∀ {A : Feijoa.Extract.IRTy} (m : Feijoa.Extract.IRMem Γ A), rs m ≤ w) →
+    w + 2 * e.depth ≤ K → Γ.length + e.depth ≤ L →
+    Feijoa.Extract.IRExpr.waits.steps k i r rs e ≤ e.size * (K + 2 * L + 10) :=
+  @Feijoa.Extract.IRExpr.waits_steps_le
+
+example : ∀ {hit : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy}, Nat → Feijoa.Extract.IRExpr Γ A → Bool}
+    {hs : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy}, Nat → Feijoa.Extract.IRExpr Γ A → Nat} {B : Feijoa.Extract.IRTy} (H K L : Nat),
+    (∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (d : Nat) (e : Feijoa.Extract.IRExpr Γ A), Γ.length ≤ L → hs d e ≤ H) →
+    ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A) {Δ : List Feijoa.Extract.IRTy} (r : Feijoa.Extract.IRPRen Δ Γ)
+    {rs : ∀ {A : Feijoa.Extract.IRTy}, Feijoa.Extract.IRMem Γ A → Nat} {w : Nat} (d : Nat) (q : Feijoa.Extract.IRMem Δ B),
+    (∀ {A : Feijoa.Extract.IRTy} (m : Feijoa.Extract.IRMem Γ A), rs m ≤ w) → w + 2 * e.depth ≤ K → Γ.length + e.depth ≤ L →
+    Feijoa.Extract.IRExpr.passOn.steps hit (fun d e => hs d e) r rs d q e ≤ e.size * (K + H + B.size + 8) :=
+  @Feijoa.Extract.IRExpr.passOn_steps_le
+
 end
 
 -- ADR-40, issue #668: the matcher's search takes a number of steps that grows with the number of questions
@@ -1551,6 +1616,19 @@ example :
 #print axioms Feijoa.Extract.DataTy.ofCounted_steps_le
 #print axioms Feijoa.Extract.Failed.why?_inTerm
 #print axioms Feijoa.Extract.Failed.why?_inTerm_of_isSome
+#print axioms Feijoa.Extract.IRExpr.simp_nodes_le
+#print axioms Feijoa.Extract.IRExpr.optIndex_nodes_le
+#print axioms Feijoa.Extract.IRExpr.simp_size_le
+#print axioms Feijoa.Extract.IRExpr.optIndex_size_le
+#print axioms Feijoa.Extract.IRMem.isAt_steps_le
+#print axioms Feijoa.Extract.IRExpr.uses_steps_le
+#print axioms Feijoa.Extract.IRExpr.isValue_steps_le
+#print axioms Feijoa.Extract.IRExpr.fits_steps_le
+#print axioms Feijoa.Extract.IRExpr.counter?_steps_le
+#print axioms Feijoa.Extract.IRExpr.subst_steps_le
+#print axioms Feijoa.Extract.IRExpr.settles_steps_le
+#print axioms Feijoa.Extract.IRExpr.waits_steps_le
+#print axioms Feijoa.Extract.IRExpr.passOn_steps_le
 #print axioms Feijoa.Frontend.Surface.zonk_ok_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked

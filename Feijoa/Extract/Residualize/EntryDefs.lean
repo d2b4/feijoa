@@ -76,7 +76,7 @@ def extractToIRWith (fuel : Nat) (S : Sig) (entry : DeclId) (liftBool : Bool := 
                     let fin := !S.hasAxiom && isNormTy true A'
                     let res ← (lowerTm liftBool fin fuel S { chain := [entry] } .nil body (some (.of A'))).mapError .core
                     let ir ← expectIR es.toIRTy res
-                    .ok { sig := es, shape := sh, ir := ir.optCase.optNat.optDemand }
+                    .ok { sig := es, shape := sh, ir := ir.optAll }
 
 /-- Top-level Stage 1 extractor (strict mode, `liftBool = false`). -/
 def extractToIR (fuel : Nat) (S : Sig) (entry : DeclId) : Except ExtractErr ExtractedProg :=

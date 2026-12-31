@@ -1,6 +1,6 @@
 # Running Programs over Finite Types
 
-**Status:** proposal, 2026-12-30. [ADR-35](../decisions/adr-35-finite-types-as-numbers.md) adopts it. Steps 1 to 3 of [what to build](#what-to-build) are built. "Today" on this page means before step 1.
+**Status:** proposal, 2026-12-30. [ADR-35](../decisions/adr-35-finite-types-as-numbers.md) adopts it. Steps 1 to 4 of [what to build](#what-to-build) are built, and step 5 adds to the library. "Today" on this page means before step 1.
 
 **The question.** `Fin n`, the type with `n` elements, is the usual index type for sums, tuples and searches. How should the extractor run a program over it, so that `n` can be an input and the program is about as fast as an ordinary loop?
 
@@ -216,7 +216,7 @@ After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same 
 1. **The list of what failed.** Fixes #617 and #632. Done, with [#593](extraction.md#arguments-computed-once-593).
 2. **Leave out types, elements of `Empty` and proofs computed by recursion.** Done ([how](extraction.md#types-and-proofs-by-recursion-are-left-out-adr-35)). `extraction.md` also has the new rules for [`Empty`](extraction.md#empty-refutations-and-decisions-410).
 3. **An element of `Fin n` as a number.** Fixes #589, and the size in #615. Done ([how](extraction.md#an-element-of-fin-n-is-a-number-adr-35)).
-4. **The three passes,** with a test that a sum and two searches stay near an ordinary program at 1,000 and 10,000.
+4. **The three passes,** with a test that a sum and two searches stay near an ordinary program at 1,000 and 10,000. Done ([how](extraction.md#recursions-over-the-numbers-below-n-615)).
 5. **Library functions that start from `n`,** so that its own search is fast.
 
 **The checker is slow on these programs too.** Deciding `repeated_in 17` by computation took 12 s and 11 GB. That has another cause, in the kernel: it computed a recursive result again at each use. That is repaired ([#623](https://github.com/d2b4/feijoa/issues/623), [ADR-36](../decisions/adr-36-shared-evaluation.md)).
@@ -226,4 +226,3 @@ After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same 
 - **Other families computed by recursion,** such as vectors as nested pairs. They stay refused. If authors ask for them, the untyped value is the first candidate.
 - **Entries whose own type is `Fin n` with `n` an input.** The program would have to check that the number it is given is below `n`.
 - **A general rule for proofs.** We have no proof that it is sound to leave out any type with at most one element. The proofs that step 2 leaves out are a small case of that.
-- **Whether the passes slow any program down.** We compared results for the changed programs, and not their times.

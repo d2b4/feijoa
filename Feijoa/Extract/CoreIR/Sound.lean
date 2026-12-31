@@ -427,13 +427,13 @@ theorem IRExpr.eval_weakenClosed {Γ : List IRTy} {A : IRTy} (e : IRExpr [] A) (
     (e.weakenClosed (Γ := Γ)).eval ρ = e.eval () :=
   e.eval_rename IRRen.ofNil (fun {_} m => by cases m)
 
-private theorem optBind_some {α β : Type} {o : Option α} {f : α → Option β} {b : β}
+theorem optBind_some {α β : Type} {o : Option α} {f : α → Option β} {b : β}
     (h : optBind o f = some b) : ∃ a, o = some a ∧ f a = some b := by
   cases o with
   | none => cases h
   | some a => exact ⟨a, rfl, h⟩
 
-private theorem optMap_some {α β : Type} {o : Option α} {f : α → β} {b : β}
+theorem optMap_some {α β : Type} {o : Option α} {f : α → β} {b : β}
     (h : optMap f o = some b) : ∃ a, o = some a ∧ f a = b := by
   cases o with
   | none => cases h
@@ -670,7 +670,7 @@ theorem IRExpr.eval_optCase {Γ : List IRTy} {A : IRTy} :
       simp only [optCase, eval, eval_optCase e ρ]
       exact eval_optCase body (e.eval ρ, ρ)
 
-private theorem drop01_ok {Γ : List IRTy} {X Y : IRTy} (x : X.denote) (y : Y.denote) (ρ : EnvIR Γ) :
+theorem drop01_ok {Γ : List IRTy} {X Y : IRTy} (x : X.denote) (y : Y.denote) (ρ : EnvIR Γ) :
     ∀ {B} (m : IRMem (X :: Y :: Γ) B) (m' : IRMem Γ B),
       IRPRen.drop01 m = some m' → EnvIR.get m' ρ = EnvIR.get m (x, y, ρ)
   | _, .here, _, h => nomatch h

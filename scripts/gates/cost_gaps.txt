@@ -33,9 +33,6 @@ Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.EnvIR.get
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.cheap
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.optCase
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.optNat
-Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.prename
-Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRExpr.rename
-Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.IRMem.idx
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.instDecidableEqIRExpr.decEq
 Feijoa.Extract.CoreIR.Defs: Feijoa.Extract.instDecidableEqIRMem.decEq
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.asks
@@ -45,6 +42,8 @@ Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.early
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.optDemand
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.sink
 Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.small
+Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.optIndex
+Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.simp
 Feijoa.Extract.CoreIR.Run: Feijoa.Extract.IRExpr.run
 Feijoa.Extract.CoreIR.Run: Feijoa.Extract.listFoldFunRun
 Feijoa.Extract.CoreIR.Run: Feijoa.Extract.natFoldFunRun
