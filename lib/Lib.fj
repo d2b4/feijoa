@@ -235,3 +235,4 @@ import Algebra.PairSums
 import Algebra.FreeModule
 import Algebra.FreeModuleRec
 import Algebra.Matrix
+import Algebra.MatrixRing

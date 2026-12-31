@@ -1,0 +1,138 @@
+-- Ported from Quince: theories/Algebra/MatrixRing.v at b351c18
+-- Upstream source: Coq-HoTT module HoTT.Algebra.Rings.Matrix (`matrix_ring`), commit fd312335d7949eb2b29aa33ad8552d5f49018a32, reproved in Quince (license: BSD 2-clause; notice in lib/licenses/Coq-HoTT.md)
+--
+-- The ring of square matrices, and matrices acting on vectors. An `m` by `n` matrix sends vectors of
+-- length `n` to vectors of length `m`. This is additive, takes products of matrices to composites and
+-- the identity matrix to the identity, and over a commutative ring it is a module homomorphism. Every
+-- homomorphism between free modules of finite rank is the action of the matrix whose columns are the
+-- images of the basis vectors.
+
+module Algebra.MatrixRing
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.Ring
+import Hierarchy.AlgebraStructures
+import Hierarchy.RingTactic
+import Combinatorics.ListSum
+import Combinatorics.FiniteSum
+import Combinatorics.FiniteSumRing
+import Algebra.Module
+import Algebra.ModuleHom
+import Algebra.FreeModule
+import Algebra.FreeModuleRec
+import Algebra.Matrix
+
+-- 1. The ring of square matrices
+
+def mult_matrix.{u} {R : U u} (plus : Plus.{u} R) (mult : Mult.{u} R) (z : Zero.{u} R) (n : Nat) :
+    Mult.{u} (matrix.{u} R n n) :=
+  matrix_mult plus mult z n n n
+
+def one_matrix.{u} {R : U u} (z : Zero.{u} R) (o : One.{u} R) (n : Nat) : One.{u} (matrix.{u} R n n) :=
+  identity_matrix z o n
+
+-- 2. Matrices acting on vectors
+
+def matrix_apply.{u} {R : U u} (plus : Plus.{u} R) (mult : Mult.{u} R) (z : Zero.{u} R) (m n : Nat)
+    (A : matrix.{u} R m n) (v : fvec.{u} R n) : fvec.{u} R m :=
+  fun i => sum_fin plus z n (fun l => mult (A i l) (v l))
+
+theorem matrix_apply_at.{u} {R : U u} (plus : Plus.{u} R) (mult : Mult.{u} R) (z : Zero.{u} R) (m n : Nat)
+    (A : matrix.{u} R m n) (v : fvec.{u} R n) (i : Fin m) :
+    matrix_apply plus mult z m n A v i = sum_fin plus z n (fun l => mult (A i l) (v l)) :=
+  <t> sum_fin plus z n (fun l => mult (A i l) (v l))
+
+section MatrixRing
+  universe u
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (R1 : IsRing.{u} plus mult z o neg)
+  include R1
+
+  theorem isring_matrix (n : Nat) :
+      IsRing.{u} (plus_matrix.{u} plus n n) (mult_matrix plus mult z n) (zero_matrix.{u} z n n) (one_matrix z o n)
+        (neg_matrix.{u} neg n n) :=
+    let G : IsAbGroup.{u} (plus_matrix.{u} plus n n) (zero_matrix.{u} z n n) (neg_matrix.{u} neg n n) :=
+      (isleftmodule_matrix R1 n n).lmodule_group
+    in
+    IsRing_mk G
+      (IsMonoid_mk (IsSemiGroup_mk G.sg_set (matrix_mult_assoc R1 n n n n)) (matrix_mult_identity_l R1 n n)
+        (matrix_mult_identity_r R1 n n))
+      (matrix_mult_plus_l R1 n n n) (matrix_mult_plus_r R1 n n n)
+
+  def matrix_ring (n : Nat) : Ring.{u} :=
+    Ring_mk (matrix.{u} R n n) (plus_matrix.{u} plus n n) (mult_matrix plus mult z n) (zero_matrix.{u} z n n)
+      (one_matrix z o n) (neg_matrix.{u} neg n n) (isring_matrix R1 n)
+
+  theorem matrix_ring_one (n : Nat) : (matrix_ring R1 n).ring_one = identity_matrix z o n := <t> identity_matrix z o n
+
+  theorem matrix_apply_plus (m n : Nat) (A : matrix.{u} R m n) (v w : fvec.{u} R n) :
+      matrix_apply plus mult z m n A (plus_fvec.{u} plus n v w) =
+        plus_fvec.{u} plus m (matrix_apply plus mult z m n A v) (matrix_apply plus mult z m n A w) :=
+    <t> fun i =>
+      (trans
+        (sum_fin_ext plus z n (fun l => mult (A i l) (plus (v l) (w l)))
+          (fun l => plus (mult (A i l) (v l)) (mult (A i l) (w l))) (fun l => R1.ring_distr_l (A i l) (v l) (w l)))
+        (sum_fin_plus plus z {{iscommutativemonoid_abgroup R1.ring_plus_group}} n (fun l => mult (A i l) (v l))
+          (fun l => mult (A i l) (w l)))) @ t
+
+  -- Applying a matrix is multiplying it by the matrix with one column, so this is associativity.
+  theorem matrix_apply_mult (m n k : Nat) (A : matrix.{u} R m n) (B : matrix.{u} R n k) (v : fvec.{u} R k) :
+      matrix_apply plus mult z m k (matrix_mult plus mult z m n k A B) v =
+        matrix_apply plus mult z m n A (matrix_apply plus mult z n k B v) :=
+    <t> fun i => ((sym (matrix_mult_assoc R1 m n k 1 A B (fun l _ => v l))) @ t) i (inr tt)
+
+  theorem matrix_apply_identity (n : Nat) (v : fvec.{u} R n) : matrix_apply plus mult z n n (identity_matrix z o n) v = v :=
+    <t> fun i => (sum_kronecker_l R1 n i v) @ t
+end MatrixRing
+
+-- 3. Homomorphisms as matrices
+
+def matrix_of_hom.{u} {R : U u} (z : Zero.{u} R) (o : One.{u} R) (m n : Nat) (g : fvec.{u} R n -> fvec.{u} R m) :
+    matrix.{u} R m n :=
+  fun i j => g (fbasis z o n j) i
+
+theorem matrix_of_hom_at.{u} {R : U u} (z : Zero.{u} R) (o : One.{u} R) (m n : Nat)
+    (g : fvec.{u} R n -> fvec.{u} R m) (i : Fin m) (j : Fin n) :
+    matrix_of_hom z o m n g i j = g (fbasis z o n j) i :=
+  <t> g (fbasis z o n j) i
+
+section Homomorphisms
+  universe u
+  variable {R : U u} {plus : Plus.{u} R} {mult : Mult.{u} R} {z : Zero.{u} R} {o : One.{u} R} {neg : Neg.{u} R}
+    (C : IsCommutativeRing.{u} plus mult z o neg)
+  include C
+
+  theorem cring_mult_swap (a r x : R) : mult a (mult r x) = mult r (mult a x) := by { ring C }
+
+  def ismodulehom_matrix_apply (m n : Nat) (A : matrix.{u} R m n) :
+      IsModuleHom.{u, u, u} (plus_fvec.{u} plus n) (scalar_fvec.{u} mult n) (plus_fvec.{u} plus m) (scalar_fvec.{u} mult m)
+        (matrix_apply plus mult z m n A) :=
+    IsModuleHom_mk (matrix_apply_plus C.toIsRing m n A)
+      (fun r v => <t> fun i =>
+        (trans
+          (sum_fin_ext plus z n (fun l => mult (A i l) (mult r (v l))) (fun l => mult r (mult (A i l) (v l)))
+            (fun l => cring_mult_swap C (A i l) r (v l)))
+          (sym (sum_fin_mult_l C.toIsRing r n (fun l => mult (A i l) (v l))))) @ t)
+
+  theorem matrix_of_hom_apply (m n : Nat) (g : fvec.{u} R n -> fvec.{u} R m)
+      (hg : IsModuleHom.{u, u, u} (plus_fvec.{u} plus n) (scalar_fvec.{u} mult n) (plus_fvec.{u} plus m)
+        (scalar_fvec.{u} mult m) g) (v : fvec.{u} R n) :
+      g v = matrix_apply plus mult z m n (matrix_of_hom z o m n g) v :=
+    trans
+      (fvec_rec_unique C.toIsRing (isleftmodule_fvec C.toIsRing m) n (fun j => g (fbasis z o n j)) g hg
+        (fun j => <t> g (fbasis z o n j)) v)
+      (<t> fun i =>
+        (trans
+          (sum_fin_hom.{u, u} (plus_fvec.{u} plus m) (zero_fvec.{u} z m) plus z (fun (w : fvec.{u} R m) => w i) (<s> z)
+            (fun x y => <s> plus (x i) (y i)) n (fun j => scalar_fvec.{u} mult m (v j) (g (fbasis z o n j))))
+          (sum_fin_ext plus z n (fun j => mult (v j) (g (fbasis z o n j) i)) (fun j => mult (g (fbasis z o n j) i) (v j))
+            (fun j => C.cring_mult_comm (v j) (g (fbasis z o n j) i)))) @ t)
+
+  theorem matrix_apply_of_hom (m n : Nat) (A : matrix.{u} R m n) :
+      matrix_of_hom z o m n (matrix_apply plus mult z m n A) = A :=
+    <t> fun i j => (sum_kronecker_r C.toIsRing n j (A i)) @ t
+end Homomorphisms
