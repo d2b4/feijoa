@@ -200,3 +200,9 @@ import Analysis.PowLimit
 import Analysis.Series
 import Analysis.GeometricSeries
 import Analysis.AbsoluteSeries
+import Analysis.Derivatives
+import Analysis.ChainRule
+import Analysis.Rolle
+import Analysis.MonotoneInverse
+import Analysis.MeanValue
+import Analysis.TaylorPoly

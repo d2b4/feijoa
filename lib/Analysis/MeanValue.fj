@@ -1,0 +1,227 @@
+-- Ported from Quince: theories/Analysis/MeanValue.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The mean value theorem and its consequences. For `a < b` and a function continuous on `[a, b]` and
+-- derivable inside, some point inside has derivative `(f b - f a) / (b - a)`: Rolle's theorem applied
+-- to `f` minus the chord. A function whose derivative is non-negative inside an interval increases
+-- on it, in particular one with a derivative everywhere, and one whose derivative is zero is
+-- constant. Further consequences: a function with a zero derivative on all of `R` is constant; one
+-- with a positive derivative inside an interval is strictly increasing on it; two functions ordered
+-- at 0 with ordered derivatives stay ordered on `[0, ∞)`; and a derivative at most `B` bounds every
+-- increment by `B` times its length.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. `merely` is `Trunc`. Every ported declaration is a `Lemma` or
+-- `Theorem ... Qed` in Quince, so a `theorem` here. Quince's `f'` and `g'` are `f_prime` and
+-- `g_prime`. `Rle_of_minus_nonneg` is not in Quince, which rewrites in place.
+
+module Analysis.MeanValue
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Analysis.Continuity
+import Analysis.ExtremeValue
+import Analysis.IntermediateValue
+import Analysis.Derivatives
+import Analysis.MonotoneInverse
+import Analysis.Rolle
+
+-- ============================================================================
+-- 1. The mean value theorem
+-- ============================================================================
+
+theorem MVT (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (hab : Rlt a b) (hc : continuous_on lem f a b)
+    (pr : Pi (x : R) -> Rlt a x -> Rlt x b -> Sigma (l : R) * derivable_pt_lim lem f x l) :
+    Trunc (Sigma (c : R) * ((Rlt a c * Rlt c b) *
+      derivable_pt_lim lem f c (Rmult (Rplus (f b) (Ropp (f a))) (Rinv lem (Rplus b (Ropp a)))))) :=
+  let D : R := Rplus b (Ropp a) in
+  let u : R := Rplus (f b) (Ropp (f a)) in
+  let k : R := Rmult u (Rinv lem D) in
+  let chord : R -> R := fun (y : R) => Rmult k (Rplus y (Ropp a)) in
+  let s : R := Rmult k (Rplus R1 (Ropp R0)) in
+  let dchord : Pi (x : R) -> derivable_pt_lim lem chord x s :=
+    fun (x : R) =>
+      derivable_pt_lim_scal lem k (fun y => Rplus y (Ropp a)) x (Rplus R1 (Ropp R0))
+        (derivable_pt_lim_minus lem (fun y => y) (fun _ => a) x R1 R0 (derivable_pt_lim_id lem x)
+          (derivable_pt_lim_const lem a x)) in
+  let g : R -> R := fun (x : R) => Rplus (f x) (Ropp (chord x)) in
+  let hg : continuous_on lem g a b :=
+    fun (x : R) h1 h2 =>
+      continuity_pt_minus lem f chord x (hc x h1 h2) (derivable_continuous_pt lem chord x s (dchord x)) in
+  let pg : Pi (x : R) -> Rlt a x -> Rlt x b -> Sigma (l : R) * derivable_pt_lim lem g x l :=
+    fun (x : R) p q =>
+      let w : Sigma (l : R) * derivable_pt_lim lem f x l := pr x p q in
+      (Rplus (fst w) (Ropp s), derivable_pt_lim_minus lem f chord x (fst w) s (snd w) (dchord x)) in
+  let eg : g a = g b :=
+    let A : R := f a in
+    let B : R := f b in
+    let p : Rplus A (Ropp (Rmult k (Rplus a (Ropp a)))) = Rplus B (Ropp (Rplus B (Ropp A))) := by { ring R_cring } in
+    trans.{1} p
+      (ap.{1, 1} (fun (w : R) => Rplus B (Ropp w))
+        (sym.{1} (Rdiv_mult_cancel lem u D (Rlt_neq D (Rlt_minus_pos a b hab))))) in
+  truncRecProp.{1, 1} isPropTrunc.{1}
+    (fun (w : Sigma (c : R) * ((Rlt a c * Rlt c b) * derivable_pt_lim lem g c R0)) =>
+      let c : R := fst w in
+      let v : Sigma (l : R) * derivable_pt_lim lem f c l := pr c (fst (fst (snd w))) (snd (fst (snd w))) in
+      let l : R := fst v in
+      let e : Rplus l (Ropp s) = R0 :=
+        uniqueness_limite lem g c (Rplus l (Ropp s)) R0
+          (derivable_pt_lim_minus lem f chord c l s (snd v) (dchord c)) (snd (snd w)) in
+      let p : l = Rplus (Rplus l (Ropp (Rmult k (Rplus R1 (Ropp R0))))) k := by { ring R_cring } in
+      let q : l = k := trans.{1} p (trans.{1} (ap.{1, 1} (fun (t : R) => Rplus t k) e) (Rplus_0_l k)) in
+      inTrunc (c, (fst (snd w), transport.{1, 1} (derivable_pt_lim lem f c) q (snd v))))
+    (Rolle lem g a b hab hg pg eg)
+
+-- ============================================================================
+-- 2. Monotonicity from the sign of the derivative
+-- ============================================================================
+
+theorem Rle_of_minus_nonneg (x y : R) (h : Rle R0 (Rplus y (Ropp x))) : Rle x y :=
+  let p : Rplus R0 x = x := by { ring R_cring } in
+  let q : Rplus (Rplus y (Ropp x)) x = y := by { ring R_cring } in
+  Rle_rewrite_l p (Rle_rewrite_r q (Rplus_le_compat_r R0 (Rplus y (Ropp x)) x h))
+
+theorem derive_increasing_interv (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (hc : continuous_on lem f a b)
+    (pr : Pi (x : R) -> Rlt a x -> Rlt x b -> Sigma (l : R) * (derivable_pt_lim lem f x l * Rle R0 l)) :
+    Pi (x y : R) -> Rle a x -> Rle y b -> Rle x y -> Rle (f x) (f y) :=
+  fun (x y : R) ax yb xy =>
+    match xy return (_. Rle (f x) (f y)) with
+    | inl l0 =>
+        let D : R := Rplus y (Ropp x) in
+        let u : R := Rplus (f y) (Ropp (f x)) in
+        let pD : Rlt R0 D := Rlt_minus_pos x y l0 in
+        let k : R := Rmult u (Rinv lem D) in
+        let sub : Pi (z : R) -> Rlt x z -> Rlt z y -> Sigma (l : R) * (derivable_pt_lim lem f z l * Rle R0 l) :=
+          fun (z : R) p q => pr z (Rle_lt_trans a x z ax p) (Rlt_le_trans z y b q yb) in
+        truncRecProp.{1, 1} (R_partial_order.preorder_mere (f x) (f y))
+          (fun (w : Sigma (c : R) * ((Rlt x c * Rlt c y) * derivable_pt_lim lem f c k)) =>
+            let c : R := fst w in
+            let v : Sigma (l : R) * (derivable_pt_lim lem f c l * Rle R0 l) :=
+              sub c (fst (fst (snd w))) (snd (fst (snd w))) in
+            let e : fst v = k := uniqueness_limite lem f c (fst v) k (fst (snd v)) (snd (snd w)) in
+            Rle_of_minus_nonneg (f x) (f y)
+              (Rle_rewrite_r (Rdiv_mult_cancel lem u D (Rlt_neq D pD))
+                (Rmult_le_pos k D (Rle_rewrite_r e (snd (snd v))) (Rlt_le_incl R0 D pD))))
+          (MVT lem f x y l0 (fun (z : R) h1 h2 => hc z (Rle_trans a x z ax h1) (Rle_trans z y b h2 yb))
+            (fun (z : R) p q => (fst (sub z p q), fst (snd (sub z p q)))))
+    | inr e => Rle_of_eq (f x) (f y) (ap.{1, 1} f e)
+    end
+
+-- A function with a derivative everywhere, non-negative on `[a, b]`, increases on `[a, b]`.
+theorem increasing_of_deriv (lem : ExcludedMiddle.{1}) (f f_prime : R -> R)
+    (hd : Pi (x : R) -> derivable_pt_lim lem f x (f_prime x)) (a b : R)
+    (hn : Pi (x : R) -> Rlt a x -> Rlt x b -> Rle R0 (f_prime x)) (hab : Rle a b) : Rle (f a) (f b) :=
+  derive_increasing_interv lem f a b (fun (x : R) _ _ => derivable_continuous_pt lem f x (f_prime x) (hd x))
+    (fun (x : R) p q => (f_prime x, (hd x, hn x p q))) a b (Rle_refl a) (Rle_refl b) hab
+
+theorem null_derivative_loc (lem : ExcludedMiddle.{1}) (f : R -> R) (a b : R) (hc : continuous_on lem f a b)
+    (pr : Pi (x : R) -> Rlt a x -> Rlt x b -> derivable_pt_lim lem f x R0) :
+    Pi (x y : R) -> Rle a x -> Rle y b -> Rle x y -> f x = f y :=
+  fun (x y : R) ax yb xy =>
+    let h : Rle (Ropp (f x)) (Ropp (f y)) :=
+      derive_increasing_interv lem (fun (t : R) => Ropp (f t)) a b
+        (fun (t : R) h1 h2 => continuity_pt_opp lem f t (hc t h1 h2))
+        (fun (t : R) p q =>
+          (Ropp R0, (derivable_pt_lim_opp lem f t R0 (pr t p q), Rle_rewrite_r (sym.{1} Ropp_0) (Rle_refl R0))))
+        x y ax yb xy in
+    Rle_antisym (f x) (f y)
+      (derive_increasing_interv lem f a b hc (fun (t : R) p q => (R0, (pr t p q, Rle_refl R0))) x y ax yb xy)
+      (Rle_rewrite_l (Ropp_involutive (f y))
+        (Rle_rewrite_r (Ropp_involutive (f x)) (Ropp_le_contravar (Ropp (f x)) (Ropp (f y)) h)))
+
+-- ============================================================================
+-- 3. Comparison, strict monotonicity and bounded derivatives
+-- ============================================================================
+
+-- A function whose derivative is `0` everywhere is constant.
+theorem deriv_zero_const (lem : ExcludedMiddle.{1}) (f : R -> R) (hf : Pi (x : R) -> derivable_pt_lim lem f x R0)
+    (x : R) : f x = f R0 :=
+  let null : Pi (a b : R) -> Rle a b -> f a = f b :=
+    fun (a b : R) h =>
+      null_derivative_loc lem f a b (fun (y : R) _ _ => derivable_continuous_pt lem f y R0 (hf y))
+        (fun (y : R) _ _ => hf y) a b (Rle_refl a) (Rle_refl b) h in
+  match Rle_lt_dec lem x R0 return (_. f x = f R0) with
+  | inl h => null x R0 h
+  | inr h => sym.{1} (null R0 x (Rlt_le_incl R0 x h))
+  end
+
+-- A function derivable on `[a, b]` with a non-negative derivative inside it is at least `f a` at `b`.
+theorem increasing_of_deriv_on (lem : ExcludedMiddle.{1}) (f f_prime : R -> R) (a b : R)
+    (hd : Pi (x : R) -> Rle a x -> Rle x b -> derivable_pt_lim lem f x (f_prime x))
+    (hn : Pi (x : R) -> Rlt a x -> Rlt x b -> Rle R0 (f_prime x)) (hab : Rle a b) : Rle (f a) (f b) :=
+  derive_increasing_interv lem f a b (fun (x : R) p q => derivable_continuous_pt lem f x (f_prime x) (hd x p q))
+    (fun (x : R) p q => (f_prime x, (hd x (Rlt_le_incl a x p) (Rlt_le_incl x b q), hn x p q)))
+    a b (Rle_refl a) (Rle_refl b) hab
+
+-- If `f 0 <= g 0` and `f' <= g'` on `(0, ∞)` then `f <= g` on `[0, ∞)`.
+theorem deriv_compare (lem : ExcludedMiddle.{1}) (f f_prime g g_prime : R -> R)
+    (hf : Pi (t : R) -> derivable_pt_lim lem f t (f_prime t)) (hg : Pi (t : R) -> derivable_pt_lim lem g t (g_prime t))
+    (h0 : Rle (f R0) (g R0)) (h : Pi (t : R) -> Rlt R0 t -> Rle (f_prime t) (g_prime t)) (x : R) (hx : Rle R0 x) :
+    Rle (f x) (g x) :=
+  let F : R -> R := fun (t : R) => Rplus (g t) (Ropp (f t)) in
+  let k : Rle (F R0) (F x) :=
+    increasing_of_deriv lem F (fun t => Rplus (g_prime t) (Ropp (f_prime t)))
+      (fun (t : R) => derivable_pt_lim_minus lem g f t (g_prime t) (f_prime t) (hg t) (hf t)) R0 x
+      (fun (t : R) p _ => Rminus_0_le lem (g_prime t) (f_prime t) (h t p)) hx in
+  Rle_of_minus_nonneg (f x) (g x) (Rle_trans R0 (F R0) (F x) (Rminus_0_le lem (g R0) (f R0) h0) k)
+
+-- A function continuous on `[a, b]` whose derivative is positive on `(a, b)` is strictly increasing
+-- on `[a, b]`.
+theorem strict_incr_of_deriv (lem : ExcludedMiddle.{1}) (f f_prime : R -> R) (a b : R) (hc : continuous_on lem f a b)
+    (hd : Pi (x : R) -> Rlt a x -> Rlt x b -> derivable_pt_lim lem f x (f_prime x))
+    (hp : Pi (x : R) -> Rlt a x -> Rlt x b -> Rlt R0 (f_prime x)) : strict_incr_on f a b :=
+  fun (x y : R) ax xy yb =>
+    let D : R := Rplus y (Ropp x) in
+    let u : R := Rplus (f y) (Ropp (f x)) in
+    let pD : Rlt R0 D := Rlt_minus_pos x y xy in
+    let k : R := Rmult u (Rinv lem D) in
+    let lo : Pi (z : R) -> Rlt x z -> Rlt a z := fun (z : R) p => Rle_lt_trans a x z ax p in
+    let up : Pi (z : R) -> Rlt z y -> Rlt z b := fun (z : R) q => Rlt_le_trans z y b q yb in
+    truncRecProp.{1, 0} (R_strict_order.strict_order_mere (f x) (f y))
+      (fun (w : Sigma (c : R) * ((Rlt x c * Rlt c y) * derivable_pt_lim lem f c k)) =>
+        let c : R := fst w in
+        let ac : Rlt a c := lo c (fst (fst (snd w))) in
+        let cb : Rlt c b := up c (snd (fst (snd w))) in
+        let e : f_prime c = k := uniqueness_limite lem f c (f_prime c) k (hd c ac cb) (snd (snd w)) in
+        let pu : Rlt R0 u :=
+          Rlt_rewrite_r (Rdiv_mult_cancel lem u D (Rlt_neq D pD))
+            (Rmult_lt_0_compat k D (Rlt_rewrite_r e (hp c ac cb)) pD) in
+        let p : Rplus R0 (f x) = f x := Rplus_0_l (f x) in
+        let q : Rplus (Rplus (f y) (Ropp (f x))) (f x) = f y := by { ring R_cring } in
+        Rlt_rewrite_l p (Rlt_rewrite_r q (Rplus_lt_compat_r R0 u (f x) pu)))
+      (MVT lem f x y xy (fun (z : R) h1 h2 => hc z (Rle_trans a x z ax h1) (Rle_trans z y b h2 yb))
+        (fun (z : R) p q => (f_prime z, hd z (lo z p) (up z q))))
+
+-- A derivative at most `B` everywhere bounds the increment over `[x, y]` by `B (y - x)`.
+theorem increment_le_of_deriv (lem : ExcludedMiddle.{1}) (f f_prime : R -> R) (B : R)
+    (hd : Pi (x : R) -> derivable_pt_lim lem f x (f_prime x)) (hb : Pi (x : R) -> Rle (f_prime x) B) (x y : R)
+    (xy : Rle x y) : Rle (Rplus (f y) (Ropp (f x))) (Rmult B (Rplus y (Ropp x))) :=
+  let F : R -> R := fun (s : R) => Rplus (Rmult B s) (Ropp (f s)) in
+  let k : Rle (F x) (F y) :=
+    increasing_of_deriv lem F (fun s => Rplus (Rmult B R1) (Ropp (f_prime s)))
+      (fun (s : R) =>
+        derivable_pt_lim_minus lem (fun s => Rmult B s) f s (Rmult B R1) (f_prime s)
+          (derivable_pt_lim_scal lem B (fun s => s) s R1 (derivable_pt_lim_id lem s)) (hd s))
+      x y (fun (s : R) _ _ => Rminus_0_le lem (Rmult B R1) (f_prime s) (Rle_rewrite_r (sym.{1} (Rmult_1_r B)) (hb s)))
+      xy in
+  let u : R := f x in
+  let v : R := f y in
+  let p : Rplus (Rplus (Rmult B y) (Ropp v)) (Ropp (Rplus (Rmult B x) (Ropp u)))
+      = Rplus (Rmult B (Rplus y (Ropp x))) (Ropp (Rplus v (Ropp u))) := by { ring R_cring } in
+  Rle_of_minus_nonneg (Rplus v (Ropp u)) (Rmult B (Rplus y (Ropp x)))
+    (Rle_rewrite_r p (Rminus_0_le lem (F y) (F x) k))

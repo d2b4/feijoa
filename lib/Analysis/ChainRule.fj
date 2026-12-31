@@ -1,0 +1,205 @@
+-- Ported from Quince: theories/Analysis/ChainRule.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The chain rule and the derivative of powers. A limit passes through a function continuous at the
+-- limit (`limit_comp_cont`). The Caratheodory slope of `g` at `y` is the difference quotient off 0
+-- and the derivative at 0, chosen by decidable paths in `R`; it is continuous at 0 when `g` has that
+-- derivative, and it factors the difference quotient of a composite, which gives the chain rule.
+-- Powers follow from products by induction. Precomposing with an affine map `t ↦ a + t d` multiplies
+-- the derivative by `d` (`derivable_pt_lim_affine`); a translate and the reflection are its cases.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. Every ported declaration but `slope` is a `Qed` proof or an `Example` in
+-- Quince, so a `theorem` here. `slope_at`, which the proofs match on, is not in Quince.
+
+module Analysis.ChainRule
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Ring
+import Reals.Dist
+import Analysis.FunctionLimits
+import Analysis.Continuity
+import Reals.Pow
+import Analysis.Derivatives
+
+-- ============================================================================
+-- 1. Limits through a continuous function
+-- ============================================================================
+
+theorem limit_comp_cont (lem : ExcludedMiddle.{1}) (k phi : R -> R) (x0 y0 : R) :
+    limit_pt lem k x0 y0 -> continuity_pt lem phi y0 -> limit_pt lem (fun x => phi (k x)) x0 (phi y0) :=
+  fun hk hphi eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : Sigma (d : R) *
+          (Rlt R0 d * (Pi (y : R) -> Rlt (Rdist lem y y0) d -> Rlt (Rdist lem (phi y) (phi y0)) eps))) =>
+        near_mono.{0, 0} lem x0 (fun x => Rlt (Rdist lem (k x) y0) (fst w))
+          (fun x => Rlt (Rdist lem (phi (k x)) (phi y0)) eps) (fun x hx => snd (snd w) (k x) hx)
+          (hk (fst w) (fst (snd w))))
+      (continuity_pt_full lem phi y0 hphi eps he)
+
+-- ============================================================================
+-- 2. The Caratheodory slope
+-- ============================================================================
+
+def slope (lem : ExcludedMiddle.{1}) (g : R -> R) (y l k : R) : R :=
+  match R_decidable_paths lem k R0 return (_. R) with
+  | inl _ => l
+  | inr _ => Rmult (Rplus (g (Rplus y k)) (Ropp (g y))) (Rinv lem k)
+  end
+
+-- `slope` with the decision `d` as an argument; only the proofs use this name.
+def slope_at (lem : ExcludedMiddle.{1}) (g : R -> R) (y l k : R) (d : Decidable.{1} (k = R0)) : R :=
+  match d return (_. R) with
+  | inl _ => l
+  | inr _ => Rmult (Rplus (g (Rplus y k)) (Ropp (g y))) (Rinv lem k)
+  end
+
+theorem slope_0 (lem : ExcludedMiddle.{1}) (g : R -> R) (y l : R) : slope lem g y l R0 = l :=
+  match R_decidable_paths lem R0 R0 return (d. slope_at lem g y l R0 d = l) with
+  | inl _ => <i> l
+  | inr n => emptyRec _ (n (<i> R0))
+  end
+
+theorem slope_off (lem : ExcludedMiddle.{1}) (g : R -> R) (y l k : R) :
+    (k = R0 -> Empty) -> slope lem g y l k = Rmult (Rplus (g (Rplus y k)) (Ropp (g y))) (Rinv lem k) :=
+  fun n =>
+    match R_decidable_paths lem k R0 return (d. slope_at lem g y l k d = diff_quot lem g y k) with
+    | inl e => emptyRec _ (n e)
+    | inr _ => <i> diff_quot lem g y k
+    end
+
+theorem slope_example (lem : ExcludedMiddle.{1}) (g : R -> R) : slope lem g R0 R1 R0 = R1 := slope_0 lem g R0 R1
+
+theorem slope_continuous (lem : ExcludedMiddle.{1}) (g : R -> R) (y l : R) :
+    derivable_pt_lim lem g y l -> continuity_pt lem (slope lem g y l) R0 :=
+  fun hg =>
+    limit_value lem (slope lem g y l) R0 l (slope lem g y l R0) (sym.{1} (slope_0 lem g y l))
+      (limit_ext_off lem (diff_quot lem g y) (slope lem g y l) R0 l
+        (fun (k : R) n => sym.{1} (slope_off lem g y l k n)) hg)
+
+-- The difference quotient of `g` after `f` factors through the slope.
+theorem slope_factor (lem : ExcludedMiddle.{1}) (f g : R -> R) (x l h : R) :
+    Rmult (Rplus (g (f (Rplus x h))) (Ropp (g (f x)))) (Rinv lem h)
+      = Rmult (slope lem g (f x) l (Rplus (f (Rplus x h)) (Ropp (f x))))
+          (Rmult (Rplus (f (Rplus x h)) (Ropp (f x))) (Rinv lem h)) :=
+  let i : R := Rinv lem h in
+  let a : R := f x in
+  let A : R := f (Rplus x h) in
+  let D : R := Rplus A (Ropp a) in
+  let b : R := g a in
+  match R_decidable_paths lem D R0 return (d.
+      Rmult (Rplus (g A) (Ropp b)) i = Rmult (slope_at lem g a l D d) (Rmult D i)) with
+  | inl e =>
+      let p1 : A = Rplus (Rplus A (Ropp a)) a := by { ring R_cring } in
+      let p : A = a := trans.{1} p1 (trans.{1} (ap.{1, 1} (fun (w : R) => Rplus w a) e) (Rplus_0_l a)) in
+      let q : Rmult (Rplus b (Ropp b)) i = Rmult l (Rmult R0 i) := by { ring R_cring } in
+      trans.{1} (ap.{1, 1} (fun (w : R) => Rmult (Rplus (g w) (Ropp b)) i) p)
+        (trans.{1} q (ap.{1, 1} (fun (w : R) => Rmult l (Rmult w i)) (sym.{1} e)))
+  | inr n =>
+      let p : Rplus a (Rplus A (Ropp a)) = A := by { ring R_cring } in
+      let u : R := Rplus (g A) (Ropp b) in
+      let j : R := Rinv lem D in
+      let q : Rmult (Rmult (Rmult u j) D) i = Rmult (Rmult u j) (Rmult D i) := by { ring R_cring } in
+      trans.{1} (ap.{1, 1} (fun (w : R) => Rmult w i) (sym.{1} (Rdiv_mult_cancel lem u D n)))
+        (trans.{1} q
+          (ap.{1, 1} (fun (w : R) => Rmult (Rmult (Rplus (g w) (Ropp b)) j) (Rmult D i)) (sym.{1} p)))
+  end
+
+-- ============================================================================
+-- 3. The chain rule
+-- ============================================================================
+
+theorem derivable_pt_lim_comp (lem : ExcludedMiddle.{1}) (f g : R -> R) (x l m : R) :
+    derivable_pt_lim lem f x l -> derivable_pt_lim lem g (f x) m ->
+      derivable_pt_lim lem (fun y => g (f y)) x (Rmult m l) :=
+  fun hf hg =>
+    let D : R -> R := fun (h : R) => Rplus (f (Rplus x h)) (Ropp (f x)) in
+    let s : R -> R := slope lem g (f x) m in
+    let hk : limit_pt lem D R0 R0 :=
+      limit_value lem D R0 (Rplus (f x) (Ropp (f x))) R0 (Rplus_opp_r (f x))
+        (limit_minus lem (fun h => f (Rplus x h)) (fun _ => f x) R0 (f x) (f x) (derivable_limit_shift lem f x l hf)
+          (limit_const lem (f x) R0)) in
+    let hs : limit_pt lem (fun h => s (D h)) R0 m :=
+      limit_value lem (fun h => s (D h)) R0 (s R0) m (slope_0 lem g (f x) m)
+        (limit_comp_cont lem D s R0 R0 hk (slope_continuous lem g (f x) m hg)) in
+    limit_ext lem (fun h => Rmult (s (D h)) (diff_quot lem f x h)) (diff_quot lem (fun y => g (f y)) x) R0 (Rmult m l)
+      (fun (h : R) => sym.{1} (slope_factor lem f g x m h)) (limit_mult lem (fun h => s (D h)) (diff_quot lem f x) R0 m l hs hf)
+
+-- ============================================================================
+-- 4. Powers
+-- ============================================================================
+
+theorem derivable_pt_lim_pow (lem : ExcludedMiddle.{1}) (x : R) (n : Nat) :
+    derivable_pt_lim lem (fun y => pow y (succ n)) x (Rmult (INR (succ n)) (pow x n)) :=
+  match n return (n. derivable_pt_lim lem (fun y => pow y (succ n)) x (Rmult (INR (succ n)) (pow x n))) with
+  | zero =>
+      let e : R1 = Rmult (Rplus R1 R0) R1 := by { ring R_cring } in
+      transport.{1, 1} (derivable_pt_lim lem (fun y => pow y 1) x) e
+        (derivable_pt_lim_ext lem (fun y => y) (fun y => pow y 1) x R1 (fun (y : R) => sym.{1} (pow_1 y))
+          (derivable_pt_lim_id lem x))
+  | succ k =>
+      let N : R := INR (succ k) in
+      let P : R := pow x k in
+      let e : Rplus (Rmult R1 (Rmult x P)) (Rmult x (Rmult N P)) = Rmult (Rplus R1 N) (Rmult x P) :=
+        by { ring R_cring } in
+      transport.{1, 1} (derivable_pt_lim lem (fun y => pow y (succ (succ k))) x) e
+        (derivable_pt_lim_mult lem (fun y => y) (fun y => pow y (succ k)) x R1 (Rmult N P) (derivable_pt_lim_id lem x)
+          (derivable_pt_lim_pow lem x k))
+  end
+
+-- ============================================================================
+-- 5. Affine substitutions
+-- ============================================================================
+
+theorem derivable_pt_lim_affine (lem : ExcludedMiddle.{1}) (f : R -> R) (a d x l : R) :
+    derivable_pt_lim lem f (Rplus a (Rmult x d)) l ->
+      derivable_pt_lim lem (fun t => f (Rplus a (Rmult t d))) x (Rmult l d) :=
+  fun hf =>
+    let e : Rplus R0 (Rplus (Rmult R1 d) (Rmult x R0)) = d := by { ring R_cring } in
+    derivable_pt_lim_comp lem (fun t => Rplus a (Rmult t d)) f x d l
+      (transport.{1, 1} (derivable_pt_lim lem (fun t => Rplus a (Rmult t d)) x) e
+        (derivable_pt_lim_plus lem (fun _ => a) (fun t => Rmult t d) x R0 (Rplus (Rmult R1 d) (Rmult x R0))
+          (derivable_pt_lim_const lem a x)
+          (derivable_pt_lim_mult lem (fun t => t) (fun _ => d) x R1 R0 (derivable_pt_lim_id lem x)
+            (derivable_pt_lim_const lem d x))))
+      hf
+
+theorem derivable_pt_lim_shift (lem : ExcludedMiddle.{1}) (f : R -> R) (a x l : R) :
+    derivable_pt_lim lem f (Rplus a x) l -> derivable_pt_lim lem (fun t => f (Rplus a t)) x l :=
+  fun hf =>
+    derivable_pt_lim_ext lem (fun t => f (Rplus a (Rmult t R1))) (fun t => f (Rplus a t)) x l
+      (fun (t : R) => ap.{1, 1} (fun (w : R) => f (Rplus a w)) (Rmult_1_r t))
+      (transport.{1, 1} (derivable_pt_lim lem (fun t => f (Rplus a (Rmult t R1))) x) (Rmult_1_r l)
+        (derivable_pt_lim_affine lem f a R1 x l
+          (transport.{1, 1} (fun (w : R) => derivable_pt_lim lem f (Rplus a w) l) (sym.{1} (Rmult_1_r x)) hf)))
+
+theorem derivable_pt_lim_reflect (lem : ExcludedMiddle.{1}) (f : R -> R) (x l : R) :
+    derivable_pt_lim lem f (Ropp x) l -> derivable_pt_lim lem (fun t => f (Ropp t)) x (Ropp l) :=
+  fun hf =>
+    let q : Pi (t : R) -> Rplus R0 (Rmult t (Ropp R1)) = Ropp t :=
+      fun (t : R) =>
+        let p : Rplus R0 (Rmult t (Ropp R1)) = Ropp t := by { ring R_cring } in
+        p in
+    let e : Rmult l (Ropp R1) = Ropp l := by { ring R_cring } in
+    derivable_pt_lim_ext lem (fun t => f (Rplus R0 (Rmult t (Ropp R1)))) (fun t => f (Ropp t)) x (Ropp l)
+      (fun (t : R) => ap.{1, 1} f (q t))
+      (transport.{1, 1} (derivable_pt_lim lem (fun t => f (Rplus R0 (Rmult t (Ropp R1)))) x) e
+        (derivable_pt_lim_affine lem f R0 (Ropp R1) x l
+          (transport.{1, 1} (fun (w : R) => derivable_pt_lim lem f w l) (sym.{1} (q x)) hf)))
+
+theorem derivable_pt_lim_affine_id (lem : ExcludedMiddle.{1}) (a d x : R) :
+    derivable_pt_lim lem (fun t => Rplus a (Rmult t d)) x (Rmult R1 d) :=
+  derivable_pt_lim_affine lem (fun y => y) a d x R1 (derivable_pt_lim_id lem (Rplus a (Rmult x d)))
