@@ -205,7 +205,9 @@ gate_test(
     name = "cost_coverage_test",
     size = "small",
     data = [
+        "scripts/gates/cost_exceptions.txt",
         "scripts/gates/cost_gaps.txt",
+        "scripts/gates/cost_phases.txt",
         ":cost-coverage",
     ],
     modules = AUDITED + [":CountSteps"],
@@ -219,6 +221,7 @@ gate_test(
     data = glob(["Feijoa/**/*.lean"]) + [
         "Main.lean",
         "docs/design/proof-coverage.md",
+        "scripts/gates/cost_exceptions.txt",
         "scripts/gates/cost_gaps.txt",
     ],
     # Only their names are read.

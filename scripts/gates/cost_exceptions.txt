@@ -1,0 +1,5 @@
+# Functions that came or changed since ADR-45 and got no bound on their steps, each with the reason that the
+# reviewers accepted (docs/design/checker-cost.md, "The rule"). A line is
+#   KIND FINGERPRINT MODULE: NAME | REASON
+# as `bash scripts/gates/cost_coverage.sh` prints it. The reason names the issue for the bound, or starts with
+# "Accepted: " and says why there can be none.

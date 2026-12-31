@@ -1,4 +1,4 @@
-# Runs every check, `bazel test //...`, on a GitHub machine (issue #6). A pull
+# Runs every check, scripts/verify.sh, on a GitHub machine (issue #6). A pull
 # request merges only after this passes.
 #
 # It starts only when asked, once per pull request just before its merge,
@@ -29,15 +29,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # scripts/gates/cost_list.py compares with main
       - name: Get read access to the shared cache
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::752728847191:role/feijoa-cache-branch
           role-duration-seconds: 10800
           aws-region: us-west-2
-      - name: bazel test
+      - name: scripts/verify.sh
         env:
           FEIJOA_CACHE: read
         run: >-
-          bash scripts/bazel.sh test --remote_download_outputs=minimal
-          --color=no --curses=no --show_progress_rate_limit=60 //...
+          bash scripts/verify.sh --remote_download_outputs=minimal
+          --color=no --curses=no --show_progress_rate_limit=60
