@@ -91,7 +91,7 @@ theorem Seen.Fine.add {key : α → Nat} {S : List α} {s : Seen α} {l : List �
     · exact List.cons_subset.mpr ⟨hg, h.asked _⟩
     · exact h.asked k
 
-theorem answer_none {eq : α → α → Bool} (heq : ∀ g, eq g g = true) {g : α} :
+theorem answer_none {eq : α → α → Bool} {g : α} (heq : eq g g = true) :
     ∀ {l : List (α × Bool)}, answer eq g l = none → g ∉ l.map (·.1)
   | [], _, h => nomatch h
   | (h', _) :: l, hn, h => by
@@ -100,7 +100,7 @@ theorem answer_none {eq : α → α → Bool} (heq : ∀ g, eq g g = true) {g : 
       · cases hn
       · rename_i he
         exact match List.mem_cons.mp h with
-          | .inl e => he (e ▸ heq g)
+          | .inl e => he (e ▸ heq)
           | .inr h => answer_none heq hn h
 
 theorem answer_steps_le {S : List α} {eq : α → α → Bool} {eq_steps : α → α → Nat} {E : Nat} {g : α}
@@ -251,7 +251,7 @@ theorem anyOf_steps_le {f : α → Seen α → Bool × Seen α} {f_steps : α �
 variable {ways : α → List (List α)} {ways_steps key key_steps : α → Nat} {eq : α → α → Bool} {eq_steps : α → α → Nat}
   {S : List α} {tree : α → Nat} {W E K D T : Nat}
 
-private theorem search_within (hS : Space ways ways_steps key key_steps eq_steps S tree W E K D T) (heq : ∀ g, eq g g = true)
+private theorem search_within (hS : Space ways ways_steps key key_steps eq_steps S tree W E K D T) (heq : ∀ g ∈ S, eq g g = true)
     {A B : Nat} (hA : A = W + S.length * (E + 1) + 2 * D + 8) (hB : B = K * (A * T)) :
     ∀ {fuel : Nat} {g : α} {s : Seen α} {l : List α}, g ∈ S → s.Fine key S l →
       Within key S tree B (tree g + 1) (search.steps ways ways_steps key key_steps eq eq_steps fuel g s + 2) (A * tree g) l
@@ -298,7 +298,7 @@ private theorem search_within (hS : Space ways ways_steps key key_steps eq_steps
           have hnot : g ∉ l ++ l₀ := fun h => by
             exact match List.mem_append.mp h with
               | .inl h => Nat.lt_irrefl _ (hr g h)
-              | .inr h => answer_none heq hn (hs.found g h)
+              | .inr h => answer_none (heq g hg) hn (hs.found g h)
           refine ⟨g :: l, fun h hh => ?_, hf'.add hg hnot, ?_⟩
           · exact match List.mem_cons.mp hh with
               | .inl e => e ▸ Nat.lt_succ_self _
@@ -308,7 +308,7 @@ private theorem search_within (hS : Space ways ways_steps key key_steps eq_steps
 
 /-- **A search takes at most `(W + N * (E + 1) + 2 * D + 8) * T * (1 + K * N)` steps,** where `N` is the number of
     questions that can come up. It does not matter what the answer is, or how large the fuel. -/
-theorem search_steps_le (hS : Space ways ways_steps key key_steps eq_steps S tree W E K D T) (heq : ∀ g, eq g g = true)
+theorem search_steps_le (hS : Space ways ways_steps key key_steps eq_steps S tree W E K D T) (heq : ∀ g ∈ S, eq g g = true)
     (fuel : Nat) {g : α} (hg : g ∈ S) :
     search.steps ways ways_steps key key_steps eq eq_steps fuel g .none ≤
       (W + S.length * (E + 1) + 2 * D + 8) * T * (1 + K * S.length) := by

@@ -441,6 +441,7 @@ Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unfoldHiddenGlobalsList
 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unfoldHiddenGlobalsStep
 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unifyLvl
 Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unifyWith
+Feijoa.Frontend.Surface.Validate.Check: Feijoa.Frontend.Surface.Numbered.sameScope
 Feijoa.Frontend.Surface.Validate.Decls: Feijoa.Frontend.Surface.checkSurfaceDeclsMatches
 Feijoa.Frontend.Surface.Validate.Decls: Feijoa.Frontend.Surface.checkSurfaceModsMatches
 Feijoa.Frontend.Surface.Validate.Levels: Feijoa.Frontend.Surface.lvlNameIdx
@@ -459,6 +460,8 @@ Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.proj
 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.spine
 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.tele
 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.under
+Feijoa.Frontend.Surface.Validate.Place: Feijoa.Frontend.Surface.Numbered.findMark
+Feijoa.Frontend.Surface.Validate.Place: Feijoa.Frontend.Surface.Numbered.projsY
 Feijoa.Kernel.Check.Defs: Feijoa.Kernel.checkAll
 Feijoa.Kernel.Check.Defs: Feijoa.Kernel.tmDepth
 Feijoa.Kernel.Check.Defs: Feijoa.Kernel.tyDepth

@@ -11,8 +11,8 @@ The kernel checks core. This file says when core is what the author wrote: `Matc
 `Body` for the body of a declaration. Core is the elaborator's `ETm`, in which a bound variable is the
 number of binders between it and its own (a de Bruijn index).
 
-- **The rules are the tables** `same`, `branches`, `args`, `call`, `selfCall`, `projs`, `ways`,
-  `recursion` and `bodyWays`. `ways G c e t` lists the ways in which the core term `t` can say the text
+- **The rules are the tables** `same`, `branches`, `args`, `callModes`, `call`, `selfCall`, `projs`,
+  `other`, `inner`, `ways`, `recursion` and `bodyWays`. `ways G c e t` lists the ways in which the core term `t` can say the text
   `e`. A way is a list of smaller comparisons that must all hold.
 - **`Matches` has one rule:** some way holds. `check` (`Validate/Check.lean`) tries the ways, so the two
   share the tables, and `check_iff` proves that they agree. A mistake in a table is a mistake in both. Read the tables.
@@ -392,24 +392,28 @@ def args (G : Globals) (c : Ctx) : List BinderMode → List SurfaceExpr → List
   | [], a :: as, t :: ts => ((c, a, t) :: ·) <$> args G c [] as ts
   | _, _, _ => none
 
-/-- A name applied to arguments. A name that nothing claims may be a method: a field of one structure. -/
+/-- The binder modes by which the author's `f`, applied to arguments, is the declaration `m? g` of core with the
+    levels `ls'` and `n` arguments. A name that nothing claims may be a method: a field of one structure. -/
+def callModes (G : Globals) (c : Ctx) (f : SurfaceExpr) (m? : Option ModName) (g : Name) (ls' : List ELvl) (n : Nat) :
+    Option (List BinderMode) :=
+  match global G c f with
+  | some (d, ls?, ms) =>
+      if refersTo G m? g d && lvlsOk d.levelArity ls? ls' then some (if noImp f then [] else ms) else none
+  | none => match f with
+    | .var x ls? =>
+        if (find x c.scope).isSome || nameEq x G.self ||
+          (visible G x).isPresent then none else do
+        let (m, s) ← resolveMethod G.env G.mod (G.specs.map (·.mod)) x
+        let d ← findEntryModName (·.mod) (·.name) m (structProjName s x) G.env
+        let k ← projStepArity? G.env m d.name
+        if refersTo G m? g d && k ≤ n && lvlsOk d.levelArity ls? ls' then some (methodModes (k - 1) d.modes) else none
+    | _ => none
+
+/-- A name applied to arguments. -/
 def call (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : Option (List Goal) :=
   let (f, as) := collectSurfaceApp e
   match spine t [] with
-  | (.leaf (.gvar m? g ls'), ts) =>
-      match global G c f with
-      | some (d, ls?, ms) =>
-          if refersTo G m? g d && lvlsOk d.levelArity ls? ls' then args G c (if noImp f then [] else ms) as ts else none
-      | none => match f with
-        | .var x ls? =>
-            if (find x c.scope).isSome || nameEq x G.self ||
-              (visible G x).isPresent then none else do
-            let (m, s) ← resolveMethod G.env G.mod (G.specs.map (·.mod)) x
-            let d ← findEntryModName (·.mod) (·.name) m (structProjName s x) G.env
-            let k ← projStepArity? G.env m d.name
-            if refersTo G m? g d && k ≤ ts.length && lvlsOk d.levelArity ls? ls' then
-              args G c (methodModes (k - 1) d.modes) as ts else none
-        | _ => none
+  | (.leaf (.gvar m? g ls'), ts) => (callModes G c f m? g ls' ts.length).bind fun ms => args G c ms as ts
   | _ => none
 
 /-- The recursive call that the induction hypothesis answers. -/
@@ -451,32 +455,36 @@ def leadingImplicits : List BinderMode → Nat
   | .implicit :: ms => leadingImplicits ms + 1
   | _ => 0
 
-/-- What can be compared in more ways than one, or is not visible in the form of the text. -/
-def ways (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : List (List Goal) :=
-  (same c e t).toList ++ (call G c e t).toList ++ (selfCall G c e t).toList ++
+/-- What is not visible in the form of the text, other than calls. -/
+def other (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : List (List Goal) :=
+  match e, t with
   -- An application of anything but a declaration that leaves arguments out
-  (match e, t with
-   | .app f u, .binOp .app f' u' =>
-       if (call G c e t).isNone && (global G c (collectSurfaceApp f).1).all fun d =>
-           noImp (collectSurfaceApp f).1 || d.2.2.all (· == .explicit)
-       then [[(c, f, f'), (c, u, u')]] else []
-   -- `(a : T)` applied to arguments that `T` leaves out
-   | .binOp .ann a T, t => match spine t [] with
-       | (.binOp .ann a' T', ts) =>
-           if ts.length == leadingImplicits (extractRetModes T) && !ts.isEmpty then [[(c, a, a'), (c, T, T')]] else []
-       | _ => []
-   | .proj e f, t => projs G c e f (G.env.length + 2) [] t
-   -- A `let` that core replaced by its value
-   | .letIn x T? e b, t => if surfaceVarFree x b then [[(c.add (.val x (letRhsExpr T? e)), b, t)]] else []
-   | .var x none, t => match find x c.scope with
-       | some (.val _ e, s) => [[(c.back s, e, t)]]
-       | some (.con _ t' v, _) => if v ≤ c.vars && (t'.tshift 0 (c.vars - v)).beq t then [[]] else []
-       | _ => []
-   | _, _ => []) ++
-  -- What only core has
-  (match t with
-   | .unOp .el t | .unOp .lift t | .binOp .ann t _ => [[(c, e, t)]]
-   | _ => [])
+  | .app f u, .binOp .app f' u' =>
+      if (call G c e t).isNone && (global G c (collectSurfaceApp f).1).all fun d =>
+          noImp (collectSurfaceApp f).1 || d.2.2.all (· == .explicit)
+      then [[(c, f, f'), (c, u, u')]] else []
+  -- `(a : T)` applied to arguments that `T` leaves out
+  | .binOp .ann a T, t => match spine t [] with
+      | (.binOp .ann a' T', ts) =>
+          if ts.length == leadingImplicits (extractRetModes T) && !ts.isEmpty then [[(c, a, a'), (c, T, T')]] else []
+      | _ => []
+  | .proj e f, t => projs G c e f (G.env.length + 2) [] t
+  -- A `let` that core replaced by its value
+  | .letIn x T? e b, t => if surfaceVarFree x b then [[(c.add (.val x (letRhsExpr T? e)), b, t)]] else []
+  | .var x none, t => match find x c.scope with
+      | some (.val _ e, s) => [[(c.back s, e, t)]]
+      | some (.con _ t' v, _) => if v ≤ c.vars && (t'.tshift 0 (c.vars - v)).beq t then [[]] else []
+      | _ => []
+  | _, _ => []
+
+/-- What only core has. -/
+def inner (c : Ctx) (e : SurfaceExpr) : ETm → List (List Goal)
+  | .unOp .el t | .unOp .lift t | .binOp .ann t _ => [[(c, e, t)]]
+  | _ => []
+
+/-- The ways in which `t` can say `e`. -/
+def ways (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : List (List Goal) :=
+  (same c e t).toList ++ (call G c e t).toList ++ (selfCall G c e t).toList ++ other G c e t ++ inner c e t
 
 /-- The core term `t` says what the author wrote as `e`, in scope `c`. -/
 inductive Matches (G : Globals) : Ctx → SurfaceExpr → ETm → Prop where
@@ -619,9 +627,9 @@ private theorem bound_none {G : Globals} {c : Ctx} {x : Name} {ls? : Option (Lis
     obtain ⟨f, as⟩ := p
     dsimp only at he ⊢
     rcases he with rfl | rfl <;> split
-    · simp only [global, hx, Option.isSome_some, Bool.true_or, ite_true]
+    · simp only [callModes, global, hx, Option.isSome_some, Bool.true_or, ite_true]; rfl
     · rfl
-    · simp only [global, hx, Option.isSome_some, Bool.true_or, ite_true]
+    · simp only [callModes, global, hx, Option.isSome_some, Bool.true_or, ite_true]; rfl
     · rfl
   · rcases he with he | he <;> rw [he] at h <;> rcases h with h | h <;> cases h <;>
       simp only [hx, Option.isNone_some, Bool.and_false]
@@ -658,7 +666,7 @@ theorem name_means {G : Globals} {c x v s t} (h : Matches G c (.var x none) t)
   | @way c e t gs hm hgs ih =>
     subst he
     have ⟨h1, h2⟩ := bound_none (G := G) (e := .var x none) t hx (.inl rfl)
-    simp only [ways, h1, h2, hx, Option.toList_none, List.append_nil, List.mem_append] at hm
+    simp only [ways, other, inner, h1, h2, hx, Option.toList_none, List.append_nil, List.mem_append] at hm
     rcases hm with (hm | hm) | hm
     · have ⟨_, _, n, hv, ht, hn⟩ := same_bound hx (.inl rfl) hm
       subst hv; exact ⟨t, .here, n, ht, hn⟩
@@ -713,7 +721,7 @@ theorem noImp_only_binder {G : Globals} {c x v s t} (h : Matches G c (.noImpVar 
   | @way c e t gs hm hgs ih =>
     subst he
     have ⟨h1, h2⟩ := bound_none (G := G) (e := .noImpVar x none) t hx (.inr rfl)
-    simp only [ways, h1, h2, Option.toList_none, List.append_nil, List.mem_append] at hm
+    simp only [ways, other, inner, h1, h2, Option.toList_none, List.append_nil, List.mem_append] at hm
     rcases hm with hm | hm
     · have ⟨y, l, n, hv, ht, hn⟩ := same_bound hx (.inr rfl) hm
       exact ⟨y, l, n, hv, ht ▸ .here, hn⟩
@@ -738,7 +746,7 @@ theorem bound_no_levels {G : Globals} {c : Ctx} {x : Name} {ls : List SLvl} {v} 
     have ⟨h1, h2⟩ := bound_none (G := G) (e := e) (ls? := some ls) t hx
       (by rcases he with rfl | rfl <;> first | exact .inl rfl | exact .inr rfl)
     have h3 : same c e t = none := by rcases he with rfl | rfl <;> rfl
-    simp only [ways, h1, h2, h3, Option.toList_none, List.append_nil, List.nil_append, List.mem_append] at hm
+    simp only [ways, other, inner, h1, h2, h3, Option.toList_none, List.append_nil, List.nil_append, List.mem_append] at hm
     rcases hm with hm | hm
     · rcases he with rfl | rfl <;> cases hm
     · split at hm
@@ -774,7 +782,7 @@ private theorem ways_unbound {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm}
         | none => cases t <;> first | rfl | (show given (varOk c x _) [] = none; simp only [varOk, hx]; rfl)
     | qvar | noImpQVar => rfl
     | _ => exact h.elim
-  simp only [ways, hs, Option.toList_none, List.nil_append, List.mem_append] at hm
+  simp only [ways, other, inner, hs, Option.toList_none, List.nil_append, List.mem_append] at hm
   rcases hm with ((hm | hm) | hm) | hm
   · exact .inl (Option.mem_toList.mp hm)
   · exact .inr (.inl (Option.mem_toList.mp hm))
@@ -897,6 +905,8 @@ private theorem call_refers {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm} 
   split at h
   · rename_i m? g ls' ts heq
     refine ⟨m?, g, ls', by rw [heq], ?_⟩
+    have ⟨ms, h, _⟩ := Option.bind_eq_some_iff.mp h
+    unfold callModes at h
     split at h
     · rename_i d ls? ms hg
       split at h
@@ -904,7 +914,7 @@ private theorem call_refers {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm} 
       · cases h
     · rename_i hg
       split at h
-      · rename_i x ls?
+      · rename_i x ls? _
         split at h
         · cases h
         · have ⟨(m, s), hm, h⟩ := Option.bind_eq_some_iff.mp h
@@ -988,8 +998,8 @@ private theorem call_self {G : Globals} {c : Ctx} {e : SurfaceExpr} (t : ETm) (h
   dsimp only at hf ⊢
   split
   · rcases hf with rfl | rfl
-    · simp only [global, hg, Bool.or_true, ite_true, Bool.true_or]
-    · simp only [global, hg, Bool.or_true, ite_true]
+    · simp only [callModes, global, hg, Bool.or_true, ite_true, Bool.true_or]; rfl
+    · simp only [callModes, global, hg, Bool.or_true, ite_true]; rfl
   · rfl
 
 /-- A recursive call is matched only by the induction hypothesis of the nearest `match`, and only if its

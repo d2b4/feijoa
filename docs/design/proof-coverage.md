@@ -139,7 +139,7 @@ Modules: `Feijoa.Frontend.Surface.Validate`
 | --- | --- | --- | --- | --- |
 | Right | Partly | `Frontend.Surface.checkSurfaceModsMatches_sound`, `Frontend.Surface.Numbered.check_iff`, `Frontend.Surface.Numbered.var_only_binder` | `FeijoaTests/Surface/Hygiene.lean` | The relation leaves some inferred terms free ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#235](https://github.com/d2b4/feijoa/issues/235)) |
 | Accepts | Partly | `Frontend.Surface.checkSurfaceModsMatches_complete`, `Frontend.Surface.Numbered.checkBody_iff` | `FeijoaTests/Surface/Numbered.lean` | It accepts all that the relation allows, at any size. The relation leaves out some correct bodies ([#236](https://github.com/d2b4/feijoa/issues/236)) |
-| Fast | Partly | `Frontend.Surface.search_steps_le` | `tests/boundaries.sh` | The bound is in the number of questions that can come up. That they are few is tested and not proved ([#685](https://github.com/d2b4/feijoa/issues/685)), and so is that few answers are found under one number, on which a look-up depends (`Numbered.Ask.key`) |
+| Fast | Partly | `Frontend.Surface.search_steps_le`, `Frontend.Surface.Numbered.Placed.key_steps_le`, `Frontend.Surface.SurfaceExpr.number_steps_le` | `tests/boundaries.sh` | The bound is in the number of questions that can come up. That they are few is tested and not proved ([#685](https://github.com/d2b4/feijoa/issues/685)), and so is that few answers are found under one number, on which a look-up depends (`Numbered.Placed.key`) |
 
 ### Resolver and declaration loop
 

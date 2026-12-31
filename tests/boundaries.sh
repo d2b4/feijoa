@@ -3040,14 +3040,25 @@ lets = "".join(f"  let y{i + 1} := b y{i} in\n" for i in range(700))
 r = check(write("L613", f"module L613\ndef g (y0 : Nat) (b : Nat -> Nat) : Nat :=\n{lets}  y700\n"))
 assert r.returncode == 0, r.stderr[-500:]
 
-# #668: 16,384 parts of one size, each of which core can say in two ways. The matcher first found its answers by
-# the sizes, and compared each part with all others, which allocates nothing: 60 s. By their content it takes 0.5 s.
-def tree(lo, hi):
-    if hi - lo == 1: return f"(let y : Nat := {lo} in y)"
-    return f"(add {tree(lo, (lo + hi) // 2)} {tree((lo + hi) // 2, hi)})"
-r = check(write("Wide", f"module Wide\ndef add (a b : Nat) : Nat := a\ndef t : Nat := {tree(0, 16384)}\n"),
-          "--timeout-ms", "15000")
-assert r.returncode == 0, r.stderr[-500:]
+# Three inputs that a table of answers can make slow without allocating more. Each has a limit on its time instead.
+def in_time(name, src):
+    r = check(write(name, f"module {name}\ndef add (a b : Nat) : Nat := a\ndef t : Nat :=\n{src}\n"),
+              "--timeout-ms", "15000", "--fuel", "100000")
+    assert r.returncode == 0, (name, r.stderr[-500:])
+def tree(lo, hi, leaf):
+    if hi - lo == 1: return leaf.format(lo)
+    return f"(add {tree(lo, (lo + hi) // 2, leaf)} {tree((lo + hi) // 2, hi, leaf)})"
+# 16,384 parts of one size, each of which core can say in two ways. Found by their sizes, each answer was compared with
+# all others: 60 s. Now 0.5 s.
+in_time("Wide", tree(0, 16384, "(let y : Nat := {} in y)"))
+# 16,000 annotations inside each other. A key that reads the whole question took 17 s for 8,000. Now 0.2 s.
+in_time("Deep", "(" * 16000 + "0" + " : Nat)" * 16000)
+# 8,192 questions under 50 `let`s with 200 additions each. A key that reads the scope took 42 s. Now 1 s.
+big = lambda k: "(add " * 200 + str(k) + "".join(f" {j})" for j in range(200))
+lets, uses = "".join(f"  let y{i} := {big(i)} in\n" for i in range(50)), "0"
+for i in range(50):
+    uses = f"(add y{i} {uses})"
+in_time("Scope", f"{lets}  add {tree(0, 8192, '({} : Nat)')} {uses}")
 
 # 4. Negative controls. D10's blow n does 2^n work, and the counter must see it. A planted quadratic,
 # declared linear (p = 1), passes the N-vs-2N check this block ran before #365 at N = 32 but fails the

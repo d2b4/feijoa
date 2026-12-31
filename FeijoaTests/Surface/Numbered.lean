@@ -93,33 +93,34 @@ private def shown (text : String) : String :=
 #guard shown "def b : Bool := true\ndef f : Bool -> Path Bool b b := let y := b in fun (b : Bool) => <i> y\n" ==
   "fun (b1 : Bool) => <i> b"
 
-/-! ## The number by which an answer is found (`Ask.key`)
+/-! ## The number by which an answer is found (`Placed.key`)
 
-If questions of one size share it, a definition with thousands of such parts takes quadratic time. In each family one
-part of the question varies, and the sizes do not. -/
+If questions about parts of one size share it, a definition with thousands of such parts takes quadratic time. In each
+family one part varies, and its size does not. -/
 
 open Numbered in
-private def keysDiffer (ask : Nat → SurfaceExpr × ETm × List Entry) : Bool :=
-  let keys := (List.range 2000).map fun i => let (e, t, s) := ask i; (Ask.expr ({ scope := s }, e, t)).key
-  let sorted := keys.mergeSort
-  (sorted.zip (sorted.drop 1)).all fun (a, b) => a != b
+/-- All questions that come up from `ps`, for at most `n` levels. -/
+private def questions (G : Globals) : Nat → List Placed → List Placed
+  | 0, ps => ps
+  | n + 1, ps => ps ++ if ps.isEmpty then [] else questions G n (ps.flatMap fun p => (p.ways G).flatten)
 
-private def numText (i : Nat) : SurfaceExpr := .binOp .ann (.leaf (.natLit i)) (.leaf .nat)
-/-- Eleven applications, to `true` or `false` by the binary digits of `i`. -/
-private def bits (i : Nat) : ETm :=
-  (List.range 11).foldl (fun f k => .binOp .app f (.leaf (if i.testBit k then .true else .false))) (.lvar 0)
-private def one : ETm := .leaf (.natLit 1)
+open Numbered in
+/-- Whether each question about the pairs of `part 0`, …, `part 499` has a number of its own. -/
+private def keysDiffer (part : Nat → SurfaceExpr × ETm) : Bool :=
+  let parts := (List.range 500).map part
+  let e := parts.foldl (fun e p => SurfaceExpr.binOp .pair e p.1) (.leaf .zero)
+  let t := parts.foldl (fun t p => ETm.binOp .pair t p.2) (.leaf .zero)
+  let qs := questions ⟨[], [], [], [], []⟩ 600 [(Ask.expr ({}, e, t)).place]
+  let sorted := (qs.map fun q => (q.key, q.text.id, q.core.id, q.scope.length)).mergeSort fun a b => a.1 ≤ b.1
+  qs.length > 1500 && (sorted.zip (sorted.drop 1)).all fun (a, b) => a.1 != b.1 || a == b
 
-#guard keysDiffer fun i => (numText i, one, [])
-#guard keysDiffer fun i => (.var s!"x{i}".toList, one, [])
-#guard keysDiffer fun i => (.lam s!"x{i}".toList none (numText 0), one, [])
-#guard keysDiffer fun i => (numText 0, .leaf (.natLit i), [])
-#guard keysDiffer fun i => (numText 0, bits i, [])
-#guard keysDiffer fun i => (numText 0, .leaf (.gvar none s!"x{i}".toList), [])
-#guard keysDiffer fun i => (numText 0, one, [.val ['y'] (numText i)])
-#guard keysDiffer fun i => (numText 0, one, [.var ['y'] i])
--- Names count up to their 64th letter.
-#guard !keysDiffer fun i => (.var (List.replicate 64 'x' ++ s!"{i}".toList), one, [])
+private def annText (i : Nat) : SurfaceExpr := .binOp .ann (.leaf (.natLit i)) (.leaf .nat)
+private def annCore (i : Nat) : ETm := .binOp .ann (.leaf (.natLit i)) (.leaf .nat)
+
+#guard keysDiffer fun i => (annText i, annCore i)
+#guard keysDiffer fun _ => (annText 0, annCore 0)
+#guard keysDiffer fun i => (.letIn s!"x{i}".toList none (annText i) (.var s!"x{i}".toList), annCore i)
+#guard keysDiffer fun i => (.lam s!"x{i}".toList (some (.leaf .nat)) (annText i), .lam ['x'] (.leaf .nat) (annCore i))
 
 -- Two binders of one name, both used under a third: each new name differs from the names in scope.
 private def threeAs : ETm :=

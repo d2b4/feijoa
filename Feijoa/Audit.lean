@@ -1013,7 +1013,7 @@ example :
     ∀ {α : Type} {ways : α → List (List α)} {ways_steps key key_steps : α → Nat} {eq : α → α → Bool}
       {eq_steps : α → α → Nat} {S : List α} {tree : α → Nat} {W E K D T : Nat},
       Feijoa.Frontend.Surface.Space ways ways_steps key key_steps eq_steps S tree W E K D T →
-      (∀ g, eq g g = true) → ∀ (fuel : Nat) {g : α}, g ∈ S →
+      (∀ g ∈ S, eq g g = true) → ∀ (fuel : Nat) {g : α}, g ∈ S →
       Feijoa.Frontend.Surface.search.steps ways ways_steps key key_steps eq eq_steps fuel g .none ≤
         (W + S.length * (E + 1) + 2 * D + 8) * T * (1 + K * S.length) :=
   @Feijoa.Frontend.Surface.search_steps_le
@@ -1029,15 +1029,38 @@ example :
 #print axioms Feijoa.Frontend.Surface.ETm.size_steps_le
 #print axioms Feijoa.Frontend.Surface.SurfaceExpr.size_steps_le
 
--- So does the number by which the matcher finds an answer again, which has 32 binary digits.
-example : ∀ q : Feijoa.Frontend.Surface.Numbered.Ask, Feijoa.Frontend.Surface.Numbered.Ask.key.steps q ≤
-    1200 * q.text + 135 * (q.core.size + Feijoa.Frontend.Surface.Numbered.conSize q.scope) + 2 * q.scope.length + 3 :=
-  @Feijoa.Frontend.Surface.Numbered.Ask.key_steps_le
+-- So does numbering their parts. The number by which the matcher finds an answer again is made from these in at most six
+-- steps, however large the question, and has 32 binary digits.
+example : ∀ (n : Nat) (t : Feijoa.Frontend.Surface.ETm) (i : Nat),
+    Feijoa.Frontend.Surface.number.steps Feijoa.Frontend.Surface.ETm.kids
+      Feijoa.Frontend.Surface.ETm.kids.steps n t i ≤ 6 * t.size :=
+  @Feijoa.Frontend.Surface.ETm.number_steps_le
 
-example : ∀ q : Feijoa.Frontend.Surface.Numbered.Ask, q.key < 2 ^ 32 :=
-  @Feijoa.Frontend.Surface.Numbered.Ask.key_lt
-#print axioms Feijoa.Frontend.Surface.Numbered.Ask.key_steps_le
-#print axioms Feijoa.Frontend.Surface.Numbered.Ask.key_lt
+example : ∀ (n : Nat) (e : Feijoa.Frontend.Surface.SurfaceExpr) (i : Nat),
+    Feijoa.Frontend.Surface.number.steps Feijoa.Frontend.Surface.SurfaceExpr.kids
+      Feijoa.Frontend.Surface.SurfaceExpr.kids.steps n e i ≤ 29 * e.size :=
+  @Feijoa.Frontend.Surface.SurfaceExpr.number_steps_le
+
+example : ∀ p : Feijoa.Frontend.Surface.Numbered.Placed, Feijoa.Frontend.Surface.Numbered.Placed.key.steps p ≤ 6 :=
+  @Feijoa.Frontend.Surface.Numbered.Placed.key_steps_le
+
+example : ∀ p : Feijoa.Frontend.Surface.Numbered.Placed, p.key < 2 ^ 32 :=
+  @Feijoa.Frontend.Surface.Numbered.Placed.key_lt
+
+-- Two questions that the matcher takes for the same are the same, and it takes each question for itself.
+example : ∀ {T : Array Feijoa.Frontend.Surface.SurfaceExpr} {C : Array Feijoa.Frontend.Surface.ETm}
+    {p q : Feijoa.Frontend.Surface.Numbered.Placed}, p.same q = true → p.Right T C → q.Right T C → p.ask = q.ask :=
+  @Feijoa.Frontend.Surface.Numbered.Placed.same_eq
+
+example : ∀ {T : Array Feijoa.Frontend.Surface.SurfaceExpr} {C : Array Feijoa.Frontend.Surface.ETm}
+    {p : Feijoa.Frontend.Surface.Numbered.Placed}, p.Right T C → p.same p = true :=
+  @Feijoa.Frontend.Surface.Numbered.Placed.same_self
+#print axioms Feijoa.Frontend.Surface.ETm.number_steps_le
+#print axioms Feijoa.Frontend.Surface.SurfaceExpr.number_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.Placed.key_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.Placed.key_lt
+#print axioms Feijoa.Frontend.Surface.Numbered.Placed.same_eq
+#print axioms Feijoa.Frontend.Surface.Numbered.Placed.same_self
 
 -- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
 example :

@@ -83,28 +83,29 @@ theorem Seen.at_add {p : α × Bool} : ∀ {d k : Nat} {s : Seen α}, k < d → 
         | (exfalso; omega)
         | (rw [at_add (by omega)]; split <;> first | (exfalso; omega) | rfl | (congr 2; omega))
 
-/-- Every answer in `s` is right. -/
-def Seen.Right (M : α → Prop) (s : Seen α) : Prop := ∀ k, ∀ p ∈ s.at k, p.2 = true ↔ M p.1
+/-- Every answer in `s` is right, and is to a question that is `V`. -/
+def Seen.Right (V M : α → Prop) (s : Seen α) : Prop := ∀ k, ∀ p ∈ s.at k, V p.1 ∧ (p.2 = true ↔ M p.1)
 
-theorem Seen.none_right {M : α → Prop} : Seen.none.Right M := fun _ _ h => nomatch h
+theorem Seen.none_right {M V : α → Prop} : Seen.none.Right V M := fun _ _ h => nomatch h
 
-theorem answer_right {M : α → Prop} {eq : α → α → Bool} {g : α} (heq : ∀ h, eq g h = true → g = h)
-    {b : Bool} : ∀ {l : List (α × Bool)}, (∀ p ∈ l, p.2 = true ↔ M p.1) → answer eq g l = some b → (b = true ↔ M g)
+theorem answer_right {V M : α → Prop} {eq : α → α → Bool} {g : α} (heq : ∀ h, V h → eq g h = true → (M g ↔ M h))
+    {b : Bool} : ∀ {l : List (α × Bool)}, (∀ p ∈ l, V p.1 ∧ (p.2 = true ↔ M p.1)) → answer eq g l = some b → (b = true ↔ M g)
   | [], _, h => nomatch h
   | (h', _) :: l, hs, h => by
       unfold answer at h
       split at h
       · rename_i he
         cases h
-        exact heq h' he ▸ hs _ (List.mem_cons_self ..)
+        have ⟨h1, h2⟩ := hs _ (List.mem_cons_self ..)
+        exact h2.trans (heq h' h1 he).symm
       · exact answer_right heq (fun p hp => hs p (List.mem_cons_of_mem _ hp)) h
 
 section
-variable {M : α → Prop} {f : α → Seen α → Bool × Seen α}
+variable {V M : α → Prop} {f : α → Seen α → Bool × Seen α}
 
 theorem allOf_right : ∀ {gs : List α} {s : Seen α},
-    (∀ g ∈ gs, ∀ s : Seen α, s.Right M → ((f g s).1 = true ↔ M g) ∧ (f g s).2.Right M) → s.Right M →
-    ((allOf f gs s).1 = true ↔ ∀ g ∈ gs, M g) ∧ (allOf f gs s).2.Right M
+    (∀ g ∈ gs, ∀ s : Seen α, s.Right V M → ((f g s).1 = true ↔ M g) ∧ (f g s).2.Right V M) → s.Right V M →
+    ((allOf f gs s).1 = true ↔ ∀ g ∈ gs, M g) ∧ (allOf f gs s).2.Right V M
   | [], _, _, hs => ⟨⟨fun _ => nofun, fun _ => rfl⟩, hs⟩
   | g :: gs, s, hf, hs => by
       have hg := hf g (List.mem_cons_self ..) s hs
@@ -118,8 +119,8 @@ theorem allOf_right : ∀ {gs : List α} {s : Seen α},
       · exact ⟨⟨nofun, fun h => hg.1.mpr (h g (List.mem_cons_self ..))⟩, hg.2⟩
 
 theorem anyOf_right : ∀ {ws : List (List α)} {s : Seen α},
-    (∀ gs ∈ ws, ∀ g ∈ gs, ∀ s : Seen α, s.Right M → ((f g s).1 = true ↔ M g) ∧ (f g s).2.Right M) → s.Right M →
-    ((anyOf f ws s).1 = true ↔ ∃ gs ∈ ws, ∀ g ∈ gs, M g) ∧ (anyOf f ws s).2.Right M
+    (∀ gs ∈ ws, ∀ g ∈ gs, ∀ s : Seen α, s.Right V M → ((f g s).1 = true ↔ M g) ∧ (f g s).2.Right V M) → s.Right V M →
+    ((anyOf f ws s).1 = true ↔ ∃ gs ∈ ws, ∀ g ∈ gs, M g) ∧ (anyOf f ws s).2.Right V M
   | [], _, _, hs => ⟨⟨nofun, fun ⟨_, h, _⟩ => nomatch h⟩, hs⟩
   | gs :: ws, s, hf, hs => by
       have hg := allOf_right (hf gs (List.mem_cons_self ..)) hs
@@ -134,19 +135,20 @@ theorem anyOf_right : ∀ {ws : List (List α)} {s : Seen α},
 end
 
 /-- If `rank` falls with every question, a fuel above it is enough: `search` answers whether `M` holds,
-    and every answer that it keeps is right. -/
-theorem search_right {ways : α → List (List α)} {key : α → Nat} {eq : α → α → Bool} {M : α → Prop} {rank : α → Nat}
-    (hM : ∀ g, M g ↔ ∃ gs ∈ ways g, ∀ h ∈ gs, M h) (heq : ∀ g h, eq g h = true → g = h)
-    (hrank : ∀ g, ∀ gs ∈ ways g, ∀ h ∈ gs, rank h < rank g) :
-    ∀ {fuel : Nat} {g : α} {s : Seen α}, rank g < fuel → s.Right M →
-      ((search ways key eq fuel g s).1 = true ↔ M g) ∧ (search ways key eq fuel g s).2.Right M
-  | 0, _, _, h, _ => absurd h (Nat.not_lt_zero _)
-  | fuel + 1, g, s, hr, hs => by
-      have ih : ∀ gs ∈ ways g, ∀ h ∈ gs, ∀ s : Seen α, s.Right M →
-          ((search ways key eq fuel h s).1 = true ↔ M h) ∧ (search ways key eq fuel h s).2.Right M :=
-        fun gs hg h hh s hs => search_right hM heq hrank
-          (Nat.lt_of_lt_of_le (hrank g gs hg h hh) (Nat.le_of_lt_succ hr)) hs
-      have hm := hM g
+    and every answer that it keeps is right. `V` is what `eq` may take for granted of a question: the first question has
+    to be `V`, and then so are all that follow. -/
+theorem search_right {ways : α → List (List α)} {key : α → Nat} {eq : α → α → Bool} {V M : α → Prop} {rank : α → Nat}
+    (hM : ∀ g, V g → (M g ↔ ∃ gs ∈ ways g, ∀ h ∈ gs, M h)) (heq : ∀ g h, V g → V h → eq g h = true → (M g ↔ M h))
+    (hV : ∀ g, V g → ∀ gs ∈ ways g, ∀ h ∈ gs, V h) (hrank : ∀ g, V g → ∀ gs ∈ ways g, ∀ h ∈ gs, rank h < rank g) :
+    ∀ {fuel : Nat} {g : α} {s : Seen α}, rank g < fuel → V g → s.Right V M →
+      ((search ways key eq fuel g s).1 = true ↔ M g) ∧ (search ways key eq fuel g s).2.Right V M
+  | 0, _, _, h, _, _ => absurd h (Nat.not_lt_zero _)
+  | fuel + 1, g, s, hr, hg, hs => by
+      have ih : ∀ gs ∈ ways g, ∀ h ∈ gs, ∀ s : Seen α, s.Right V M →
+          ((search ways key eq fuel h s).1 = true ↔ M h) ∧ (search ways key eq fuel h s).2.Right V M :=
+        fun gs hw h hh s hs => search_right hM heq hV hrank
+          (Nat.lt_of_lt_of_le (hrank g hg gs hw h hh) (Nat.le_of_lt_succ hr)) (hV g hg gs hw h hh) hs
+      have hm := hM g hg
       unfold search
       split
       · rename_i hw
@@ -160,7 +162,7 @@ theorem search_right {ways : α → List (List α)} {key : α → Nat} {eq : α 
         exact List.mem_singleton.mp h1 ▸ h2
       · dsimp only
         split
-        · exact ⟨answer_right (heq g) (hs _) ‹_›, hs⟩
+        · exact ⟨answer_right (heq g · hg) (hs _) ‹_›, hs⟩
         · have h := anyOf_right ih hs
           have hb := h.1.trans hm.symm
           refine ⟨hb, fun j p hp => ?_⟩
@@ -168,7 +170,7 @@ theorem search_right {ways : α → List (List α)} {key : α → Nat} {eq : α 
           rw [Seen.at_add (Nat.lt_succ_self _)] at hp
           split at hp
           · exact match List.mem_cons.mp hp with
-              | .inl e => e ▸ hb
+              | .inl e => e ▸ ⟨hg, hb⟩
               | .inr hp => h.2 _ p hp
           · exact h.2 _ p hp
 

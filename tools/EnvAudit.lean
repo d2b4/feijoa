@@ -182,11 +182,11 @@ def costRatchets : List CostRatchet := [
   -- The matcher (ADR-31). Most of its slow comparisons are of the numbers of binders, and `goParents`
   -- walks the parents of a structure to find a field. Matching takes 4% of the time of elaborating
   -- (`docs/research-log/2026-12-30-numbered-core-switch.md`), so they are pinned and not replaced.
-  -- `Ask.holds` compares two texts, by the three `beq`s, only when an answer with the same key is there.
+  -- `Placed.same` compares the parameters of two bodies, by the three `beq`s, only when both have the same numbers.
   { label := "Matcher"
     roots := [`Feijoa.Frontend.Surface.Numbered.check, `Feijoa.Frontend.Surface.Numbered.checkBody]
     allow := [
-      ("Feijoa.Frontend.Surface.Numbered.Ask.holds", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.Numbered.Placed.same", ["Decidable.decide"]),
       ("Feijoa.Frontend.Surface.SurfaceBranches.beq._f", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.SurfaceExpr.beq._f", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.SurfaceTactic.beq._f", ["instBEqOfDecidableEq"]),
@@ -195,8 +195,11 @@ def costRatchets : List CostRatchet := [
       ("Feijoa.Frontend.Surface.Numbered.instOk._f", ["Decidable.decide", "instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.selfCall", ["Decidable.decide", "instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.varOk", ["Decidable.decide", "instBEqOfDecidableEq"]),
-      ("Feijoa.Frontend.Surface.Numbered.ways", ["Decidable.decide", "instBEqOfDecidableEq"]),
-      ("Feijoa.Frontend.Surface.Numbered.call", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.Numbered.other", ["Decidable.decide", "instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.Numbered.otherPlaced", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.Numbered.callModes", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.Numbered.projsY._f", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.Numbered.sameScope._f", ["Decidable.decide"]),
       ("Feijoa.Frontend.Surface.Numbered.projs._f", ["Decidable.decide"]),
       ("Feijoa.Frontend.Surface.Numbered.leafOk", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.projStep", ["instBEqOfDecidableEq"]),
