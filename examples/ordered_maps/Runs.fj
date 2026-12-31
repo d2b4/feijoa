@@ -1,0 +1,114 @@
+module OrderedExamples.Runs
+-- Programs that time the ordered maps of lib/Programs/, and one that runs a list of commands, for testing.
+import Foundations.Prelude
+import Foundations.Option
+import Foundations.Naturals
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyOrder
+import Programs.FiniteMap
+import Programs.OrderedMap
+import Programs.OrderedList
+import Programs.BTree
+
+-- 1. Write n entries, then look each one up
+
+-- The n-th key: numbers below 2^30, in no order.
+def key (n : Nat) : Nat := nat_mod (mul n 7368787) 1073741789
+
+section Fill
+variable (D : OrderedMap nat_order) (at : Nat -> Nat)
+include D at
+
+def fill (n : Nat) : D.Map Nat -> D.Map Nat :=
+  match n with | zero => fun m => m | succ k => fun m => fill D at k (put D.toFiniteMap (at k) k m) end
+
+def ask (n : Nat) (m : D.Map Nat) : Nat -> Nat :=
+  match n with
+  | zero => fun a => a
+  | succ k => fun a => ask D at k m (add (find_or D.toFiniteMap 0 (at k) m) a)
+  end
+
+-- The sum of the values found, which is 0 + 1 + ... + (n - 1) if the keys differ.
+def fill_and_ask (n : Nat) : Nat := ask D at n (fill D at n (D.empty Nat)) 0
+
+def erase (n : Nat) : D.Map Nat -> D.Map Nat :=
+  match n with | zero => fun m => m | succ k => fun m => erase D at k (drop D.toFiniteMap (at k) m) end
+
+-- Write 2 n entries, delete n of them, and count what is left.
+def fill_and_drop (n : Nat) : Nat :=
+  length (D.entries Nat (erase D at n (fill D at (add n n) (D.empty Nat))))
+
+-- For each of n keys, the sum of the values from the key on, up to the key + 100000.
+def windows (m : D.Map Nat) (n : Nat) : Nat -> Nat :=
+  match n with
+  | zero => fun a => a
+  | succ k => fun a => windows D at m k
+      (fold_left (fun (s : Nat) (e : Nat * Nat) => add (snd e) s) (slice D (at k) (add (at k) 100000) m) a)
+  end
+
+def nearest (m : D.Map Nat) (n : Nat) : Nat -> Nat :=
+  match n with
+  | zero => fun a => a
+  | succ k => fun a => nearest D at m k
+      (match last_lt D (at k) m with
+       | inl e => add (snd e) (match first_gt D (at k) m with | inl g => add (snd g) a | inr _ => a end)
+       | inr _ => a
+       end)
+  end
+
+def fill_and_slice (n : Nat) : Nat := windows D at (fill D at n (D.empty Nat)) n 0
+def fill_and_near (n : Nat) : Nat := nearest D at (fill D at n (D.empty Nat)) n 0
+end Fill
+
+def with_tree : Nat -> Nat := fill_and_ask (b_tree nat_order) key
+def with_list : Nat -> Nat := fill_and_ask (ordered_list nat_order) key
+def tree_down : Nat -> Nat := fill_and_ask (b_tree nat_order) (fun n => n)
+def tree_up (n : Nat) : Nat := fill_and_ask (b_tree nat_order) (fun k => sub n k) n
+def tree_drop : Nat -> Nat := fill_and_drop (b_tree nat_order) key
+def tree_slice : Nat -> Nat := fill_and_slice (b_tree nat_order) key
+def tree_near : Nat -> Nat := fill_and_near (b_tree nat_order) key
+
+-- 2. Run a list of commands
+
+-- A command is a kind and two numbers. 0: write; 1: delete; 2: look up; 3: the first entry from a key on;
+-- 4: the last entry up to a key; 5: the entries between two keys. Each question adds its answer in front.
+def reply (r : Option (Nat * Nat)) : List (Nat * Nat) := match r with | inl e => cons e nil | inr _ => nil end
+
+-- What a command writes, or which question it is. Writing and deleting share one call of `alter`, because the
+-- extractor writes the whole of `alter` out for each call.
+def change (c v : Nat) : Sum (Option Nat) Nat :=
+  match c with
+  | zero => inl (some v)
+  | succ c1 => match c1 with | zero => inl none | succ q => inr q end
+  end
+
+section Commands
+variable (D : OrderedMap nat_order)
+include D
+
+def answer (c a b : Nat) (m : D.Map Nat) : List (Nat * Nat) :=
+  match c with
+  | zero => match D.find Nat a m with | inl v => cons (a, v) nil | inr _ => nil end
+  | succ c1 =>
+      match c1 with
+      | zero => reply (first_geq D a m)
+      | succ c2 => match c2 with | zero => reply (last_leq D a m) | succ _ => slice D a b m end
+      end
+  end
+
+def run (l : List (Nat * (Nat * Nat))) : D.Map Nat -> List (List (Nat * Nat)) -> List (List (Nat * Nat)) :=
+  match l with
+  | nil => fun m out => cons (D.entries Nat m) out
+  | cons h t => fun m out =>
+      match change (fst h) (snd (snd h)) with
+      | inl v => run D t (D.alter Nat (fst (snd h)) (fun _ => v) m) out
+      | inr c => run D t m (cons (answer D c (fst (snd h)) (snd (snd h)) m) out)
+      end
+  end
+
+def run_all (l : List (Nat * (Nat * Nat))) : List (List (Nat * Nat)) := run D l (D.empty Nat) nil
+end Commands
+
+def run_tree : List (Nat * (Nat * Nat)) -> List (List (Nat * Nat)) := run_all (b_tree nat_order)
+def run_list : List (Nat * (Nat * Nat)) -> List (List (Nat * Nat)) := run_all (ordered_list nat_order)

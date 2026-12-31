@@ -1,0 +1,176 @@
+-- A client of ordered maps: a leaderboard. The input is a list of pairs `(score, number of players)`, and
+-- the numbers for equal scores are added. Three questions need the order of the scores: how many players
+-- scored from `lo` up to `hi`, what the best score is, and which score is the nearest at or above `k`. The
+-- theorems are about the input list and hold for any ordered map.
+
+module OrderedExamples.Leaderboard
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Foundations.Naturals
+import Hierarchy.Lists
+import Numbers.NatHierarchy
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.KeyOrder
+import Programs.AssocList
+import Programs.SortedList
+import Programs.FiniteMap
+import Programs.OrderedMap
+import Programs.OrderedList
+import Programs.BTree
+
+-- 1. The program
+
+def sum_of {K : U 0} (l : List (K * Nat)) : Nat := total add 0 (fun _ v => v) l
+
+section Program
+variable {K : U 0} {O : KeyOrder K} (D : OrderedMap O)
+include D
+
+def tally (xs : List (K * Nat)) : D.Map Nat :=
+  match xs with
+  | nil => D.empty Nat
+  | cons x t => update_or D.toFiniteMap 0 (fst x) (fun v => add (snd x) v) (tally D t)
+  end
+
+-- Both ends are included.
+def between_scores (lo hi : K) (m : D.Map Nat) : Nat := sum_of (D.between Nat (O.leqb lo) (fun j => O.leqb j hi) m)
+
+-- The players from `lo` to `hi`, the best score, and the nearest score at or above `lo`.
+def report (xs : List (K * Nat)) (lo hi : K) : Nat * (Option (K * Nat) * Option (K * Nat)) :=
+  let m : D.Map Nat := tally D xs in (between_scores D lo hi m, (greatest D m, first_geq D lo m))
+end Program
+
+def report_tree (xs : List (Nat * Nat)) (lo hi : Nat) : Nat * (Option (Nat * Nat) * Option (Nat * Nat)) :=
+  report (b_tree nat_order) xs lo hi
+
+def report_list (xs : List (Nat * Nat)) (lo hi : Nat) : Nat * (Option (Nat * Nat) * Option (Nat * Nat)) :=
+  report (ordered_list nat_order) xs lo hi
+
+-- 2. The specification: the players in the input whose score passes a test
+
+def count {K : U 0} (p : K -> Bool) (xs : List (K * Nat)) : Nat := total add 0 (fun k v => cond (p k) v 0) xs
+
+-- 3. Lists
+
+theorem sum_keep {K : U 0} (p : K -> Bool) (l : List (K * Nat)) : sum_of (keep p l) = count p l :=
+  match l with
+  | nil => <i> 0
+  | cons h t =>
+      match p (fst h) return (c. @sum_of K (match c with | true => cons h (keep p t) | false => keep p t end)
+          = add (cond c (snd h) 0) (count p t)) with
+      | true => <i> add (snd h) ((sum_keep p t) @ i)
+      | false => sum_keep p t
+      end
+  end
+
+theorem part_add {K : U 0} (p : K -> Bool) (k : K) (a : Nat) (r : Option Nat) :
+    cond (p k) (add a (value_or 0 r)) 0 = add (cond (p k) a 0) (part add 0 (fun j v => cond (p j) v 0) k r) :=
+  match p k return (c. cond c (add a (value_or 0 r)) 0
+      = add (cond c a 0) (match r with | inl v => cond c v 0 | inr _ => 0 end)) with
+  | true => match r with | inl v => <i> add a v | inr _ => <i> add a 0 end
+  | false => match r with | inl _ => <i> 0 | inr _ => <i> 0 end
+  end
+
+section Correct
+variable {K : U 0} {O : KeyOrder K} (D : OrderedMap O)
+include D
+
+-- 4. The number of players in a range is the sum over the input pairs with a score in the range.
+
+def count_map (p : K -> Bool) (m : D.Map Nat) : Nat := map_total D.toFiniteMap add 0 (fun k v => cond (p k) v 0) m
+
+theorem count_tally (p : K -> Bool) (xs : List (K * Nat)) : count_map D p (tally D xs) = count p xs :=
+  match xs with
+  | nil => map_total_empty D.toFiniteMap add 0 (fun k v => cond (p k) v 0)
+  | cons x t =>
+      let g : K -> Nat -> Nat := fun j v => cond (p j) v 0 in
+      let k : K := fst x in
+      let m : D.Map Nat := tally D t in
+      let a : Nat := cond (p k) (snd x) 0 in
+      let old : Nat := part add 0 g k (D.find Nat k m) in
+      let rest : Nat := count_map D p (drop D.toFiniteMap k m) in
+      let ih : add old rest = count p t :=
+        trans (sym (map_total_split D.toFiniteMap add 0 g k m)) (count_tally D p t) in
+      trans (map_total_alter D.toFiniteMap add 0 g k (fun r => some (add (snd x) (value_or 0 r))) m)
+        (trans (<i> add ((part_add p k (snd x) (D.find Nat k m)) @ i) rest)
+          (trans (nat_add_assoc a old rest) (<i> add a (ih @ i))))
+  end
+
+theorem between_count (lo hi : K) (xs : List (K * Nat)) :
+    between_scores D lo hi (tally D xs) = count (fun k => andb (O.leqb lo k) (O.leqb k hi)) xs :=
+  let r : K -> Bool := fun k => andb (O.leqb lo k) (O.leqb k hi) in
+  let m : D.Map Nat := tally D xs in
+  let e : D.between Nat (O.leqb lo) (fun j => O.leqb j hi) m = keep r (D.entries Nat m) :=
+    D.between_entries Nat (O.leqb lo) (fun j => O.leqb j hi) (up_leqb O lo) (down_leqb O hi) m in
+  trans (<i> sum_of (e @ i)) (trans (sum_keep r (D.entries Nat m)) (count_tally D r xs))
+
+-- 5. The best score and the nearest score
+
+theorem tally_count (j : K) (xs : List (K * Nat)) :
+    find_or D.toFiniteMap 0 j (tally D xs) = count (same_key O j) xs :=
+  match xs with
+  | nil => find_or_empty D.toFiniteMap 0 j
+  | cons x t =>
+      let n : Nat := find_or D.toFiniteMap 0 j (tally D t) in
+      trans (find_or_update D.toFiniteMap 0 j (fst x) (fun v => add (snd x) v) (tally D t))
+        (trans
+          (match same_key O j (fst x) return (c. cond c (add (snd x) n) n = add (cond c (snd x) 0) n) with
+           | true => <i> add (snd x) n
+           | false => <i> n
+           end)
+          (<i> add (cond (same_key O j (fst x)) (snd x) 0) ((tally_count D j t) @ i)))
+  end
+
+-- A score of the input is in the map.
+theorem tally_has (y : K * Nat) (xs : List (K * Nat)) :
+    InList y xs -> D.find Nat (fst y) (tally D xs) = none -> Empty :=
+  match xs with
+  | nil => fun i _ => i
+  | cons x t => fun i e =>
+      let r : Option Nat := D.find Nat (fst y) (tally D t) in
+      let f : Option Nat -> Option Nat := fun q => some (add (snd x) (value_or 0 q)) in
+      let s : cond (same_key O (fst y) (fst x)) (f r) r = none :=
+        trans (sym (D.find_alter Nat (fst y) (fst x) f (tally D t))) e in
+      match i with
+      | inl p =>
+          let q : same_key O (fst y) (fst x) = true :=
+            trans (<i> same_key O (fst y) (fst (p @ i))) (same_key_refl O (fst y)) in
+          some_ne_none (trans (sym (cond_true (f r) r q)) s)
+      | inr j =>
+          (match same_key O (fst y) (fst x) return (c. cond c (f r) r = none -> Empty) with
+           | true => fun z => some_ne_none z
+           | false => tally_has D y t j
+           end) s
+      end
+  end
+
+-- The best score comes with the number of all players who reached it, and no score of the input is above it.
+theorem best_count (x : K * Nat) (xs : List (K * Nat)) (e : greatest D (tally D xs) = some x) :
+    snd x = count (same_key O (fst x)) xs :=
+  trans (<i> value_or 0 ((sym (last_found D (fun _ => true) (down_all O) (tally D xs) x e)) @ i))
+    (tally_count D (fst x) xs)
+
+theorem best_above (x y : K * Nat) (xs : List (K * Nat)) (e : greatest D (tally D xs) = some x) (i : InList y xs) :
+    O.leqb (fst y) (fst x) = true :=
+  last_greatest D (fun _ => true) (down_all O) (tally D xs) x e (fst y) (<i> true) (tally_has D y xs i)
+
+theorem best_none (y : K * Nat) (xs : List (K * Nat)) (e : greatest D (tally D xs) = none)
+    (i : InList y xs) : Empty :=
+  tally_has D y xs i (last_none D (fun _ => true) (down_all O) (tally D xs) e (fst y) (<i> true))
+
+-- The nearest score is at or above `k`, and no score of the input is between them.
+theorem nearest_above (k : K) (x : K * Nat) (xs : List (K * Nat)) (e : first_geq D k (tally D xs) = some x) :
+    O.leqb k (fst x) = true :=
+  first_passes D (O.leqb k) (up_leqb O k) (tally D xs) x e
+
+theorem nearest_first (k : K) (x y : K * Nat) (xs : List (K * Nat)) (e : first_geq D k (tally D xs) = some x)
+    (i : InList y xs) (a : O.leqb k (fst y) = true) : O.leqb (fst x) (fst y) = true :=
+  first_least D (O.leqb k) (up_leqb O k) (tally D xs) x e (fst y) a (tally_has D y xs i)
+
+theorem nearest_none (k : K) (y : K * Nat) (xs : List (K * Nat)) (e : first_geq D k (tally D xs) = none)
+    (i : InList y xs) (a : O.leqb k (fst y) = true) : Empty :=
+  tally_has D y xs i (first_none D (O.leqb k) (up_leqb O k) (tally D xs) e (fst y) a)
+end Correct

@@ -1,0 +1,39 @@
+-- Origin: written for Feijoa. The simplest ordered map: a list of its entries, with the keys going up.
+--
+-- Each operation goes through the list, so it takes time in proportion to the number of entries. Use it
+-- for small maps, and to test faster ones against.
+
+module Programs.OrderedList
+
+import Foundations.Prelude
+import Foundations.Option
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.KeyOrder
+import Programs.AssocList
+import Programs.SortedList
+import Programs.FiniteMap
+import Programs.OrderedMap
+
+def ordered_list {K : U 0} (O : KeyOrder K) : OrderedMap O := OrderedMap_mk
+  (FiniteMap_mk
+    (fun V => Sigma (l : List (K * V)) * (sorted O l = true))
+    (fun V => (nil, <i> true))
+    (fun V k m => seek O k (fst m))
+    (fun V k f m => (alter_sorted O k f (fst m), sorted_alter O k f (fst m) (snd m)))
+    (fun V m => fst m)
+    (fun V j => <i> none)
+    (fun V j k f m =>
+      let l : List (K * V) := fst m in
+      trans (seek_look O j (alter_sorted O k f l) (sorted_alter O k f l (snd m)))
+        (trans (look_alter_sorted O j k f l (snd m))
+          (<i> cond (same_key O j k) (f ((sym (seek_look O j l (snd m))) @ i)) ((sym (seek_look O j l (snd m))) @ i))))
+    (fun V j m => sym (seek_look O j (fst m) (snd m)))
+    (fun V m => once_sorted O (fst m) (snd m)))
+  (fun V p m => first_where p (fst m))
+  (fun V p m => last_where p (fst m))
+  (fun V p q m => keep (fun k => andb (p k) (q k)) (fst m))
+  (fun V m => snd m)
+  (fun V p _ m => <i> first_where p (fst m))
+  (fun V p _ m => <i> last_where p (fst m))
+  (fun V p q _ _ m => <i> keep (fun k => andb (p k) (q k)) (fst m))
