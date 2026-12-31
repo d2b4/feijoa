@@ -1,6 +1,6 @@
 # How Feijoa Works, and What Could Go
 
-This is a short account of the code as it stands, written so that the owner can choose which parts to delete. It follows the implementation, not the older design notes. The numbers were measured on 2026-12-29 at commit `12fd15f` and are not kept up to date. The text about core was updated on 2026-12-30, when core got numbered variables, and the text about suspensions on the day their built-in type was removed. [How the numbers were measured](#how-the-numbers-were-measured) says how to read them. An earlier version measured commit `e1bfae0` on 2026-12-25 ([#449](https://github.com/d2b4/feijoa/issues/449)), and two of the parts it listed are [already gone](#already-gone).
+This is a short account of the code as it stands, written so that the sponsor can choose which parts to delete. It follows the implementation, not the older design notes. The numbers were measured on 2026-12-29 at commit `12fd15f` and are not kept up to date. The text about core was updated on 2026-12-30, when core got numbered variables, and the text about suspensions on the day their built-in type was removed. [How the numbers were measured](#how-the-numbers-were-measured) says how to read them. An earlier version measured commit `e1bfae0` on 2026-12-25 ([#449](https://github.com/d2b4/feijoa/issues/449)), and two of the parts it listed are [already gone](#already-gone).
 
 The [specification](specification.md) says what each component promises, and [quality goals](quality-goals.md) says how well each promise is kept. Authors write the *surface language*, and Feijoa translates it into the *core language* ([terminology](../terminology.md#surface-language-and-core-language)).
 
@@ -10,7 +10,7 @@ The [specification](specification.md) says what each component promises, and [qu
 - **There is almost no dead code.** Only about 2,100 lines are reached by neither the binary nor a theorem pinned in `Feijoa/Audit.lean`. Making the code much smaller means giving up a feature or a theorem.
 - **The largest part is the consistency proof.** `Feijoa/Model/` is 53,200 lines. The checker's soundness theorem says that accepted files follow the rules, and the model proves that the rules cannot prove `Empty`. Trusting an accepted theorem takes both. Like most of Feijoa it is proof, so it does its work when Feijoa is built, not when a command runs.
 - **Each type former is paid for in every layer.** When this was measured, the circle, suspensions and pushouts took at least 10,800 lines between them. Suspensions are [gone since](#suspensions-from-pushouts). No module of `lib/` used any of the three, but the approved plan for the library reaches loop spaces next.
-- **Core has numbered variables since 2026-12-30.** Before, the elaborator turned its numbers into names, and the resolver turned the names back into numbers. About 7,700 lines proved that nothing went wrong on the way. Most of them are still there and have no use any more. [Names in core](#names-in-core) has the reasons and what is left to do.
+- **Core has numbered variables since 2026-12-30.** Before, the elaborator turned its numbers into names, and the resolver turned the names back into numbers. About 7,700 lines proved that nothing went wrong on the way. They had no use any more and [are gone](#already-gone). [Names in core](#names-in-core) has the reasons.
 - **There is one pipeline.** Core, the explicit language, is only the form that surface files elaborate into. Feijoa can print it but not read it. Until 2026-12-27 core was also a source language with its own parser.
 
 ## What happens to a file
@@ -114,7 +114,7 @@ So a type former needs a case in every version and in every induction over terms
 | Candidate | Freed | Of those, run | What is lost |
 | --- | ---: | ---: | --- |
 | Proofs about the elaborator's internal form (`ElabIR/{Sound,Mono}`) | 1,200 | 0 | Nothing about soundness, since elaborator output is checked anyway. They stay for now ([why](#kept-after-a-second-look)) |
-| Bounds on elaborator output (`Cost/`) | 1,000 | 0 | Theorems that no command and no other proof uses. They stay by the owner's decision ([why](#kept-after-a-second-look)) |
+| Bounds on elaborator output (`Cost/`) | 1,000 | 0 | Theorems that no command and no other proof uses. They stay by the sponsor's decision ([why](#kept-after-a-second-look)) |
 | Server completeness (`Complete`, `CompleteWarm`, `DeclSpan`, `CheckpointElab`) | 600 | 0 | The proof that the server accepts whatever `check` accepts. Most of those files also carry its soundness, which stays |
 | `feijoa extract --lift-bool` | not measured | some | One example (`dynUA` in `examples/Univalence.fj`) and its tests |
 
@@ -139,7 +139,7 @@ The tactics are not a candidate worth the trouble. `lib/` uses only `ring` and `
 
 ### Already gone
 
-The owner chose the first two on 2026-12-26, and they were deleted on 2026-12-27. [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) records the reasons.
+The sponsor chose the first two on 2026-12-26, and they were deleted on 2026-12-27. [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) records the reasons.
 
 | Part | Freed, as estimated | Of those, run | What was lost |
 | --- | ---: | ---: | --- |
@@ -154,7 +154,7 @@ The first two together removed about 10,000 lines from `Feijoa/` and `Main.lean`
 
 An earlier version of this page recommended deleting these two as well.
 
-- **`Cost/`.** [ADR-25](../decisions/adr-25-retire-monadtick.md) records the owner's decision of 2026-12-19 that the proofs about the size of the elaborator's output stay. The recommendation had missed it.
+- **`Cost/`.** [ADR-25](../decisions/adr-25-retire-monadtick.md) records the sponsor's decision of 2026-12-19 that the proofs about the size of the elaborator's output stay. The recommendation had missed it.
 - **The theorems about `ElabIR`.** The code that they describe is still there, and no promise mentions them. The [guidelines for changed statements](../statement-review-guidelines.md#theorems-about-feijoa-itself) call the removal of such a theorem a weakening, and refuse it unless the theorem is too restrictive, which these are not. Those about giving core names (`EmitSound`, `HintSound`) went with the code that they described when core got numbers.
 
 ### Should stay
@@ -162,7 +162,7 @@ An earlier version of this page recommended deleting these two as well.
 - **The rules, the kernel's soundness proof, the elaborator and the validator.** They are what makes "accepted" mean something. The validator is what ties the core that was checked to the source that was written.
 - **The model.** Every new rule costs a proof there, but it is the only proof that the rules are consistent, and without it the soundness of the checker would say much less.
 - **`ring`, `linarith`, `structure`, `section`, quotients, truncation and `Glue`.** The library uses all of them.
-- **The circle and pushouts.** The owner approved a plan on 2026-12-29 whose second stage is loop spaces and homotopy groups ([#561](https://github.com/d2b4/feijoa/issues/561)). In Quince, which `lib/` should replace ([vision](../vision.md#the-libraries)), 10 files name the circle and 31 name pushouts, mostly under `theories/SyntheticHomotopy`. An earlier version of this page asked whether these types should go.
+- **The circle and pushouts.** The sponsor approved a plan on 2026-12-29 whose second stage is loop spaces and homotopy groups ([#561](https://github.com/d2b4/feijoa/issues/561)). In Quince, which `lib/` should replace ([vision](../vision.md#the-libraries)), 10 files name the circle and 31 name pushouts, mostly under `theories/SyntheticHomotopy`. An earlier version of this page asked whether these types should go.
 - **The server.** Feijoa is written mainly by agents, and this is their fast loop.
 
 ## Names in core
@@ -251,7 +251,7 @@ So the built-in type gave one exact equation and faster coercion along a meridia
 
 In this order:
 
-1. **Give core numbers for its bound variables, as other provers do.** It would shorten the trusted specification, rule out by construction a kind of bug that has let false theorems check, and accept more programs. Two trials succeeded. The project's agents decided on 2026-12-29 to go ahead on the merits of the evidence above, and the owner has not reviewed that decision. [ADR-31](../decisions/adr-31-numbered-core-variables.md) records it and lists the steps. The new rules are written and tested beside today's, and nothing else uses them yet.
+1. **Give core numbers for its bound variables, as other provers do.** It would shorten the trusted specification, rule out by construction a kind of bug that has let false theorems check, and accept more programs. Two trials succeeded. The project's agents decided on 2026-12-29 to go ahead on the merits of the evidence above, and the sponsor has not reviewed that decision. [ADR-31](../decisions/adr-31-numbered-core-variables.md) records it and lists the steps. The new rules are written and tested beside today's, and nothing else uses them yet.
 2. **Delete what costs little to lose.** Done on 2026-12-29 for the prototype, the sketch of the model and the declarations nothing reached. [Two larger parts stay](#kept-after-a-second-look).
 3. **Define suspensions as pushouts in the library, and drop the built-in type.** Done. It was decided on 2026-12-30, after the [proposal on higher inductive types](higher-inductive-types.md) set out the options. [ADR-32](../decisions/adr-32-suspensions-from-pushouts.md) says who decided.
 4. **Leave the rest.** The model, the kernel's soundness and the separate checks are large, but each carries a guarantee that nothing else gives.

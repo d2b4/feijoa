@@ -1,6 +1,6 @@
 # Feijoa's Abstract Specification
 
-**Status:** draft. The goals below come from the [vision](../vision.md), which the owner approved on 2026-12-26. On the same day the owner agreed to invariants 6, 9 and 10, and decided how strong invariants 2, 7 and 11 are. The owner has not yet confirmed the rest, which summarizes commitments recorded elsewhere in this repository. Where the intent is unclear, this document asks a [question](#open-questions) and states no requirement.
+**Status:** draft. The goals below come from the [vision](../vision.md), which the sponsor approved on 2026-12-26. On the same day the sponsor agreed to invariants 6, 9 and 10, and decided how strong invariants 2, 7 and 11 are. The sponsor has not yet confirmed the rest, which summarizes commitments recorded elsewhere in this repository. Where the intent is unclear, this document asks a [question](#open-questions) and states no requirement.
 
 Feijoa tells a reader whether a proof establishes the statement its author wrote, and it runs the programs it has checked. This document says what that requires, in terms that a different implementation could also satisfy. Read it before you make a design decision, and settle the decision in these terms before you open the code.
 
@@ -60,7 +60,7 @@ Only the parser, the matcher and the kernel decide acceptance, and this document
 
 ## Invariants
 
-Every change has to respect these. If a change seems to need one of them relaxed, that is a question for the owner.
+Every change has to respect these. If a change seems to need one of them relaxed, it takes a [design proposal](../statement-review-guidelines.md#design-decisions).
 
 1. **Sound.** If Feijoa accepts a source, every declaration in its core MUST be derivable by the rules.
 2. **Faithful.** The core that Feijoa checks SHOULD say what the author's text says. Feijoa may infer a term that the source leaves out, and the reader MUST be able to see the core that was checked.
@@ -81,13 +81,13 @@ People decide whether to trust a result by reading its statement in the source. 
 ### Where the present system falls short
 
 - **Faithful (2).** When a source reads a field of a record, the matcher can accept a field of the same name from a different record type with the same layout, so an elaborator mistake could pass ([#154](https://github.com/d2b4/feijoa/issues/154)). The matcher also does not always fix how many omitted arguments a name stands for ([#235](https://github.com/d2b4/feijoa/issues/235)). Open question 3 covers a third gap.
-- **Expansion is hygienic (7).** Feijoa refuses a few recursive definitions, and a few uses of an instance argument, because a bound variable reuses a name. This meets the MUST, because no meaning changes, but falls short of the SHOULD ([what is left](elaborator.md#binder-hygiene-defects-d4d5)).
+- **Expansion is hygienic (7).** Feijoa refuses a few recursive definitions because a bound variable reuses a name. This meets the MUST, because no meaning changes, but falls short of the SHOULD ([what is left](elaborator.md#binder-hygiene-defects-d4d5)).
 - **Programs agree with definitions (8).** The proof reaches as far as an intermediate program, which Feijoa can run itself. Anyone who runs a standalone native program must also trust the printer, the compiler and the operating system ([extraction](extraction.md)).
-- **Informative errors (11).** Some kernel errors about generated terms do not say which part of the term failed. An error from the elaborator says where it is ([how](elaborator.md#where-an-error-is)).
+- **Informative errors (11).** Some kernel errors about generated terms do not say which part of the term failed. An error from the elaborator says where it is. For most errors from the kernel about two types that differ, so do `feijoa check`, `feijoa extract` and the language server; `feijoa check-module` names only the declaration ([how, and the exceptions](elaborator.md#where-an-error-is)).
 
 ## Generated files
 
-**Status:** draft for the owner (2026-12-27). `feijoa elaborate` writes interface files and core files, and with `--statements` an interface file alone. `feijoa check` prints the report, which a build can save, and `feijoa extract` writes the program. `feijoa check-module` writes checked interfaces and check records, and `feijoa join` reads them. The Bazel build checks every module of `lib/` and `examples/` this way, and the library gate still runs a full check of `lib/`. The [design for object files](object-files.md) gives the reasons. An agent session reads interface files and core files (`feijoa lsp --objects`) to save elaboration. The disk cache is left out, because the owner decided on 2026-12-26 to remove it.
+**Status:** draft (2026-12-27). `feijoa elaborate` writes interface files and core files, and with `--statements` an interface file alone. `feijoa check` prints the report, which a build can save, and `feijoa extract` writes the program. `feijoa check-module` writes checked interfaces and check records, and `feijoa join` reads them. The Bazel build checks every module of `lib/` and `examples/` this way, and the library gate still runs a full check of `lib/`. The [design for object files](object-files.md) gives the reasons. An agent session reads interface files and core files (`feijoa lsp --objects`) to save elaboration. The disk cache is left out, because the sponsor decided on 2026-12-26 to remove it.
 
 A build runs Feijoa in steps, and each step writes files that later steps read. This section says what a reader may conclude from those files:
 
@@ -125,7 +125,7 @@ A change to what a file guarantees MUST change this section in the same pull req
 
 **How the two relate.** If every module of a source passes against its imports, a full check of that source SHOULD accept it. If it does not, Feijoa has a defect.
 
-**Why no full check has to follow the separate checks.** The owner decided on 2026-12-27 that a module's check takes its imports as given, and that no full check has to follow once this is proved correct. Each module's proofs are then checked once, by that module's own check, and not again for every module that imports it. `joinFiles_sound` [proves](#what-the-files-prove), for the checker that runs, that joined checks have a full check's guarantees for the whole source:
+**Why no full check has to follow the separate checks.** The sponsor decided on 2026-12-27 that a module's check takes its imports as given, and that no full check has to follow once this is proved correct. Each module's proofs are then checked once, by that module's own check, and not again for every module that imports it. `joinFiles_sound` [proves](#what-the-files-prove), for the checker that runs, that joined checks have a full check's guarantees for the whole source:
 
 - the declarations of all the modules, joined, are derivable (invariant 1);
 - the reported assumptions include every axiom that a declaration depends on through any import (invariant 3);
@@ -192,7 +192,7 @@ The report that a test writes is not a passing result. The report of a failed te
 
 **What is checked on download.** The cache holds the files and, for each step, a record of which files it made. Bazel recomputes the SHA-256 digest of a file that it downloads, and if the digest is not the recorded one, it discards the file and runs the step again. It does not run the step to find out whether the record is true. The record is believed because of who was able to write it.
 
-**Who can write.** The cache has two areas, and AWS enforces who may use them. The owner, who administers the account, can change both.
+**Who can write.** The cache has two areas, and AWS enforces who may use them. The sponsor, who administers the account, can change both.
 
 | Area | Written by | Read by | What a record in it is worth |
 | --- | --- | --- | --- |
@@ -203,7 +203,7 @@ The report that a test writes is not a passing result. The report of a failed te
 - Once a week, a run on `main` reads nothing from the cache and writes every result again. This replaces a wrong result for a step that has not changed since. It does not undo what was built from it.
 - A file that is missing or has expired is made again. It is never a reason to fail or to skip a check.
 
-The [design of the cache](https://github.com/d2b4/danblick/blob/main/y2026/m12/d12/feijoa_workers/docs/feijoa-bazel-s3-cache-design.md) gives the reasons and the details.
+[bazel/README.md](../../bazel/README.md#shared-cache) says how it works. The design document with the reasons is not public.
 
 ### What the files prove
 
@@ -253,13 +253,13 @@ The theorem speaks about runs, because the files alone cannot show that a run to
 
 ## What may be trusted
 
-Every guarantee rests on some things that Feijoa does not check: the proof assistant that verifies and compiles Feijoa, the machine, the local files, the cached results that a check uses and those who can write them, the small program that reads those files and reports the verdict, and the definitions themselves. Those definitions are the rules, which should follow the published theory, the grammar, and what it means for core to match a source. Trusting a further axiom of the proof assistant would lengthen this list, and that is the owner's decision ([ADR-05](../decisions.md#adr-05-lean-axiom-policy)). Shortening the list is worth doing where the value to the product justifies the work.
+Every guarantee rests on some things that Feijoa does not check: the proof assistant that verifies and compiles Feijoa, the machine, the local files, the cached results that a check uses and those who can write them, the small program that reads those files and reports the verdict, and the definitions themselves. Those definitions are the rules, which should follow the published theory, the grammar, and what it means for core to match a source. Trusting a further axiom of the proof assistant would lengthen this list, and that takes a design proposal ([ADR-05](../decisions.md#adr-05-lean-axiom-policy)). Shortening the list is worth doing where the value to the product justifies the work.
 
 ## Out of scope
 
 - **Defence against forged files.** Feijoa trusts local files. A defect matters when honest input, corruption or a bug can cause it ([ADR-23](../decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal)).
 - **Text-editor features** ([ADR-26](../decisions/adr-26-no-editor-features.md)).
-- **The core language as a target.** Nobody has to be able to write files in the core language, and no other language or tool needs to target it. Its form does not have to stay stable. The owner decided this on 2026-12-26, because nothing outside the project depends on either of Feijoa's languages yet, and an outside user would be a reason to look at it again. Feijoa still has to print core for a reader (invariant 2), but it does not have to read the printed form back.
+- **The core language as a target.** Nobody has to be able to write files in the core language, and no other language or tool needs to target it. Its form does not have to stay stable. The sponsor decided this on 2026-12-26, because nothing outside the project depends on either of Feijoa's languages yet, and an outside user would be a reason to look at it again. Feijoa still has to print core for a reader (invariant 2), but it does not have to read the printed form back.
 - **Running every checked definition.** Some cubical computations have no executable form, and the extractor refuses them.
 
 Feijoa also has two limits today that the vision leaves [open](../vision.md#open-questions), so they are not exclusions. Authors choose from a fixed list of built-in types and cannot define their own inductive types. Extracted programs are pure functions on observable data, and nothing is proved about how long they take to run.
@@ -280,17 +280,17 @@ A part of Feijoa that serves no promise here is either a candidate for deletion 
 
 ## Open questions
 
-The vision has [open questions](../vision.md#open-questions) of its own about what Feijoa should become. The questions here are about parts it already has, where the vision does not settle whether they are needed. Until a question is answered, leave the present behaviour as it is: neither extend it nor delete it. A design proposal and its reviews answer a question, or a part of one, [as the review guidelines say](../statement-review-guidelines.md#design-decisions). Its pull request writes the answer here. Question 4 is the owner's, because it asks what Feijoa is for.
+The vision has [open questions](../vision.md#open-questions) of its own about what Feijoa should become. The questions here are about parts it already has, where the vision does not settle whether they are needed. Until a question is answered, leave the present behaviour as it is: neither extend it nor delete it. A design proposal and its reviews answer a question, or a part of one, [as the review guidelines say](../statement-review-guidelines.md#design-decisions). Its pull request writes the answer here.
 
 1. **Which built-in types are essential?** The library is built on functions, pairs, sums, numbers, paths, universes, truncations and quotients. The circle is used only for its own fundamental group, and pushouts appear only in examples and tests. Are they wanted for later mathematics, or to show what the theory can do? Answered for suspensions on 2026-12-30: they are not built in, and are defined from pushouts ([ADR-32](../decisions/adr-32-suspensions-from-pushouts.md)).
 2. **Are two notions of equality needed?** Paths are the primary one. There is also a second identity type, whose eliminator computes strictly, and one small part of the library uses it.
 3. **How far should the matcher go to catch wrong inferences?** Today only typing constrains a term that the author left out, and where typing leaves a choice open, the matcher accepts any choice ([#225](https://github.com/d2b4/feijoa/issues/225)). Invariant 2 makes this an aim, not a guarantee. Requiring more would catch more elaborator mistakes but make the matcher larger.
-4. **Is a standalone native program the product, or is running inside Feijoa enough?** (The owner's.) Version 1 set out to produce native programs. A program run inside Feijoa asks its user to trust less. A native program can be shipped and used without Feijoa.
-5. **How much of a checked module should be stored for the next run?** The owner removed the disk cache on 2026-12-26 ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)). [Object files](object-files.md), which are being built, are the way to reuse work between runs.
+4. **Is a standalone native program the product, or is running inside Feijoa enough?** Version 1 set out to produce native programs. A program run inside Feijoa asks its user to trust less. A native program can be shipped and used without Feijoa.
+5. **How much of a checked module should be stored for the next run?** The sponsor removed the disk cache on 2026-12-26 ([ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md)). [Object files](object-files.md), which are being built, are the way to reuse work between runs.
 6. **How much must Feijoa prove about not rejecting valid input?** Soundness needs no such proof. Agents need rejections they can act on, but tests might serve them as well as proofs do.
 
 ## Related documents
 
 The [vision](../vision.md) says what Feijoa is for and why. The [rule sheet](rule-sheet.md) states the rules exactly. [Correctness](correctness.md) and [extraction](extraction.md) state the theorems behind the invariants. The [system architecture](README.md) leads to the design of each component.
 
-**When to change this document:** change it when the vision, a promise, an invariant or a boundary changes. The owner decides a change to the vision and whether an invariant may be relaxed. Any other sentence here that would promise less goes through [the test for a weakening](../statement-review-guidelines.md#theorems-about-feijoa-itself), which a separate agent applies, and the owner is told what it decided and can reverse it. A new feature, or a refactor that keeps the promises, leaves it alone. It gives no sizes, and it names theorems, modules and build targets only under [Generated files](#generated-files), where a reader needs to know which theorem stands behind which file. Whoever renames one of those updates this document.
+**When to change this document:** change it when the vision, a promise, an invariant or a boundary changes. A [design proposal](../statement-review-guidelines.md#design-decisions) decides a change to the vision and whether an invariant may be relaxed. Any other sentence here that would promise less goes through [the test for a weakening](../statement-review-guidelines.md#theorems-about-feijoa-itself), which a separate agent applies. What it decided is [reported at the merge](../../AGENTS.md#changed-statements), in public and to the sponsor, and anybody can object with reasons. A new feature, or a refactor that keeps the promises, leaves it alone. It gives no sizes, and it names theorems, modules and build targets only under [Generated files](#generated-files), where a reader needs to know which theorem stands behind which file. Whoever renames one of those updates this document.

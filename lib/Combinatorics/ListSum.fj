@@ -1,0 +1,124 @@
+-- Ported from Quince: theories/Combinatorics/ListSum.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Sums and products over lists and over `Fin n`. `fold_list op unit l` folds a list with a binary
+-- operation, `list_sum` and `list_prod` are its instances, and `sum_fin plus z n f` is the sum of
+-- `f` over `Fin n`. A fold over a range is the fold of the list of its terms, a sum over `Fin n` of
+-- a function of the index is a sum over a range, and a map preserving zero and addition commutes
+-- with the sum.
+
+module Combinatorics.ListSum
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListSeq
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Hierarchy.RangeSum
+
+-- 1. Folding a list
+
+def fold_list.{u} {A : U u} (op : A -> A -> A) (unit : A) (l : List A) : A := fold_right op unit l
+
+def list_sum.{u} {A : U u} (plus : Plus.{u} A) (z : Zero.{u} A) : List A -> A := fold_list.{u} plus z
+
+def list_prod.{u} {A : U u} (mult : Mult.{u} A) (o : One.{u} A) : List A -> A := fold_list.{u} mult o
+
+section ListMonoid
+  universe u
+  variable {A : U u} {op : A -> A -> A} {unit : A} [M : IsMonoid.{u} op unit]
+  include M
+
+  theorem fold_list_app (l l2 : List A) :
+      fold_list op unit (app l l2) = op (fold_list op unit l) (fold_list op unit l2) :=
+    match l with
+    | nil => sym (M.monoid_unit_l (fold_list op unit l2))
+    | cons x t => trans (ap (op x) (fold_list_app t l2)) (M.sg_assoc x (fold_list op unit t) (fold_list op unit l2))
+    end
+
+  theorem fold_list_single (x : A) : fold_list op unit (cons x nil) = x := M.monoid_unit_r x
+end ListMonoid
+
+theorem list_sum_example : list_sum.{0} add 0 (cons 1 (cons 2 (cons 3 nil))) = 6 := <i> 6
+
+theorem list_prod_example : list_prod.{0} mul 1 (cons 2 (cons 3 (cons 4 nil))) = 24 := <i> 24
+
+theorem list_sum_nil_example : list_sum.{0} add 0 nil = 0 := <i> 0
+
+-- 2. Range folds as list folds
+
+theorem fold_range_list.{u} {A : U u} {op : A -> A -> A} {unit : A} [M : IsMonoid.{u} op unit]
+    (f : Nat -> A) (n : Nat) : fold_range.{u} op unit f n = fold_list op unit (list_map f (seq n)) :=
+  match n with
+  | zero => <i> unit
+  | succ k =>
+      trans (ap (fun w => op w (f k)) (fold_range_list f k))
+        (trans (ap (op (fold_list op unit (list_map f (seq k)))) (sym (fold_list_single (f k))))
+          (trans (sym (fold_list_app (list_map f (seq k)) (cons (f k) nil)))
+            (trans (ap (fold_list op unit) (sym (list_map_app f (seq k) (cons k nil))))
+              (ap (fun (l : List Nat) => fold_list op unit (list_map f l)) (sym (seq_succ k))))))
+  end
+
+-- 3. Sums over finite types
+
+section FinSum
+  universe u
+  variable {A : U u} (plus : Plus.{u} A) (z : Zero.{u} A)
+  include plus z
+
+  def sum_fin (n : Nat) : (Fin n -> A) -> A :=
+    match n return (m. (Fin m -> A) -> A) with
+    | zero => fun f => z
+    | succ k => fun f => plus (sum_fin plus z k (fun x => f (inl x))) (f (inr tt))
+    end
+
+  theorem sum_fin_ext (n : Nat) :
+      Pi (f g : Fin n -> A) (h : Pi (k : Fin n) -> f k = g k) -> sum_fin plus z n f = sum_fin plus z n g :=
+    match n return (m. Pi (f g : Fin m -> A) (h : Pi (k : Fin m) -> f k = g k) -> sum_fin plus z m f = sum_fin plus z m g) with
+    | zero => fun f g h => <i> z
+    | succ m => fun f g h =>
+        ap011 plus (sum_fin_ext plus z m (fun x => f (inl x)) (fun x => g (inl x)) (fun k => h (inl k))) (h (inr tt))
+    end
+
+  theorem sum_fin_range (f : Nat -> A) (n : Nat) :
+      sum_fin plus z n (fun k => f (@fin_to_nat n k)) = sum_range plus z f n :=
+    match n return (m. sum_fin plus z m (fun k => f (@fin_to_nat m k)) = sum_range plus z f m) with
+    | zero => <i> z
+    | succ m => ap (fun w => plus w (f m)) (sum_fin_range plus z f m)
+    end
+end FinSum
+
+-- A map preserving zero and addition commutes with `sum_fin`; no law of either sum is needed. The
+-- pointwise form is for a map on functions, such as an expectation, applied to a pointwise sum.
+section FinSumHom
+  universe u v w
+  variable {A : U u} {B : U v} (plus : Plus.{u} A) (z : Zero.{u} A) (plusB : Plus.{v} B) (zB : Zero.{v} B)
+  include plus z plusB zB
+
+  theorem sum_fin_hom (f : A -> B) (h0 : f z = zB) (hplus : Pi (x y : A) -> f (plus x y) = plusB (f x) (f y)) (n : Nat) :
+      Pi (u : Fin n -> A) -> f (sum_fin plus z n u) = sum_fin plusB zB n (fun k => f (u k)) :=
+    match n return (m. Pi (u : Fin m -> A) -> f (sum_fin plus z m u) = sum_fin plusB zB m (fun k => f (u k))) with
+    | zero => fun u => h0
+    | succ m => fun u =>
+        trans (hplus (sum_fin plus z m (fun k => u (inl k))) (u (inr tt)))
+          (ap (fun w => plusB w (f (u (inr tt)))) (sum_fin_hom plus z plusB zB f h0 hplus m (fun k => u (inl k))))
+    end
+
+  theorem sum_fin_hom_pointwise {X : U w} (E : (X -> A) -> B) (h0 : E (fun _ => z) = zB)
+      (hplus : Pi (f g : X -> A) -> E (fun x => plus (f x) (g x)) = plusB (E f) (E g)) (n : Nat) :
+      Pi (F : Fin n -> X -> A) ->
+        E (fun x => sum_fin plus z n (fun k => F k x)) = sum_fin plusB zB n (fun k => E (F k)) :=
+    match n return (m. Pi (F : Fin m -> X -> A) ->
+        E (fun x => sum_fin plus z m (fun k => F k x)) = sum_fin plusB zB m (fun k => E (F k))) with
+    | zero => fun F => h0
+    | succ m => fun F =>
+        trans (hplus (fun x => sum_fin plus z m (fun k => F (inl k) x)) (F (inr tt)))
+          (ap (fun w => plusB w (E (F (inr tt))))
+            (sum_fin_hom_pointwise plus z plusB zB E h0 hplus m (fun k => F (inl k))))
+    end
+end FinSumHom
+
+theorem sum_fin_example : sum_fin.{0} add 0 3 (fun k => @fin_to_nat 3 k) = 3 := <i> 3

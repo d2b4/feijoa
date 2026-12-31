@@ -51,7 +51,7 @@ The rules cannot prove `Empty`, and closed terms of observable type have the exp
 
 ### Faithful statements
 
-What was checked should be what the author wrote. The owner made this an aim and not an absolute requirement, provided that the reader can see what was checked ([invariant 2](specification.md#invariants)). A verified validator proves that the generated core has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
+What was checked should be what the author wrote. The sponsor made this an aim and not an absolute requirement, provided that the reader can see what was checked ([invariant 2](specification.md#invariants)). A verified validator proves that the generated core has the same declarations, statements and `def` bodies as the source, up to the terms the source leaves out.
 
 **Gap.** Where typing does not determine an omitted term, the validator accepts any choice, so an elaborator bug could change a meaning unnoticed ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#231](https://github.com/d2b4/feijoa/issues/231), [#235](https://github.com/d2b4/feijoa/issues/235); risk R9 in [PLAN.md](../../PLAN.md)). `--emit-core` prints the statement that was actually checked. The printer is only partly verified. The names that it shows for bound variables are proved to read back as the core that was checked (`prettyCoreModuleChecked_named`, [ADR-31](../decisions/adr-31-numbered-core-variables.md)). Since [ADR-27](../decisions/adr-27-no-core-text-format-no-disk-cache.md) nothing proves the last step, from that tree with names to text. The proposed repair is in [validator determinacy](validator-determinacy.md).
 
@@ -75,7 +75,7 @@ Batch check, the server and the agent tools give the same answer, whatever the w
 
 Correct input should be accepted. Kernel completeness is proved for annotated core terms, along with the fact that more fuel never changes an answer. For the surface language there is no theorem, because elaboration is a search. Tests pin the forms known to work.
 
-**Gap.** Writing library code keeps finding valid surface code that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. Feijoa also refuses a few recursive definitions, and a few uses of an instance argument, because a bound variable reuses a name ([what is left](elaborator.md#binder-hygiene-defects-d4d5)). These failures cost an author time but never admit a wrong proof.
+**Gap.** Writing library code keeps finding valid surface code that is rejected. The Dedekind-reals work led to a run of such fixes on 19 and 20 December, and [#236](https://github.com/d2b4/feijoa/issues/236) is still open. Feijoa also refuses a few recursive definitions because a bound variable reuses a name ([what is left](elaborator.md#binder-hygiene-defects-d4d5)). These failures cost an author time but never admit a wrong proof.
 
 ### Bounded checking
 
@@ -91,7 +91,7 @@ An agent should see the result of an edit quickly. `feijoa lsp` rechecks from th
 
 An error should say what is wrong, where, and what was expected there ([invariant 11](specification.md#invariants)). It should also carry a stable code. Codes, spans and JSON shape are tested on chosen failures.
 
-**Gap.** At least 15 of 114 diagnostic codes are named in no test, by code or by the error constructor behind them. Kernel errors on generated terms can also omit the failing subterm; #432 had to be found by bisection.
+**Gap.** At least 15 of 114 diagnostic codes are named in no test, by code or by the error constructor behind them. Kernel errors on generated terms can also omit the failing subterm; #432 had to be found by bisection. In a trial with 320 mistakes in library files, the kernel reported 79, and `feijoa check` gave all of them a place, and both types or both ends of a path ([log](../research-log/2026-12-30-kernel-error-positions.md)).
 
 ### Stable interfaces
 
@@ -101,7 +101,7 @@ Surface syntax, flags, exit codes and JSON change only as the [compatibility pol
 
 ### Checker efficiency
 
-The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and sets no number. Here the goal is that checking time grows in step with the input. Five mechanisms guard this:
+The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and sets no number. Here the goal is that checking time grows in step with the input. Six mechanisms guard this:
 
 | Mechanism | What it catches | What it cannot see |
 | --- | --- | --- |
@@ -111,6 +111,7 @@ The [vision](../vision.md#who-writes-and-who-reads) asks for fast checking and s
 | Compiled-code audit and call-by-value gate ([ADR-24](../decisions/adr-24-cbv-trap-gate.md)) | Known slow constants, and arguments evaluated when they are not needed | Algorithmic growth |
 | Library gate budget of 600 s | A severalfold slowdown of the whole library | Anything smaller |
 | Limit of 30 s on ten numbers that come out of loops ([`ClosedNumbers.fj`](../../examples/surface/ClosedNumbers.fj), checked in `tests/boundaries.sh`) | A slowdown of about eight times in computing winding numbers, univalence included, since the check takes about 4 s | Anything smaller, and other computations with paths |
+| Limit of 20 s on products, powers, differences, quotients and a greatest common divisor of large numbers (`tests/boundaries.sh`, `[#594]`) | A return to one step for each unit of a number | Comparisons, which still take one ([#595](https://github.com/d2b4/feijoa/issues/595)), and smaller slowdowns |
 
 The step-count proofs that once covered part of the checker were retired on 2026-12-19. ADR-25 records what that gave up.
 
@@ -125,13 +126,14 @@ Most other forms measured grew about linearly or quadratically.
 
 ### Speed of extracted programs
 
-Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md), and `feijoa extract --run --steps` counts the steps of a run. Proving a bound is not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the owner's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates on time and memory are on nine programs over large numbers, on reading and printing one, on a merge, and on the memory of a search and a count, below. The step ladders gate the number of steps.
+Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md), and `feijoa extract --run --steps` counts the steps of a run. Proving a bound is not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the sponsor's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates on time and memory are on nine programs over large numbers, on reading and printing one, on a merge, on four programs over finite maps, and on the memory of a search and a count, below. The step ladders gate the number of steps.
 
-Four facts matter to a user:
+Five facts matter to a user:
 
 - **Library `Nat` arithmetic is binary where the extractor recognizes it** (#568). Addition, multiplication, subtraction, minimum, comparison, division with remainder, greatest common divisor and powers take time that depends on the number of digits, not on the value (#568, #586). Some other recursions take time in proportion to the value ([which ones](extraction.md#folds-over-nat-568)). `tests/extraction.sh` runs nine programs over the library's `Nat` on large numbers, each in 4 GB of address space and within 60 s. By counting, most of them would never end.
 - **A recursion stops where its step needs no more** (#592, #599), as it does in an ordinary program ([how](extraction.md#folds-that-stop-early-592-599)). `tests/extraction.sh` gives a merge of two lists of 100,000 items 20 s, and it takes 0.15 s. Before, two lists of 100 would never have ended. It also gives a search and a count over 20 million numbers 150 MB each.
 - **Long numbers are read and printed fast** (#586): a number of 477,122 digits in well under a second. The same test gives this 20 s.
+- **Finite maps** (#649): writing and finding a million entries takes 0.6 to 1.6 s on three machines, 2 to 5 times as long as with Lean's `Std.HashMap` ([times](../experiments/m12-10-finite-maps.md#times)). `tests/extraction.sh` gives each of four programs with 100,000 entries 20 s, and each needs about 0.2 s or less.
 - **`leanc` does not optimize unless told to.** Adding `-O3` made the longer programs 6 to 16 times faster. The [recipe](../testing.md#3-standalone-compilation--native-verification-recipe) now says so.
 
 ## Engineering
@@ -156,7 +158,7 @@ Gate `[7/7]` checks links, anchors, log names and the headline count. It cannot 
 
 ## Proposals
 
-None of these is decided. They are ordered by how much of the gap each closes for its cost. An agent can take up 1, 2 or 4 without asking the owner: each adds a check or a goal, weakens no promise, and can be reverted. Proposals 3 and 5 are the owner's, because 3 says what Feijoa promises its users and 5 changes what a merge needs. No work waits for either.
+None of these is decided. They are ordered by how much of the gap each closes for its cost. An agent can take up 1, 2 or 4 without a design proposal: each adds a check or a goal, weakens no promise, and can be reverted. Proposal 3 needs one, because it says what Feijoa promises its users. Proposal 5 is [the sponsor's](../governance.md#what-the-sponsor-decides), because it changes what a merge needs. No work waits for either.
 
 1. **Record the library's allocation count and fail when it rises by more than a set percentage.** The count repeats exactly for one build, whatever the machine's load, and a margin would absorb a compiler change. The library already exercises the surface language, `ring` and `linarith`. This one check would cover most of the unguarded cost.
 2. **Add ladders for `ring` and for structure width.** Both can be written with the existing generator. Decide first whether the present growth is acceptable, because a ladder would lock it in.

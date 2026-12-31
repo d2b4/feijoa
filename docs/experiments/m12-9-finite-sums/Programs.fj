@@ -1,0 +1,55 @@
+-- The programs measured in docs/experiments/m12-9-finite-types-and-sums.md. Run one with
+--   feijoa extract --root lib docs/experiments/m12-9-finite-sums/Programs.fj --entry Programs.pairs --run '[]'
+
+module Programs
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.Fin
+import Hierarchy.Monoid
+import Hierarchy.RangeSum
+import Combinatorics.FiniteType
+import Combinatorics.FiniteClosure
+import Combinatorics.ListSum
+import Combinatorics.FiniteSum
+import Hierarchy.FinSegments
+import Combinatorics.FiniteSubset
+import Combinatorics.FiniteInjSurj
+
+theorem nat_add_monoid : IsCommutativeMonoid.{0} add 0 :=
+  IsCommutativeMonoid_mk
+    (IsMonoid_mk (IsSemiGroup_mk isSetNat (fun x y z => sym (nat_add_assoc x y z))) (fun x => <i> x) nat_add_zero_r)
+    nat_add_comm
+
+-- Cardinalities.
+def pairs : Nat := fcard (Fin 3000 * Fin 4000) {{finite_prod}}
+def permutations : Nat := fcard (Equiv.{0, 0} (Fin 20) (Fin 20)) {{finite_aut}}
+
+-- The sum of the squares below `n`, as a sum over the finite type `Fin n` and as a sum over a range.
+-- The first is what one reasons about, the second is what one runs, and `squares_agree` connects them.
+def squares_spec (n : Nat) : Nat :=
+  fsum.{0, 0} add 0 {{nat_add_monoid}} {{finite_fin}} (fun (k : Fin n) => mul (@fin_to_nat n k) (@fin_to_nat n k))
+
+def squares (n : Nat) : Nat := sum_range.{0} add 0 (fun k => mul k k) n
+
+theorem squares_agree (n : Nat) : squares_spec n = squares n :=
+  @fsum_fin_range.{0} Nat add 0 nat_add_monoid n (fun k => mul k k)
+
+-- The same sum over `Fin n` for a number in the source.
+def squares_100 : Nat := squares_spec 100
+def squares_300 : Nat := squares_spec 300
+-- This one needs `--fuel 100000000`.
+def squares_1000 : Nat := squares_spec 1000
+
+-- A place where the sequence of remainders 0, 1, ..., n, 0, 1, ... repeats, in `Fin (succ n)`.
+def repeated_in (n : Nat) : Nat := fst (@finite_enumeration_repeats.{0} (Fin (succ n)) finite_fin (fun k => @fin_nat n k))
+def repeated_3 : Nat := repeated_in 2
+def repeated_10 : Nat := repeated_in 9
+def repeated_30 : Nat := repeated_in 29
+
+-- The number of classes of the finest relation on `Fin n`, for which the search never stops early.
+def classes_of (n : Nat) : Nat :=
+  quot_card n (fun x y => decBool (nat_dec_paths (@fin_to_nat n x) (@fin_to_nat n y)))
+def classes_30 : Nat := classes_of 30
+def classes_100 : Nat := classes_of 100

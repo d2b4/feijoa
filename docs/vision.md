@@ -50,7 +50,7 @@ The prover and the program framework share the same parts:
 - facts about such structures and algorithms, for users' own proofs
 - general constructs and proof techniques that apply to users' programs
 
-Example programs show how to use these, and test whether they are any good. A collection of finished programs is not the aim. No such library exists yet. Feijoa has examples of extracted programs, and the arithmetic in `lib/` can be extracted.
+Example programs show how to use these, and test whether they are any good. A collection of finished programs is not the aim. It has one data structure so far, [finite maps](experiments/m12-10-finite-maps.md). Feijoa also has examples of extracted programs, and the arithmetic in `lib/` can be extracted.
 
 ## Who writes and who reads
 

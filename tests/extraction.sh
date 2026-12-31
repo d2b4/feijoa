@@ -296,7 +296,7 @@ python3 - "$scratch/bad_u0.json" "$scratch/bad_glue_eq.json" "$scratch/bad_glue_
 import json, sys
 expected = [
     (sys.argv[1], "INVALID_UNIVERSE_LEVEL", "Examples.BadU0.bad", 2, 1),
-    (sys.argv[2], "TYPE_MISMATCH", "Examples.BadGlueEq.bad", 2, 1),
+    (sys.argv[2], "TYPE_MISMATCH", "Examples.BadGlueEq.bad", 2, 33),
     (sys.argv[3], "BAD_GLUE_BOUNDARY", "Examples.BadGlueBdry.bad", 14, 1),
 ]
 for path, code, decl, line, col in expected:
@@ -1119,7 +1119,7 @@ printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (b : Bool) : b = b :=\n  by
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x : Q) : Pi (y : Q) -> plus_Q x y = plus_Q y x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NotEquationPi.fj"
 printf '%s\nimport Hierarchy.RingTactic\ntheorem bad (x y : Q) : plus_Q x y = plus_Q y x :=\n  by { ring Q_plus_comm }\n' "$ring_hdr" > "$scratch/ring/NotCommRing.fj"
 printf '%s\ntheorem bad (x y : Q) : plus_Q x y = plus_Q y x :=\n  by { ring iscommutativering_Q }\n' "$ring_hdr" > "$scratch/ring/NoImport.fj"
-for case in NotIdentity:"different normal forms" CoefCopies:"different normal forms" LetFalse:"different normal forms" CoefNumeral:"different normal forms" NotEquation:"not an equation in the carrier" NotEquationPi:"not an equation in the carrier" NotCommRing:"not a structure 'IsCommutativeRing" NoImport:"needs 'import Hierarchy.RingTactic'"; do
+for case in NotIdentity:"different normal forms" CoefCopies:"different normal forms" LetFalse:"different normal forms" CoefNumeral:"different normal forms" NotEquation:"not an equation in the carrier of the given ring (goal: b =[Bool] b)" NotEquationPi:"not an equation in the carrier" NotCommRing:"not a structure 'IsCommutativeRing" NoImport:"needs 'import Hierarchy.RingTactic'"; do
   f="${case%%:*}"
   want="${case#*:}"
   set +e
@@ -1182,7 +1182,7 @@ if [[ "$rc" -ne 1 ]] || ! grep -q '"code":"UNSOLVED_HOLE".*?q' "$scratch/ring/Fi
   exit 1
 fi
 printf '%s\nimport Hierarchy.FieldTactic\ntheorem bad (e : Q) (h : Path Q (plus_Q one_Q one_Q) zero_Q -> Empty) :\n    plus_Q (mult_Q e (inv_Q (plus_Q one_Q one_Q))) (mult_Q e (inv_Q (plus_Q one_Q one_Q))) = e :=\n  by { ring isdecfield_Q, h }\n' "$field_hdr" > "$scratch/ring/FieldSumDenominator.fj"
-for case in FieldMissing:"the inverse of 'b' can cancel only under a hypothesis" FieldWrongAtom:"the inverse of 'd' can cancel only under a hypothesis" FieldWrongZero:"hypothesis 1 has type" FieldWrongCarrier:"hypothesis 2 has type" FieldOnRing:"non-zero hypotheses need a structure 'IsDecField" FieldNoImport:"needs 'import Hierarchy.FieldTactic'" FieldSumDenominator:"does not clear denominators"; do
+for case in FieldMissing:"the inverse of 'b' can cancel only under a hypothesis" FieldWrongAtom:"the inverse of 'd' can cancel only under a hypothesis" FieldWrongZero:"hypothesis 1 has type" FieldWrongCarrier:"hypothesis 2 has type '(c =[Bool] true) -> Empty'" FieldOnRing:"non-zero hypotheses need a structure 'IsDecField" FieldNoImport:"needs 'import Hierarchy.FieldTactic'" FieldSumDenominator:"does not clear denominators"; do
   f="${case%%:*}"
   want="${case#*:}"
   set +e
@@ -1339,11 +1339,13 @@ printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y
 printf '%s\ntheorem bad (x y : Q) (h : lt_Q x y) : lt_Q x y :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/NoImport.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) : lt_Q x y :=\n  by { linarith isorderedfield_Q, Q_plus_comm }\n' "$lin_hdr" > "$scratch/linarith/BadTerm.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (c : Bool) (h : Path Bool c true) : lt_Q x (plus_Q x one_Q) :=\n  by { linarith isorderedfield_Q, h }\n' "$lin_hdr" > "$scratch/linarith/WrongCarrier.fj"
+# Neither end of this path shows its type, which is what is wrong, so the message gives it.
+printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (m n : Nat) (h : Path Nat n m) : lt_Q x (plus_Q x one_Q) :=\n  by { linarith isorderedfield_Q, h }\n' "$lin_hdr" > "$scratch/linarith/WrongCarrierVars.fj"
 # A goal coded as `Empty` is still refused when it does not follow (before #428 it was refused
 # as no goal at all), and the code of another type is not read as `Empty`.
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x y : Q) (h : lt_Q x y) : El (cEmpty 0) :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CodeFalse.fj"
 printf '%s\nimport Hierarchy.LinarithTactic\ntheorem bad (x : Q) (h : lt_Q x x) : El (cUnit 0) :=\n  by { linarith isorderedfield_Q }\n' "$lin_hdr" > "$scratch/linarith/CodeUnit.fj"
-for case in NotFollow:"does not follow from the hypotheses by linear arithmetic (goal" NamesFalse:"does not follow from the hypotheses" CoefDenominator:"does not follow from the hypotheses" CoefCopies:"does not follow from the hypotheses" Strict:"only the non-strict 'le t s' does" LetFalse:"does not follow from the hypotheses" NotGoal:"the goal is not 'lt t s'" NotField:"not a structure 'IsOrderedField" NoImport:"needs 'import Hierarchy.LinarithTactic'" BadTerm:"term 1 has type" WrongCarrier:"term 1 has type" CodeFalse:"does not follow from the hypotheses by linear arithmetic (goal: El (cEmpty 0))" CodeUnit:"nor 'Empty' (goal: El (cUnit 0))"; do
+for case in NotFollow:"does not follow from the hypotheses by linear arithmetic (goal" NamesFalse:"does not follow from the hypotheses" CoefDenominator:"does not follow from the hypotheses" CoefCopies:"does not follow from the hypotheses" Strict:"only the non-strict 'le t s' does" LetFalse:"does not follow from the hypotheses" NotGoal:"nor 'Empty' (goal: b =[Bool] b)" NotField:"not a structure 'IsOrderedField" NoImport:"needs 'import Hierarchy.LinarithTactic'" BadTerm:"term 1 has type" WrongCarrier:"term 1 has type 'c =[Bool] true'" WrongCarrierVars:"term 1 has type 'n =[Nat] m'" CodeFalse:"does not follow from the hypotheses by linear arithmetic (goal: Empty)" CodeUnit:"nor 'Empty' (goal: Unit)"; do
   f="${case%%:*}"
   want="${case#*:}"
   set +e
@@ -1588,8 +1590,8 @@ import json, sys
 with open(sys.argv[1]) as f:
     goals = json.load(f)["goals"]
 targets = [g["target"] for g in goals]
-if targets != ["El (SurfaceGoalOrder.P zero)"]:
-    sys.exit(f"ERROR: --goals after 'apply foo' should report one goal 'El (SurfaceGoalOrder.P zero)', got {targets}")
+if targets != ["SurfaceGoalOrder.P zero"]:
+    sys.exit(f"ERROR: --goals after 'apply foo' should report one goal 'SurfaceGoalOrder.P zero', got {targets}")
 PY
 
 echo "  -> Testing flagship examples/surface/ + lib/Foundations library (12 unified modules incl. Equiv, Hedberg, Hopf, Ω¹(S¹) ≃ ℤ, suspensions, Trunc, UniversePoly, Swan's Id, Set Quotients & Homotopy Pushouts) & native C extraction"
@@ -3006,6 +3008,45 @@ for entry, args, expected in (
                  f"{len(r.stdout)} characters: {r.stderr[:200]}")
 PY
 
+echo "  -> The value of a let is computed once where its one use can run many times (#593)"
+# Reads lib/.
+mkdir -p "$scratch/let_once"
+cat > "$scratch/let_once/LetOnce.fj" <<'FJ'
+module LetOnce
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- n steps of work that the extractor has no shortcut for
+def burn (n : Nat) : Nat :=
+  match n with | zero => 1 | succ k => nat_mod (add (mul 3 (burn k)) k) 1000003 end
+def apply_all (f : Nat -> Nat) (m : Nat) : Nat :=
+  match m with | zero => 0 | succ k => nat_mod (add (f k) (apply_all f k)) 1000003 end
+
+def in_function (b m : Nat) : Nat := let y := burn b in apply_all (fun (a : Nat) => add a y) m
+-- the function hides a name of the value
+def hidden (a m : Nat) : Nat := let y := burn a in apply_all (fun (a : Nat) => add a y) m
+def returned (b : Nat) : Nat -> Nat := let y := burn b in fun (a : Nat) => add a y
+def returned_used (b m : Nat) : Nat := let f := returned b in apply_all f m
+def in_step (b m : Nat) : Nat :=
+  let y := burn b in
+  match m with | zero => 0 | succ k => nat_mod (add (add k y) (in_step b k)) 1000003 end
+FJ
+# Each takes well under a second, and about a minute if the value is computed again at each of the 400 uses.
+python3 - "$feijoa_bin" "$scratch/let_once/LetOnce.fj" <<'PY'
+import subprocess, sys
+
+b, m, p, y, total = 200000, 400, 1000003, 1, 0
+for k in range(b):
+    y = (3 * y + k) % p
+for k in range(m):
+    total = (k + y + total) % p
+for entry in ("in_function", "hidden", "returned_used", "in_step"):
+    r = subprocess.run([sys.argv[1], "extract", "--root", "lib", "--timeout-ms", "15000", sys.argv[2],
+                        "--entry", f"LetOnce.{entry}", "--run", f"[{b},{m}]"], capture_output=True, text=True)
+    if r.stdout.strip() != str(total):
+        sys.exit(f"ERROR: {entry} gave exit {r.returncode}, '{r.stdout[:80]}' {r.stderr[:200]}; expected {total}")
+PY
+
 echo "  -> Recursions over lists stop where the step needs no more, and a part of a returned pair compiles (#591, #592, #599)"
 # Reads lib/.
 run_cmds_parallel \
@@ -3057,6 +3098,69 @@ for entry, args, expected in (
     ("passed_multiple", [2, 1], 0),
 ):
     run(entry, args, expected)
+PY
+
+echo "  -> The finite maps of lib/Programs agree with Python, and their time grows no faster than it should (#649)"
+# Reads lib/.
+maps=(Runs.with_hash Runs.left_hash Runs.left_list Ledger.ledger_nat Distinct.distinct_words)
+extract_maps=() compile_maps=()
+for entry in "${maps[@]}"; do
+  extract_maps+=("'$feijoa_bin' extract --root lib --root examples/finite_maps examples/finite_maps/${entry%.*}.fj --entry MapExamples.$entry --output '$scratch/map_${entry#*.}.lean'")
+  compile_maps+=("map_${entry#*.}:map_${entry#*.}.lean")
+done
+run_cmds_parallel "${extract_maps[@]}"
+compile_native_parallel "$scratch" "${compile_maps[@]}"
+# Each program with 100,000 entries, transfers or words takes well under a second. With a map whose operations
+# take time in proportion to the number of entries, 100,000 entries take minutes. The keys that are multiples
+# of 256 would share a few places if the place were chosen by the lowest digits of the key itself.
+python3 - "$scratch" <<'PY'
+import json, random, subprocess, sys
+
+scratch, n, r = sys.argv[1], 100000, random.Random(1)
+
+def run(entry, args, expected, order=lambda answer: answer):
+    p = subprocess.run([f"{scratch}/map_{entry}"], input=json.dumps(args), capture_output=True, text=True, timeout=20)
+    if p.returncode != 0 or order(json.loads(p.stdout)) != expected:
+        sys.exit(f"ERROR: native {entry} on {str(args)[:200]} gave exit {p.returncode}, {p.stdout[:200]} "
+                 f"{p.stderr[:200]}; expected {str(expected)[:200]}")
+
+def left(entries, gone):
+    held, gone = dict(reversed(entries)), set(gone)  # the first entry of a key counts
+    return sorted([k, v] for k, v in held.items() if k not in gone)
+
+def ledger(accounts, moves):
+    held = {}
+    for k, v in accounts:
+        held[k] = held.get(k, 0) + v
+    for p, (q, a) in moves:
+        if a <= held.get(p, 0):
+            held[p] = held.get(p, 0) - a
+            held[q] = held.get(q, 0) + a
+    return sorted([k, v] for k, v in held.items())
+
+def distinct(words):
+    return [list(w) for w in dict.fromkeys(map(tuple, words))]
+
+for _ in range(40):
+    # Few keys. 1,048,573 is the modulus of the hash, so its multiples all share a place.
+    keys = [k * r.choice([1, 1048573, 2 ** 70]) for k in range(r.randrange(1, 12))]
+    entries = [[r.choice(keys), r.randrange(100)] for _ in range(r.randrange(20))]
+    gone = [r.choice(keys) for _ in range(r.randrange(6))]
+    for entry in ("left_hash", "left_list"):
+        run(entry, [entries, gone], left(entries, gone), sorted)
+    moves = [[r.choice(keys), [r.choice(keys), r.randrange(80)]] for _ in range(r.randrange(20))]
+    run("ledger_nat", [entries, moves], ledger(entries, moves), sorted)
+    words = [[r.randrange(3) for _ in range(r.randrange(4))] for _ in range(r.randrange(30))]
+    run("distinct_words", [words], distinct(words))
+
+run("with_hash", [n], n * (n - 1) // 2)
+entries, gone = [[256 * k, k] for k in range(n)], [512 * k for k in range(n // 2)]
+run("left_hash", [entries, gone], left(entries, gone), sorted)
+accounts = [[k, 100] for k in range(n)]
+moves = [[r.randrange(n), [r.randrange(n), r.randrange(150)]] for _ in range(n)]
+run("ledger_nat", [accounts, moves], ledger(accounts, moves), sorted)
+words = [[r.randrange(97, 123) for _ in range(4)] for _ in range(n)]
+run("distinct_words", [words], distinct(words))
 PY
 
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"

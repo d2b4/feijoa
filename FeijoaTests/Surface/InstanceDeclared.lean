@@ -200,7 +200,6 @@ private def declErrCode (body : String) : String :=
   | .error (.elabErr (.instanceAmbiguous ..)) => "INSTANCE_AMBIGUOUS"
   | .error (.elabErr (.instanceDeclShape ..)) => "INSTANCE_DECL_SHAPE"
   | .error (.elabErr (.instanceNotHypothesis ..)) => "INSTANCE_NOT_HYPOTHESIS"
-  | .error (.elabErr (.nameCapture ..)) => "NAME_CAPTURE"
   | .error (.parseOrGraph _) => "parse"
   | .error _ => "other"
 
@@ -264,12 +263,12 @@ private def firstInst : String :=
 -- `instance` precedes `def` only, and is a keyword.
 #guard declErrCode "instance theorem bad : Nat := zero\n" == "parse"
 #guard declErrCode "def instance : Nat := zero\n" == "parse"
--- A tier-3 fill rooted at a hypothesis that an inner binder of its name shadows is a name capture,
--- so renaming an unrelated binder onto the hypothesis changes no verdict silently.
+-- A tier-3 fill may be rooted at a hypothesis that an inner binder of its name hides, so renaming an
+-- unrelated binder onto the hypothesis changes nothing.
 #guard declErrCode (coInst ++ "def ok {A : U 0} {op : A -> A -> A} [C : IsCo op] (x : A) : A :=\n\
     (fun (Y : Nat) => useMag x) zero\n") == "ok"
-#guard declErrCode (coInst ++ "def bad {A : U 0} {op : A -> A -> A} [C : IsCo op] (x : A) : A :=\n\
-    (fun (C : Nat) => useMag x) zero\n") == "NAME_CAPTURE"
+#guard declErrCode (coInst ++ "def ok {A : U 0} {op : A -> A -> A} [C : IsCo op] (x : A) : A :=\n\
+    (fun (C : Nat) => useMag x) zero\n") == "ok"
 -- A slot that unification solves with a declared instance applied to a hypothesis is admitted
 -- (it is reported as `INSTANCE_NOT_HYPOTHESIS` without the shape check `instFillShapeE`).
 private def solvedDecl : String :=

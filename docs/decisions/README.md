@@ -10,4 +10,4 @@ Since 2026-12-17 (#331) each new architectural decision record is its own file i
 - Do not add a row to the summary table in `decisions.md`. A directory listing sorted by name lists the records.
 - Link to a record by its file, as in `docs/decisions/adr-24-<slug>.md`. Paths in a record are relative to this directory, so the repository root is `../../`.
 
-**Changing a record:** a record changes where it lives. Revise ADR-01 to ADR-23 in `decisions.md`, and their summary-table row only when the status or the preference changes. Revise a later record in its own file. The owner's rules on who may change which record are in [decisions.md](../decisions.md) and [organization.md](../organization.md#how-preferences-and-decisions-evolve).
+**Changing a record:** a record changes where it lives. Revise ADR-01 to ADR-23 in `decisions.md`, and their summary-table row only when the status or the preference changes. Revise a later record in its own file. [Who decides](../governance.md) says how a record may be changed.

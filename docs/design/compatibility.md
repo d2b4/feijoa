@@ -62,7 +62,7 @@ All CLI JSON outputs are single-line RFC 8259 UTF-8 JSON objects (stdout on succ
 
 ### 4.1 Additive Evolution Rule
 
-Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level or nested keys to existing JSON objects in non-breaking revisions (for example, `"sources"` added to `check --json` in Phase 11.5). Existing keys keep their names and value types.
+Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level or nested keys to existing JSON objects in non-breaking revisions (for example, `"sources"` added to `check --json` in Phase 11.5). Existing keys keep their names and value types. The wording of a `message`, and how a type is written in `type` and `target`, may change, so do not compare these texts.
 
 ### 4.2 `feijoa check --json` (exit `0`)
 
@@ -101,7 +101,7 @@ Consumers **must ignore unrecognized object keys**. Feijoa may add new top-level
       "dims": ["i"],
       "faces": ["i = 0"],
       "locals": [{ "name": "x", "type": "Nat" }],
-      "target": "Path Nat x x"
+      "target": "x = x"
     }
   ]
 }

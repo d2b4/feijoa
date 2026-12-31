@@ -370,7 +370,7 @@ def describeMeta (r : Surface.MetaRef) : String :=
         | some f => s!" of '{nameToString f}'"
         | none => ""
       let ty := match r.ty? with
-        | some t => s!" : {Surface.prettyCoreExpr t}"
+        | some t => s!" : {Surface.prettyForReader t}"
         | none => ""
       let what := if x == ['_'] then "placeholder" else "implicit argument"
       s!"the {what} '{nameToString x}{ty}'{fn}"
@@ -466,12 +466,6 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       { severity := .error, stage := .elab, code := "META_SCOPE_ESCAPE",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"could not determine {describeMeta id} in '{dStr}': it would have to depend on a term or dimension variable that is bound after it; supply it explicitly or use '@'" }
-  | .nameCapture mod decl sp name =>
-      let mStr := modNameToString mod
-      let dStr := s!"{mStr}.{nameToString decl}"
-      { severity := .error, stage := .elab, code := "NAME_CAPTURE",
-        moduleName := some mStr, span := some sp, declaration := some dStr,
-        message := s!"elaborating '{dStr}' would refer to '{nameToString name}' under an inner binder of the same name, which would capture it; rename one of the two binders" }
   | .metaFaceEscape mod decl sp id =>
       let mStr := modNameToString mod
       let dStr := s!"{mStr}.{nameToString decl}"
@@ -660,7 +654,7 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" (goal: {Surface.prettyCoreExpr gTy})"
+        | some gTy => s!" (goal: {Surface.prettyForReader gTy})"
         | none => ""
       { severity := .error, stage := .elab, code := "TACTIC_FAILED",
         moduleName := some mStr, span := some sp, declaration := some dStr,
@@ -670,7 +664,7 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" '{Surface.prettyCoreExpr gTy}'"
+        | some gTy => s!" '{Surface.prettyForReader gTy}'"
         | none => ""
       { severity := .error, stage := .elab, code := "INSTANCE_NOT_FOUND",
         moduleName := some mStr, span := some sp, declaration := some dStr,
@@ -680,9 +674,9 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" '{Surface.prettyCoreExpr gTy}'"
+        | some gTy => s!" '{Surface.prettyForReader gTy}'"
         | none => ""
-      let candStr := ", ".intercalate (cands.map Surface.prettyCoreExpr)
+      let candStr := ", ".intercalate (cands.map Surface.prettyForReader)
       { severity := .error, stage := .elab, code := "INSTANCE_AMBIGUOUS",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"several candidates of one tier (hypotheses and their parent projections, or declared instances) fit the instance type{goalSuffix} in '{dStr}' ({candStr}); pass one with '\{\{e}}'" }
@@ -710,11 +704,11 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" '{Surface.prettyCoreExpr gTy}'"
+        | some gTy => s!" '{Surface.prettyForReader gTy}'"
         | none => ""
       let fillSuffix :=
         match fill? with
-        | some f => s!" as '{Surface.prettyCoreExpr f}'"
+        | some f => s!" as '{Surface.prettyForReader f}'"
         | none => ""
       { severity := .error, stage := .elab, code := "INSTANCE_NOT_HYPOTHESIS",
         moduleName := some mStr, span := some sp, declaration := some dStr,
@@ -736,7 +730,12 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" (goal: {Surface.prettyCoreExpr gTy})"
+        | some gTy =>
+          -- About the carrier the type of the ends is the news, so the text gives it.
+          let ends := match reason with
+            | .notEquation => true
+            | _ => false
+          s!" (goal: {Surface.prettyForReader gTy (ends := ends)})"
         | none => ""
       let why :=
         match reason with
@@ -747,9 +746,9 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
         | .notIdentity => "the two sides have different normal forms, so the equation is not an identity of the given ring or field"
         | .fieldLemmasNotImported => "on a field it needs 'import Hierarchy.FieldTactic', which holds the inverse lemmas its proof applies"
         | .hypsNeedField => "non-zero hypotheses need a structure 'IsDecField plus mult z o neg inv', and its argument is a commutative ring"
-        | .badHypothesis k ty => s!"hypothesis {k} has type '{Surface.prettyCoreExpr ty}', which is not 'Path A t z -> Empty' for the field's carrier 'A' and zero 'z'"
-        | .compoundDenominator t => s!"the two sides have different normal forms; the inverse of the compound term '{Surface.prettyCoreExpr t}' cancels only against that term itself, because the tactic does not clear denominators"
-        | .missingNonzero t => s!"the two sides have different normal forms, and the inverse of '{Surface.prettyCoreExpr t}' can cancel only under a hypothesis that it is non-zero ('Path A t z -> Empty', passed as 'ring F, h'), which was not passed"
+        | .badHypothesis k ty => s!"hypothesis {k} has type '{Surface.prettyForReader ty (ends := true)}', which is not 'Path A t z -> Empty' for the field's carrier 'A' and zero 'z'"
+        | .compoundDenominator t => s!"the two sides have different normal forms; the inverse of the compound term '{Surface.prettyForReader t}' cancels only against that term itself, because the tactic does not clear denominators"
+        | .missingNonzero t => s!"the two sides have different normal forms, and the inverse of '{Surface.prettyForReader t}' can cancel only under a hypothesis that it is non-zero ('Path A t z -> Empty', passed as 'ring F, h'), which was not passed"
       { severity := .error, stage := .elab, code := "RING_FAILED",
         moduleName := some mStr, span := some sp, declaration := some dStr,
         message := s!"tactic 'ring' failed in '{dStr}': {why}{goalSuffix}" }
@@ -758,7 +757,12 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
       let dStr := s!"{mStr}.{nameToString decl}"
       let goalSuffix :=
         match goalTy? with
-        | some gTy => s!" (goal: {Surface.prettyCoreExpr gTy})"
+        | some gTy =>
+          -- About the carrier the type of the ends is the news, so the text gives it.
+          let ends := match reason with
+            | .notOrderGoal => true
+            | _ => false
+          s!" (goal: {Surface.prettyForReader gTy (ends := ends)})"
         | none => ""
       let why :=
         match reason with
@@ -766,7 +770,7 @@ def diagnosticOfSurfaceElabErr : Surface.SurfaceElabErr → Diagnostic
         | .notOrderedField => "its argument is not a structure 'IsOrderedField plus mult z o neg inv le lt'"
         | .lemmasNotImported => "it needs 'import Hierarchy.LinarithTactic' and 'import Hierarchy.RingTactic', which hold the lemmas its proof applies"
         | .opsUnsupported => "each operation of the field must be a global or a local name"
-        | .badHypothesis k ty => s!"term {k} has type '{Surface.prettyCoreExpr ty}', which is not 'lt a b', 'le a b' or 'Path A a b' in the field's carrier"
+        | .badHypothesis k ty => s!"term {k} has type '{Surface.prettyForReader ty (ends := true)}', which is not 'lt a b', 'le a b' or 'Path A a b' in the field's carrier"
         | .noCertificate false => "the goal does not follow from the hypotheses by linear arithmetic"
         | .noCertificate true => "the goal does not follow from the hypotheses by linear arithmetic; only the non-strict 'le t s' does"
         | .proofFailed => "a certificate was found but its proof did not elaborate (a defect of the tactic; please report it)"
@@ -782,6 +786,24 @@ def diagnosticOfSurfaceFrontErr : Surface.SurfaceFrontErr → Diagnostic
   | .parseOrGraph e => diagnosticOfFrontErr e
   | .elabErr e => diagnosticOfSurfaceElabErr e
   | .certErr e => diagnosticOfSurfaceCertErr e
+  | .falseEq err eq =>
+      let d := diagnosticOfFrontErr err
+      let (found, expected) := Surface.prettyPairForReader eq.found eq.expected
+      let message := match eq.subject, eq.isType with
+        | .pathEnd n, _ => s!"this path is '{found}' at its end {n}, where '{expected}' is expected"
+        | .omitted x fn?, _ =>
+            let of_ := match fn? with
+              | some f => s!" of '{nameToString f}'"
+              | none => ""
+            let is_ := match eq.arg? with
+              | some a => s!" is '{Surface.prettyForReader a}' here, and"
+              | none => ""
+            let what := if x == ['_'] then "placeholder" else "implicit argument"
+            s!"the {what} '{nameToString x}'{of_}{is_} has type '{found}', where '{expected}' is expected"
+        | .binder x, _ => s!"the variable '{nameToString x}' has type '{found}', where '{expected}' is expected"
+        | .expr, true => s!"this has type '{found}', where '{expected}' is expected"
+        | .expr, false => s!"this is '{found}', where '{expected}' is expected"
+      { d with span := some eq.span, message }
 
 def lookupDeclLabel (decls : List CheckedDecl) (id : DeclId) : String :=
   match decls.find? (fun d => d.declId == id) with
@@ -950,8 +972,8 @@ def renderGoalsHuman (goals : List Surface.DisplayGoal) : String :=
     let facesLine :=
       if g.faces.isEmpty then []
       else [s!"  faces: {String.intercalate ", " (g.faces.map Surface.ppSCof)}"]
-    let localLines := g.locals.map fun (x, ty) => s!"  {nameToString x} : {Surface.prettyCoreExpr ty}"
-    let goalLine := [s!"  |- {Surface.prettyCoreExpr g.target}"]
+    let localLines := g.locals.map fun (x, ty) => s!"  {nameToString x} : {Surface.prettyForReader ty}"
+    let goalLine := [s!"  |- {Surface.prettyForReader g.target}"]
     String.intercalate "\n" ([hdr] ++ dimsLine ++ facesLine ++ localLines ++ goalLine)
   String.intercalate "\n\n" blocks
 
@@ -964,7 +986,7 @@ def renderGoalsJson (goals : List Surface.DisplayGoal) : String :=
     let dimsJson := "[" ++ String.intercalate "," (g.dims.map (fun d => jsonStr (nameToString d))) ++ "]"
     let facesJson := "[" ++ String.intercalate "," (g.faces.map (fun f => jsonStr (Surface.ppSCof f))) ++ "]"
     let localsJson := "[" ++ String.intercalate "," (g.locals.map fun (x, ty) =>
-      s!"\{\"name\":{jsonStr (nameToString x)},\"type\":{jsonStr (Surface.prettyCoreExpr ty)}}") ++ "]"
+      s!"\{\"name\":{jsonStr (nameToString x)},\"type\":{jsonStr (Surface.prettyForReader ty)}}") ++ "]"
     "{" ++
       s!"\"module\":{jsonStr mStr}," ++
       s!"\"declaration\":{jsonStr dStr}," ++
@@ -973,7 +995,7 @@ def renderGoalsJson (goals : List Surface.DisplayGoal) : String :=
       s!"\"dims\":{dimsJson}," ++
       s!"\"faces\":{facesJson}," ++
       s!"\"locals\":{localsJson}," ++
-      s!"\"target\":{jsonStr (Surface.prettyCoreExpr g.target)}" ++
+      s!"\"target\":{jsonStr (Surface.prettyForReader g.target)}" ++
     "}") ++ "]"
   "{" ++
     "\"status\":\"goals\"," ++
