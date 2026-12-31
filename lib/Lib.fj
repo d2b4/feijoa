@@ -211,3 +211,4 @@ import Analysis.RatioTest
 import Analysis.Radius
 import Analysis.ExpSeries
 import Analysis.ExpBinomial
+import Analysis.ExpModel
