@@ -1,0 +1,6 @@
+-- Rests on an axiom that its target does not allow.
+module Unlisted
+
+axiom probe : Pi (n : Nat) -> Nat
+
+def at_zero : Nat := probe zero

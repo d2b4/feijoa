@@ -1,0 +1,135 @@
+-- Ported from Quince: theories/Analysis/ExpDerivative.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The derivative of the exponential: `exp` has derivative `exp x` at every `x`, hence is continuous,
+-- and `exp` after a function with a derivative has the derivative that the chain rule gives. The
+-- proof squeezes `exp h - 1` between `h` and `h / (1 - h)`: the lower bound is the law
+-- `exp_ineq1_le` at `h`, the upper bound the same law at `- h`, so
+-- `(1 - h) * (exp h - 1 - h) <= h * h`, and the error of the linear approximation is quadratic in `h`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`, `/ 2` is
+-- `Rinv lem (Rplus R1 R1)`. Every declaration is a `Qed` proof or an `Example` in Quince, so a
+-- `theorem` here. `exp_error_nonneg` is not in Quince, which proves it twice in place.
+
+module Analysis.ExpDerivative
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Analysis.Sequences
+import Analysis.Continuity
+import Analysis.IntermediateValue
+import Analysis.Derivatives
+import Analysis.ChainRule
+import Analysis.Exp
+
+-- ============================================================================
+-- 1. Bounds near zero
+-- ============================================================================
+
+-- Within a half of zero, `1 - h` is at least a half.
+theorem half_le_1_sub (lem : ExcludedMiddle.{1}) (h : R) :
+    Rlt (Rabs lem h) (Rinv lem (Rplus R1 R1)) -> Rle (Rinv lem (Rplus R1 R1)) (Rplus R1 (Ropp h)) :=
+  fun H =>
+    let i : R := Rinv lem (Rplus R1 R1) in
+    let p : Rplus (Rmult R1 i) (Rmult R1 i) = Rplus i i := by { ring R_cring } in
+    let one : Rplus i i = R1 := trans.{1} (sym.{1} p) (Rhalf_sum lem R1) in
+    let q : Rplus (Rplus i i) (Ropp i) = i := by { ring R_cring } in
+    let hi : Rle h i := Rle_trans h (Rabs lem h) i (Rle_abs lem h) (Rlt_le_incl (Rabs lem h) i H) in
+    Rle_rewrite_l q
+      (Rle_rewrite_l (ap.{1, 1} (fun (w : R) => Rplus w (Ropp i)) (sym.{1} one))
+        (Rplus_le_compat_l R1 (Ropp i) (Ropp h) (Ropp_le_contravar h i hi)))
+
+-- A non-negative `a` with `c * a <= q` for `c` at least a half is at most `2 * q`.
+theorem Rle_double_of_half (lem : ExcludedMiddle.{1}) (a c q : R) :
+    Rle R0 a -> Rle (Rinv lem (Rplus R1 R1)) c -> Rle (Rmult c a) q -> Rle a (Rmult (Rplus R1 R1) q) :=
+  fun ha hc h =>
+    let two : R := Rplus R1 R1 in
+    let i : R := Rinv lem two in
+    let p : Rmult two (Rmult i a) = Rmult (Rmult two i) a := by { ring R_cring } in
+    let e : Rmult two (Rmult i a) = a :=
+      trans.{1} p
+        (trans.{1} (ap.{1, 1} (fun (w : R) => Rmult w a) (Rinv_l lem two (Rlt_neq two Rlt_0_2))) (Rmult_1_l a)) in
+    Rle_rewrite_l e
+      (Rmult_le_compat_l two (Rmult i a) q (Rlt_le_incl R0 two Rlt_0_2)
+        (Rle_trans (Rmult i a) (Rmult c a) q (Rmult_le_compat_r a i c ha hc) h))
+
+theorem exp_mult_1_sub_le (lem : ExcludedMiddle.{1}) (h : R) : Rle (Rmult (exp lem h) (Rplus R1 (Ropp h))) R1 :=
+  Rle_rewrite_r (exp_mult_opp lem h)
+    (Rmult_le_compat_l (exp lem h) (Rplus R1 (Ropp h)) (exp lem (Ropp h)) (Rlt_le_incl R0 (exp lem h) (exp_pos lem h))
+      (exp_ineq1_le lem (Ropp h)))
+
+theorem exp_ineq_quadratic (lem : ExcludedMiddle.{1}) (h : R) :
+    Rle (Rmult (Rplus R1 (Ropp h)) (Rplus (Rplus (exp lem h) (Ropp R1)) (Ropp h))) (Rmult h h) :=
+  let E : R := exp lem h in
+  let c : R := Rplus (Rmult h h) (Ropp R1) in
+  let p : Rplus (Rmult E (Rplus R1 (Ropp h))) (Rplus (Rmult h h) (Ropp R1))
+      = Rmult (Rplus R1 (Ropp h)) (Rplus (Rplus E (Ropp R1)) (Ropp h)) := by { ring R_cring } in
+  let q : Rplus R1 (Rplus (Rmult h h) (Ropp R1)) = Rmult h h := by { ring R_cring } in
+  Rle_rewrite_l p
+    (Rle_rewrite_r q (Rplus_le_compat_r (Rmult E (Rplus R1 (Ropp h))) R1 c (exp_mult_1_sub_le lem h)))
+
+-- `0 <= exp h - 1 - h`: the third law of `exp`.
+theorem exp_error_nonneg (lem : ExcludedMiddle.{1}) (h : R) :
+    Rle R0 (Rplus (Rplus (exp lem h) (Ropp R1)) (Ropp h)) :=
+  let E : R := exp lem h in
+  let p : Rplus E (Ropp (Rplus R1 h)) = Rplus (Rplus E (Ropp R1)) (Ropp h) := by { ring R_cring } in
+  Rle_rewrite_r p (Rminus_0_le lem E (Rplus R1 h) (exp_ineq1_le lem h))
+
+theorem exp_sub_lin_bound (lem : ExcludedMiddle.{1}) (h : R) :
+    Rlt (Rabs lem h) (Rinv lem (Rplus R1 R1)) ->
+      Rle (Rplus (Rplus (exp lem h) (Ropp R1)) (Ropp h)) (Rmult (Rplus R1 R1) (Rmult h h)) :=
+  fun H =>
+    Rle_double_of_half lem (Rplus (Rplus (exp lem h) (Ropp R1)) (Ropp h)) (Rplus R1 (Ropp h)) (Rmult h h)
+      (exp_error_nonneg lem h) (half_le_1_sub lem h H) (exp_ineq_quadratic lem h)
+
+theorem exp_sub_lin_bound_0 (lem : ExcludedMiddle.{1}) :
+    Rle (Rplus (Rplus (exp lem R0) (Ropp R1)) (Ropp R0)) (Rmult (Rplus R1 R1) (Rmult R0 R0)) :=
+  exp_sub_lin_bound lem R0 (Rlt_rewrite_l (sym.{1} (Rabs_R0 lem)) (Rinv_pos lem (Rplus R1 R1) Rlt_0_2))
+
+-- ============================================================================
+-- 2. The derivative and continuity of `exp`
+-- ============================================================================
+
+theorem derivable_pt_lim_exp (lem : ExcludedMiddle.{1}) (x : R) : derivable_pt_lim lem (exp lem) x (exp lem x) :=
+  let two : R := Rplus R1 R1 in
+  let E : R := exp lem x in
+  let hE : Rle R0 E := Rlt_le_incl R0 E (exp_pos lem x) in
+  derivable_pt_lim_quadratic lem (exp lem) x E (Rinv lem two) (Rmult E two) (Rinv_pos lem two Rlt_0_2)
+    (Rmult_le_pos E two hE (Rlt_le_incl R0 two Rlt_0_2))
+    (fun (k : R) (_ : k = R0 -> Empty) (hk : Rlt (Rabs lem k) (Rinv lem two)) =>
+      let F : R := exp lem k in
+      let d : R := Rplus (Rplus F (Ropp R1)) (Ropp k) in
+      let q : Rplus (Rplus (Rmult E F) (Ropp E)) (Ropp (Rmult E k)) = Rmult E (Rplus (Rplus F (Ropp R1)) (Ropp k)) :=
+        by { ring R_cring } in
+      let p : Rplus (Rplus (exp lem (Rplus x k)) (Ropp E)) (Ropp (Rmult E k)) = Rmult E d :=
+        trans.{1} (ap.{1, 1} (fun (w : R) => Rplus (Rplus w (Ropp E)) (Ropp (Rmult E k))) (exp_plus lem x k)) q in
+      let r : Rmult E (Rmult two (Rmult k k)) = Rmult (Rmult E two) (Rmult k k) := by { ring R_cring } in
+      Rle_rewrite_l
+        (sym.{1}
+          (trans.{1} (ap.{1, 1} (Rabs lem) p)
+            (Rabs_pos_eq lem (Rmult E d) (Rmult_le_pos E d hE (exp_error_nonneg lem k)))))
+        (Rle_rewrite_r r (Rmult_le_compat_l E d (Rmult two (Rmult k k)) hE (exp_sub_lin_bound lem k hk))))
+
+theorem derivable_pt_lim_exp_0 (lem : ExcludedMiddle.{1}) : derivable_pt_lim lem (exp lem) R0 R1 :=
+  transport.{1, 1} (derivable_pt_lim lem (exp lem) R0) (exp_0 lem) (derivable_pt_lim_exp lem R0)
+
+theorem continuity_exp (lem : ExcludedMiddle.{1}) (x : R) : continuity_pt lem (exp lem) x :=
+  derivable_continuous_pt lem (exp lem) x (exp lem x) (derivable_pt_lim_exp lem x)
+
+theorem derivable_pt_lim_exp_comp (lem : ExcludedMiddle.{1}) (f : R -> R) (x l : R) :
+    derivable_pt_lim lem f x l -> derivable_pt_lim lem (fun y => exp lem (f y)) x (Rmult (exp lem (f x)) l) :=
+  fun hf => derivable_pt_lim_comp lem f (exp lem) x l (exp lem (f x)) hf (derivable_pt_lim_exp lem (f x))

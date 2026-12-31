@@ -1,0 +1,4 @@
+-- Rests on no axiom, and its target allows one.
+module NothingRests
+
+def one : Nat := succ zero

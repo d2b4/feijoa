@@ -723,4 +723,38 @@ def handleRawMessage (disk : WorkspaceDiskMap) (st : ServerState) (rawBody : Str
   | .ok j =>
       handleMessage disk st j
 
+/-! ## The state of a running server -/
+
+/-- The states that a server started with `objects` can reach: its first state, and what the two functions
+    that answer a message make of a state that it can reach. -/
+inductive Reached (objects : List ElabMemo) : ServerState → Prop where
+  | start (fuel : Nat) : Reached objects (startServerState fuel objects)
+  | message (disk : WorkspaceDiskMap) (msg : JsonVal) {st : ServerState} :
+      Reached objects st → Reached objects (handleMessage disk st msg).1
+  | preCheckError (uri : String) (version? : Option Nat) (text : String) (diag : Diagnostic) {st : ServerState} :
+      Reached objects st → Reached objects (recordPreCheckDiagnostic st uri version? text diag).1
+
+/-- What the loop of `feijoa lsp` keeps between messages. The loop is `IO`, so no theorem is about it. But
+    it can't go on in a state of its own making, because it would have to prove that the server reaches it
+    (#612, #667). `Session.inv` says what holds of every session. -/
+structure Session (objects : List ElabMemo) where
+  st : ServerState
+  reached : Reached objects st
+
+/-- The session in which `feijoa lsp` starts. -/
+def Session.start (fuel : Nat) (objects : List ElabMemo) : Session objects :=
+  ⟨startServerState fuel objects, .start fuel⟩
+
+/-- `handleMessage`, in a session. -/
+def Session.message {objects : List ElabMemo} (s : Session objects) (disk : WorkspaceDiskMap) (msg : JsonVal) :
+    Session objects × List JsonVal :=
+  let r := handleMessage disk s.st msg
+  (⟨r.1, s.reached.message disk msg⟩, r.2)
+
+/-- `recordPreCheckDiagnostic`, in a session. -/
+def Session.preCheckError {objects : List ElabMemo} (s : Session objects) (uri : String) (version? : Option Nat)
+    (text : String) (diag : Diagnostic) : Session objects × List JsonVal :=
+  let r := recordPreCheckDiagnostic s.st uri version? text diag
+  (⟨r.1, s.reached.preCheckError uri version? text diag⟩, r.2)
+
 end Feijoa.LSP

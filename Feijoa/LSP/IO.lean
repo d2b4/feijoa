@@ -486,9 +486,9 @@ def runLspServer (cfg : LspConfig) (objects : List ElabMemo := []) : IO UInt32 :
     rootsScanned := rootsScanned ++ [dir]
   let mut initRootDir? : Option System.FilePath := none
   let mut goodByReal : List (System.FilePath × String) := []
-  let mut st : ServerState := startServerState cfg.fuel objects
+  let mut session : Session objects := .start cfg.fuel objects
   repeat do
-    if st.exited then break
+    if session.st.exited then break
     match ← readLspFrame stdin with
     | .eof => break
     | .frameErr msg =>
@@ -508,43 +508,43 @@ def runLspServer (cfg : LspConfig) (objects : List ElabMemo := []) : IO UInt32 :
               if let some u := j.getField? "params" >>= (·.getField? "textDocument") >>= (·.getStr? "uri") then
                 let real ← canonicalPathIO (uriToFilePath u)
                 goodByReal := goodByReal.filter (fun kv => kv.1 != real)
-            if st.initialized && !st.shuttingDown then
-              match extractDocAnalysisTarget st j with
+            if session.st.initialized && !session.st.shuttingDown then
+              match extractDocAnalysisTarget session.st j with
               | some (uri, ver?, text) =>
                   let docDir? : Option System.FilePath :=
                     match (uriToFilePath uri).parent with
                     | some d => some d
                     | none => initRootDir?
-                  let openOverlay ← buildOpenOverlayIO st goodByReal
+                  let openOverlay ← buildOpenOverlayIO session.st goodByReal
                   match parseHeaderForLoader text with
                   | none =>
                       -- The text does not parse, so the server reads no imported module.
-                      let (st', outMsgs) := handleMessage emptyDiskMap st j
-                      st := st'
+                      let (next, outMsgs) := session.message emptyDiskMap j
+                      session := next
                       writeLspFrames stdout outMsgs
                   | some (nm, imps) =>
                       match ← loadTransitiveImportsIO cfg.maxFiles rootsScanned docDir? openOverlay
                           cfg.maxFiles imps [modNameToPath nm] [] with
                       | .error diag =>
-                          let (st', outMsgs) := recordPreCheckDiagnostic st uri ver? text diag
-                          st := st'
+                          let (next, outMsgs) := session.preCheckError uri ver? text diag
+                          session := next
                           writeLspFrames stdout outMsgs
                       | .ok loaded =>
-                          let (st', outMsgs) := handleMessage (makeDiskMap loaded) st j
-                          st := st'
-                          if (st'.docSnapshots.find? (fun s => s.uri == uri)).map (·.checkedOk) == some true then
+                          let (next, outMsgs) := session.message (makeDiskMap loaded) j
+                          session := next
+                          if (next.st.docSnapshots.find? (fun s => s.uri == uri)).map (·.checkedOk) == some true then
                             let real ← canonicalPathIO (uriToFilePath uri)
                             goodByReal := (real, text) :: goodByReal.filter (fun kv => kv.1 != real)
                           writeLspFrames stdout outMsgs
               | none =>
-                  let (st', outMsgs) := handleMessage emptyDiskMap st j
-                  st := st'
+                  let (next, outMsgs) := session.message emptyDiskMap j
+                  session := next
                   writeLspFrames stdout outMsgs
             else
-              let (st', outMsgs) := handleMessage emptyDiskMap st j
-              st := st'
+              let (next, outMsgs) := session.message emptyDiskMap j
+              session := next
               writeLspFrames stdout outMsgs
-  return st.exitCode
+  return session.st.exitCode
 
 
 end Feijoa.LSP

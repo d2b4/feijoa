@@ -185,9 +185,8 @@ ALLOWED_LAYER_IMPORTS = {
     "CLI":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI"},
     "LSP":      {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "CLI", "LSP"},
     "Bridge":   {"Syntax", "Rules", "Kernel", "Model", "Frontend", "Extract", "CLI", "Bridge"},
-    # Cost measures and proofs (issue #100): only Feijoa/Audit.lean imports them. `Extract` since
-    # issue #124 (row 2), for the extraction reducer's counted sources.
-    "Cost":     {"Syntax", "Rules", "Kernel", "Frontend", "Extract", "Cost"},
+    # Cost measures and proofs (issue #100): only Feijoa/Audit.lean imports them.
+    "Cost":     {"Syntax", "Rules", "Kernel", "Frontend", "Cost"},
 }
 # Roots that build the `feijoa` binary must never pull in the cost proofs.
 NO_COST_ROOTS = {pathlib.Path("Feijoa.lean"), pathlib.Path("Main.lean")}

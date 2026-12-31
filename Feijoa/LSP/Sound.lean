@@ -1098,4 +1098,16 @@ theorem handleRawMessage_checkedOk_sound {objects : List ElabMemo} {disk : Works
   | error _ => exact ⟨hInv, hInv.snapsOk⟩
   | ok j => exact handleMessage_checkedOk_sound hInv
 
+private theorem Reached.inv {objects : List ElabMemo} {st : ServerState} (h : Reached objects st) :
+    ServerStateInv objects st := by
+  induction h with
+  | start fuel => exact startServerState_inv fuel objects
+  | message disk msg _ ih => exact (handleMessage_checkedOk_sound ih).1
+  | preCheckError uri version? text diag _ ih => exact (recordPreCheckDiagnostic_preserves_inv ih).1
+
+/-- The invariant holds in every session, so at each moment of a run of `feijoa lsp`, whatever the
+    messages and the files on disk were. -/
+theorem Session.inv {objects : List ElabMemo} (s : Session objects) : ServerStateInv objects s.st :=
+  s.reached.inv
+
 end Feijoa.LSP
