@@ -52,7 +52,7 @@ theorem Tm.shiftDT_steps_le … (t : Tm d n) :
 
 One tactic proves every case: `unfold_steps`, then `use_bounds` for the hypotheses, then `omega`. The product code stays as it is.
 
-**What the bound rests on.** The command is trusted to count what the definition does. It has about 300 lines, and [its tests](../../FeijoaTests/CountSteps.lean) compare counts on small functions with the ones worked out by hand. A call that it can't count is an error, never a zero. One count is written by hand, `FastDSub.applyDim.steps`, because the substitution carries a function. The gate lists every such count, in any module. It looks only at the form of a bound: that the bound says something, as `f.steps x * 0 ≤ 0` would not, is for the reviewer to see.
+**What the bound rests on.** The command is trusted to count what the definition does. It has about 300 lines, and [its tests](../../FeijoaTests/CountSteps.lean) compare counts on small functions with the ones worked out by hand. A call that it can't count is an error, never a zero. One count is written by hand, `FastDSub.applyDim.steps`, because the substitution carries a function. The gate lists every such count, in any module of the program. It looks only at the form of a bound: that the bound says something, as `f.steps x * 0 ≤ 0` would not, is for the reviewer to see.
 
 **What a bound leaves out.**
 

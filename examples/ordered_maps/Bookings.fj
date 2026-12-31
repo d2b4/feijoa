@@ -1,0 +1,175 @@
+-- A client of ordered maps: bookings of one room, none of which overlap. The map takes the start of each
+-- booking to its end. A request from `s` to `e` has to look at one booking only, the last that starts before
+-- `e`: that needs the order of the keys. The theorems hold for any ordered map and any kind of time.
+
+module OrderedExamples.Bookings
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyOrder
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.OrderedMap
+import Programs.OrderedList
+import Programs.BTree
+
+-- 1. The program
+
+-- The booking is over at `s`, if there is one.
+def over_by {K : U 0} (O : KeyOrder K) (s : K) (r : Option (K * K)) : Bool :=
+  match r with | inl b => O.leqb (snd b) s | inr _ => true end
+
+section Program
+variable {K : U 0} {O : KeyOrder K} (D : OrderedMap O)
+include D
+
+def is_free (s e : K) (m : D.Map K) : Bool := over_by O s (last_lt D e m)
+
+def accept (s e : K) (m : D.Map K) : Bool := andb (ltb O s e) (is_free D s e m)
+
+def book (s e : K) (m : D.Map K) : D.Map K :=
+  match accept D s e m with | true => put D.toFiniteMap s e m | false => m end
+
+def book_all (l : List (K * K)) : D.Map K -> D.Map K :=
+  match l with | nil => fun m => m | cons h t => fun m => book_all D t (book D (fst h) (snd h) m) end
+
+-- The bookings that were accepted, in order.
+def schedule (l : List (K * K)) : List (K * K) := D.entries K (book_all D l (D.empty K))
+end Program
+
+def schedule_tree : List (Nat * Nat) -> List (Nat * Nat) := schedule (b_tree nat_order)
+def schedule_list : List (Nat * Nat) -> List (Nat * Nat) := schedule (ordered_list nat_order)
+
+-- 2. What it promises
+
+theorem found {A : U 0} {r : Option A} {x : A} (e : r = some x) (n : r = none) : Empty :=
+  some_ne_none (trans (sym e) n)
+
+section Promise
+variable {K : U 0} {O : KeyOrder K} (D : OrderedMap O)
+include D
+
+-- Every booking ends after its start, and a booking that starts before another ends before the other starts.
+def in_order (m : D.Map K) : U 0 :=
+  (Pi (t u : K) -> D.find K t m = some u -> ltb O t u = true)
+    * (Pi (t u v w : K) -> D.find K t m = some u -> D.find K v m = some w -> ltb O t v = true -> O.leqb u v = true)
+
+-- A booking from `t` to `u` in the way of a request from `s` to `e`.
+def clash (s e : K) (m : D.Map K) : U 0 :=
+  Sigma (b : K * K) * (((D.find K (fst b) m = some (snd b)) * (ltb O (fst b) e = true)) * (ltb O s (snd b) = true))
+
+-- 3. The proofs
+
+-- A request is refused only if a booking is in the way.
+theorem refused (s e : K) (m : D.Map K) (f : is_free D s e m = false) : clash D s e m :=
+  (match last_lt D e m return (r. last_lt D e m = r ->
+      over_by O s r = false -> clash D s e m) with
+   | inl b => fun p g =>
+       let q : K -> Bool := fun j => ltb O j e in
+       (b, ((last_found D q (down_ltb O e) m b p, last_passes D q (down_ltb O e) m b p), not_leqb_ltb O s (snd b) g))
+   | inr _ => fun _ g => emptyRec (_. clash D s e m) (true_ne_false g)
+   end) (<i> last_lt D e m) f
+
+section Kept
+variable (s e : K) (m : D.Map K) (g : in_order D m)
+include s e m g
+
+-- A request is granted only if every booking that starts before its end is over at its start.
+theorem free_sound (f : is_free D s e m = true) (t u : K) (h : D.find K t m = some u) (a : ltb O t e = true) :
+    O.leqb u s = true :=
+  let q : K -> Bool := fun j => ltb O j e in
+  (match last_lt D e m return (r. last_lt D e m = r ->
+      over_by O s r = true -> O.leqb u s = true) with
+   | inl b => fun p c =>
+       let fb : D.find K (fst b) m = some (snd b) := last_found D q (down_ltb O e) m b p in
+       let l : O.leqb t (fst b) = true := last_greatest D q (down_ltb O e) m b p t a (found h) in
+       (match O.leqb (fst b) t return (z. O.leqb (fst b) t = z -> O.leqb u s = true) with
+        | true => fun y =>
+            let x : fst b = t := O.leqb_path (fst b) t y l in
+            let w : some u = some (snd b) := trans (sym h) (trans (<i> D.find K ((sym x) @ i) m) fb) in
+            trans (<i> O.leqb ((isinj_some w) @ i) s) c
+        | false => fun y =>
+            let w : O.leqb u (fst b) = true := snd g t u (fst b) (snd b) h fb (not_leqb_ltb O t (fst b) y) in
+            O.leqb_trans u (snd b) s
+              (O.leqb_trans u (fst b) (snd b) w (ltb_leqb O (fst b) (snd b) (fst g (fst b) (snd b) fb))) c
+        end) (<i> O.leqb (fst b) t)
+   | inr _ => fun p _ => emptyRec _ (found h (last_none D q (down_ltb O e) m p t a))
+   end) (<i> last_lt D e m) f
+
+theorem put_cases (j u : K) (h : D.find K j (put D.toFiniteMap s e m) = some u) :
+    Sum ((j = s) * (u = e)) (D.find K j m = some u) :=
+  (match same_key O j s return (c. same_key O j s = c -> cond c (some e) (D.find K j m) = some u ->
+      Sum ((j = s) * (u = e)) (D.find K j m = some u)) with
+   | true => fun p q => inl (same_key_path O j s p, sym (isinj_some q))
+   | false => fun _ q => inr q
+   end) (<i> same_key O j s) (trans (sym (find_put D.toFiniteMap j s e m)) h)
+
+theorem put_in_order (l : ltb O s e = true) (f : is_free D s e m = true) :
+    in_order D (put D.toFiniteMap s e m) :=
+  (fun t u h =>
+     match put_cases D s e m g t u h with
+     | inl p => trans (<i> ltb O (fst p @ i) (snd p @ i)) l
+     | inr p => fst g t u p
+     end,
+   fun t u v w h k a =>
+     match put_cases D s e m g t u h with
+     | inl p =>
+         match put_cases D s e m g v w k with
+         | inl q => emptyRec _ (ltb_irrefl O s (trans (<i> ltb O ((sym (fst p)) @ i) ((sym (fst q)) @ i)) a))
+         | inr q =>
+             trans (<i> O.leqb (snd p @ i) v)
+               (true_of_not (fun n =>
+                 let y : O.leqb w s = true := free_sound D s e m g f v w q (not_leqb_ltb O v e n) in
+                 let z : ltb O v s = true := ltb_leqb_trans O v w s (fst g v w q) y in
+                 ltb_irrefl O v (ltb_trans O v s v z (trans (<i> ltb O ((sym (fst p)) @ i) v) a))))
+         end
+     | inr p =>
+         match put_cases D s e m g v w k with
+         | inl q =>
+             let b : ltb O t s = true := trans (<i> ltb O t ((sym (fst q)) @ i)) a in
+             trans (<i> O.leqb u (fst q @ i)) (free_sound D s e m g f t u p (ltb_trans O t s e b l))
+         | inr q => snd g t u v w p q a
+         end
+     end)
+
+theorem book_in_order : in_order D (book D s e m) :=
+  (match accept D s e m return (c. accept D s e m = c ->
+      in_order D (match c with | true => put D.toFiniteMap s e m | false => m end)) with
+   | true => fun a =>
+       put_in_order D s e m g (andb_left (ltb O s e) (is_free D s e m) a) (andb_right (ltb O s e) (is_free D s e m) a)
+   | false => fun _ => g
+   end) (<i> accept D s e m)
+
+-- No request changes a booking that was made before.
+theorem book_keeps (t u : K) (h : D.find K t m = some u) : D.find K t (book D s e m) = some u :=
+  (match accept D s e m return (c. accept D s e m = c ->
+      D.find K t (match c with | true => put D.toFiniteMap s e m | false => m end) = some u) with
+   | true => fun a =>
+       let l : ltb O s e = true := andb_left (ltb O s e) (is_free D s e m) a in
+       let n : t = s -> Empty := fun p =>
+         let y : O.leqb u s = true := free_sound D s e m g (andb_right (ltb O s e) (is_free D s e m) a) t u h
+           (trans (<i> ltb O (p @ i) e) l) in
+         ltb_irrefl O s (ltb_leqb_trans O s u s (trans (<i> ltb O ((sym p) @ i) u) (fst g t u h)) y) in
+       trans (find_put_other D.toFiniteMap t s e m n) h
+   | false => fun _ => h
+   end) (<i> accept D s e m)
+end Kept
+
+theorem book_accepted (s e : K) (m : D.Map K) (a : accept D s e m = true) : D.find K s (book D s e m) = some e :=
+  trans (<i> D.find K s (match a @ i with | true => put D.toFiniteMap s e m | false => m end))
+    (find_put_same D.toFiniteMap s e m)
+
+theorem book_all_in_order (l : List (K * K)) : Pi (m : D.Map K) -> in_order D m -> in_order D (book_all D l m) :=
+  match l with
+  | nil => fun _ g => g
+  | cons h t => fun m g => book_all_in_order D t (book D (fst h) (snd h) m) (book_in_order D (fst h) (snd h) m g)
+  end
+
+-- Whatever was asked for, no two bookings overlap.
+theorem no_overlap (l : List (K * K)) : in_order D (book_all D l (D.empty K)) :=
+  book_all_in_order D l (D.empty K)
+    (fun t u h => emptyRec _ (found h (D.find_empty K t)), fun t u v w h _ _ => emptyRec _ (found h (D.find_empty K t)))
+end Promise

@@ -782,6 +782,94 @@ Nathanaëlle Courant and Xavier Leroy. *A Lazy, Concurrent Convertibility Checke
 
 A comparison of λ-terms, proved correct in Rocq, that works on several ways to answer at the same time. Its §9 says why a bound in the size of the terms is useless, and gives one in the size of the smallest proof. [What a proof of speed has to say](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) rests on that section. Read: version 2, the introduction, §§6.3 and 9, the related work and the conclusion. Stored copy: `sha256:6384b268fe53f3be3b069edab81dd91c90828ab9889484ce95676bae396eb18d`.
 
+## Programs with input and output
+
+These inform the proposal on [programs with input and output](design/programs-with-effects.md).
+
+### Hancock and Setzer 2000
+
+Peter Hancock and Anton Setzer. *Interactive Programs in Dependent Type Theory.* CSL 2000, LNCS 1862, pp. 317–331, 2000. [doi:10.1007/3-540-44622-2_21](https://doi.org/10.1007/3-540-44622-2_21) · [preprint](https://csetzer.github.io/articles/iopreprint.pdf)
+
+A program is a possibly infinite tree of commands, with a branch for each response, and running it is an operation outside the type theory. The type of a response may depend on the command. Trees are compared by bisimulation. Read: most, in the preprint. Stored copy: `ca0f7a839aa38533204cb1213cbc53d4cbee19a26b15365ff934b92466c73d61`.
+
+### Ahrens, Capriotti and Spadotti 2015
+
+Benedikt Ahrens, Paolo Capriotti and Régis Spadotti. *Non-wellfounded Trees in Homotopy Type Theory.* TLCA 2015, LIPIcs 38, pp. 17–30, 2015. [doi:10.4230/LIPIcs.TLCA.2015.17](https://doi.org/10.4230/LIPIcs.TLCA.2015.17) · [arXiv:1504.02949](https://arxiv.org/abs/1504.02949)
+
+Constructs coinductive types from natural numbers and univalence, so that Feijoa could have interaction trees as library code. Read: abstract and main theorem. Stored copy: `c0b45aac44de8e9e62429132fd5d3828fb248ee3012040cad14fa19d407808bf`.
+
+### Hawblitzel et al. 2015
+
+Chris Hawblitzel, Jon Howell, Manos Kapritsos, Jacob R. Lorch, Bryan Parno, Michael L. Roberts, Srinath Setty and Brian Zill. *IronFleet: Proving Practical Distributed Systems Correct.* SOSP 2015, pp. 1–17, 2015. [doi:10.1145/2815400.2815428](https://doi.org/10.1145/2815400.2815428) · [author's copy](https://www.andrew.cmu.edu/user/bparno/papers/ironfleet.pdf)
+
+Two distributed systems proved in Dafny, with the code that turns messages into bytes. A short main loop and a description of the network calls are trusted. Read: §§2.5 and 3.7, part of §3.4, and what it says of messages and effort. Stored copy: `a780f9b0ac2676e0153952a96f8a5a2d9b1afd9b4386e802d3fc485f3f8d5fb9`.
+
+### Fonseca et al. 2017
+
+Pedro Fonseca, Kaiyuan Zhang, Xi Wang and Arvind Krishnamurthy. *An Empirical Study on the Correctness of Formally Verified Distributed Systems.* EuroSys 2017. [doi:10.1145/3064176.3064183](https://doi.org/10.1145/3064176.3064183) · [author's copy](https://www.cs.purdue.edu/homes/pfonseca/papers/eurosys2017-dsbugs.pdf)
+
+Sixteen faults in three verified systems. None was in the proved protocols, and eleven were in the unproved code between the program and the operating system. Nine of the eleven made a server crash or hang, and none was in IronFleet, the system with the fewest unproved parts. Read: the findings, and the account of each of the eleven. Stored copy: `f296afc2f134fc30f3791340faac224b06f41e35517d2dea556304862c7d281b`.
+
+### Férée et al. 2018
+
+Hugo Férée, Johannes Åman Pohjola, Ramana Kumar, Scott Owens, Magnus O. Myreen and Son Ho. *Program Verification in the Presence of I/O: Semantics, Verified Library Routines, and Verified Applications.* VSTTE 2018. [author's copy](https://cakeml.org/vstte18.pdf)
+
+CakeML's model of a file system, in which a read or a write may handle fewer characters than asked. The code behind each call is trusted and kept short. Read: most. Stored copy: `196ed5ba85fe2d14eace5ea1ef52ec790d152568f9034858b1ef15a04a1da3c9`.
+
+### Goy 2018
+
+Alexandre Goy. *Trace Semantics via Determinization for Probabilistic Transition Systems.* Master's report, 2018. [arXiv:1802.09084](https://arxiv.org/abs/1802.09084)
+
+Its Proposition 10 proves the standard fact that the functions from lists of inputs to outputs are the final machine of the kind that the proposal uses. Read: the section with that proposition. Stored copy: `4febd2260bae29c640f906df2a6b885d5d45ce860a9b28c0d291ae88d754cf2e`.
+
+### Koh et al. 2019
+
+Nicolas Koh, Yao Li, Yishuai Li, Li-yao Xia, Lennart Beringer, Wolf Honoré, William Mansky, Benjamin C. Pierce and Steve Zdancewic. *From C to Interaction Trees: Specifying, Verifying, and Testing a Networked Server.* CPP 2019. [doi:10.1145/3293880.3294106](https://doi.org/10.1145/3293880.3294106) · [arXiv:1811.11911](https://arxiv.org/abs/1811.11911)
+
+A server in C proved to follow an interaction tree, over a model of sockets. Read: most, in the arXiv version. Stored copy: `8c7d610f72255df0c60ad718cf14b958e8ae88b5ea3d6f286aa4272e5f4b652c`.
+
+### Popescu, Lammich and Hou 2020
+
+Andrei Popescu, Peter Lammich and Ping Hou. *CoCon: A Conference Management System with Formally Verified Document Confidentiality.* Journal of Automated Reasoning 65, pp. 321–356, 2021 (online 2020). [doi:10.1007/s10817-020-09566-9](https://doi.org/10.1007/s10817-020-09566-9)
+
+A state machine extracted from Isabelle and used for two conferences. A data race in the unproved layer around it mixed up two users' tokens. Read: sections 1, 2 and 5. Stored copy: `1739a7c38df78b12d64b1ff768d3d863d7b14404bfc6fcbfc33235cfc8a6de89`.
+
+### Erbsen et al. 2021
+
+Andres Erbsen, Samuel Gruetter, Joonwon Choi, Clark Wood and Adam Chlipala. *Integration Verification across Software and Hardware for a Simple Embedded System.* PLDI 2021, pp. 604–619, 2021. [doi:10.1145/3453483.3454065](https://doi.org/10.1145/3453483.3454065) · [author's copy](https://adam.chlipala.net/papers/LightbulbPLDI21/LightbulbPLDI21.pdf)
+
+A controller for a light bulb, proved in Rocq by one theorem from its program down to the processor. Read: §§3.1, 5.9 and 7, and parts of §§1 and 6. Stored copy: `1f75988c76c9d655de8a9cf83f434ade06574d3aab6bd9a63f6f6156252c43c5`.
+
+### Zhang et al. 2021
+
+Hengchu Zhang, Wolf Honoré, Nicolas Koh, Yao Li, Yishuai Li, Li-yao Xia, Lennart Beringer, William Mansky, Benjamin Pierce and Steve Zdancewic. *Verifying an HTTP Key-Value Server with Interaction Trees and VST.* ITP 2021, LIPIcs 193, 32:1–32:19, 2021. [doi:10.4230/LIPIcs.ITP.2021.32](https://doi.org/10.4230/LIPIcs.ITP.2021.32)
+
+Testing found that some clients could hang, which the proof did not exclude. Read: most. Stored copy: `f159b5ea9b2cbde408d7fd37fbdde308a27d999431ecd4dd944d2c9a7e72b04c`.
+
+### Andrici et al. 2024
+
+Cezar-Constantin Andrici, Ștefan Ciobâcă, Cătălin Hrițcu, Guido Martínez, Exequiel Rivas, Éric Tanter and Théo Winterhalter. *Securing Verified IO Programs Against Unverified Code in F\*.* Proceedings of the ACM on Programming Languages 8(POPL), pp. 2226–2259, 2024. [doi:10.1145/3632916](https://doi.org/10.1145/3632916) · [arXiv:2303.01350](https://arxiv.org/abs/2303.01350)
+
+Input and output as an effect in the types of a language, with contracts about the calls made so far. Read: abstract, and what it leaves out of scope, in the preprint's version 3. Stored copy: `98ed2ef8bdb718df24ef8a446310247c3cc2ecb9763124a96bbd9f31ef9a9478`.
+
+### Moon and Varshney 2026
+
+Royce Moon and Lav R. Varshney. *Containment Verification: AI Safety Guarantees Independent of Alignment.* Preprint, version 2, 2026. [arXiv:2605.09045](https://arxiv.org/abs/2605.09045)
+
+Proves in Dafny that the program around an AI model keeps to a policy whatever the model answers. Read: most. Stored copy: `06e699209e2bd6ba5fe5d34160261c4e96c6bb1e61979818d6e19de95c0cb396`.
+
+### Agda's interaction trees
+
+*Cubical/Codata/M/itree.agda*, in the cubical library of Agda, at commit `374ed76`. [GitHub](https://github.com/agda/cubical/blob/374ed7622f9f22181c4dd7e4baa3cd0396d5c83e/Cubical/Codata/M/itree.agda)
+
+Interaction trees in a cubical type theory, defined from a type of possibly infinite trees. Read: the definitions. Stored copy: `986dd8cc367e9bb96bf4de392a8485b78f81fcc4e48ed06881c2b6fe5607336e`.
+
+### Sans-I/O
+
+*Writing I/O-Free (Sans-I/O) Protocol Implementations*, documentation page as served on 2026-12-31. [sans-io.readthedocs.io](https://sans-io.readthedocs.io/how-to-sans-io.html)
+
+Advice from ordinary software: write a protocol as code that takes bytes and returns bytes, and keep sockets out of it. Read: all. Stored copy: `04bffdee12afe9906cab8c61408f2ff3ec93751fa539990a5d346e410170f38a`.
+
 ## Proofs and the defects they leave
 
 None of these three could be opened from the machine that added them on 2026-12-31. The descriptions rest on their abstracts and on excerpts that a web search returned. No copy is stored yet.
@@ -942,13 +1030,13 @@ A demonstration of fast elaboration with dependent types. Definitions are evalua
 
 ### Loquat
 
-Loquat. Private repository. [GitHub](https://github.com/d2b4/loquat)
+Loquat. [GitHub](https://github.com/d2b4/loquat)
 
 Feijoa's sibling: mechanized metatheory of Cartesian cubical type systems in Rocq. The rule sheet cites it at commit `32d2e5f8` ([rule sheet §9](design/rule-sheet.md#9-provenance-and-departures)).
 
 ### Quince
 
-Quince. Private repository. [GitHub](https://github.com/d2b4/quince)
+Quince. [GitHub](https://github.com/d2b4/quince)
 
 Feijoa's sibling: a mathematics library in homotopy type theory in Rocq, the source of most `lib/` ports ([library ledger](../lib/LEDGER.md)).
 
@@ -998,6 +1086,12 @@ The Lean developers. *Maps and Sets*, in the Lean Language Reference, accessed 2
 
 Verified hash and tree maps as concrete types, and extensional variants as quotients ([comparison](design/program-library.md#what-others-do)). Read: the chapter's introduction, and what it says of the extensional types. Stored: `sha256:2df9059597dc677c0d4d2dec7e5fa8ab57d18f4d580bfda030ef52bdd9c27ed4` (manual), `sha256:7fd6ba490503b0a8fdb9ffa202343ec0af14a03fe2760f026104a48b82a88966` (code).
 
+### Lean tree map
+
+The Lean developers. `Std.Data.TreeMap.Basic`, in Lean 4.36.0, commit `611c117`. [Code](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/Std/Data/TreeMap/Basic.lean)
+
+Maps in order as "size-bounded trees, a type of self-balancing binary search tree", with a proof of their shape inside the type ([comparison](experiments/m12-12-ordered-maps.md#how-others-offer-it)). The times of `Programs.BTree` are measured against it. Read: the introduction, the comment on the type, and the names and types of the operations. Stored copy: `sha256:01f0ba418712fa6d55dcbb709d9637f8ef2805ddc6377a07fcfa5a17aace1c02`.
+
 ### Lean persistent hash map
 
 Leonardo de Moura. `Lean.Data.PersistentHashMap`, in Lean 4.36.0, commit `611c117`, 2019 and later. [Code](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/Lean/Data/PersistentHashMap.lean)
@@ -1028,11 +1122,35 @@ Carlo Angiuli, Evan Cavallo, Anders Mörtberg and Max Zeuner. *Internalizing Rep
 
 Quotients two related implementations at once, so that univalence makes them equal, with multisets as lists and as association lists for an example ([comparison](design/program-library.md#what-others-do)). Read: the abstract and Example 5.5. Stored: `sha256:5c9f4e4d3a88c1f1950a7e653f84aefda7391d38dea6809439621caf34e67115`.
 
+### Rust B-tree map
+
+The Rust developers. `alloc::collections::btree::map`, in Rust 1.90.0, commit `1159e78`. [Code](https://github.com/rust-lang/rust/blob/1159e78c4747b02ef996e55082b704c09b970588/library/alloc/src/collections/btree/map.rs)
+
+The ordered map of Rust's standard library. Its comment says why a B-tree fits memory better than a binary tree, and that each node is searched from its start, as in `Programs.BTree` ([comparison](experiments/m12-12-ordered-maps.md#how-others-offer-it)). Read: the comment on `BTreeMap` and the names of its operations. Stored copy: `sha256:10ebb069bcac9645c52230639c222684517a4df9f863cb844d127fb540d9a28c`.
+
+### Java navigable map
+
+Doug Lea and Josh Bloch. `java.util.NavigableMap`, in JDK 21, commit `890adb6`. [Code](https://github.com/openjdk/jdk/blob/890adb6410dab4606a4f26a942aed02fb2f55387/src/java.base/share/classes/java/util/NavigableMap.java)
+
+An interface for maps in order, with a method for each of the four nearest keys and views between two keys ([comparison](experiments/m12-12-ordered-maps.md#how-others-offer-it)). Read: the comment on the interface. Stored copy: `sha256:47758c70e91ba72f7cba7139fe939c27a6ef07a2df085feb8310fcc9d052a8ce`.
+
+### Haskell containers
+
+The Haskell containers developers. `Data.Map.Internal`, in containers 0.7, commit `4fda06c`. [Code](https://github.com/haskell/containers/blob/4fda06c43ea14f808748aa8988158946c3ce0caf/containers/src/Data/Map/Internal.hs)
+
+Maps in order as size balanced binary trees. `takeWhileAntitone` takes any test that goes down with the keys, and leaves that condition to the user. `Programs.OrderedMap` has the same general form and asks for a proof ([comparison](experiments/m12-12-ordered-maps.md#how-others-offer-it)). Read: the comments on `lookupGE` and `takeWhileAntitone` and the note on the implementation. Stored copy: `sha256:541dd92c62307a6543edbc0269af44d95973b4de647149a75c5660697e5c2e56`.
+
 ### Lammich 2013
 
 Peter Lammich. *Automatic Data Refinement.* ITP 2013, LNCS 7998, pp. 84–99, 2013. [doi:10.1007/978-3-642-39634-2_9](https://doi.org/10.1007/978-3-642-39634-2_9)
 
 The Autoref tool for Isabelle, which turns algorithms over abstract sets and maps into ones over concrete structures and produces the refinement theorem ([alternatives](design/program-library.md#alternatives)). Read: the abstract only, as quoted by others. Not stored, because the author's site refused the download.
+
+### Mündler and Nipkow 2022
+
+Niels Mündler and Tobias Nipkow. *A Verified Implementation of B+-trees in Isabelle/HOL.* Preprint, version 1, 2022. [arXiv:2208.09066](https://arxiv.org/abs/2208.09066)
+
+Proves look-up, insertion and range queries of B<sup>+</sup>-trees correct by comparing each with an operation on the sorted list of the tree's entries, a method the authors take from Nipkow's work on search trees, which we have not read. `Programs.BTreeRight` follows it ([comparison](experiments/m12-12-ordered-maps.md#why-a-b-tree-of-lists)). Read: version 1, sections 1 to 4 and 6. Stored copy: `sha256:8e8ad289a37bc8bc3494a9ddaf67fd54391af8a72add9bef86566e67ccf8b347`.
 
 ### Rattle 2026
 

@@ -218,32 +218,6 @@ def leaf {K : U 0} (E : KeyEq K) (H : K -> Nat) : Tree E H := Tree_mk
   (fun V j m _ => <i> look E j m)
   (fun V m o => o)
 
--- A test that holds of the key of every entry.
-def all_keys {K V : U 0} (p : K -> Bool) (l : List (K * V)) : Bool :=
-  match l with | nil => true | cons h t => andb (p (fst h)) (all_keys p t) end
-
-theorem all_keys_intro {K V : U 0} (E : KeyEq K) (p : K -> Bool) (l : List (K * V)) :
-    (Pi (j : K) -> fresh E j l = false -> p j = true) -> all_keys p l = true :=
-  match l with
-  | nil => fun _ => <i> true
-  | cons h t => fun a =>
-      andb_intro (p (fst h)) (all_keys p t)
-        (a (fst h) (<i> is_none (cond ((E.eqb_refl (fst h)) @ i) (some (snd h)) (look E (fst h) t))))
-        (all_keys_intro E p t (fun j f => a j (fresh_cons E j h t f)))
-  end
-
-theorem all_keys_at {K V : U 0} (E : KeyEq K) (p : K -> Bool) (j : K) (l : List (K * V)) :
-    all_keys p l = true -> fresh E j l = false -> p j = true :=
-  match l with
-  | nil => fun _ f => emptyRec _ (true_ne_false f)
-  | cons h t => fun a =>
-      (match E.eqb j (fst h) return (b. E.eqb j (fst h) = b ->
-          is_none (cond b (some (snd h)) (look E j t)) = false -> p j = true) with
-       | true => fun e _ => trans (<i> p ((E.eqb_path j (fst h) e) @ i)) (andb_left (p (fst h)) (all_keys p t) a)
-       | false => fun _ f => all_keys_at E p j t (andb_right (p (fst h)) (all_keys p t) a) f
-       end) (<i> E.eqb j (fst h))
-  end
-
 -- A node: a row of trees. The last digit of the hash in base `b` chooses one, and the other digits go on.
 def digit {K : U 0} (H : K -> Nat) (b : Nat) (k : K) : Nat := nat_mod (H k) b
 

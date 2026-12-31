@@ -1,0 +1,165 @@
+-- Origin: written for Feijoa. The interface of maps that keep their keys in order, and what follows from it.
+--
+-- An ordered map is a finite map (`Programs.FiniteMap`), so a program that takes a `FiniteMap` takes
+-- `D.toFiniteMap`, and every fact about finite maps holds: write `put D.toFiniteMap k v m`. It adds three
+-- operations. `first` and `last` find the first and the last entry whose key passes a test, and `between`
+-- lists the entries whose keys pass two. The tests have to go up or down with the keys, as "at least 10" and
+-- "below 20" do: then a tree can skip most of its keys. `Programs.OrderedList` is the simplest
+-- implementation and `Programs.BTree` a fast one. A client also imports `Programs.KeyOrder`, and
+-- `Programs.SortedList` for the laws.
+--
+-- The laws fix what every operation returns, the list of entries included. So two maps with the same
+-- look-ups list the same entries in the same order, whatever built them (`entries_same`). As with finite
+-- maps, the laws say nothing about the cost, and not that such maps are equal.
+
+module Programs.OrderedMap
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.KeyOrder
+import Programs.AssocList
+import Programs.SortedList
+import Programs.FiniteMap
+
+structure OrderedMap {K : U 0} (O : KeyOrder K) : U 1 extends FiniteMap (order_keys O) where
+  first : Pi (V : U 0) -> (K -> Bool) -> toFiniteMap.Map V -> Option (K * V);
+  last : Pi (V : U 0) -> (K -> Bool) -> toFiniteMap.Map V -> Option (K * V);
+  between : Pi (V : U 0) -> (K -> Bool) -> (K -> Bool) -> toFiniteMap.Map V -> List (K * V);
+  sorted_entries : Pi (V : U 0) -> Pi (m : toFiniteMap.Map V) -> sorted O (toFiniteMap.entries V m) = true;
+  first_entries : Pi (V : U 0) -> Pi (p : K -> Bool) -> goes_up O p -> Pi (m : toFiniteMap.Map V) ->
+    first V p m = first_where p (toFiniteMap.entries V m);
+  last_entries : Pi (V : U 0) -> Pi (p : K -> Bool) -> goes_down O p -> Pi (m : toFiniteMap.Map V) ->
+    last V p m = last_where p (toFiniteMap.entries V m);
+  between_entries : Pi (V : U 0) -> Pi (p q : K -> Bool) -> goes_up O p -> goes_down O q -> Pi (m : toFiniteMap.Map V) ->
+    between V p q m = keep (fun k => andb (p k) (q k)) (toFiniteMap.entries V m)
+end
+
+section Facts
+variable {K : U 0} {O : KeyOrder K} (D : OrderedMap O) {V : U 0}
+include D
+
+-- 1. The entries, whatever built the map
+
+theorem entries_same (C : OrderedMap O) (m : D.Map V) (n : C.Map V)
+    (s : Pi (j : K) -> D.find V j m = C.find V j n) : D.entries V m = C.entries V n :=
+  sorted_same O (D.entries V m) (C.entries V n) (D.sorted_entries V m) (C.sorted_entries V n)
+    (fun j => trans (D.look_entries V j m) (trans (s j) (sym (C.look_entries V j n))))
+
+theorem entries_alter (k : K) (f : Option V -> Option V) (m : D.Map V) :
+    D.entries V (D.alter V k f m) = alter_sorted O k f (D.entries V m) :=
+  sorted_same O (D.entries V (D.alter V k f m)) (alter_sorted O k f (D.entries V m))
+    (D.sorted_entries V (D.alter V k f m)) (sorted_alter O k f (D.entries V m) (D.sorted_entries V m))
+    (fun j => trans (D.look_entries V j (D.alter V k f m)) (trans (D.find_alter V j k f m)
+      (trans (<i> cond (same_key O j k) (f ((sym (D.look_entries V j m)) @ i)) ((sym (D.look_entries V j m)) @ i))
+        (sym (look_alter_sorted O j k f (D.entries V m) (D.sorted_entries V m))))))
+
+-- 2. The first entry whose key passes a test that goes up
+
+section First
+variable (p : K -> Bool) (u : goes_up O p)
+include p u
+
+theorem first_found (m : D.Map V) (x : K * V) (e : D.first V p m = some x) : D.find V (fst x) m = some (snd x) :=
+  trans (sym (D.look_entries V (fst x) m))
+    (first_where_look O p x (D.entries V m) (trans (sym (D.first_entries V p u m)) e))
+
+theorem first_passes (m : D.Map V) (x : K * V) (e : D.first V p m = some x) : p (fst x) = true :=
+  first_where_pass O p x (D.entries V m) (trans (sym (D.first_entries V p u m)) e)
+
+-- Nothing that passes is below it.
+theorem first_is_first (m : D.Map V) (x : K * V) (e : D.first V p m = some x) (j : K) (a : p j = true)
+    (b : ltb O j (fst x) = true) : D.find V j m = none :=
+  trans (sym (D.look_entries V j m))
+    (first_where_first O p j a x b (D.entries V m) (D.sorted_entries V m) (trans (sym (D.first_entries V p u m)) e))
+
+-- Every key of the map that passes is at or above it.
+theorem first_least (m : D.Map V) (x : K * V) (e : D.first V p m = some x) (j : K) (a : p j = true)
+    (h : D.find V j m = none -> Empty) : O.leqb (fst x) j = true :=
+  true_of_not (fun n => h (first_is_first D p u m x e j a (not_leqb_ltb O j (fst x) n)))
+
+theorem first_none (m : D.Map V) (e : D.first V p m = none) (j : K) (a : p j = true) : D.find V j m = none :=
+  trans (sym (D.look_entries V j m)) (first_where_empty O p j a (D.entries V m) (trans (sym (D.first_entries V p u m)) e))
+end First
+
+-- 3. The last entry whose key passes a test that goes down
+
+section Last
+variable (p : K -> Bool) (d : goes_down O p)
+include p d
+
+theorem last_found (m : D.Map V) (x : K * V) (e : D.last V p m = some x) : D.find V (fst x) m = some (snd x) :=
+  trans (sym (D.look_entries V (fst x) m))
+    (last_where_look O p x (D.entries V m) (D.sorted_entries V m) (trans (sym (D.last_entries V p d m)) e))
+
+theorem last_passes (m : D.Map V) (x : K * V) (e : D.last V p m = some x) : p (fst x) = true :=
+  last_where_pass O p x (D.entries V m) (trans (sym (D.last_entries V p d m)) e)
+
+-- Nothing that passes is above it.
+theorem last_is_last (m : D.Map V) (x : K * V) (e : D.last V p m = some x) (j : K) (a : p j = true)
+    (b : ltb O (fst x) j = true) : D.find V j m = none :=
+  trans (sym (D.look_entries V j m))
+    (last_where_last O p j a x b (D.entries V m) (D.sorted_entries V m) (trans (sym (D.last_entries V p d m)) e))
+
+-- Every key of the map that passes is at or below it.
+theorem last_greatest (m : D.Map V) (x : K * V) (e : D.last V p m = some x) (j : K) (a : p j = true)
+    (h : D.find V j m = none -> Empty) : O.leqb j (fst x) = true :=
+  true_of_not (fun n => h (last_is_last D p d m x e j a (not_leqb_ltb O (fst x) j n)))
+
+theorem last_none (m : D.Map V) (e : D.last V p m = none) (j : K) (a : p j = true) : D.find V j m = none :=
+  trans (sym (D.look_entries V j m)) (last_where_empty O p j a (D.entries V m) (trans (sym (D.last_entries V p d m)) e))
+end Last
+
+-- 4. The entries whose keys pass both tests, in order
+
+theorem look_between (p q : K -> Bool) (u : goes_up O p) (d : goes_down O q) (j : K) (m : D.Map V) :
+    look (order_keys O) j (D.between V p q m) = cond (andb (p j) (q j)) (D.find V j m) none :=
+  let r : K -> Bool := fun k => andb (p k) (q k) in
+  trans (<i> look (order_keys O) j ((D.between_entries V p q u d m) @ i))
+    (trans (look_keep O r j (D.entries V m)) (<i> cond (r j) ((D.look_entries V j m) @ i) none))
+
+theorem sorted_between (p q : K -> Bool) (u : goes_up O p) (d : goes_down O q) (m : D.Map V) :
+    sorted O (D.between V p q m) = true :=
+  let r : K -> Bool := fun k => andb (p k) (q k) in
+  trans (<i> sorted O ((D.between_entries V p q u d m) @ i)) (sorted_keep O r (D.entries V m) (D.sorted_entries V m))
+
+-- 5. Two maps with the same look-ups answer alike, also when they come from two implementations.
+
+section Same
+variable (C : OrderedMap O) (m : D.Map V) (n : C.Map V) (s : Pi (j : K) -> D.find V j m = C.find V j n)
+include C m n s
+
+theorem first_same (p : K -> Bool) (u : goes_up O p) : D.first V p m = C.first V p n :=
+  trans (D.first_entries V p u m)
+    (trans (<i> first_where p ((entries_same D C m n s) @ i)) (sym (C.first_entries V p u n)))
+
+theorem last_same (p : K -> Bool) (d : goes_down O p) : D.last V p m = C.last V p n :=
+  trans (D.last_entries V p d m)
+    (trans (<i> last_where p ((entries_same D C m n s) @ i)) (sym (C.last_entries V p d n)))
+
+theorem between_same (p q : K -> Bool) (u : goes_up O p) (d : goes_down O q) :
+    D.between V p q m = C.between V p q n :=
+  trans (D.between_entries V p q u d m)
+    (trans (<i> keep (fun k => andb (p k) (q k)) ((entries_same D C m n s) @ i)) (sym (C.between_entries V p q u d n)))
+end Same
+
+-- 6. The usual questions. The laws of `first`, `last` and `between` answer for each of them, with the
+-- facts `up_all`, `up_leqb`, `up_ltb`, `down_all`, `down_leqb` and `down_ltb` about the tests.
+
+def least (m : D.Map V) : Option (K * V) := D.first V (fun _ => true) m
+def greatest (m : D.Map V) : Option (K * V) := D.last V (fun _ => true) m
+def first_geq (k : K) (m : D.Map V) : Option (K * V) := D.first V (O.leqb k) m
+def first_gt (k : K) (m : D.Map V) : Option (K * V) := D.first V (ltb O k) m
+def last_leq (k : K) (m : D.Map V) : Option (K * V) := D.last V (fun j => O.leqb j k) m
+def last_lt (k : K) (m : D.Map V) : Option (K * V) := D.last V (fun j => ltb O j k) m
+
+-- From `lo`, included, up to `hi`, left out.
+def slice (lo hi : K) (m : D.Map V) : List (K * V) := D.between V (O.leqb lo) (fun j => ltb O j hi) m
+
+theorem look_slice (lo hi j : K) (m : D.Map V) :
+    look (order_keys O) j (slice D lo hi m) = cond (andb (O.leqb lo j) (ltb O j hi)) (D.find V j m) none :=
+  look_between D (O.leqb lo) (fun j => ltb O j hi) (up_leqb O lo) (down_ltb O hi) j m
+end Facts

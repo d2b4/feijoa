@@ -1,120 +1,138 @@
 # Feijoa
 
-Feijoa is a standalone theorem prover, verified program extractor, and LSP 3.17 language server for Homotopy Type Theory (HoTT), hosted and proved correct in Lean 4 (`v4.36.0`). Authors write programs and proofs together in `.fj` text files, check them with `feijoa check`, edit them interactively via `feijoa lsp`, and compile runnable native executables from checked definitions with `feijoa extract`. What "proved correct" covers, and what stays trusted, is stated under [What an acceptance means](#what-an-acceptance-means) and in the capability map's [standing limits](docs/capability-map.md#standing-limits).
+Feijoa is a proof assistant for Cartesian cubical type theory with a verified type checker and a verified program extractor. Both are written in Lean 4, and the proofs of their correctness are about the Lean code that is compiled and run. Univalence, function extensionality and set quotients hold without axioms, and definitions that use them still compute.
 
-Feijoa uses **Cartesian cubical type theory** so paths, transport, and univalence compute. Its verified core (`F1`–`F6b`) pairs a standalone syntactic kernel with a Mathlib-free Lean cubical PER model (`Feijoa/Model`, establishing consistency, open-level universe separation, adequacy, `S¹` failure of UIP for both `PathP` and Martin-Löf `Id`, constructive `π₂(S²) ≠ 0`, and `Trunc` non-splitting) and a verified extraction pipeline that lowers static cubical operations (including monomorphized polymorphic helpers and strict-`J` `Id` eliminations) into typed `CoreIR` and standalone Lean/C executables. Its default ergonomic front end (for the surface language, used by `feijoa check` and `feijoa extract`) adds declaration-level universe polymorphism (`.{u, v}` with automatic level inference), Swan's identity type `Id` with strict judgmental `J`, implicit arguments, face-monotonic cubical Miller unification, automatic `El`/`lift` coercion, `let`, `match` with structural recursion, batch cubical tactics (`by { ... }`) with HoTT-respecting `rewrite`, `--goals`, and `--emit-core`—backed by a verified validator (`Feijoa/Frontend/Surface/Validate.lean`) and the verified core kernel ([Vision](docs/vision.md) · [Architecture](docs/design/README.md) · [Elaborator](docs/design/elaborator.md) · [Extraction trust boundary](docs/design/extraction.md)).
+It is meant for programs whose correctness matters enough to prove, and for people who want to know exactly what such a proof rests on.
 
-## A first proof
+This is a research system. The soundness proofs cover the whole language, but there are no packaged releases, and some correct programs are still refused ([limitations](#limitations)).
 
-Save this as `MyProject/Demo.fj` (the file you check may sit anywhere; the modules it imports are looked up by name, as [guide §1](docs/guide.md#1-building--core-cli-commands) describes):
+## An example
+
+[`Ledger.fj`](examples/finite_maps/Ledger.fj) keeps account balances in a finite map and processes transfers. It is an ordinary program with a proof, and uses little of the cubical theory. For an example that does, see `LoopSpace.fj` [below](#the-type-theory).
+
+The file is written for any key type `K` and any implementation `D` of the [finite map interface](lib/Programs/FiniteMap.fj). A move has type `K * (K * Nat)`: the payer, the payee and the amount.
 
 ```text
-module MyProject.Demo
-
-import Foundations.Prelude
-
-def double (n : Nat) : Nat :=
-  match n with
-  | zero => zero
-  | succ k => succ (succ (double k))
+def transfer (t : Move K) (m : D.Map Nat) : D.Map Nat :=
+  match nat_leqb (snd (snd t)) (balance D (fst t) m) with
+  | true => adjust D (fst (snd t)) (fun v => add (snd (snd t)) v)
+               (adjust D (fst t) (fun v => sub v (snd (snd t))) m)
+  | false => m
   end
-
-theorem double_zero : double zero = zero := by { rfl }
 ```
 
-and check it from the repository root (after the prerequisites and step 0 of the [quick start](#quick-start)):
-
-```sh
-.bazel/bin/bin/feijoa check --root lib MyProject/Demo.fj
-```
-
-The output starts with an `ok: checked 2 module(s), …` line, lists the prelude's declarations, and ends with
+A transfer that the payer cannot cover changes nothing. The file proves that the balances agree with a specification in which a ledger is just a function from accounts to amounts, and that no sequence of transfers creates or destroys money:
 
 ```text
-  def MyProject.Demo.double (assumptions: [])
-  theorem MyProject.Demo.double_zero (assumptions: [])
+theorem ledger_sum (xs : List (K * Nat)) (ts : List (Move K)) :
+    sum_of (ledger D xs ts) = sum_of xs
 ```
 
-`assumptions: []` means the declaration depends on no `axiom`, directly or through anything it uses; a file with an unsolved hole or tactic goal is rejected rather than listed. What the check itself covers is stated under [What an acceptance means](#what-an-acceptance-means). The [guide](docs/guide.md) tours the rest of the language.
+The theorem holds for the association list and the hash map in the library, and for any other implementation of the interface. After [building Feijoa](#building), check the file. The report lists the axioms behind each declaration, and here there are none:
 
-## Quick start
+```console
+$ roots="--root lib --root examples/finite_maps"
+$ .bazel/bin/bin/feijoa check $roots examples/finite_maps/Ledger.fj | grep ledger_sum
+  theorem MapExamples.Ledger.ledger_sum (assumptions: [])
+```
 
-**Prerequisites:** Bash, curl and Python 3. `scripts/bazel.sh` downloads the pinned Bazel, which downloads the Lean of [lean-toolchain](lean-toolchain) and builds with it ([bazel/README.md](bazel/README.md)).
+To run it, open account 1 with 100 and account 2 with 50, pay 30 from 1 to 2, and then try to pay 500 from 2 to 3. The last transfer is refused:
+
+```console
+$ .bazel/bin/bin/feijoa extract $roots examples/finite_maps/Ledger.fj \
+    --entry MapExamples.Ledger.ledger_nat \
+    --run '[[[1,100],[2,50]],[[1,[2,30]],[2,[3,500]]]]'
+[[1,70],[2,80]]
+```
+
+Compiled to native code, the verified hash map writes and looks up a million entries in 0.63 s. Lean's own `Std.HashMap` takes 0.27 s on the same machine ([measurements](docs/experiments/m12-10-finite-maps.md#times)).
+
+## What is proved
+
+| Theorem | What it says |
+| --- | --- |
+| [`checkSurfaceFiles_sound`](docs/design/correctness.md#top-level-file-checking-theorems-verified-for-f1f6b) | If the checker accepts a set of source files, every declaration in them is derivable in the rules of the type theory, the checked core terms match the parsed source, and the report omits no axiom that a declaration uses. |
+| [`consistency`](docs/design/model.md) | Without axioms, the type theory has no closed proof of `Empty`. The proof is a cubical PER model built in Lean. |
+| [`adequacy_obs`](docs/design/model.md) | Without axioms, every closed term whose type is built from natural numbers, Booleans, the unit type, pairs, sums and lists evaluates to a value. |
+| [`extractWith_sound`](docs/design/extraction.md#the-extraction-correctness-theorems-feijoaauditlean-propext-quotsound) | On every first-order input, an extracted function returns the value of its source definition. |
+
+These proofs use Lean's axioms `propext` and `Quot.sound`. Theorems that mention Lean's `String` also use `Classical.choice`, through Lean's own library. The statements and their axioms are pinned in [`Feijoa/Audit.lean`](Feijoa/Audit.lean), and a change to either fails the build.
+
+What remains to be trusted is Lean (its kernel, compiler and runtime), the code that reads files and prints reports, and the specification. The specification consists of the typing rules, the parser, which defines the syntax, and the relation that says when a core term matches its source. The [rule sheet](docs/design/rule-sheet.md) states the rules in ordinary notation and compares them with the literature.
+
+The elaborator, which fills in implicit arguments and runs tactics, is not verified. A verified validator compares its output with the source, but it accepts any well-typed term for an argument that the source leaves out. If the meaning of a statement depends on such an argument, read the elaborated term with `feijoa check --emit-core`, whose printer is only partly verified. [Correctness](docs/design/correctness.md#remaining-trusted-computing-base-tcb) covers the trusted base in full.
+
+Normalization is not proved, and neither is completeness of the kernel's conversion test. The kernel runs under a bound on recursion depth (`--fuel`). When it reaches the bound it reports that, and not a type error.
+
+## The type theory
+
+The rules follow [Angiuli et al.](docs/bibliography.md#angiuli-et-al-2021), with diagonal cofibrations and no connections. Universes are predicative and à la Tarski, with declaration-level universe polymorphism. `Glue` is primitive and `ua` is defined in the [prelude](lib/Foundations/Prelude.fj). The built-in types are functions, pairs and paths, `Empty`, `Unit`, `Bool`, `Nat`, sums and lists, and four higher inductive types: the circle, propositional truncation, set quotients and pushouts. [Swan's identity type](docs/bibliography.md#swan-2016) is available beside path types, and its `J` computes judgmentally on reflexivity.
+
+Two choices matter if you want to use Feijoa for homotopy theory. First, composition at closed data types such as `Nat` reduces constructor by constructor, following [Cohen et al.](docs/bibliography.md#cohen-et-al-2018), with no equality reflection. Second, injectivity of type formers is a rule of judgmental equality. Our model validates that rule, but the known models in ordinary spaces do not, so carrying a theorem checked here over to spaces needs a further argument ([discussion](docs/design/model.md#what-the-model-says-about-spaces)).
+
+[`LoopSpace.fj`](examples/surface/LoopSpace.fj) proves `Ω(S¹) ≃ ℤ`. The winding number of a given loop can then be extracted and run.
+
+## Extraction
+
+The extractor evaluates the cubical part of a definition at compile time, erases proofs, and produces a program in a small typed language called `CoreIR`. An exported function must take and return first-order data, built from `Unit`, `Bool`, `Nat`, pairs, sums and lists. Its body may use higher-order and polymorphic functions, quotients and univalence.
+
+If a transport or composition still depends on run-time input after that evaluation, the extractor refuses the program with an error that names the definition. If the exported function takes a proof as an argument, the proof is erased, and the output records that the caller is responsible for it.
+
+`--run` evaluates the `CoreIR` program inside `feijoa`, and the correctness theorem covers it. Without `--run`, `feijoa extract` writes a standalone Lean program for native compilation, which adds the code printer and the Lean and C compilers to the trusted base. [Extraction](docs/design/extraction.md) describes both routes.
+
+## The library
+
+[`lib/`](lib/README.md) has about 200 modules, most of them ported from [Quince](https://github.com/d2b4/quince), a Rocq library built on Coq-HoTT. No declaration uses an axiom. Results that need excluded middle take it as an explicit hypothesis.
+
+The largest part is number systems and analysis. The Dedekind reals are constructed without excluded middle and shown to be an Archimedean ordered field with limits of Cauchy approximations ([report](docs/experiments/m12-7-constructive-reals.md)). The classical results include the extreme value and mean value theorems, convergence of power series, and the derivative of the exponential function ([report](docs/experiments/m12-11-series-derivatives-exponential.md)). There is also algebra from monoids to ordered fields, order theory with fixed points, finite types and sums, primes, and homotopy groups with `π₁(S¹) ≅ ℤ`.
+
+The part for certified programs is newer and has two data structures so far, finite maps and maps that keep their keys in order. Among the examples, [`SqrtTwo.fj`](examples/surface/SqrtTwo.fj) computes digits of √2 from its Dedekind cut, with a proved error bound. The [review protocol](examples/review_protocol/README.md) is a model of the rules by which changes to this repository are approved. It proves that every change eventually lands, under stated assumptions, and it found a deadlock in an earlier version of the rules.
+
+## Related systems
+
+[Cubical Agda](docs/bibliography.md#cubical-agda) is the mature choice for cubical type theory. It has user-defined higher inductive types, which Feijoa lacks, but no verified checker or extractor. [MetaRocq](docs/bibliography.md#metarocq) verifies a checker for a large part of Rocq, and [verified extraction to OCaml](docs/bibliography.md#forster-sozeau-and-tabareau-2024) builds on it. Univalence is an axiom there, so the extraction theorem does not cover programs that use it, and transport along it does not compute. For Lean there are [Lean4Lean](docs/bibliography.md#lean4lean) and [con-leche](docs/bibliography.md#con-leche), but Lean's equality is proof-irrelevant, which univalence contradicts.
+
+We know of no other system that has computing univalence, a verified checker and verified extraction together (literature search of 2026-12-27). The [vision](docs/vision.md#why-build-a-new-system) has a longer comparison, and the [bibliography](docs/bibliography.md) lists the work that Feijoa builds on.
+
+## Limitations
+
+- You cannot declare your own inductive or higher inductive types. Truncation is propositional, and set truncation can be defined from quotients, but there is no general n-truncation.
+- Extracted programs are pure functions on first-order data. Nothing is proved about their running time yet ([design](docs/design/program-cost.md)).
+- The kernel, elaborator and extractor refuse some correct input, and compositions through nested `Glue` types can be slow to check ([open defects](docs/capability-map.md#4-open-defects)).
+- `feijoa check` checks every import again from source. That takes under a second for most files in `examples/`, and about 90 seconds for all of `lib/`.
+- `--fuel` bounds the depth of recursion and not the total work. Set `--timeout-ms` when you check files that you do not trust.
+
+## Building
+
+Feijoa is developed on x86-64 Linux. You need Git, Bash, curl and Python 3. The build downloads pinned versions of Bazel and Lean, and checks the soundness proofs along the way. The first build takes about 15 minutes on four cores.
 
 ```sh
-# 0. Build the program
+git clone https://github.com/d2b4/feijoa.git
+cd feijoa
 bash scripts/bazel.sh build //:feijoa
-
-# 1. Check the zero-assumption proof of Ω¹(S¹) ≃ ℤ (Surface.LoopSpace.loopSpaceEquiv, assumptions: [])
 .bazel/bin/bin/feijoa check --root lib examples/surface/LoopSpace.fj
-
-# 2. Print the fully explicit core module that the kernel checked
-.bazel/bin/bin/feijoa check --root lib --emit-core examples/surface/LoopSpace.fj
-
-# 3. Extract a certified program and verify printed Lean = CoreIR in Lean's kernel (rfl)
-.bazel/bin/bin/feijoa extract --root lib --verify examples/surface/NatList.fj --entry Surface.NatList.certAppend --output /tmp/VerifyCertAppend.lean
-bash scripts/bazel.sh run //:lean_env -- lean /tmp/VerifyCertAppend.lean   # builds every module first
-
-# 4. Extract a standalone zero-import native C program from Surface.LoopSpace and run it on JSON input
-#    (run `lean -c` inside the output directory so Lean derives the module name cleanly from the relative path).
-#    `bash scripts/bazel.sh run //:wind_pos3 -- '[]'` does all of it; the rule is feijoa_binary in BUILD.bazel
-toolchain=$(bash scripts/bazel.sh run //:lean_env -- lean --print-prefix)
-.bazel/bin/bin/feijoa extract --root lib examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodePos3 --output /tmp/WindPos3.lean
-(cd /tmp && unset LEAN_PATH LEAN_SRC_PATH && "$toolchain/bin/lean" -c WindPos3.c WindPos3.lean && "$toolchain/bin/leanc" -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
-# -> {"inl":3}
-
-# 5. Check through the warm background daemon (starts on first use; `python3 tools/feijoa-lsp-ctl.py stop` ends it)
-python3 tools/feijoa-lsp-ctl.py check examples/surface/LoopSpace.fj
 ```
 
-For an agent that speaks LSP or MCP, register one of the stdio servers instead of running it in a shell; each waits for a client on stdin ([guide §2](docs/guide.md#2-interactive-proof-authoring-lsp-warm-cli-daemon--mcp)):
+For interactive work there are an LSP server, a command-line client and an MCP server, [described in the guide](docs/guide.md#2-interactive-proof-authoring-lsp-warm-cli-daemon--mcp). They were designed for coding agents, and there is no editor plugin.
 
-- LSP 3.17: `.bazel/bin/bin/feijoa lsp --root examples/surface --root lib`
-- MCP: `python3 tools/feijoa-mcp.py` (default: `lib/` as the root, `examples/surface` searched for modules `lib/` does not offer)
+## Development
 
-**Contributors** run the full verification suite (`bash scripts/verify.sh`, which is `bazel test //...`: build, tests, axiom/signature audit, hygiene/DAG, CLI/LSP and native C tests) before committing, and `bash scripts/bench.sh` to replay the checking, LSP, native C and univalence benchmarks; see [AGENTS.md](AGENTS.md) and [docs/testing.md](docs/testing.md).
+AI agents write most of the code, proofs and documentation. Two other agents review each change before it is merged, and `bash scripts/verify.sh` runs all tests and checks. Neither can establish that a theorem says what its author meant. The statements are therefore written to be read by people, and the ones about Feijoa itself are collected in [`Feijoa/Audit.lean`](Feijoa/Audit.lean). [Governance](docs/governance.md) explains how decisions are made.
 
-Ready-to-check zero-assumption libraries form a unified standard library rooted at universe-polymorphic [`lib/Foundations/Prelude.fj`](lib/Foundations/Prelude.fj) (`refl.{u}`..`ua.{u}`/`uaBeta.{u}`, `haEquiv.{u, v}`, `Lift.{u, v}`, `isProp*`/`isSetOfIsProp`/`propEquiv`/`sigmaPath`/`isPropSigma`/`isContrSingleton`, `negEquiv`/`uaNeg`, `true_ne_false`, `isSetBool`, `isSetNat`), shared without duplicating its definitions by [`examples/surface/NatList.fj`](examples/surface/NatList.fj) (universe-polymorphic `List` + `Nat`), [`examples/surface/LoopSpace.fj`](examples/surface/LoopSpace.fj) (`Ω¹(S¹) ≃ ℤ`), [`examples/surface/Suspension.fj`](examples/surface/Suspension.fj) (`Sus A := Pushout Unit Unit A`, `Sus Empty ≃ Bool`, `Sus Bool ≃ S¹`, `S² := Sus S¹`), [`examples/surface/Truncation.fj`](examples/surface/Truncation.fj) (`isProp (Trunc A)`, `truncInd`, `Trunc (Trunc A) ≃ Trunc A`, `Exists`, `surjComp`, certified Singleton extraction), [`examples/surface/UniversePoly.fj`](examples/surface/UniversePoly.fj) (higher-universe `ua.{1}` on `U 0` & `U 0 * U 0`, cross-level h-levels, certified `certPolyUA`/`certPolyLiftNat`), [`examples/surface/Identity.fj`](examples/surface/Identity.fj) (polymorphic Swan `reflId.{u}`/`J.{u, v}`, strict judgmental `J_beta` on non-regular motives `S1`/a suspension/`Trunc`/`U u`, `qinvToEquiv.{u, v}`, `Id A a b ≃ PathP (_. A) a b`, `funextId`, `uaId`, object-language `¬ UIP` `loop_ne_refl_id`, certified `certIdAdd`/`certIdNotByUA`), [`lib/Foundations/Equiv.fj`](lib/Foundations/Equiv.fj) (equivalence algebra `compEquiv`/`invEquiv`/`uaIdEquiv`, retract h-level closure, `isPropIs{Contr,Prop,Set,Equiv}`, propositional univalence `propUnivalence`/`HProp`/`HSet`, certified `certCompNeg`), [`examples/surface/Hedberg.fj`](examples/surface/Hedberg.fj) (polymorphic Hedberg's Theorem `hedberg.{u}`, decidable equality combinators `dec{Bool,Nat,Sum,Prod,List}`, `isSetList`, certified `certDecEq{Nat,ListNat}`), and [`examples/surface/Hopf.fj`](examples/surface/Hopf.fj) (circle rotation `rotEquiv`, cubical Hopf fibration `Hopf : Sus S1 -> U 0`, internal constructive `π₂(S²) ≠ 0` `surfMerid_ne_refl`, bundle non-triviality `hopf_not_const`, certified `certHopfWinding`), plus all 10 fully explicit examples ([`examples/NatAdd.fj`](examples/NatAdd.fj), [`examples/Funext.fj`](examples/Funext.fj), [`examples/Path.fj`](examples/Path.fj), [`examples/NatPaths.fj`](examples/NatPaths.fj), [`examples/Univalence.fj`](examples/Univalence.fj), [`examples/BinNat.fj`](examples/BinNat.fj), [`examples/List.fj`](examples/List.fj), [`examples/Circle.fj`](examples/Circle.fj)). The examples are self-contained demonstrations and may repeat a small helper (`Surface.NatList.add` and `Surface.Quotient.add` have the same body); the library proper is [`lib/`](lib/README.md), whose guide gives its layout, naming conventions and gate.
+## Documentation
 
-## Where the project stands (Single-source ownership)
-
-Fragments `F1`–`F6b`, the surface front end, agent tooling, and Phase 8 hardening (set quotients and homotopy pushouts `M10.1`–`M10.4b`, v1 `M1.0`–`M4.8`, surface front end `M5.0`–`M5.5`, `Phase 7a` kernel speedup, truncation `Trunc A` and suspensions `M6.0`–`M6.4`, declaration-level universe polymorphism `M6.5`–`M6.9`, Swan's identity type `Id` with strict judgmental `J` `M6.10`–`M6.14`, total LSP 3.17 server & agent bridges `M7.1`–`M7.6`, and Phase 8 `M8.1`–`M8.5` doc/link gate, unified `Foundations.Prelude`, `docs/guide.md`, full `ObsTy` adequacy + presupposition audit pins, and `Kernel`/`Frontend` modularization) are complete and verified locally on x86-64 Linux with Lean `4.36.0`, zero Mathlib dependencies, zero warnings, and zero `sorry`/`admit`/`axiom`/`partial`/`unsafe`/`native_decide`/`implemented_by`/`extern`/`csimp`/`opaque`. Rather than duplicating volatile counts here, each authoritative source owns its domain:
-
-- **Active scope, milestones & roadmap:** [PLAN.md](PLAN.md)
-- **Live audited theorem signatures, axiom policy & scanned module inventory:** [Feijoa/Audit.lean](Feijoa/Audit.lean) and [scripts/gates/](scripts/gates)
-- **Fragment & subsystem verification matrix:** [docs/capability-map.md](docs/capability-map.md)
-- **Exact extraction guarantees & native TCB boundary:** [docs/design/extraction.md](docs/design/extraction.md) (source-to-`CoreIR` lowering and `hasErasedInputPreconds = false` are proved in Lean; the pretty-printer, standalone runtime prelude, `lean -c`/`leanc`, and OS runtime remain in the native TCB)
-- **Dated measurements, test profiling & benchmark methodology:** [docs/research-log.md](docs/research-log.md), the entries in [docs/research-log/](docs/research-log/README.md), and [scripts/bench.sh](scripts/bench.sh)
-
-### What an acceptance means
-
-`feijoa check` checks a core module that matches the written text on names, binders and explicit arguments; terms you leave out, such as implicit arguments, are chosen by the elaborator. `feijoa check --emit-core` prints that module, which is the statement of record; it is for reading, and Feijoa does not read it back ([ADR-27](docs/decisions/adr-27-no-core-text-format-no-disk-cache.md)). A full-repository review on 2026-11-26 found and this repository has since closed two ways in which that module could differ from the text through variable capture ([docs/defect-history.md](docs/defect-history.md), `D4` and `D5`). [docs/capability-map.md §4](docs/capability-map.md#4-open-defects) lists the open defects and the remaining limits.
-
-*Untrusted input:* `--fuel` bounds recursion depth, not time. Use `--timeout-ms N` when checking files you did not write.
-
-*Distribution note:* Feijoa is currently a source-built research repository, verified by `bash scripts/verify.sh` locally or on GitHub Actions ([docs/testing.md §4](docs/testing.md#4-full-integration-gate--benchmarks)); binary release packaging is not yet configured.
+| To | Read |
+| --- | --- |
+| Write Feijoa | [Guide](docs/guide.md), [library conventions](lib/README.md) |
+| Judge the guarantees | [Specification](docs/design/specification.md), [correctness](docs/design/correctness.md), [model](docs/design/model.md) |
+| Study the theory | [Rule sheet](docs/design/rule-sheet.md), [bibliography](docs/bibliography.md), [terminology](docs/terminology.md) |
+| Understand the implementation | [How Feijoa works](docs/design/how-it-works.md), [design documents](docs/design/README.md) |
+| See what works today, and what comes next | [Capability map](docs/capability-map.md), [plan](PLAN.md), [vision](docs/vision.md) |
+| Find out why a choice was made | [Decision records](docs/decisions.md), [prototype reports](docs/pocs.md), [research log](docs/research-log.md) |
+| Work on Feijoa | [AGENTS.md](AGENTS.md), [testing](docs/testing.md) |
 
 ## License
 
-Feijoa is under the [MIT license](LICENSE). Much of `lib/` is ported from Quince, which adapts parts of Coq-HoTT, UniMath and agda-unimath. Those files keep the license of their source, and [NOTICE](NOTICE) says which files they are and where the license texts are.
+Feijoa is under the [MIT license](LICENSE). Much of `lib/` is ported from Quince, which adapts parts of Coq-HoTT, UniMath and agda-unimath. Those files keep their original licenses, which [NOTICE](NOTICE) sets out.
 
-A program that `feijoa extract` writes contains Feijoa's runtime code, so include the text of `LICENSE` when you pass such a program on.
-
-## Documentation map
-
-| Document | What it covers |
-| --- | --- |
-| [User & Agent Guide](docs/guide.md) | Practical handbook for writing `.fj` proofs & programs: surface syntax, cubical primitives, tactics, LSP/MCP agent tools, unified `Foundations.Prelude`, and native extraction |
-| [Vision](docs/vision.md) | Product goal, v1 working scope, rationale, and revisable assumptions |
-| [Project plan](PLAN.md) | Active scope, open questions with the hypothesis being tested, and the risk register; concluded phases are in [docs/plan-history.md](docs/plan-history.md) |
-| [Capability map](docs/capability-map.md) | Current verification state of fragments, subsystems, PoCs, and defects |
-| [Research log](docs/research-log.md) | Living log of open questions, empirical trials, reproducible benchmarks, and revised hypotheses |
-| [Who decides](docs/governance.md) | How each kind of choice is settled, and what the sponsor decides |
-| [Organization](docs/organization.md) | Lean module DAG, modular test layout, verification gates (`scripts/verify.sh`), and workflow |
-| [Testing guide](docs/testing.md) | Layer-to-fast-test routing, CLI exit codes, standalone compile recipe, and gate self-tests |
-| [Decisions](docs/decisions.md) | Architectural decision records (ADRs), each a working hypothesis with what would change it |
-| [PoC program](docs/pocs.md) | The concluded architectural PoCs, each stating whether its spike can be replayed |
-| [System design](docs/design/README.md) | Checking architecture comparison, CLI contract, trust boundaries, and links to every technical spec ([rule sheet](docs/design/rule-sheet.md), [kernel](docs/design/kernel.md), [model](docs/design/model.md), [language](docs/design/language.md), [elaborator](docs/design/elaborator.md), [agent tooling/LSP](docs/design/agent-tooling.md), [correctness](docs/design/correctness.md), [extraction](docs/design/extraction.md)) |
-| [Prototype notes](docs/prototype.md) | Record of `F0`, the first prototype, whose code was deleted on 2026-12-29 |
-| [Bibliography](docs/bibliography.md) | Papers, theses, systems and standards behind Feijoa's design, each with what it informs |
-| [Terminology](docs/terminology.md) | Feijoa's names for its concepts, matched to the names the literature uses |
+A program that `feijoa extract` writes contains Feijoa's runtime code, so include the text of `LICENSE` when you redistribute one.
