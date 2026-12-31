@@ -119,12 +119,31 @@ def run (ev : Ev d n) (S : Sig) (u : Bool) {k : Nat} (t : Tm d (n + k)) (ρ : En
       else .ok (.tm (.var ⟨x.val - k, by omega⟩)) h
   | t => ev u (.clo (.of t ρ)) rs h
 
-/-- Bind arguments to the leading `λ`s of a term. Gives the rest of the term and the arguments that are
-    left. -/
-def bindArgs : {k : Nat} → Tm d (n + k) → Env d n k → List (Arg d n) →
+/-- The body and the environment of `t`, if it is a `λ`, or a variable whose cell has a `λ`. -/
+@[inline] def lamOf (h : Table d n) {k : Nat} (t : Tm d (n + k)) (ρ : Env d n k) :
+    Option ((k' : Nat) × Tm d (n + k' + 1) × Env d n k') :=
+  match t with
+  | .lam _ b => some ⟨k, b, ρ⟩
+  | .var x =>
+      if hx : x.val < k then
+        match ρ.get x.val hx with
+        | .ref a =>
+          match h.cells[a]? with
+          | some (.mk .same (some (.clo ⟨.lam _ b, ρ, _, _⟩)) _ _) => some ⟨_, b, ρ⟩
+          | _ => none
+        | _ => none
+      else none
+  | _ => none
+
+/-- Bind arguments to `λ`s for as long as there are both. Gives the rest of the term and the arguments
+    that are left. -/
+def bindArgs (h : Table d n) : {k : Nat} → Tm d (n + k) → Env d n k → List (Arg d n) →
     ((k' : Nat) × Tm d (n + k') × Env d n k') × List (Arg d n)
-  | k, .lam _ b, ρ, x :: xs => bindArgs (k := k + 1) b (ρ.cons x) xs
-  | k, t, ρ, xs => (⟨k, t, ρ⟩, xs)
+  | k, t, ρ, [] => (⟨k, t, ρ⟩, [])
+  | k, t, ρ, x :: xs =>
+      match lamOf h t ρ with
+      | some ⟨k', b, ρ⟩ => bindArgs h (k := k' + 1) b (ρ.cons x) xs
+      | none => (⟨k, t, ρ⟩, x :: xs)
 
 /-- Apply a value to arguments. -/
 def apply (ev : Ev d n) (S : Sig) (u : Bool) (v : Val d n) (xs : List (Arg d n)) (rs : List (Root d n))
@@ -135,7 +154,7 @@ def apply (ev : Ev d n) (S : Sig) (u : Bool) (v : Val d n) (xs : List (Arg d n))
     rule h fun _ => .ok (mkApps t ts)
   match v with
   | .clo ⟨.lam A b, ρ, _, _⟩ =>
-      match bindArgs (.lam A b) ρ xs with
+      match bindArgs h (.lam A b) ρ xs with
       | (⟨_, t, ρ⟩, []) => run ev S u t ρ rs h
       | (⟨_, t, ρ⟩, xs) => ev u (.app (.of t ρ) xs) rs h
   | _ => stuck ()

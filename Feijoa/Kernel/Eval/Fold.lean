@@ -1,16 +1,11 @@
 import Feijoa.Kernel.Eval.Mono
 
 /-!
-# Folded definitions, and calls with several arguments
+# Folded definitions
 
-Facts about `whnfTm` for the evaluator that keeps the values of arguments (ADR-36). It evaluates an
-argument once, with definitions folded, and unfolds the result where a rule needs that. It also
-evaluates a partial application once, where `whnfTm` puts its arguments in front of the others.
-
-* `whnfTm_folded`, `whnfTm_unfold`: evaluating with definitions folded and then unfolding the result
-  gives what evaluating with definitions unfolded gives.
-* `whnfTm_split`, `whnfTm_join`: so does evaluating the first part of a call and applying the result to
-  the other arguments.
+A fact about `whnfTm` for the evaluator that keeps the values of arguments (ADR-36). It evaluates an
+argument once, with definitions folded, and unfolds the result where a rule needs that.
+`whnfTm_folded` and `whnfTm_unfold` say that this gives what evaluating with definitions unfolded gives.
 -/
 
 namespace Feijoa.Kernel
@@ -262,5 +257,6 @@ theorem whnfTm_unfold : ∀ (F : Nat) {G : Nat} {t r' r : Tm d n}, whnfTm F fals
           · exact absurd h (ht' none _)
 
 end
+
 
 end Feijoa.Kernel
