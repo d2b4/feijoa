@@ -1,0 +1,152 @@
+-- Origin: written for Feijoa. Services: programs that keep a state and answer one request after another.
+--
+-- A `Service A B` hears a request of type `A`, moves to a new state and gives a reply of type `B`. This is a
+-- Mealy machine. A program and its specification are both services, the first with fast structures in its
+-- state and the second with plain lists. `same_replies` compares them: find a relation between the two kinds
+-- of state that every request keeps, and the two give the same replies to every list of requests.
+
+module Programs.Service
+
+import Foundations.Prelude
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListReverse
+
+structure Service (A B : U 0) : U 1 where
+  State : U 0;
+  start : State;
+  step : A -> State -> State * B
+end
+
+-- 1. Many requests
+
+section Run
+variable {A B : U 0} (M : Service A B)
+include M
+
+def state_after (l : List A) : M.State -> M.State :=
+  match l with | nil => fun s => s | cons a t => fun s => state_after M t (fst (M.step a s)) end
+
+def replies (l : List A) : M.State -> List B :=
+  match l with
+  | nil => fun _ => nil
+  | cons a t => fun s => let r : M.State * B := M.step a s in cons (snd r) (replies M t (fst r))
+  end
+
+-- It makes no difference where a list of requests is cut.
+theorem replies_app (l m : List A) : Pi (s : M.State) ->
+    replies M (app l m) s = app (replies M l s) (replies M m (state_after M l s)) :=
+  match l with
+  | nil => fun s => <i> replies M m s
+  | cons a t => fun s => <i> cons (snd (M.step a s)) ((replies_app M t m (fst (M.step a s))) @ i)
+  end
+
+theorem state_after_app (l m : List A) : Pi (s : M.State) ->
+    state_after M (app l m) s = state_after M m (state_after M l s) :=
+  match l with
+  | nil => fun s => <i> state_after M m s
+  | cons a t => fun s => state_after_app M t m (fst (M.step a s))
+  end
+
+-- What holds at the start, and what every request keeps, holds after any requests.
+theorem holds_after.{u} (P : M.State -> U u) (keep : Pi (a : A) -> Pi (s : M.State) -> P s -> P (fst (M.step a s)))
+    (l : List A) : Pi (s : M.State) -> P s -> P (state_after M l s) :=
+  match l with
+  | nil => fun _ p => p
+  | cons a t => fun s p => holds_after M P keep t (fst (M.step a s)) (keep a s p)
+  end
+
+end Run
+
+-- The same replies, as a program that needs no stack for each request. `done` has the replies so far, in reverse.
+-- The step is an argument of the loop, not a field of a service, so that the extracted program shares its result (#711).
+section Loop
+variable {A B S : U 0} (step : A -> S -> S * B)
+include step
+def run_with (l : List A) : S -> List B -> List B :=
+  match l with
+  | nil => fun _ done => reverse done
+  | cons a t => fun s done => let r : S * B := step a s in run_with step t (fst r) (cons (snd r) done)
+  end
+end Loop
+
+section RunIt
+variable {A B : U 0} (M : Service A B)
+include M
+def run (l : List A) : List B := run_with M.step l M.start nil
+
+theorem run_with_right (l : List A) : Pi (s : M.State) -> Pi (done : List B) ->
+    run_with M.step l s done = reverse_onto done (replies M l s) :=
+  match l with
+  | nil => fun s done => <i> reverse done
+  | cons a t => fun s done => run_with_right M t (fst (M.step a s)) (cons (snd (M.step a s)) done)
+  end
+
+theorem run_right (l : List A) : run M l = replies M l M.start := run_with_right M l M.start nil
+end RunIt
+
+-- 2. Two services that answer alike
+
+section Alike
+variable {A B : U 0} (M N : Service A B)
+include M N
+
+-- `R` relates the states and holds at the start. Every request keeps it and gets the same reply from both.
+structure InStep : U 1 where
+  R : M.State -> N.State -> U 0;
+  at_start : R M.start N.start;
+  each : Pi (a : A) -> Pi (s : M.State) -> Pi (t : N.State) -> R s t ->
+    (snd (M.step a s) = snd (N.step a t)) * R (fst (M.step a s)) (fst (N.step a t))
+end
+end Alike
+
+section Same
+variable {A B : U 0} {M N : Service A B} (K : InStep M N)
+include K
+
+theorem same_replies_from (l : List A) : Pi (s : M.State) -> Pi (t : N.State) -> K.R s t ->
+    replies M l s = replies N l t :=
+  match l with
+  | nil => fun _ _ _ => <i> nil
+  | cons a m => fun s t r =>
+      let h := K.each a s t r in
+      <i> cons (fst h @ i) ((same_replies_from K m (fst (M.step a s)) (fst (N.step a t)) (snd h)) @ i)
+  end
+
+theorem same_replies (l : List A) : replies M l M.start = replies N l N.start :=
+  same_replies_from K l M.start N.start K.at_start
+
+theorem still_in_step (l : List A) : Pi (s : M.State) -> Pi (t : N.State) -> K.R s t ->
+    K.R (state_after M l s) (state_after N l t) :=
+  match l with
+  | nil => fun _ _ r => r
+  | cons a m => fun s t r => still_in_step K m (fst (M.step a s)) (fst (N.step a t)) (snd (K.each a s t r))
+  end
+
+theorem same_run (l : List A) : run M l = run N l :=
+  trans (run_right M l) (trans (same_replies K l) (sym (run_right N l)))
+end Same
+
+-- 3. A service for requests that have to be turned into those of another service first, such as numbers that
+-- come with a proof that they are small
+
+section Before
+variable {A B C : U 0} (f : C -> A)
+include f
+
+def before (M : Service A B) : Service C B := Service_mk M.State M.start (fun c s => M.step (f c) s)
+
+theorem replies_before (M : Service A B) (l : List C) : Pi (s : M.State) ->
+    replies (before f M) l s = replies M (list_map f l) s :=
+  match l with
+  | nil => fun _ => <i> nil
+  | cons c t => fun s => <i> cons (snd (M.step (f c) s)) ((replies_before f M t (fst (M.step (f c) s))) @ i)
+  end
+
+theorem run_before (M : Service A B) (l : List C) : run (before f M) l = run M (list_map f l) :=
+  trans (run_right (before f M) l) (trans (replies_before f M l M.start) (sym (run_right M (list_map f l))))
+
+def before_alike {M N : Service A B} (K : InStep M N) : InStep (before f M) (before f N) := InStep_mk
+  K.R K.at_start (fun c s t r => K.each (f c) s t r)
+end Before

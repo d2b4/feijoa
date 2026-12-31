@@ -27,6 +27,12 @@ theorem eqb_same {K : U 0} (E : KeyEq K) {j k : K} (p : j = k) : E.eqb j k = tru
 theorem eqb_sym_false {K : U 0} (E : KeyEq K) {j k : K} (e : E.eqb j k = false) : E.eqb k j = false :=
   false_of_not (fun h => eqb_false E e (sym (E.eqb_path k j h)))
 
+-- Two tests for the same keys always give the same answer.
+theorem eqb_unique {K : U 0} (E F : KeyEq K) (j k : K) : E.eqb j k = F.eqb j k :=
+  by_test (E.eqb j k)
+    (fun p => trans p (sym (eqb_same F (E.eqb_path j k p))))
+    (fun n => trans n (sym (false_of_not (fun p => eqb_false E n (F.eqb_path j k p)))))
+
 -- With a test, equality of keys is decidable.
 def key_decide {K : U 0} (E : KeyEq K) : DecidablePaths.{0} K := fun j k =>
   (match E.eqb j k return (b. E.eqb j k = b -> Decidable.{0} (Path K j k)) with

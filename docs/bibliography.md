@@ -888,6 +888,18 @@ Alexandre Goy. *Trace Semantics via Determinization for Probabilistic Transition
 
 Its Proposition 10 proves the standard fact that the functions from lists of inputs to outputs are the final machine of the kind that the proposal uses. Read: the section with that proposition. Stored copy: `4febd2260bae29c640f906df2a6b885d5d45ce860a9b28c0d291ae88d754cf2e`.
 
+### Delaware et al. 2019
+
+Benjamin Delaware, Sorawit Suriyakarn, Clément Pit-Claudel, Qianchuan Ye and Adam Chlipala. *Narcissus: Correct-by-Construction Derivation of Decoders and Encoders from Binary Formats.* Proceedings of the ACM on Programming Languages 3 (ICFP), 2019. [arXiv:1803.04870](https://arxiv.org/abs/1803.04870)
+
+Derives a reader and a writer of a format from one description in Rocq. Formats are relations, so a value may have several encodings, where [ours](experiments/m12-14-small-service.md#how-others-do-it) has one. Read, in version 3: the abstract, the start of section 1, the definitions of section 2 and the part of section 7 on network protocols. Stored copy: `sha256:ec89ae3a9d32b69e0704beaae85b8abecd1cee5071445020e3361d03c51c1f44`.
+
+### Ramananandro et al. 2019
+
+Tahina Ramananandro, Antoine Delignat-Lavaud, Cédric Fournet, Nikhil Swamy, Tej Chajed, Nadim Kobeissi and Jonathan Protzenko. *EverParse: Verified Secure Zero-Copy Parsers for Authenticated Message Formats.* USENIX Security 2019. [Page of the authors' institution](https://www.microsoft.com/en-us/research/publication/everparse/)
+
+A library of combinators in F* for formats of messages, and a compiler to it from descriptions of formats. Reading is proved to be the inverse of writing, and each message has one representation, which are the two laws of [our formats](experiments/m12-14-small-service.md#how-others-do-it). Read: only the abstract, on that page. We could not obtain the paper.
+
 ### Koh et al. 2019
 
 Nicolas Koh, Yao Li, Yishuai Li, Li-yao Xia, Lennart Beringer, Wolf Honoré, William Mansky, Benjamin C. Pierce and Steve Zdancewic. *From C to Interaction Trees: Specifying, Verifying, and Testing a Networked Server.* CPP 2019. [doi:10.1145/3293880.3294106](https://doi.org/10.1145/3293880.3294106) · [arXiv:1811.11911](https://arxiv.org/abs/1811.11911)
@@ -1108,6 +1120,12 @@ How they report a type that differs from the expected one, in the same versions:
 
 The files that [How Feijoa works](design/how-it-works.md#names-in-core) compares were read on 2026-12-29, in the parts that its links point to: [Rocq](#rocq) `3e800ca`, [Lean 4](#lean-4) `54c9df4`, [Agda](#agda-core-language) `153f16c`, [Idris 2](#idris-2) `8a3ddca`, [cooltt](#cooltt) `b39bf29`, HOL Light `c5a0d88`, [MetaRocq](#metarocq) `2301883`, [Coq-HoTT](#coq-hott) `8716247`, [agda-unimath](#agda-unimath) `86c8c81`, Lean 2 `8072fdf` and [agda/cubical](#cubical-agda) `374ed76`. Stored copy of the files, except Lean's `TermElabM.lean`: `sha256:e9e7bf0fc9990eb759d8892af848c169bcd8365d42b1e15a3cee999f8f9b2cfe`.
 
+### Okasaki 1998
+
+Chris Okasaki. *Purely Functional Data Structures.* Cambridge University Press, 1998. [doi:10.1017/CBO9780511530104](https://doi.org/10.1017/CBO9780511530104)
+
+The usual source for the queue with two lists and for its cost on average. By the abstract of its chapter 5, that account "breaks in the presence of persistence", that is, when an old queue is used again. [Our rate limiter](experiments/m12-14-small-service.md#looking-at-the-first-item-took-it-out) ran into this. Read: only the publisher's abstracts of the chapters. We could not obtain the book.
+
 ### Lammich and Lochbihler 2010
 
 Peter Lammich and Andreas Lochbihler. *The Isabelle Collections Framework.* ITP 2010, LNCS 6172, pp. 339–354, 2010. [doi:10.1007/978-3-642-14052-5_24](https://doi.org/10.1007/978-3-642-14052-5_24) · [authors' copy](https://pp.ipd.kit.edu/uploads/publikationen/lammich10itp.pdf)
@@ -1143,6 +1161,12 @@ Verified hash and tree maps as concrete types, and extensional variants as quoti
 The Lean developers. `Std.Data.TreeMap.Basic`, in Lean 4.36.0, commit `611c117`. [Code](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/Std/Data/TreeMap/Basic.lean)
 
 Maps in order as "size-bounded trees, a type of self-balancing binary search tree", with a proof of their shape inside the type ([comparison](experiments/m12-12-ordered-maps.md#how-others-offer-it)). The times of `Programs.BTree` are measured against it. Read: the introduction, the comment on the type, and the names and types of the operations. Stored copy: `sha256:01f0ba418712fa6d55dcbb709d9637f8ef2805ddc6377a07fcfa5a17aace1c02`.
+
+### Lean queue
+
+Daniel Selsam. `Init.Data.Queue`, in Lean 4.36.0, commit `611c117`. [Code](https://github.com/leanprover/lean4/blob/611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9/src/Init/Data/Queue.lean)
+
+The queue with two lists that `two_list_queue` in [`Programs.Queue`](../lib/Programs/Queue.fj) also is. Its comments give the cost of each operation, and it has no theorems. Read: all. Stored copy: `sha256:ef3bb25d6b151ae4b623980a77c7f1f80ecde26970437f294f15de8281043e78`.
 
 ### Lean persistent hash map
 
@@ -1351,6 +1375,24 @@ Gerrit Code Review. *Review Labels*, in the documentation of Gerrit 3.12.0. [Sou
 Says how a project sets, for each kind of vote, when a vote is copied to a new version of a change: a condition on what the new version changed, such as only the commit message, and on the vote. [Reviewing changed statements](design/statement-changes.md#a-later-commit-needs-a-fresh-answer) weighs the same idea for a separate agent's answer and does not adopt it. Read: the section `label.Label-Name.copyCondition`, in the source of 3.12.0. Stored copy, of the published page on 2026-12-29: `sha256:d61536a7a4b9fa50066078c9f91085ef78ae45cb35d030d79b721e7af94018e6`.
 
 ## Standards
+
+### Beanstalk protocol
+
+The beanstalkd developers. `doc/protocol.txt`, at commit `25085c5`. [Text](https://github.com/beanstalkd/beanstalkd/blob/25085c5f090031fd7110613a77fd6f816681d801/doc/protocol.txt)
+
+The commands of a job queue in wide use. [`JobQueue.fj`](../examples/services/JobQueue.fj) has five of them, without the priorities, delays and time limits of the original. Read: the introduction and the commands to reserve, release and peek. Stored copy: `sha256:a692070afccf45c24e68e48642ffe094406a84f97550696b9cf32fa9a8fcbdbc`.
+
+### Protocol Buffers encoding
+
+Google. *Encoding*, `content/programming-guides/encoding.md` at commit `7ebe57b`. [Text](https://github.com/protocolbuffers/protocolbuffers.github.io/blob/7ebe57b81235ff57a7eff85c1938666c0f319be2/content/programming-guides/encoding.md)
+
+Numbers in digits of seven bits, which [`Programs.NumberFormat`](../lib/Programs/NumberFormat.fj) also uses. Read: the section on variable-width integers. Stored copy: `sha256:f085e1d5a23afa2c1d3a292269c8cce8b57fe60e6d3935e7ee528896b768a44a`.
+
+### WebAssembly binary integers
+
+WebAssembly Community Group. Core specification, `document/core/binary/values.rst` at commit `7296ef2`. [Text](https://github.com/WebAssembly/spec/blob/7296ef2a49f97948933a429d754ef3beb4a132ac/document/core/binary/values.rst)
+
+The same digits, with a limit on their number for each width of integer. It allows zeros at the end, so that `3` has several encodings, which ours refuses. Read: the part on integers. Stored copy: `sha256:fbc218e4ef45bd959d4f39baf7843d37bb93f497d9bdd966675284655b8f52a0`.
 
 ### RFC 8259
 
