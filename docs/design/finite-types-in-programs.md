@@ -204,7 +204,7 @@ We compare them on what this design changes: how an element of a finite type run
 - **A special case for one type.** The recognizer has to follow if the library's definition changes. A test with the library's `Fin` will fail then.
 - **Proofs of extraction wait for the model,** as said above. A change to the model rebuilds them.
 - **About 270 more lines for the list.** Comparing terms with the list takes time too, but only in programs in which an attempt failed.
-- **Some time still doubles with each level.** Take nested `let`s whose values are each used twice, as in `let y := sub x x in`, around a type that depends on the last one. With the list, 12 levels take 0.15 s, 16 take 0.9 s and 20 take 9 s. The extracted program is short. In samples of the call stack, the time goes to the evaluator that the extractor shares with the checker. The copies are made where a value that is used twice is put in. The evaluator that [PR 633](https://github.com/d2b4/feijoa/pull/633) proposes for the checker does not repair this case: with its trial added, 20 levels take 14.6 s in place of 8.9 s. [#636](https://github.com/d2b4/feijoa/issues/636) holds it. Today these programs take over 20 s at 12 levels, so the list does not cause it.
+- **Some time still doubles with each level.** Take nested `let`s whose values are each used twice, as in `let y := sub x x in`, around a type that depends on the last one. With the list, 12 levels take 0.15 s, 16 take 0.9 s and 20 take 9 s. The extracted program is short. In samples of the call stack, the time goes to the evaluator that the extractor shares with the checker. The copies are made where a value that is used twice is put in. The evaluator that computes each argument once ([ADR-36](../decisions/adr-36-shared-evaluation.md)), in use since 2026-12-31, does not repair this case. It takes about twice as long for it: 10.1 s in place of 5.5 s for 20 levels, both on the same machine. [#636](https://github.com/d2b4/feijoa/issues/636) holds it. Today these programs take over 20 s at 12 levels, so the list does not cause it.
 - **Errors change.** Some programs that were refused with one code get another, or are accepted.
 - **Programs change.** Of 243 definitions that both versions extracted, 107 got another program. Bounds proved on the [steps of extracted programs](program-cost.md) would have to be proved again. There are none in the library yet.
 
@@ -218,7 +218,7 @@ After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same 
 4. **The three passes,** with a test that a sum and two searches stay near an ordinary program at 1,000 and 10,000.
 5. **Library functions that start from `n`,** so that its own search is fast.
 
-**The checker is slow on these programs too.** Deciding `repeated_in 17` by computation took 12 s and 11 GB. That has another cause, in the kernel: it computes a recursive result again at each use ([#623](https://github.com/d2b4/feijoa/issues/623)). [PR 633](https://github.com/d2b4/feijoa/pull/633) proposes the repair.
+**The checker is slow on these programs too.** Deciding `repeated_in 17` by computation took 12 s and 11 GB. That has another cause, in the kernel: it computed a recursive result again at each use. That is repaired ([#623](https://github.com/d2b4/feijoa/issues/623), [ADR-36](../decisions/adr-36-shared-evaluation.md)).
 
 ## What is open
 

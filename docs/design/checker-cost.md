@@ -129,7 +129,7 @@ A Lean function on an ordinary term cannot read each shared part once, since it 
 
 The repair of the slowdown ([#702](https://github.com/d2b4/feijoa/pull/702), open when this was written) makes the full reading rare, and leaves the theorem open. Since then the lookup stops after 65,536 nodes, and the theorem is proved ([The search for a translation](extraction-search.md)). The largest failed term in `lib/` and `examples/` has 1,874 nodes.
 
-**Substitution and shifting** have bounds in the size of the term too, and the evaluator runs them at its steps. For most of these the cure is the evaluator of ADR-36, which runs terms in an environment instead of substituting.
+**Substitution and shifting** have bounds in the size of the term too, and the evaluator runs them at its steps. For most of these the cure is the evaluator of ADR-36, which runs terms in an environment instead of substituting. It does not meet the rule in full: it reads the term of a waiting step to find its variables (`Tm.used`, with a bound in the size), [at most once for each step](shared-evaluation.md#the-design), where substitution copies the term.
 
 **So the tests of growth need two more things:**
 

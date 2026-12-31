@@ -534,8 +534,8 @@ private theorem convTyDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
   clear h
   obtain ⟨B', hB_ok, h⟩ := CheckOutcome.bind_ok h1
   clear h1
-  obtain ⟨hAEq, hA'⟩ := whnfTy_sound hSig fuel hA hA_ok
-  obtain ⟨hBEq, hB'⟩ := whnfTy_sound hSig fuel hB hB_ok
+  obtain ⟨hAEq, hA'⟩ := headTy_sound hSig fuel hA hA_ok
+  obtain ⟨hBEq, hB'⟩ := headTy_sound hSig fuel hB hB_ok
   by_cases heq : A' = B'
   · subst heq; exact hAEq.trans hBEq.sym
   · simp only [heq, ↓reduceIte] at h
@@ -877,8 +877,8 @@ private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : N
                       (inferCodeLvlExactStep_sound hSig fuel ihRec hc1 hc_ok)))
   | _, _, Φ, Γ, .app f u, T₀, k, ha, h => by
       have hfallback :
-          ((synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ (.app f u)).bind fun
-            | some T => (whnfTy fuel S Φ Γ T).bind fun
+          ((synthNeutralTyWith (headTy fuel S Φ Γ) S Γ (.app f u)).bind fun
+            | some T => (headTy fuel S Φ Γ T).bind fun
                 | .u l' => .ok (some l')
                 | _ => rec Φ Γ (.app f u)
             | none => rec Φ Γ (.app f u)) = .ok (some k) →
@@ -892,8 +892,8 @@ private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : N
             split at hf_ok
             · simp only [CheckOutcome.ok.injEq, Option.some.injEq] at hf_ok
               subst hf_ok
-              have hEq1 := synthNeutralTyWith_sound hSig (fun hA hw => whnfTy_sound hSig fuel hA hw) ha hS_ok
-              have hEq2 := (whnfTy_sound hSig fuel (hEq1.tyWfs hSig).1 hW_ok).1
+              have hEq1 := synthNeutralTyWith_sound hSig (fun hA hw => headTy_sound hSig fuel hA hw) ha hS_ok
+              have hEq2 := (headTy_sound hSig fuel (hEq1.tyWfs hSig).1 hW_ok).1
               exact hEq1.sym.trans hEq2
             · exact ihRec ha hf_ok
       simp only [inferCodeLvlExactStep] at h
@@ -910,7 +910,7 @@ private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : N
             have hB1 : TyEq S Φ Γ A (B1.tsubst1 u) := by
               simpa only [Ty.tsubst1_tshift] using hVarEq.tsubst1 ha.ctxWf hu'
             have hB10 : TyEq S Φ Γ (B1.tsubst1 u) (B0.tsubst1 u) := hPiEq.pi_inj_cod hu'
-            have hW := (whnfTy_sound hSig fuel hAwf hW_ok).1
+            have hW := (headTy_sound hSig fuel hAwf hW_ok).1
             exact hEq0.sym.trans (hB10.sym.trans (hB1.sym.trans hW))
           · exact ihRec ha h
       · exact hfallback h
@@ -970,8 +970,8 @@ private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : N
           split at h
           · simp only [CheckOutcome.ok.injEq, Option.some.injEq] at h
             subst h
-            have hEq1 := synthNeutralTyWith_sound hSig (fun hA hw => whnfTy_sound hSig fuel hA hw) ha hS_ok
-            have hEq2 := (whnfTy_sound hSig fuel (hEq1.tyWfs hSig).1 hW_ok).1
+            have hEq1 := synthNeutralTyWith_sound hSig (fun hA hw => headTy_sound hSig fuel hA hw) ha hS_ok
+            have hEq2 := (headTy_sound hSig fuel (hEq1.tyWfs hSig).1 hW_ok).1
             exact hEq1.sym.trans hEq2
           · exact ihRec ha h
 
@@ -987,7 +987,7 @@ private theorem inferCodeLvlExact_sound {S : Sig} (hSig : SigWf S) :
         obtain ⟨t', hW_ok, hrec⟩ := CheckOutcome.bind_ok hrec
         split at hrec
         · cases hrec
-        · have ht' := (whnfTm_sound hSig (fuel + 1) true ht hW_ok).2
+        · have ht' := (headTm_sound hSig (fuel + 1) true ht hW_ok).2
           exact inferCodeLvlExact_sound hSig fuel ht' hrec) ha h
 
 /-- `T'` is the type `T` of a function of `k` variables with the type of its values replaced by the
@@ -1992,15 +1992,15 @@ private theorem convTmLazy_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
   unfold convTmLazy at h
   obtain ⟨t1, ht1_ok, h⟩ := CheckOutcome.bind_ok h
   obtain ⟨u1, hu1_ok, h⟩ := CheckOutcome.bind_ok h
-  obtain ⟨ht1Eq, ht1⟩ := whnfTm_sound hSig fuel false ht0 ht1_ok
-  obtain ⟨hu1Eq, hu1⟩ := whnfTm_sound hSig fuel false hu0 hu1_ok
+  obtain ⟨ht1Eq, ht1⟩ := headTm_sound hSig fuel false ht0 ht1_ok
+  obtain ⟨hu1Eq, hu1⟩ := headTm_sound hSig fuel false hu0 hu1_ok
   by_cases h1 : t1 = u1
   · subst h1; exact ht1Eq.trans hu1Eq.sym
   · simp only [h1, ↓reduceIte] at h
     obtain ⟨t2, ht2_ok, h⟩ := CheckOutcome.bind_ok h
     obtain ⟨u2, hu2_ok, h⟩ := CheckOutcome.bind_ok h
-    obtain ⟨ht2Eq, ht2⟩ := whnfTm_sound hSig fuel true ht1 ht2_ok
-    obtain ⟨hu2Eq, hu2⟩ := whnfTm_sound hSig fuel true hu1 hu2_ok
+    obtain ⟨ht2Eq, ht2⟩ := headTm_sound hSig fuel true ht1 ht2_ok
+    obtain ⟨hu2Eq, hu2⟩ := headTm_sound hSig fuel true hu1 hu2_ok
     have hmid := convTmCanon_sound hSig fuel ihTm ihNeut ht2 hu2 h
     exact (ht1Eq.trans ht2Eq).trans (hmid.trans (hu1Eq.trans hu2Eq).sym)
 
@@ -2035,7 +2035,7 @@ private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
   intro d n Φ Γ t u A ht hu h
   unfold convTmDirectCore at h
   obtain ⟨A', hA_ok, h⟩ := CheckOutcome.bind_ok h
-  obtain ⟨hAEq, hA'⟩ := whnfTy_sound hSig fuel (ht.tyWf hSig) hA_ok
+  obtain ⟨hAEq, hA'⟩ := headTy_sound hSig fuel (ht.tyWf hSig) hA_ok
   have ht0 : HasType S Φ Γ t A' := .conv ht hAEq
   have hu0 : HasType S Φ Γ u A' := .conv hu hAEq
   split at h

@@ -5,7 +5,8 @@
 -- is the sum of the second matrix's rows, each multiplied by the entry of the first matrix's row that
 -- stands at its place, so no entry is looked up. `rows_product_correct` says that the result is the list of
 -- rows of `matrix_mult`, for all sizes and in any type with a sum and a product: no law is needed, because
--- both add in the same order. How long the program takes is tested in tests/extraction.sh and not proved.
+-- both add in the same order. No cost is proved. tests/extraction.sh limits the program's time, and
+-- tests/steps.py how its steps grow.
 -- docs/design/program-library.md says why a matrix is a list of rows, and why the product goes by rows.
 
 module Programs.MatrixProduct
