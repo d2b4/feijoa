@@ -1,0 +1,6 @@
+-- Declares the axiom of these tests and rests on it. Its target allows it.
+module Assumed
+
+axiom probe : Pi (n : Nat) -> Nat
+
+def at_zero : Nat := probe zero

@@ -201,6 +201,19 @@ env_audit_test(
     modules = AUDITED,
 )
 
+# Sends every declaration of the audited modules to Lean's kernel again (#28), so that none rests on what
+# compiled it. It takes minutes and 6.3 GB, so only //:weekly_tests asks for it.
+env_audit_test(
+    name = "kernel_replay_test",
+    timeout = "eternal",
+    args = ["--replay"],
+    modules = AUDITED,
+    tags = [
+        "cpu:4",
+        "manual",
+    ],
+)
+
 # [7/7]
 gate_test(
     name = "documents_test",
@@ -419,6 +432,7 @@ test_suite(
     tags = ["manual"],
     tests = [
         ":goal_parity_whole_test",
+        ":kernel_replay_test",
         ":library_gate_source_test",
     ],
 )

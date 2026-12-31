@@ -1,0 +1,5 @@
+-- Rests on an axiom that the target of its import allows, and its own does not.
+module NotInherited
+import Assumed
+
+def again : Nat := succ at_zero
