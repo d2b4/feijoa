@@ -15,6 +15,7 @@ still needs.
 * `Tm.tsubst_congr_used`: only the variables that a term reads matter for a substitution.
 * `Tm.size_le_of_used`: what a substitution puts in for such a variable is a part of the result,
   and a smaller one unless the term is that variable.
+* `Tm.used_half`, `Tm.used_dsubst`: the variables that the body of a `λ` or of a path reads.
 -/
 
 namespace Feijoa.Syntax
@@ -806,6 +807,402 @@ mutual
           omega
         · have := (Tm.size_le_of_used (γ := γ) g l k x hx h).1
           omega
+end
+
+private theorem used_half_var {d n : Nat} (x : Fin n) (l k : Nat) :
+    (Tm.var (d := d) x).used l (k + 1) / 2 = (Tm.var (d := d) x).used (l + 1) k := by
+  simp only [Tm.used]
+  by_cases h : l + 1 ≤ x.val ∧ x.val < l + 1 + k
+  · rw [ite_eq_left h, ite_eq_left ⟨by omega, by omega⟩, show x.val - l = x.val - (l + 1) + 1 by omega,
+      Nat.shiftLeft_succ, Nat.mul_div_cancel_left _ (Nat.succ_pos 1)]
+  · rw [ite_eq_right h]
+    split
+    · next h' =>
+        have : ¬ l + 1 ≤ x.val := fun c => h ⟨c, by omega⟩
+        rw [show x.val - l = 0 by omega]; rfl
+    · rfl
+
+mutual
+  /-- The first variable of the range is the first bit. -/
+  theorem Ty.used_half {d n : Nat} : ∀ (A : Ty d n) (l k : Nat), A.used l (k + 1) / 2 = A.used (l + 1) k
+    | .leaf _, _, _ => Nat.zero_div 2
+    | .unOp _ A, l, k => by
+        simp only [Ty.used, Ty.used_half A]
+    | .sum A B, l, k => by
+        simp only [Ty.used, Nat.or_div_two,
+          Ty.used_half A,
+          Ty.used_half B]
+    | .binder _ A B, l, k => by
+        simp only [Ty.used, Nat.or_div_two,
+          Ty.used_half A,
+          Ty.used_half B]
+    | .pathP A a b, l, k => by
+        simp only [Ty.used, Nat.or_div_two,
+          Ty.used_half A,
+          Tm.used_half a,
+          Tm.used_half b]
+    | .el a, l, k => by
+        simp only [Ty.used, Tm.used_half a]
+    | .glue _ T e B, l, k => by
+        simp only [Ty.used, Nat.or_div_two,
+          Ty.used_half T,
+          Tm.used_half e,
+          Ty.used_half B]
+    | .id A a b, l, k => by
+        simp only [Ty.used, Nat.or_div_two,
+          Ty.used_half A,
+          Tm.used_half a,
+          Tm.used_half b]
+    | .quot A R, l, k => by
+        simp only [Ty.used, Nat.or_div_two,
+          Ty.used_half A,
+          Ty.used_half R,
+          Nat.add_right_comm l 2 1]
+    | .pushout A B C f g, l, k => by
+        simp only [Ty.used, Nat.or_div_two,
+          Ty.used_half A,
+          Ty.used_half B,
+          Ty.used_half C,
+          Tm.used_half f,
+          Tm.used_half g]
+
+  theorem Tm.used_half {d n : Nat} : ∀ (t : Tm d n) (l k : Nat), t.used l (k + 1) / 2 = t.used (l + 1) k
+    | .var x, l, k => used_half_var x l k
+    | .const _ _, _, _ => Nat.zero_div 2
+    | .leaf _, _, _ => Nat.zero_div 2
+    | .unOp _ t, l, k => by
+        simp only [Tm.used, Tm.used_half t]
+    | .binOp _ a b, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half a,
+          Tm.used_half b]
+    | .cBinder _ a b, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half a,
+          Tm.used_half b]
+    | .dim1 _ t _, l, k => by
+        simp only [Tm.used, Tm.used_half t]
+    | .triDim1 _ a b c _, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half a,
+          Tm.used_half b,
+          Tm.used_half c]
+    | .coeHit A _ _ b, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half A,
+          Tm.used_half b]
+    | .emptyRec C t, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half C,
+          Tm.used_half t]
+    | .boolRec C t a b, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half C,
+          Tm.used_half t,
+          Tm.used_half a,
+          Tm.used_half b]
+    | .natRec C z s t, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half C,
+          Tm.used_half z,
+          Tm.used_half s,
+          Tm.used_half t,
+          Nat.add_right_comm l 2 1]
+    | .sumRec C a b t, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half C,
+          Tm.used_half a,
+          Tm.used_half b,
+          Tm.used_half t]
+    | .lam A t, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half A,
+          Tm.used_half t]
+    | .plam t, l, k => by
+        simp only [Tm.used, Tm.used_half t]
+    | .split _ t _ u, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half t,
+          Tm.used_half u]
+    | .com A _ _ _ t b, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half A,
+          Tm.used_half t,
+          Tm.used_half b]
+    | .fhcom A _ _ _ t b, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half A,
+          Tm.used_half t,
+          Tm.used_half b]
+    | .ann t A, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half t,
+          Ty.used_half A]
+    | .cPathP a b c, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half a,
+          Tm.used_half b,
+          Tm.used_half c]
+    | .cGlue _ t e b, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half t,
+          Tm.used_half e,
+          Tm.used_half b]
+    | .glueTm _ T e B t a, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half T,
+          Tm.used_half e,
+          Ty.used_half B,
+          Tm.used_half t,
+          Tm.used_half a]
+    | .unglue _ e B g, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half e,
+          Ty.used_half B,
+          Tm.used_half g]
+    | .listRec C z c t, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half C,
+          Tm.used_half z,
+          Tm.used_half c,
+          Tm.used_half t,
+          Nat.add_right_comm l 3 1]
+    | .loop _, _, _ => Nat.zero_div 2
+    | .s1Rec C b f t, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half C,
+          Tm.used_half b,
+          Tm.used_half f,
+          Tm.used_half t]
+    | .squash a b _, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half a,
+          Tm.used_half b]
+    | .truncRec C f a t, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half C,
+          Tm.used_half f,
+          Tm.used_half a,
+          Tm.used_half t]
+    | .idIn _ p, l, k => by
+        simp only [Tm.used, Tm.used_half p]
+    | .idRec A a C b e, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half A,
+          Tm.used_half a,
+          Ty.used_half C,
+          Tm.used_half b,
+          Tm.used_half e,
+          Nat.add_right_comm l 2 1]
+    | .cId a b c, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half a,
+          Tm.used_half b,
+          Tm.used_half c]
+    | .quotTrunc a b p q _ _, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half a,
+          Tm.used_half b,
+          Tm.used_half p,
+          Tm.used_half q]
+    | .quotRec C f a b t, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half C,
+          Tm.used_half f,
+          Tm.used_half a,
+          Tm.used_half b,
+          Tm.used_half t]
+    | .cQuot a r, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half a,
+          Tm.used_half r,
+          Nat.add_right_comm l 2 1]
+    | .pushoutRec C f g e t, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Ty.used_half C,
+          Tm.used_half f,
+          Tm.used_half g,
+          Tm.used_half e,
+          Tm.used_half t]
+    | .cPushout a b c f g, l, k => by
+        simp only [Tm.used, Nat.or_div_two,
+          Tm.used_half a,
+          Tm.used_half b,
+          Tm.used_half c,
+          Tm.used_half f,
+          Tm.used_half g]
+end
+
+mutual
+  theorem Ty.used_dsubst {d d' n : Nat} {σ : DSub d' d} :
+      ∀ (A : Ty d n) (l k : Nat), (A.dsubst σ).used l k = A.used l k
+    | .leaf _, _, _ => rfl
+    | .unOp _ A, l, k => by
+        simp only [Ty.dsubst, Ty.used, Ty.used_dsubst A]
+    | .sum A B, l, k => by
+        simp only [Ty.dsubst, Ty.used, Ty.used_dsubst A,
+          Ty.used_dsubst B]
+    | .binder _ A B, l, k => by
+        simp only [Ty.dsubst, Ty.used, Ty.used_dsubst A,
+          Ty.used_dsubst B]
+    | .pathP A a b, l, k => by
+        simp only [Ty.dsubst, Ty.used, Ty.used_dsubst A,
+          Tm.used_dsubst a,
+          Tm.used_dsubst b]
+    | .el a, l, k => by
+        simp only [Ty.dsubst, Ty.used, Tm.used_dsubst a]
+    | .glue _ T e B, l, k => by
+        simp only [Ty.dsubst, Ty.used, Ty.used_dsubst T,
+          Tm.used_dsubst e,
+          Ty.used_dsubst B]
+    | .id A a b, l, k => by
+        simp only [Ty.dsubst, Ty.used, Ty.used_dsubst A,
+          Tm.used_dsubst a,
+          Tm.used_dsubst b]
+    | .quot A R, l, k => by
+        simp only [Ty.dsubst, Ty.used, Ty.used_dsubst A,
+          Ty.used_dsubst R]
+    | .pushout A B C f g, l, k => by
+        simp only [Ty.dsubst, Ty.used, Ty.used_dsubst A,
+          Ty.used_dsubst B,
+          Ty.used_dsubst C,
+          Tm.used_dsubst f,
+          Tm.used_dsubst g]
+
+  theorem Tm.used_dsubst {d d' n : Nat} {σ : DSub d' d} :
+      ∀ (t : Tm d n) (l k : Nat), (t.dsubst σ).used l k = t.used l k
+    | .var _, _, _ => rfl
+    | .const _ _, _, _ => rfl
+    | .leaf _, _, _ => rfl
+    | .unOp _ t, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst t]
+    | .binOp _ a b, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst a,
+          Tm.used_dsubst b]
+    | .cBinder _ a b, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst a,
+          Tm.used_dsubst b]
+    | .dim1 _ t _, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst t]
+    | .triDim1 _ a b c _, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst a,
+          Tm.used_dsubst b,
+          Tm.used_dsubst c]
+    | .coeHit A _ _ b, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst A,
+          Tm.used_dsubst b]
+    | .emptyRec C t, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst C,
+          Tm.used_dsubst t]
+    | .boolRec C t a b, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst C,
+          Tm.used_dsubst t,
+          Tm.used_dsubst a,
+          Tm.used_dsubst b]
+    | .natRec C z s t, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst C,
+          Tm.used_dsubst z,
+          Tm.used_dsubst s,
+          Tm.used_dsubst t]
+    | .sumRec C a b t, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst C,
+          Tm.used_dsubst a,
+          Tm.used_dsubst b,
+          Tm.used_dsubst t]
+    | .lam A t, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst A,
+          Tm.used_dsubst t]
+    | .plam t, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst t]
+    | .split _ t _ u, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst t,
+          Tm.used_dsubst u]
+    | .com A _ _ _ t b, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst A,
+          Tm.used_dsubst t,
+          Tm.used_dsubst b]
+    | .fhcom A _ _ _ t b, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst A,
+          Tm.used_dsubst t,
+          Tm.used_dsubst b]
+    | .ann t A, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst t,
+          Ty.used_dsubst A]
+    | .cPathP a b c, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst a,
+          Tm.used_dsubst b,
+          Tm.used_dsubst c]
+    | .cGlue _ t e b, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst t,
+          Tm.used_dsubst e,
+          Tm.used_dsubst b]
+    | .glueTm _ T e B t a, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst T,
+          Tm.used_dsubst e,
+          Ty.used_dsubst B,
+          Tm.used_dsubst t,
+          Tm.used_dsubst a]
+    | .unglue _ e B g, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst e,
+          Ty.used_dsubst B,
+          Tm.used_dsubst g]
+    | .listRec C z c t, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst C,
+          Tm.used_dsubst z,
+          Tm.used_dsubst c,
+          Tm.used_dsubst t]
+    | .loop _, _, _ => rfl
+    | .s1Rec C b f t, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst C,
+          Tm.used_dsubst b,
+          Tm.used_dsubst f,
+          Tm.used_dsubst t]
+    | .squash a b _, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst a,
+          Tm.used_dsubst b]
+    | .truncRec C f a t, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst C,
+          Tm.used_dsubst f,
+          Tm.used_dsubst a,
+          Tm.used_dsubst t]
+    | .idIn _ p, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst p]
+    | .idRec A a C b e, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst A,
+          Tm.used_dsubst a,
+          Ty.used_dsubst C,
+          Tm.used_dsubst b,
+          Tm.used_dsubst e]
+    | .cId a b c, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst a,
+          Tm.used_dsubst b,
+          Tm.used_dsubst c]
+    | .quotTrunc a b p q _ _, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst a,
+          Tm.used_dsubst b,
+          Tm.used_dsubst p,
+          Tm.used_dsubst q]
+    | .quotRec C f a b t, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst C,
+          Tm.used_dsubst f,
+          Tm.used_dsubst a,
+          Tm.used_dsubst b,
+          Tm.used_dsubst t]
+    | .cQuot a r, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst a,
+          Tm.used_dsubst r]
+    | .pushoutRec C f g e t, l, k => by
+        simp only [Tm.dsubst, Tm.used, Ty.used_dsubst C,
+          Tm.used_dsubst f,
+          Tm.used_dsubst g,
+          Tm.used_dsubst e,
+          Tm.used_dsubst t]
+    | .cPushout a b c f g, l, k => by
+        simp only [Tm.dsubst, Tm.used, Tm.used_dsubst a,
+          Tm.used_dsubst b,
+          Tm.used_dsubst c,
+          Tm.used_dsubst f,
+          Tm.used_dsubst g]
 end
 
 end Feijoa.Syntax
