@@ -2,7 +2,7 @@
 
 Feijoa's proofs keep it from accepting a wrong theorem. Few of its recorded defects did that. Most refused correct input or took far too long, and few theorems speak about either. This document says which kinds of defect a proof can rule out, lists what is proved for each part of the program, and sets the rule that new work prefers a proof to a test. Scripts check that the list leaves out no part and that a new function without a cost bound does not go unnoticed.
 
-[Quality goals](quality-goals.md) has the goals for Feijoa as a whole, and this document has the parts. [Correctness](correctness.md) explains the theorems about acceptance. The decision is [ADR-38](../decisions/adr-38-prefer-proofs.md).
+[Quality goals](quality-goals.md) has the goals for Feijoa as a whole, and this document has the parts. [Correctness](correctness.md) explains the theorems about acceptance. The decision is [ADR-40](../decisions/adr-40-prefer-proofs.md).
 
 ## What went wrong so far
 

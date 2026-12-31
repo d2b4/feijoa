@@ -1,4 +1,4 @@
-# ADR-38: Prefer a proof that rules out a kind of defect, and keep a map of what is not proved
+# ADR-40: Prefer a proof that rules out a kind of defect, and keep a map of what is not proved
 
 - **Status:** Working decision, 2026-12-31. The sponsor asked for it that day (a paraphrase): favour proofs that make the kinds of defect we have seen impossible, with proofs of computational cost where possible, and cover the program systematically, without large gaps. How to do it is the agents' design, in the [proposal](../design/proof-coverage.md) that comes with this record.
 - **Decision:**

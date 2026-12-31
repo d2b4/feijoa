@@ -647,7 +647,7 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate5_cov(cov_tree, fmt_audit_ok(full_mods)), "found no module under Feijoa/Cost",
                 "Gate 5 rejects a tree without cost modules")
 
-    # 8c. The map of what is proved (ADR-38). One planted fault at a time in a small tree.
+    # 8c. The map of what is proved (ADR-40). One planted fault at a time in a small tree.
     map_tree = probe_dir / "map_tree"
     for d in ["Feijoa/A", "docs/design", "scripts/gates", "tests"]:
         (map_tree / d).mkdir(parents=True)
@@ -697,7 +697,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert old in good_map[doc], old
         expect_fail(run_map({doc: good_map[doc].replace(old, new, 1)}), needle, f"coverage map: {needle}")
 
-    # 8d. The list of functions without a cost bound (ADR-38) must be exactly what the compiled code has.
+    # 8d. The list of functions without a cost bound (ADR-40) must be exactly what the compiled code has.
     cost_gaps = (gates / "cost_gaps.txt").read_text()
     entry = next(l for l in cost_gaps.splitlines(True) if l.startswith("Feijoa."))
     by_hand = next(l for l in cost_gaps.splitlines(True) if l.startswith("by hand: "))

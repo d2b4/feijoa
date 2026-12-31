@@ -1,4 +1,4 @@
-# 2026-12-31 — What Kinds of Defects Feijoa Has Had, and Bounds from Generated Counts (ADR-38)
+# 2026-12-31 — What Kinds of Defects Feijoa Has Had, and Bounds from Generated Counts (ADR-40)
 
 - **Question:** which kinds of defect would proofs have prevented, and can the cost of our own functions be proved without writing them twice?
 - **Change:** `tools/CountSteps.lean`, `Feijoa/Cost/Steps.lean`, the gates `cost_coverage_test` and `proof_coverage_test`, and the [map](../design/proof-coverage.md).

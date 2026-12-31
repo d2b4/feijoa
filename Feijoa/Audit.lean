@@ -961,7 +961,7 @@ example :
       (t.tsubstFast s).size ≤ t.size * s.sizeBound :=
   @Feijoa.Syntax.Tm.tsubstFast_size_le
 
--- ADR-38: how many steps shifting and substitution take. `f.steps` is generated from the definition of
+-- ADR-40: how many steps shifting and substitution take. `f.steps` is generated from the definition of
 -- `f` by `count_steps`, so these bound the work of the functions that run.
 section
 open Feijoa.Syntax

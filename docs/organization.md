@@ -77,7 +77,7 @@ feijoa/
 │   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, ObjectFiles, CheckModule, Join, Extract/{Defs,Sound,Run,RunSound}
 │   ├── LSP/                   # Protocol/{Defs,Sound}, Goals, Server, ElabMemo, Objects, ObjectsSound, IO (+ IO/Sound), BeqSound, ElabMemoSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
-│   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet), and bounds on the steps of our own functions (Steps, ADR-38; `FeijoaCost` library, issues #100, #141); may import Extract (#124); only Audit.lean imports them
+│   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet), and bounds on the steps of our own functions (Steps, ADR-40; `FeijoaCost` library, issues #100, #141); may import Extract (#124); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, Frontend, Extract, Kan, F3, F4, F5, F6, Link, Surface/{Base,Core,Hints,Hygiene,Features,Recent}, LSP, Sha256) & Negative.lean suites, the test-only core reader (CoreText), and the audit fixtures (AuditFixtures)
@@ -95,8 +95,8 @@ feijoa/
 │   └── bench.sh               # Reproducible checking, LSP, native C, and hot-loop univalence benchmark harness
 ├── tools/
 │   ├── EnvAudit.lean          # Compiled-environment, cost and optional kernel-replay audit (`feijoa-audit`, Issues #28 and #100)
-│   ├── CountSteps.lean        # `count_steps f` defines the function that counts the calls of `f`, for the bounds in Feijoa/Cost/ (ADR-38)
-│   ├── CostCoverage.lean      # Lists the recursive functions of `feijoa` that have no proved bound (`cost-coverage`, ADR-38)
+│   ├── CountSteps.lean        # `count_steps f` defines the function that counts the calls of `f`, for the bounds in Feijoa/Cost/ (ADR-40)
+│   ├── CostCoverage.lean      # Lists the recursive functions of `feijoa` that have no proved bound (`cost-coverage`, ADR-40)
 │   ├── FjJoin.lean            # `feijoa join` that rejects unlisted assumptions, for the Bazel build
 │   ├── FjGoals.lean           # The goal pass agrees with elaboration on one module, for the Bazel build (#414)
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
