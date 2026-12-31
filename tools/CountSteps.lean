@@ -198,16 +198,35 @@ partial def callOf (e : Expr) (n : Name) (args : Array Expr) : CountM Expr := do
   if env.isConstructor n || freeOps.contains n || isCtorIdx env n || (← isTypeFormer n) then return ← costArgs args
   if let some p ← getProjectionFnInfo? n then
     if p.fromClass then
+      if let some c ← share? e then return c
       if let some e' ← withDefault <| unfoldProj? e then return ← cost e'
       throwError "count_steps: cannot see which function this is:{indentExpr e}"
     if args.size > p.numParams + 1 then
       throwError "count_steps: the steps of a function that data carries are not known:{indentExpr e}"
     return ← costArgs args
   if (← isInstance n) || (← isReducible n) then
+    if let some c ← share? e then return c
     if let some e' ← withDefault <| unfoldDefinition? e then return ← cost e'
   throwError "count_steps: {.ofConstName n} has no count. Give it one first"
 where
   isTypeFormer (n : Name) : MetaM Bool := do return !(← isData (← getConstInfo n).type)
+  /-- The steps of the arguments of `e` that take work, and those of `e` with a variable for each, so that
+      unfolding `e` does not count them again. -/
+  share? (e : Expr) : CountM (Option Expr) := do
+    let rec go (i : Nat) (args xs vs : Array Expr) : CountM (Option Expr) := do
+      if h : i < args.size then
+        let a := args[i].consumeMData
+        if a.isApp && a.getAppFn.isConst then
+          let t ← inferType a
+          if (← isData t) && (← funArity? t).isNone && (← isClass? t).isNone then
+            if (← cost a) != zero then
+              return ← withLocalDeclD `a t fun x => go (i + 1) (args.set i x) (xs.push x) (vs.push a)
+        go (i + 1) args xs vs
+      else if xs.isEmpty then return none
+      else
+        let c ← cost (mkAppN e.getAppFn args)
+        return some (plus (← costArgs vs) (c.replaceFVars xs vs))
+    go 0 e.getAppArgs #[] #[]
   unfoldProj? (e : Expr) : MetaM (Option Expr) := do
     let some e ← unfoldDefinition? e | return none
     return some (← whnfCore e)
@@ -218,11 +237,30 @@ where
     if t == zero && u == zero then return zero
     return mkAppN (mkConst ``cond [1]) #[mkConst ``Nat, c, t, u]
 
+/-- For each branch of a `match` on functions too, as in `List.any`: which of its variables are such functions, and
+    their steps. -/
+partial def funFields (m : MatcherApp) : CountM (Array (Array (Nat × Expr))) := do
+  let mut steps : Array (Nat × Expr) := #[]
+  for d in m.discrs, i in 0...* do
+    if let some n ← funArity? (← inferType d) then steps := steps.push (i, ← funCost d n)
+  if steps.isEmpty then return #[]
+  let type ← instantiateForall (← inferType (.const m.matcherName m.matcherLevels.toList)) m.params
+  forallBoundedTelescope type (some (1 + m.discrs.size + m.alts.size)) fun xs _ => do
+    let mut out := #[]
+    for alt in xs.extract (1 + m.discrs.size) xs.size do
+      out := out.push (← forallTelescope (← inferType alt) fun ys r => do
+        let pats := r.getAppArgs
+        return steps.filterMap fun (i, s) => do
+          let p ← pats[i]?
+          return (← ys.findIdx? (· == p), s))
+    return out
+
 partial def matchCost (m : MatcherApp) : CountM Expr := do
   let k := m.remaining.size
   let motive ← lambdaBoundedTelescope m.motive m.discrs.size fun xs b => do
     let b ← whnfR b
     withCountedArgs b k fun _ ys => do mkLambdaFVars xs (← mkForallFVars ys (mkConst ``Nat))
+  let funs ← funFields m
   let mut allZero := true
   let mut alts := #[]
   for a in m.alts, i in 0...* do
@@ -230,7 +268,10 @@ partial def matchCost (m : MatcherApp) : CountM Expr := do
     let n := info.numFields + info.numOverlaps + (if info.hasUnitThunk then 1 else 0) + (m.discrInfos.filter (·.hName?.isSome)).size
     let alt ← forallBoundedTelescope (← inferType a) n fun xs _ => do
       let a := a.beta xs
-      withCountedArgs (← inferType a) k fun args ys => do
+      let known := (funs[i]?.getD #[]).foldl (init := (← read).funs) fun known (j, s) => match xs[j]? with
+        | some x => known.insert x.fvarId! s
+        | none => known
+      withReader ({ · with funs := known }) <| withCountedArgs (← inferType a) k fun args ys => do
         let c ← cost (a.beta args)
         return (← mkLambdaFVars xs (← mkLambdaFVars ys c), c == zero)
     allZero := allZero && alt.2

@@ -8,6 +8,9 @@ import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Recast
 import Feijoa.Cost.Stored
 import Feijoa.Cost.Steps
+import Feijoa.Cost.Levels
+import Feijoa.Cost.Contexts
+import Feijoa.Cost.ETmOps
 import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
 import Feijoa.Cost.Evaluator
@@ -1328,6 +1331,103 @@ example : ∀ {T : Array Feijoa.Frontend.Surface.SurfaceExpr} {C : Array Feijoa.
 #print axioms Feijoa.Frontend.Surface.Numbered.Placed.key_lt
 #print axioms Feijoa.Frontend.Surface.Numbered.Placed.same_eq
 #print axioms Feijoa.Frontend.Surface.Numbered.Placed.same_self
+-- ADR-40, issue #669: the kernel's other passes over a term, and the elaborator's. `fullSize` counts the nodes of a
+-- term with those of its levels and faces. Comparing two levels takes at most quadratic time.
+section
+open Feijoa.Syntax Feijoa.Kernel
+
+example : ∀ (u : Nat) (l : Lvl), Lvl.inScope.steps u l ≤ l.size :=
+  @Feijoa.Syntax.Lvl.inScope_steps_le
+
+example : ∀ {f : Nat → Lvl} {f_steps : Nat → Nat} {B : Nat} (_ : ∀ i, f_steps i ≤ B) (l : Lvl),
+    Lvl.lmap.steps f f_steps l ≤ (B + 1) * l.size :=
+  @Feijoa.Syntax.Lvl.lmap_steps_le
+
+example : ∀ {f : DeclId → DeclId} {f_steps : DeclId → Nat} {B : Nat} (_ : ∀ c, f_steps c ≤ B) {d n : Nat} (A : Ty d n),
+    Ty.cmap.steps f f_steps A + B ≤ (B + 1) * A.fullSize :=
+  @Feijoa.Syntax.Ty.cmap_steps_le
+
+example : ∀ {f : DeclId → DeclId} {f_steps : DeclId → Nat} {B : Nat} (_ : ∀ c, f_steps c ≤ B) {d n : Nat} (t : Tm d n),
+    Tm.cmap.steps f f_steps t ≤ (B + 1) * t.fullSize :=
+  @Feijoa.Syntax.Tm.cmap_steps_le
+
+example : ∀ {f : Nat → Lvl} {f_steps : Nat → Nat} {B : Nat} (_ : ∀ i, f_steps i ≤ B) {d n : Nat} (A : Ty d n),
+    Ty.lmap.steps f f_steps A + B + 1 ≤ (B + 2) * A.fullSize :=
+  @Feijoa.Syntax.Ty.lmap_steps_le
+
+example : ∀ {f : Nat → Lvl} {f_steps : Nat → Nat} {B : Nat} (_ : ∀ i, f_steps i ≤ B) {d n : Nat} (t : Tm d n),
+    Tm.lmap.steps f f_steps t ≤ (B + 2) * t.fullSize :=
+  @Feijoa.Syntax.Tm.lmap_steps_le
+
+example : ∀ (u : Nat) {d n : Nat} (A : Ty d n), Ty.lvlScoped.steps u A + 1 ≤ 2 * A.fullSize :=
+  @Feijoa.Syntax.Ty.lvlScoped_steps_le
+
+example : ∀ (u : Nat) {d n : Nat} (t : Tm d n), Tm.lvlScoped.steps u t ≤ 2 * t.fullSize :=
+  @Feijoa.Syntax.Tm.lvlScoped_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n), tyDepth.steps A + 1 ≤ 2 * A.size :=
+  @Feijoa.Kernel.tyDepth_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n), tmDepth.steps t ≤ 2 * t.size :=
+  @Feijoa.Kernel.tmDepth_steps_le
+
+example : ∀ {d : Nat} {n : Nat} (Γ : Ctx d n), Ctx.dshiftFast.steps Γ ≤ Γ.weight + n + 1 :=
+  @Feijoa.Syntax.Ctx.dshiftFast_steps_le
+
+example : ∀ {d : Nat} (Φ : FaceCtx d), FaceCtx.dshiftFast.steps Φ ≤ 4 * FaceCtx.size Φ + 1 :=
+  @Feijoa.Syntax.FaceCtx.dshiftFast_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n) acc, peelApps.steps t acc ≤ t.size :=
+  @Feijoa.Syntax.peelApps_steps_le
+
+example : ∀ (a b : Lvl), Lvl.eqDec.steps a b ≤ 11 * ((a.size + b.size) * (a.size + b.size)) :=
+  @Feijoa.Syntax.Lvl.eqDec_steps_le
+
+example : ∀ as bs : List Lvl, Lvl.listEqDec.steps as bs ≤
+    11 * ((Lvl.sizeList as + Lvl.sizeList bs) * (Lvl.sizeList as + Lvl.sizeList bs)) + 1 :=
+  @Feijoa.Syntax.Lvl.listEqDec_steps_le
+
+end
+
+section
+open Feijoa.Frontend.Surface
+
+example : ∀ (t : ETm) c r, ETm.dsubst1.steps t c r + 1 ≤ 6 * t.weight :=
+  @Feijoa.Frontend.Surface.ETm.dsubst1_steps_le
+
+example : ∀ (t : ETm) c, ETm.countVar.steps t c + 1 ≤ 3 * t.size :=
+  @Feijoa.Frontend.Surface.ETm.countVar_steps_le
+
+example : ∀ (t : ETm) c i, ETm.abstractVar.steps t c i + 1 ≤ 3 * t.size :=
+  @Feijoa.Frontend.Surface.ETm.abstractVar_steps_le
+
+example : ∀ (t : ETm) i, ETm.occursMeta.steps t i + 1 ≤ 3 * t.size :=
+  @Feijoa.Frontend.Surface.ETm.occursMeta_steps_le
+
+example : ∀ (t : ETm), ETm.hasAnyMeta.steps t + 1 ≤ 3 * t.size :=
+  @Feijoa.Frontend.Surface.ETm.hasAnyMeta_steps_le
+
+end
+#print axioms Feijoa.Syntax.Lvl.inScope_steps_le
+#print axioms Feijoa.Syntax.Lvl.lmap_steps_le
+#print axioms Feijoa.Syntax.Ty.cmap_steps_le
+#print axioms Feijoa.Syntax.Tm.cmap_steps_le
+#print axioms Feijoa.Syntax.Ty.lmap_steps_le
+#print axioms Feijoa.Syntax.Tm.lmap_steps_le
+#print axioms Feijoa.Syntax.Ty.lvlScoped_steps_le
+#print axioms Feijoa.Syntax.Tm.lvlScoped_steps_le
+#print axioms Feijoa.Kernel.tyDepth_steps_le
+#print axioms Feijoa.Kernel.tmDepth_steps_le
+#print axioms Feijoa.Syntax.Ctx.dshiftFast_steps_le
+#print axioms Feijoa.Syntax.FaceCtx.dshiftFast_steps_le
+#print axioms Feijoa.Syntax.peelApps_steps_le
+#print axioms Feijoa.Syntax.Lvl.eqDec_steps_le
+#print axioms Feijoa.Syntax.Lvl.listEqDec_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.dsubst1_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.countVar_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.abstractVar_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.occursMeta_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.hasAnyMeta_steps_le
 
 -- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
 example :

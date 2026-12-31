@@ -1,5 +1,6 @@
 import CountSteps
 import Feijoa.Cost.CountedRun
+import Feijoa.Cost.Lists
 import Feijoa.Cost.Search
 import Feijoa.Frontend.Surface.Validate.Check
 
@@ -87,7 +88,7 @@ Before it compares, the matcher numbers each part of the core and of the text, i
 of a question takes at most six steps, and does not depend on how large the question is. -/
 
 count_steps numberAll number
-count_steps List.append Option.toList SurfacePat.names Numbered.letRhsExpr SurfaceExpr.optParts
+count_steps Option.toList SurfacePat.names Numbered.letRhsExpr SurfaceExpr.optParts
   SurfaceExpr.motParts SurfaceExpr.parts SurfaceExpr.kids ETm.kids Part.id Numbered.mix Numbered.scopeKey
   Numbered.Placed.key
 
@@ -150,10 +151,6 @@ theorem map_steps {α β : Type} {f : α → β} {f_steps : α → Nat} {c : Nat
       have h2 := h a
       unfold_steps; simp only [List.length_cons, Nat.mul_succ]; omega
 
-theorem append_steps {α : Type} (l' : List α) : ∀ l : List α, List.append.steps l l' = l.length + 1
-  | [] => rfl
-  | _ :: l => by have := append_steps l' l; unfold_steps; simp only [List.length_cons]; omega
-
 theorem SurfaceExpr.kids_steps_le (e : SurfaceExpr) : kids.steps e ≤ 4 * e.kids.length + 20 := by
   have ho : ∀ a?, optParts.steps a? ≤ 5 := fun a? => by cases a? <;> exact Nat.le_of_ble_eq_true rfl
   have hm : ∀ a?, motParts.steps a? ≤ 5 := fun a? => by cases a? <;> exact Nat.le_of_ble_eq_true rfl
@@ -165,7 +162,7 @@ theorem SurfaceExpr.kids_steps_le (e : SurfaceExpr) : kids.steps e ≤ 4 * e.kid
     cases e
     all_goals
       unfold_steps
-      try simp only [parts, append_steps, hb, List.length_append, List.length_cons, List.length_nil, List.length_map]
+      try simp only [parts, Feijoa.Cost.append_steps, hb, List.length_append, List.length_cons, List.length_nil, List.length_map]
       use_bounds [ho, hm, hl]
       omega
   unfold_steps

@@ -76,6 +76,21 @@ count_steps lens
 
 example : lens.steps [[1, 2], [], [3]] = 11 := rfl
 
+/-! That also holds for a function that is matched on together with the rest. -/
+
+count_steps List.any
+
+example : List.any.steps [1, 2, 3] (fun _ => true) (fun _ => 5) = 6 := rfl
+example : List.any.steps [1, 2, 3] (fun _ => false) (fun _ => 5) = 19 := rfl
+
+/-! An operation such as `max` uses its arguments twice, but works them out once. -/
+
+def deep (xss : List Nat) : Nat := max (len xss) (len xss)
+
+count_steps deep
+
+example : deep.steps [1, 2] = 7 := rfl
+
 /-! Mutual and well-founded recursion. -/
 
 mutual

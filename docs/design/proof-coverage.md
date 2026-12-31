@@ -53,7 +53,7 @@ theorem Tm.shiftDT_steps_le … (t : Tm d n) :
 
 One tactic proves every case: `unfold_steps`, then `use_bounds` for the hypotheses, then `omega`. The product code stays as it is.
 
-**What the bound rests on.** The command is trusted to count what the definition does. It has about 300 lines, and [its tests](../../FeijoaTests/CountSteps.lean) compare counts on small functions with the ones worked out by hand. A call that it can't count is an error, never a zero. Four counts are written by hand, `FastDSub.applyDim.steps` and those of the three fields of `Extract.Fold`, because the substitution and the `Fold` carry functions. The gate lists every such count, in any module of the program. It looks only at the form of a bound: that the bound says something, as `f.steps x * 0 ≤ 0` would not, is for the reviewer to see.
+**What the bound rests on.** The command is trusted to count what the definition does. It has about 350 lines, and [its tests](../../FeijoaTests/CountSteps.lean) compare counts on small functions with the ones worked out by hand. A call that it can't count is an error, never a zero. Four counts are written by hand, `FastDSub.applyDim.steps` and those of the three fields of `Extract.Fold`, because the substitution and the `Fold` carry functions. The gate lists every such count, in any module of the program. It looks only at the form of a bound: that the bound says something, as `f.steps x * 0 ≤ 0` would not, is for the reviewer to see.
 
 **What a bound leaves out.**
 
@@ -120,7 +120,7 @@ Modules: `Feijoa.Frontend.Surface.Elab`, `Feijoa.Frontend.Surface.ElabIR`, `Feij
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Frontend.Surface.checkSurfaceCharModules_sound` | `tests/alpha_invariance.py` | Not about the elaborator: the matcher and the kernel check what it returns |
 | Accepts | Partly | `Frontend.Surface.finishLetIn_shares_closed` | `FeijoaTests/Surface/Features.lean`, `FeijoaTests/Surface/Hygiene.lean`, `tests/alpha_invariance.py` | One theorem, on when a `let` may be shared. The largest gap ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Partly | `Frontend.Surface.finishLetIn_size_le`, `Frontend.Surface.finishLetIn_open_size_eq`, `Frontend.Surface.ETm.tsubst1_steps_le`, `Frontend.Surface.ETm.closeLets_steps_le` | `tests/boundaries.sh` | Two bounds on the size of a `let`, and the steps of substituting and of closing the `let`s that were kept, for sizes written out. The rest has no bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Frontend.Surface.finishLetIn_size_le`, `Frontend.Surface.finishLetIn_open_size_eq`, `Frontend.Surface.ETm.tsubst1_steps_le`, `Frontend.Surface.ETm.dsubst1_steps_le`, `Frontend.Surface.ETm.occursMeta_steps_le`, `Frontend.Surface.ETm.closeLets_steps_le` | `tests/boundaries.sh` | Two bounds on the size of a `let`, and the steps of shifting, substituting, searching in a term and closing the `let`s that were kept, for sizes written out. How often elaboration does these is not bounded ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Tactics
 
@@ -160,7 +160,7 @@ Modules: `Feijoa.Syntax`, `Feijoa.Rules`
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Syntax.Tm.tsubst_comp`, `Syntax.Tm.tsubst_dsubst_comm`, `Syntax.Tm.beqFast_eq`, `Syntax.Lvl.leDec_iff` | `FeijoaTests/Core.lean` | – |
 | Accepts | Does not apply | – | – | These functions refuse nothing |
-| Fast | Partly | `Syntax.Tm.shiftDT_steps_le`, `Syntax.Tm.tsubstFastAt_steps_le`, `Syntax.Tm.dsubstFastAt_steps_le`, `Syntax.FastTSub.applyVar_steps_le`, `Syntax.Tm.used_steps_le` | `tests/boundaries.sh` | Shifting, substitution and finding the variables of a term are bounded. Comparison, levels and contexts are left ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Syntax.Tm.shiftDT_steps_le`, `Syntax.Tm.tsubstFastAt_steps_le`, `Syntax.Tm.dsubstFastAt_steps_le`, `Syntax.FastTSub.applyVar_steps_le`, `Syntax.Tm.beqFast_steps_le`, `Syntax.Lvl.eqDec_steps_le`, `Syntax.Tm.lmap_steps_le`, `Syntax.Ctx.lookupFastAux_steps_le`, `Syntax.Tm.used_steps_le` | `tests/boundaries.sh` | Shifting, substitution, comparison, levels, lookup in a context and finding the variables of a term are bounded. Substitution in a context, and the general versions of substitution and equality that the fast ones replace in most places, are left ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Faces of the cube
 
