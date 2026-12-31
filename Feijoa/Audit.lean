@@ -2,6 +2,8 @@ import Feijoa
 import Feijoa.Cost.Size
 import Feijoa.Cost.CountedRun
 import Feijoa.Cost.FailedTerms
+import Feijoa.Cost.LeftOut
+import Feijoa.Cost.Recast
 import Feijoa.Cost.Steps
 import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
@@ -1079,6 +1081,45 @@ example : ∀ {n : Nat} (Γ : Ctx 0 n) (k x used : Nat),
 example : ∀ (e : Feijoa.Extract.ExtractErr), Feijoa.Extract.ExtractErr.reason.steps e ≤ e.depth + 1 :=
   @Feijoa.Extract.ExtractErr.reason_steps_le
 
+example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isVarHeaded.steps t ≤ t.size :=
+  @Feijoa.Extract.isVarHeaded_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isRecHeaded.steps t ≤ t.size :=
+  @Feijoa.Extract.isRecHeaded_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n) (keep : Bool) (k : Nat), Feijoa.Extract.proofForm.steps keep k t ≤ 3 * t.size :=
+  @Feijoa.Extract.proofForm_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isProofCode.steps t ≤ 8 * t.size :=
+  @Feijoa.Extract.isProofCode_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.isShaped.steps A ≤ 10 * A.size :=
+  @Feijoa.Extract.isShaped_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isTypeVar.steps t ≤ t.size :=
+  @Feijoa.Extract.isTypeVar_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.isFixedLine.steps A ≤ 10 * A.size :=
+  @Feijoa.Extract.isFixedLine_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.holdsType.steps A ≤ A.size :=
+  @Feijoa.Extract.holdsType_steps_le
+
+example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasProof.steps s ≤ s.size :=
+  @Feijoa.Extract.EShape.hasProof_steps_le
+
+example : ∀ (s : Feijoa.Extract.EShape) (inPart : Bool) (s' : Feijoa.Extract.EShape),
+    Feijoa.Extract.EShape.agrees.steps inPart s s' ≤ s.size + s'.size + 1 :=
+  @Feijoa.Extract.EShape.agrees_steps_le
+
+example : ∀ (T : Feijoa.Extract.IRTy) {Γ : List Feijoa.Extract.IRTy}, Feijoa.Extract.dflt.steps (Γ := Γ) T ≤ T.size :=
+  @Feijoa.Extract.dflt_steps_le
+
+example : ∀ (s s' : Feijoa.Extract.EShape) {T : Feijoa.Extract.IRTy}, s.toIR = some T →
+    ∀ (Γ : List Feijoa.Extract.IRTy),
+      Feijoa.Extract.EShape.recast.steps s.size s s' T Γ ≤ (66 * s.size + 2) * (s.size + s'.size) :=
+  @Feijoa.Extract.EShape.recast_steps_le
+
 -- and for the functions around the one that counts a program's steps (ADR-33).
 example : ∀ (A : Feijoa.Extract.IRTy), Feijoa.Extract.IRTy.counted.steps A ≤ sizeOf A :=
   @Feijoa.Extract.IRTy.counted_steps_le
@@ -1111,13 +1152,13 @@ example : ∀ (D : Feijoa.Extract.DataTy) (v : D.toIR.denoteC),
 
 -- Issue #697: the two numbers that are compared first never hide a term that failed before.
 example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
-    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Ty 0 m)),
+    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Feijoa.Extract.Expected n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Feijoa.Extract.Expected m)),
     Feijoa.Extract.problem Γ t e = Feijoa.Extract.problem Δ u e' →
     (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
   @Feijoa.Extract.Failed.why?_inTerm
 
 example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
-    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Ty 0 m)),
+    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Feijoa.Extract.Expected n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Feijoa.Extract.Expected m)),
     ((err.failed tr).why? Δ u e').isSome = true →
     (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
   @Feijoa.Extract.Failed.why?_inTerm_of_isSome
@@ -1477,6 +1518,18 @@ example :
 #print axioms Feijoa.Syntax.Ctx.lookupFastAux_steps_le
 #print axioms Feijoa.Extract.usedFrom_steps_le
 #print axioms Feijoa.Extract.ExtractErr.reason_steps_le
+#print axioms Feijoa.Extract.isVarHeaded_steps_le
+#print axioms Feijoa.Extract.isRecHeaded_steps_le
+#print axioms Feijoa.Extract.proofForm_steps_le
+#print axioms Feijoa.Extract.isProofCode_steps_le
+#print axioms Feijoa.Extract.isShaped_steps_le
+#print axioms Feijoa.Extract.isTypeVar_steps_le
+#print axioms Feijoa.Extract.isFixedLine_steps_le
+#print axioms Feijoa.Extract.holdsType_steps_le
+#print axioms Feijoa.Extract.EShape.hasProof_steps_le
+#print axioms Feijoa.Extract.EShape.agrees_steps_le
+#print axioms Feijoa.Extract.dflt_steps_le
+#print axioms Feijoa.Extract.EShape.recast_steps_le
 #print axioms Feijoa.Extract.IRTy.counted_steps_le
 #print axioms Feijoa.Extract.EnvC.get_steps_le
 #print axioms Feijoa.Extract.natPowLoopC_steps_le
@@ -3236,6 +3289,26 @@ example :
     ∀ n : Nat, Feijoa.Extract.encodeNatChars n = Feijoa.Extract.encodeNatAux (n + 1) n [] :=
   Feijoa.Extract.encodeNatChars_eq
 
+/-- A value keeps its meaning when it is converted to the form that another way to write its type gives. -/
+example : ∀ {S : Feijoa.Syntax.Sig}, Feijoa.Rules.SigWf S →
+    ∀ (fuel : Nat) {s s' : Feijoa.Extract.EShape} {T : Feijoa.Extract.IRTy} {Γ : List Feijoa.Extract.IRTy}
+      {T' : Feijoa.Extract.IRTy} {c : Feijoa.Extract.IRExpr (T :: Γ) T'},
+      Feijoa.Extract.EShape.recast fuel s s' T Γ = some ⟨T', c⟩ →
+        ∀ {A : Feijoa.Syntax.Ty 0 0} {t : Feijoa.Syntax.Tm 0 0} {v : T.denote} (ρ : Feijoa.Extract.EnvIR Γ),
+          Feijoa.Extract.HasShape S A s → Feijoa.Extract.HasShape S A s' →
+            Feijoa.Extract.ExtRelSh S A t s (some T) v → Feijoa.Extract.ExtRelSh S A t s' (some T') (c.eval (v, ρ)) :=
+  @Feijoa.Extract.EShape.recast_sound
+
+/-- A conversion has no loop and no call, and it is at most linear in the two shapes, so it is as fast for a large value
+    as for a small one. -/
+example : ∀ (fuel : Nat) {s s' : Feijoa.Extract.EShape} {T : Feijoa.Extract.IRTy} {Γ : List Feijoa.Extract.IRTy}
+    {T' : Feijoa.Extract.IRTy} {c : Feijoa.Extract.IRExpr (T :: Γ) T'},
+    Feijoa.Extract.EShape.recast fuel s s' T Γ = some ⟨T', c⟩ →
+      ∃ n, c.loopFree = some n ∧ n ≤ 8 * (s.size + s'.size) :=
+  @Feijoa.Extract.EShape.recast_loopFree
+
+#print axioms Feijoa.Extract.EShape.recast_sound
+#print axioms Feijoa.Extract.EShape.recast_loopFree
 #print axioms Feijoa.Extract.extractToIRWith_sound_erased
 #print axioms Feijoa.Extract.extractToIR_sound_erased
 #print axioms Feijoa.Extract.extractWith_sound
