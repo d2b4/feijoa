@@ -269,6 +269,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Surface.finishLetIn_retTy_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_size_le",
     "Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar",
+    "Feijoa.Frontend.Surface.scanVarUsage_var_ty_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_zonked_all",
     "Feijoa.Frontend.Surface.finishLetIn_shares_size_eq",
     "Feijoa.Syntax.Lvl.leDec_iff",

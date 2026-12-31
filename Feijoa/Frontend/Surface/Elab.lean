@@ -126,11 +126,15 @@ private def peelProdType? (whnfFuel : Nat) (globals : List GlobalInfo) (st : Ela
     without it, the type of the second component may depend on the first. -/
 def scanVarUsage (whnfFuel : Nat) (globals : List GlobalInfo) (st : ElabState)
     (lctx : List LocalEntry) (target : Nat) (t : ETm) (exp? : Option ETm := none) : VarUsage :=
+  -- The context still has the metavariables that were open when a variable came into scope. While one is left in the
+  -- type of a function, every argument of the function would count as a dependent use (#711).
+  let zonkTy (A : ETm) : ETm :=
+    if A.hasAnyMeta then match zonk whnfFuel st A with | .ok A' => A' | .outOfFuel => A else A
   match t with
   | .lvar idx =>
       { count := if idx == target then 1 else 0,
         depUse := false,
-        ty? := (lctx[idx]?).map (fun le => le.ty.tshift 0 (idx + 1)) }
+        ty? := (lctx[idx]?).map (fun le => (zonkTy le.ty).tshift 0 (idx + 1)) }
   | .leaf lf =>
       let lfTy? :=
         match lf with

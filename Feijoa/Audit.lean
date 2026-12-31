@@ -1355,6 +1355,17 @@ example :
           body' bodyTy expected?).1.occursMeta id = false :=
   Feijoa.Frontend.Surface.finishLetIn_zonked_all
 
+-- Issue #711: the scan reads the type of a variable without the metavariables that are solved by now.
+example :
+    ∀ (fuel : Nat) (globals : List Feijoa.Frontend.Surface.GlobalInfo) (st : Feijoa.Frontend.Surface.ElabState)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (target i : Nat)
+      (exp? : Option Feijoa.Frontend.Surface.ETm) (A : Feijoa.Frontend.Surface.ETm),
+      (∀ e, lctx[i]? = some e → ∃ Z, Feijoa.Frontend.Surface.zonk fuel st e.ty = .ok Z) →
+      (Feijoa.Frontend.Surface.scanVarUsage fuel globals st lctx target (.lvar i) exp?).ty? = some A →
+      ∀ (id : Nat) (m : Feijoa.Frontend.Surface.MetaEntry) (sol : Feijoa.Frontend.Surface.ETm),
+        Feijoa.Frontend.Surface.lookupMeta st id = some m → m.sol = some sol → A.occursMeta id = false :=
+  Feijoa.Frontend.Surface.scanVarUsage_var_ty_zonked
+
 -- Issue #98: multi-use non-dependent `let` bindings take the β-sharing branch with strictly linear
 -- output size `body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4`.
 example :
@@ -1606,6 +1617,7 @@ example :
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_size_le
 #print axioms Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar
+#print axioms Feijoa.Frontend.Surface.scanVarUsage_var_ty_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_zonked_all
 #print axioms Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
 #print axioms Feijoa.Syntax.Lvl.leDec_iff

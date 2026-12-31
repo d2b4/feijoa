@@ -73,6 +73,7 @@ CASES = [
     (SHARING, "Surface.LetSharing.halve_often", lambda n: [n], 50, 1, 105),
     (SHARING, "Surface.LetSharing.count_from_zero", lambda n: [n], 50, 1, 15),
     (SHARING, "Surface.LetSharing.add_half", lambda n: [n, list(range(n))], 50, 1, 20),
+    (SHARING, "Surface.LetSharing.run_halver", lambda n: [n], 50, 1, 52),
 ]
 
 def failure(case, counts):
