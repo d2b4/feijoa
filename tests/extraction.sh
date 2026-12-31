@@ -3448,6 +3448,30 @@ for _ in range(40):
 check(100000, 100000, 10 ** 9, 10 ** 5)
 PY
 
+echo "  -> The product of two matrices in lib/Programs agrees with Python, and stays under its time limit (#691)"
+# Reads lib/.
+run_cmds_parallel "'$feijoa_bin' extract --root lib --root examples/matrices examples/matrices/Product.fj --entry MatrixExamples.Product.product --output '$scratch/product.lean'"
+compile_native_parallel "$scratch" product:product.lean
+# Two matrices of 200 by 200 take about a second. A program that looks up each entry in the lists of rows takes
+# more than 25 seconds.
+python3 - "$scratch" <<'PY'
+import json, random, subprocess, sys
+
+scratch, r = sys.argv[1], random.Random(1)
+
+def check(m, n, k, big):
+    a, b = ([[r.randrange(big) for _ in range(w)] for _ in range(h)] for h, w in ((m, n), (n, k)))
+    expected = [[sum(row[l] * b[l][j] for l in range(n)) for j in range(k)] for row in a]
+    p = subprocess.run([f"{scratch}/product"], input=json.dumps([k, a, b]), capture_output=True, text=True, timeout=20)
+    if p.returncode != 0 or json.loads(p.stdout) != expected:
+        sys.exit(f"ERROR: native product of {m} by {n} and {n} by {k} gave exit {p.returncode}, {p.stdout[:200]} {p.stderr[:200]}")
+
+for _ in range(40):
+    check(r.randrange(5), r.randrange(5), r.randrange(5), r.choice([3, 100, 2 ** 70]))
+check(10, 10, 10, 100)
+check(200, 200, 200, 100)
+PY
+
 echo "  -> extract --stats --json (#365): the report or diagnostic without --stats plus a deterministic stats field; usage errors without --json or --output"
 python3 - "$feijoa_bin" "$scratch/xstats" <<'PY'
 import json, pathlib, subprocess, sys

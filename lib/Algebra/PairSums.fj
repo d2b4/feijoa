@@ -1,0 +1,195 @@
+-- Ported from Quince: theories/Algebra/PairSums.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Sums over pairs of places, for the sign of a permutation. The test `nat_ltb a b` compares two
+-- numbers; it is irreflexive, asymmetric, and total on distinct numbers. `fin_to_nat` is injective
+-- and bounded by `n`, so the test compares the places of `Fin n`. In the two-element group, a double
+-- sum of `P i j` with `P i i` false folds onto the pairs `i < j`.
+
+module Algebra.PairSums
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Sums
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Monoid
+import Combinatorics.ListSum
+import Combinatorics.FiniteSum
+
+-- 1. Comparing places
+
+def nat_ltb (a : Nat) : Nat -> Bool :=
+  match a with
+  | zero => fun b => match b with | zero => false | succ b_prime => true end
+  | succ a_prime => fun b => match b with | zero => false | succ b_prime => nat_ltb a_prime b_prime end
+  end
+
+theorem nat_ltb_2_3 : nat_ltb 2 3 = true := <i> true
+
+theorem nat_ltb_irrefl (a : Nat) : nat_ltb a a = false :=
+  match a with
+  | zero => <i> false
+  | succ k => nat_ltb_irrefl k
+  end
+
+theorem nat_ltb_asym (a : Nat) : Pi (b : Nat) -> nat_ltb a b = true -> nat_ltb b a = false :=
+  match a return (x. Pi (b : Nat) -> nat_ltb x b = true -> nat_ltb b x = false) with
+  | zero => fun b =>
+      match b return (y. nat_ltb 0 y = true -> nat_ltb y 0 = false) with
+      | zero => fun p => <i> false
+      | succ m => fun p => <i> false
+      end
+  | succ k => fun b =>
+      match b return (y. nat_ltb (succ k) y = true -> nat_ltb y (succ k) = false) with
+      | zero => fun p => emptyRec _ (false_ne_true p)
+      | succ m => fun p => nat_ltb_asym k m p
+      end
+  end
+
+theorem nat_ltb_total (a : Nat) : Pi (b : Nat) -> (a = b -> Empty) -> xorb (nat_ltb a b) (nat_ltb b a) = true :=
+  match a return (x. Pi (b : Nat) -> (x = b -> Empty) -> xorb (nat_ltb x b) (nat_ltb b x) = true) with
+  | zero => fun b =>
+      match b return (y. (0 = y -> Empty) -> xorb (nat_ltb 0 y) (nat_ltb y 0) = true) with
+      | zero => fun n => emptyRec _ (n (<i> 0))
+      | succ m => fun n => <i> true
+      end
+  | succ k => fun b =>
+      match b return (y. (succ k = y -> Empty) -> xorb (nat_ltb (succ k) y) (nat_ltb y (succ k)) = true) with
+      | zero => fun n => <i> true
+      | succ m => fun n => nat_ltb_total k m (fun q => n (<i> succ (q @ i)))
+      end
+  end
+
+theorem nat_ltb_S_r (a : Nat) : Pi (b : Nat) -> nat_ltb a b = true -> nat_ltb a (succ b) = true :=
+  match a return (x. Pi (b : Nat) -> nat_ltb x b = true -> nat_ltb x (succ b) = true) with
+  | zero => fun b p => <i> true
+  | succ k => fun b =>
+      match b return (y. nat_ltb (succ k) y = true -> nat_ltb (succ k) (succ y) = true) with
+      | zero => fun p => emptyRec _ (false_ne_true p)
+      | succ m => fun p => nat_ltb_S_r k m p
+      end
+  end
+
+theorem nat_ltb_succ (a : Nat) : nat_ltb a (succ a) = true :=
+  match a with
+  | zero => <i> true
+  | succ k => nat_ltb_succ k
+  end
+
+theorem nat_ltb_S_l_false (a : Nat) : Pi (b : Nat) -> nat_ltb a b = true -> nat_ltb (succ b) a = false :=
+  match a return (x. Pi (b : Nat) -> nat_ltb x b = true -> nat_ltb (succ b) x = false) with
+  | zero => fun b p => <i> false
+  | succ k => fun b =>
+      match b return (y. nat_ltb (succ k) y = true -> nat_ltb (succ y) (succ k) = false) with
+      | zero => fun p => emptyRec _ (false_ne_true p)
+      | succ m => fun p => nat_ltb_S_l_false k m p
+      end
+  end
+
+theorem fin_to_nat_bound {n : Nat} : Pi (k : Fin n) -> nat_ltb (@fin_to_nat n k) n = true :=
+  match n return (m. Pi (k : Fin m) -> nat_ltb (@fin_to_nat m k) m = true) with
+  | zero => fun k => emptyRec _ k
+  | succ m => fun k =>
+      match k return (l. nat_ltb (@fin_to_nat (succ m) l) (succ m) = true) with
+      | inl j => nat_ltb_S_r (@fin_to_nat m j) m (@fin_to_nat_bound m j)
+      | inr u => nat_ltb_succ m
+      end
+  end
+
+-- A place of `Fin m` is not sent to `m`.
+theorem fin_to_nat_ne {m : Nat} (k : Fin m) (p : @fin_to_nat m k = m) : Empty :=
+  false_ne_true
+    (trans (sym (nat_ltb_irrefl m)) (trans (ap (fun a => nat_ltb a m) (sym p)) (@fin_to_nat_bound m k)))
+
+theorem fin_to_nat_inj {n : Nat} : Pi (i j : Fin n) -> @fin_to_nat n i = @fin_to_nat n j -> i = j :=
+  match n return (m. Pi (i j : Fin m) -> @fin_to_nat m i = @fin_to_nat m j -> i = j) with
+  | zero => fun i j p => emptyRec _ i
+  | succ m => fun i j =>
+      match i return (x. @fin_to_nat (succ m) x = @fin_to_nat (succ m) j -> Path (Fin (succ m)) x j) with
+      | inl a =>
+          match j return (y. @fin_to_nat (succ m) (inl a) = @fin_to_nat (succ m) y -> Path (Fin (succ m)) (inl a) y) with
+          | inl b => fun p => <t> inl ((@fin_to_nat_inj m a b p) @ t)
+          | inr v => fun p => emptyRec _ (@fin_to_nat_ne m a p)
+          end
+      | inr u =>
+          match j return (y. @fin_to_nat (succ m) (inr u) = @fin_to_nat (succ m) y -> Path (Fin (succ m)) (inr u) y) with
+          | inl b => fun p => emptyRec _ (@fin_to_nat_ne m b (sym p))
+          | inr v => fun p => <t> inr tt
+          end
+      end
+  end
+
+-- 2. Folding a double sum in the two-element group
+
+def fin_ltb {n : Nat} (i j : Fin n) : Bool := nat_ltb (@fin_to_nat n i) (@fin_to_nat n j)
+
+theorem fin_ltb_last {n : Nat} : @fin_ltb (succ n) (@fin_last n) (@fin_last n) = false := nat_ltb_irrefl n
+
+theorem fin_ltb_total {n : Nat} (i j : Fin n) (d : i = j -> Empty) :
+    xorb (@fin_ltb n i j) (@fin_ltb n j i) = true :=
+  nat_ltb_total (@fin_to_nat n i) (@fin_to_nat n j) (fun p => d (@fin_to_nat_inj n i j p))
+
+def iscommutativemonoid_xorb_pairs : IsCommutativeMonoid.{0} xorb false := iscommutativemonoid_isabgroup isabgroup_xorb
+
+theorem andb_xorb_distr (a b c : Bool) : andb a (xorb b c) = xorb (andb a b) (andb a c) :=
+  match a with
+  | true => <i> xorb b c
+  | false => <i> false
+  end
+
+theorem andb_false_r (a : Bool) : andb a false = false :=
+  match a with
+  | true => <i> false
+  | false => <i> false
+  end
+
+theorem xorb_andb_cover (a b c : Bool) : xorb a b = true -> xorb (andb a c) (andb b c) = c :=
+  match a return (x. xorb x b = true -> xorb (andb x c) (andb b c) = c) with
+  | true =>
+      match b return (y. xorb true y = true -> xorb c (andb y c) = c) with
+      | true => fun t => emptyRec _ (false_ne_true t)
+      | false => fun t => iscommutativemonoid_xorb_pairs.monoid_unit_r c
+      end
+  | false =>
+      match b return (y. xorb false y = true -> andb y c = c) with
+      | true => fun t => <i> c
+      | false => fun t => emptyRec _ (false_ne_true t)
+      end
+  end
+
+theorem fold_pairs_term {n : Nat} (P : Fin n -> Fin n -> Bool) (diag : Pi (i : Fin n) -> P i i = false) (i j : Fin n) :
+    xorb (andb (@fin_ltb n i j) (P i j)) (andb (@fin_ltb n j i) (P i j)) = P i j :=
+  match decidablepaths_fin n i j with
+  | inl p =>
+      transport (fun c => xorb (andb (@fin_ltb n i j) c) (andb (@fin_ltb n j i) c) = c)
+        (sym (trans (ap (fun k => P k j) p) (diag j)))
+        (ap011 xorb (andb_false_r (@fin_ltb n i j)) (andb_false_r (@fin_ltb n j i)))
+  | inr d => xorb_andb_cover (@fin_ltb n i j) (@fin_ltb n j i) (P i j) (@fin_ltb_total n i j d)
+  end
+
+theorem fold_pairs (n : Nat) (P : Fin n -> Fin n -> Bool) (diag : Pi (i : Fin n) -> P i i = false) :
+    sum_fin xorb false n (fun i => sum_fin xorb false n (fun j => andb (@fin_ltb n i j) (xorb (P i j) (P j i)))) =
+      sum_fin xorb false n (fun i => sum_fin xorb false n (fun j => P i j)) :=
+  let M : IsCommutativeMonoid.{0} xorb false := iscommutativemonoid_xorb_pairs in
+  let S : (Fin n -> Bool) -> Bool := sum_fin xorb false n in
+  let F : Fin n -> Fin n -> Bool := fun i j => andb (@fin_ltb n i j) (P i j) in
+  let G : Fin n -> Fin n -> Bool := fun i j => andb (@fin_ltb n i j) (P j i) in
+  let H : Fin n -> Fin n -> Bool := fun i j => andb (@fin_ltb n j i) (P i j) in
+  trans
+    (sum_fin_ext xorb false n (fun i => S (fun j => andb (@fin_ltb n i j) (xorb (P i j) (P j i))))
+      (fun i => xorb (S (F i)) (S (G i)))
+      (fun i =>
+        trans
+          (sum_fin_ext xorb false n (fun j => andb (@fin_ltb n i j) (xorb (P i j) (P j i))) (fun j => xorb (F i j) (G i j))
+            (fun j => andb_xorb_distr (@fin_ltb n i j) (P i j) (P j i)))
+          (sum_fin_plus xorb false {{M}} n (F i) (G i))))
+    (trans (sum_fin_plus xorb false {{M}} n (fun i => S (F i)) (fun i => S (G i)))
+      (trans (ap (xorb (S (fun i => S (F i)))) (sum_fin_swap xorb false {{M}} n n G))
+        (trans (sym (sum_fin_plus xorb false {{M}} n (fun i => S (F i)) (fun i => S (H i))))
+          (sum_fin_ext xorb false n (fun i => xorb (S (F i)) (S (H i))) (fun i => S (fun j => P i j))
+            (fun i =>
+              trans (sym (sum_fin_plus xorb false {{M}} n (F i) (H i)))
+                (sum_fin_ext xorb false n (fun j => xorb (F i j) (H i j)) (fun j => P i j)
+                  (fun j => fold_pairs_term P diag i j)))))))
