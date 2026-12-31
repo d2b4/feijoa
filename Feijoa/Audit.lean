@@ -3438,8 +3438,15 @@ example :
 example : ∀ (prog : Feijoa.Extract.ExtractedProg) (input : List Char),
     Feijoa.CLI.evalExtracted prog input =
       Feijoa.Extract.runExportedChars prog.sig (prog.ir.eval ()) input :=
-  fun _ _ => rfl
+  fun _ _ => by simp only [CLI.evalExtracted, Extract.IRExpr.run_eq]
 
+-- `--run` evaluates with `IRExpr.run`, which keeps less on the stack (#627).
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A)
+      (ρ : Feijoa.Extract.EnvIR Γ),
+    e.run ρ = e.eval ρ :=
+  @Feijoa.Extract.IRExpr.run_eq
+
+#print axioms Feijoa.Extract.IRExpr.run_eq
 #print axioms Feijoa.Extract.runExportedChars_ok
 #print axioms Feijoa.Extract.runExportedChars_error
 

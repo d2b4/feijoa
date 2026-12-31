@@ -11,7 +11,7 @@ programs from examples/. Each runs at the sizes N, 2N and 4N and fails
   that makes it take much less should lower it.
 
 The counts are the same on every machine, so a failure is never noise."""
-import json, os, pathlib, subprocess, sys
+import json, os, pathlib, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -70,15 +70,28 @@ def failure(case, counts):
         return f"{entry}: {steps} steps at {n} are {steps / n ** p:.1f} for each unit of N^{p}, above the ceiling {ceiling}"
     return None
 
-with ThreadPoolExecutor(os.cpu_count()) as pool:
+LONG_LIST = """module LongList
+def upto (n : Nat) : List Nat := match n with | zero => nil | succ k => cons k (upto k) end
+def fold_changing (xs : List Nat) (a : Nat) : Nat := match xs with | nil => a | cons _ t => fold_changing t (succ a) end
+def count (n : Nat) : Nat := fold_changing (upto n) 0
+"""
+
+with ThreadPoolExecutor(os.cpu_count()) as pool, tempfile.TemporaryDirectory() as scratch:
+    long_list = pathlib.Path(scratch, "LongList.fj")
+    long_list.write_text(LONG_LIST)
     tasks = [[(case[3] * k, pool.submit(counted, case[0], case[1], case[2](case[3] * k))) for k in (1, 2, 4)]
              for case in CASES]
     plain = [pool.submit(feijoa, case[0], case[1], case[2](case[3])) for case in CASES]
     again = pool.submit(counted, *CASES[1][:2], evens_odds(50), "--timeout-ms", "60000")
-    # A loop this long ran out of stack while a turn's call was not the last thing that the turn did.
+    # A loop this long ran out of stack while a turn's call was not the last thing that the turn did (#627).
     long_loops = [
         pool.submit(counted, COUNTS, "Surface.StepCounts.alternate", [12 * 10 ** 6, 3]),
         pool.submit(counted, LISTS, "Surface.ListRecursion.last_multiple", [10 ** 9 + 7, 10 ** 6]),
+    ]
+    plain_long_loops = [
+        pool.submit(feijoa, COUNTS, "Surface.StepCounts.alternate", [12 * 10 ** 6, 3]),
+        pool.submit(feijoa, SHARING, "Surface.LetSharing.count_from_zero", [6 * 10 ** 6]),
+        pool.submit(feijoa, str(long_list), "LongList.count", [8 * 10 ** 6]),
     ]
     results = [[(n, t.result()) for n, t in row] for row in tasks]
     ladders = [[(n, r["steps"]) for n, r in row] for row in results]
@@ -88,6 +101,8 @@ with ThreadPoolExecutor(os.cpu_count()) as pool:
         assert run.result().returncode == 0 and json.loads(run.result().stdout) == row[0][1]["result"], case[1]
     assert again.result() == results[1][0][1], (again.result()["steps"], ladders[1])
     assert [r.result()["result"] for r in long_loops] == [3, 0]
+    assert [(r.result().returncode, r.result().stdout.strip()) for r in plain_long_loops] == [(0, "3"), (0, "[6000000,6000000]"), (0, "8000000")], \
+        [r.result() for r in plain_long_loops]
 
 for case, counts in zip(CASES, ladders):
     n, steps = counts[-1]
