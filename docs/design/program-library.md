@@ -222,7 +222,7 @@ A program holds a matrix as the list of its rows, `List (List A)`, and [`rows_pr
 **What others do:**
 
 - [LAProof](../bibliography.md#kellison-et-al-2023), a Rocq library about the rounding errors of linear algebra programs, holds a matrix as a list of rows too, and connects its operations to MathComp's matrices by proofs. It gives the reason that we have: lists stand between the concrete types that programs use and the abstract ones that suit proofs of general properties.
-- CoqEAL also holds a matrix as a list of rows. It multiplies by transposing the second matrix and folding each row with each column, and proves that this agrees with MathComp's product. Coq-HoTT's matrices are lists whose length is part of the type, and its product looks each entry up. We know both from [a review of this change](https://github.com/d2b4/feijoa/pull/699#pullrequestreview-6573729859), which read their source files, and have not read them ourselves.
+- [CoqEAL](../bibliography.md#cohen-dénès-and-mörtberg-2013) also holds a matrix as a list of rows. It multiplies by transposing the second matrix and folding each row with each column, and proves that this agrees with MathComp's product. [Coq-HoTT](../bibliography.md#coq-hott)'s matrices are lists whose length is part of the type, and its product looks each entry up. We know both from [a review of this change](https://github.com/d2b4/feijoa/pull/699#pullrequestreview-6573729859), which read their source files, and have not read them ourselves.
 
 ### Why the product goes by rows
 
@@ -237,7 +237,7 @@ CoqEAL's way is by columns, and so we timed it as well, extracted in the same wa
 
 These are times of native programs compiled with `-O3`, reading the input included, the best of three runs on a cloud machine ([run.py](../experiments/m12-13-modules-matrices/run.py)). Two programs written by hand in Lean change places between 200 and 400 as well. We have not looked for the reason. Looking each entry up is far slower: 5.7 s at 200 by 200.
 
-**Its cost is not proved.** How many steps the program takes is a question for [ADR-33](../decisions/adr-33-program-cost.md), whose counting is not built yet. `tests/extraction.sh` puts a limit on its time.
+**Its cost is not proved.** [ADR-33](../decisions/adr-33-program-cost.md) says how a program will state and prove how many steps it takes, and only the count of a run is built. `tests/steps.py` counts the steps of the product, about 25 for each multiplication at 20 by 20, and fails if they grow faster than the third power of the size. `tests/extraction.sh` puts a limit on its time.
 
 ## What is open
 
