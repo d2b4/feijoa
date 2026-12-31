@@ -1,4 +1,4 @@
-# 2026-12-31 — A Gate That Would Have Stopped #655 (ADR-42)
+# 2026-12-31 — A Gate That Would Have Stopped #655 (ADR-45)
 
 - **Question:** which rule for proved costs would have stopped the slowdown of [#697](https://github.com/d2b4/feijoa/issues/697), which came in with #655 though the gate of ADR-40 was green? The answer is [the rule](../design/checker-cost.md#the-rule).
 - **Change:** `tools/CostCoverage.lean` sorts the functions without a bound by their recursion, gives each a fingerprint, and does not take a bound in the size of a term written out. New: `Feijoa/Cost/Stored.lean`, `cost_exceptions.txt`, `cost_phases.txt`.

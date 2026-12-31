@@ -1,4 +1,4 @@
-# The functions that `feijoa` can run and that had no good bound on their steps when ADR-42 began. This list
+# The functions that `feijoa` can run and that had no good bound on their steps when ADR-45 began. This list
 # only gets shorter: prove a bound in Feijoa/Cost/, then `bash scripts/gates/cost_coverage.sh --write`. A new
 # function is not added here, and one that changes leaves the list and needs a bound too
 # (docs/design/checker-cost.md, "The rule"). //:cost_coverage_test compares it with the compiled code.

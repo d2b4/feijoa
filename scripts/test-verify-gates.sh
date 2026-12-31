@@ -732,7 +732,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert old in good_map[doc], old
         expect_fail(run_map({doc: good_map[doc].replace(old, new, 1)}), needle, f"coverage map: {needle}")
 
-    # 8d. The functions without a good cost bound (ADR-40, ADR-42) must be exactly those on the two lists.
+    # 8d. The functions without a good cost bound (ADR-40, ADR-45) must be exactly those on the two lists.
     lists = {f: (gates / f).read_text() for f in ("cost_gaps.txt", "cost_exceptions.txt", "cost_phases.txt")}
     entries = [l for l in lists["cost_gaps.txt"].splitlines() if not l.startswith("#")]
     walks = [l for l in entries if l.startswith("walks")]

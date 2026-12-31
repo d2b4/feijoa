@@ -1,4 +1,4 @@
-# ADR-42: Each phase has one bound, new code has a proved bound, and the list of gaps only shrinks
+# ADR-45: Each phase has one bound, new code has a proved bound, and the list of gaps only shrinks
 
 - **Status:** Working decision, 2026-12-31. The project's agents decided it on the merits, in the pull request that adds [the rule](../design/checker-cost.md#the-rule). The sponsor had asked for proofs of efficiency instead of repairs one by one, after #655 made extraction slower, and whether the theory of algorithms fits better than counting steps. The sponsor has not reviewed the decision itself. It changes the gate and nothing in the program.
 - **Decision:** This tightens [ADR-40](adr-40-prefer-proofs.md) and [ADR-41](adr-41-checker-cost.md), which otherwise stand.

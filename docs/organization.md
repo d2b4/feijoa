@@ -97,7 +97,7 @@ feijoa/
 ├── tools/
 │   ├── EnvAudit.lean          # Compiled-environment, cost and optional kernel-replay audit (`feijoa-audit`, Issues #28 and #100)
 │   ├── CountSteps.lean        # `count_steps f` defines the function that counts the calls of `f`, for the bounds in Feijoa/Cost/ (ADR-40)
-│   ├── CostCoverage.lean      # Lists the recursive functions of `feijoa` that have no good bound (`cost-coverage`, ADR-42)
+│   ├── CostCoverage.lean      # Lists the recursive functions of `feijoa` that have no good bound (`cost-coverage`, ADR-45)
 │   ├── FjJoin.lean            # `feijoa join` that rejects unlisted assumptions, for the Bazel build
 │   ├── FjGoals.lean           # The goal pass agrees with elaboration on one module, for the Bazel build (#414)
 │   ├── OldTypes.lean          # The kernel compares the statements of two builds of the library and the examples (docs/testing.md)

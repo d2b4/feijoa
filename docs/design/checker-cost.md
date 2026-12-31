@@ -1,6 +1,6 @@
 # What a Proof That Feijoa is Fast Has to Say
 
-**Status:** proposal, 2026-12-31. [ADR-41](../decisions/adr-41-checker-cost.md) adopts it, and [ADR-42](../decisions/adr-42-bounds-per-phase.md) adds [the rule](#the-rule) and [the table of phases](#the-phases). It adds to [proof coverage](proof-coverage.md) (ADR-40), which decides how the steps of Feijoa's own functions are counted. It changes nothing in the checker by itself.
+**Status:** proposal, 2026-12-31. [ADR-41](../decisions/adr-41-checker-cost.md) adopts it, and [ADR-45](../decisions/adr-45-bounds-per-phase.md) adds [the rule](#the-rule) and [the table of phases](#the-phases). It adds to [proof coverage](proof-coverage.md) (ADR-40), which decides how the steps of Feijoa's own functions are counted. It changes nothing in the checker by itself.
 
 **The questions.** Feijoa's own Lean code has often taken exponential time. What would prove that it is efficient? And is that the right way to prove it for the programs that users write in Feijoa?
 
