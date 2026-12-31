@@ -206,3 +206,11 @@ import Analysis.Rolle
 import Analysis.MonotoneInverse
 import Analysis.MeanValue
 import Analysis.TaylorPoly
+import Analysis.CauchyProduct
+import Analysis.RatioTest
+import Analysis.Radius
+import Analysis.ExpSeries
+import Analysis.ExpBinomial
+import Analysis.ExpModel
+import Analysis.Exp
+import Analysis.ExpDerivative

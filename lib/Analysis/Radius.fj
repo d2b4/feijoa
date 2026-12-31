@@ -1,0 +1,165 @@
+-- Ported from Quince: theories/Analysis/Radius.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The radius of convergence of a power series with terms `a n * x^n`. If the numbers `|a n| * r^n`
+-- are bounded, the series converges absolutely for every `x` with `|x| < r` (Abel's lemma), by
+-- comparison with a geometric series of ratio `|x| / r`; if the series converges at `x`, its terms
+-- tend to zero, so `|a n| * |x|^n` is bounded. The radius is the least upper bound of the `r >= 0`
+-- with bounded terms, which exists when that set is bounded; the series converges absolutely
+-- strictly inside it and diverges strictly outside.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. `merely` is `Trunc`.
+-- `Definition` is `def`; every `Qed` proof and the `Example` are `theorem`.
+
+module Analysis.Radius
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Completeness
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+import Analysis.IntervalCover
+import Analysis.LimitAlgebra
+import Reals.Pow
+import Reals.PartSum
+import Analysis.CauchyComplete
+import Analysis.Series
+import Analysis.GeometricSeries
+import Analysis.AbsoluteSeries
+import Analysis.Derivatives
+
+-- ============================================================================
+-- 1. Bounded terms; Abel's lemma
+-- ============================================================================
+
+def ps_bounded (lem : ExcludedMiddle.{1}) (a : Nat -> R) (r : R) : U 1 :=
+  Trunc (Sigma (M : R) * (Pi (n : Nat) -> Rle (Rmult (Rabs lem (a n)) (pow r n)) M))
+
+def radius_set (lem : ExcludedMiddle.{1}) (a : Nat -> R) (r : R) : HProp.{1} :=
+  (Rle R0 r * ps_bounded lem a r, isPropProd.{1, 1} (R_partial_order.preorder_mere R0 r) isPropTrunc.{1})
+
+theorem Rabs_ps_term (lem : ExcludedMiddle.{1}) (a : Nat -> R) (x : R) (n : Nat) :
+    Rabs lem (Rmult (a n) (pow x n)) = Rmult (Rabs lem (a n)) (pow (Rabs lem x) n) :=
+  trans.{1} (Rabs_mult lem (a n) (pow x n)) (ap.{1, 1} (Rmult (Rabs lem (a n))) (pow_abs lem x n))
+
+theorem abel_cauchy (lem : ExcludedMiddle.{1}) (a : Nat -> R) (r x : R) (hb : ps_bounded lem a r)
+    (hx : Rlt (Rabs lem x) r) : Cauchy_crit lem (fun n => sum_f_R0 (fun i => Rabs lem (Rmult (a i) (pow x i))) n) :=
+  let f : Nat -> R := fun (i : Nat) => Rabs lem (Rmult (a i) (pow x i)) in
+  let u : Nat -> R := fun (n : Nat) => sum_f_R0 f n in
+  let y : R := Rabs lem x in
+  let r0 : Rlt R0 r := Rle_lt_trans R0 y r (Rabs_pos lem x) hx in
+  let nr : r = R0 -> Empty := Rlt_neq r r0 in
+  let i0 : Rlt R0 (Rinv lem r) := Rinv_pos lem r r0 in
+  let q : R := Rmult y (Rinv lem r) in
+  let q0 : Rle R0 q := Rmult_le_pos y (Rinv lem r) (Rabs_pos lem x) (Rlt_le_incl R0 (Rinv lem r) i0) in
+  let q1 : Rlt (Rabs lem q) R1 :=
+    Rlt_rewrite_l (sym.{1} (Rabs_pos_eq lem q q0))
+      (Rlt_rewrite_r (Rinv_l lem r nr) (Rmult_lt_compat_r (Rinv lem r) y r i0 hx)) in
+  let e : y = Rmult r q := sym.{1} (trans.{1} (Rmult_comm r q) (Rdiv_mult_cancel lem y r nr)) in
+  cauchy_merely lem u
+    (truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : Sigma (M : R) * (Pi (n : Nat) -> Rle (Rmult (Rabs lem (a n)) (pow r n)) M)) =>
+        let M : R := fst w in
+        let s : R := Rinv lem (Rplus R1 (Ropp q)) in
+        inTrunc
+          (sum_cauchy_compare lem f (fun (n : Nat) => Rmult M (pow q n))
+            (fun (n : Nat) =>
+              let c : R := Rabs lem (a n) in
+              let P : R := pow r n in
+              let Q : R := pow q n in
+              let p : Rmult (Rmult c P) Q = Rmult c (Rmult P Q) := by { ring R_cring } in
+              let t : Rmult (Rmult c P) Q = Rabs lem (f n) :=
+                trans.{1} p
+                  (sym.{1}
+                    (trans.{1} (Rabs_Rabsolu lem (Rmult (a n) (pow x n)))
+                      (trans.{1} (Rabs_ps_term lem a x n)
+                        (ap.{1, 1} (Rmult c)
+                          (trans.{1} (ap.{1, 1} (fun (w : R) => pow w n) e) (pow_mult_distrib r q n)))))) in
+              Rle_rewrite_l t (Rmult_le_compat_r Q (Rmult c P) M (pow_le q n q0) (snd w n)))
+            (Rmult M s) (infinite_sum_scal lem M (fun (n : Nat) => pow q n) s (GP_infinite lem q q1))))
+      hb)
+
+-- Abel's lemma.
+theorem abel_lemma (lem : ExcludedMiddle.{1}) (a : Nat -> R) (r x : R) (hb : ps_bounded lem a r)
+    (hx : Rlt (Rabs lem x) r) : Sigma (s : R) * infinite_sum lem (fun i => Rabs lem (Rmult (a i) (pow x i))) s :=
+  R_complete lem (fun (n : Nat) => sum_f_R0 (fun (i : Nat) => Rabs lem (Rmult (a i) (pow x i))) n)
+    (abel_cauchy lem a r x hb hx)
+
+theorem abel_cv (lem : ExcludedMiddle.{1}) (a : Nat -> R) (r x : R) (hb : ps_bounded lem a r)
+    (hx : Rlt (Rabs lem x) r) : Sigma (s : R) * infinite_sum lem (fun i => Rmult (a i) (pow x i)) s :=
+  let w : Sigma (s : R) * infinite_sum lem (fun i => Rabs lem (Rmult (a i) (pow x i))) s :=
+    abel_lemma lem a r x hb hx in
+  sum_cv_abs lem (fun (i : Nat) => Rmult (a i) (pow x i)) (fst w) (snd w)
+
+-- ============================================================================
+-- 2. Convergence bounds the terms
+-- ============================================================================
+
+theorem ps_cv_bounded (lem : ExcludedMiddle.{1}) (a : Nat -> R) (x s : R)
+    (h : infinite_sum lem (fun i => Rmult (a i) (pow x i)) s) : ps_bounded lem a (Rabs lem x) :=
+  let f : Nat -> R := fun (i : Nat) => Rmult (a i) (pow x i) in
+  truncRecProp.{1, 1} isPropTrunc.{1}
+    (fun (w : Sigma (M : R) * (Rlt R0 M * (Pi (n : Nat) -> Rle (Rabs lem (f n)) M))) =>
+      inTrunc (fst w, fun (n : Nat) => Rle_rewrite_l (Rabs_ps_term lem a x n) (snd (snd w) n)))
+    (Un_cv_bounded lem f R0 (infinite_sum_cv_0 lem f s h))
+
+theorem radius_set_0 (lem : ExcludedMiddle.{1}) (a : Nat -> R) : fst (radius_set lem a R0) :=
+  let c : R := Rabs lem (a 0) in
+  (Rle_refl R0,
+    inTrunc
+      (c, fun (n : Nat) =>
+        match n return (n. Rle (Rmult (Rabs lem (a n)) (pow R0 n)) c) with
+        | zero => inr (Rmult_1_r c)
+        | succ m =>
+            let b : R := Rabs lem (a (succ m)) in
+            let P : R := pow R0 m in
+            let p : R0 = Rmult b (Rmult R0 P) := by { ring R_cring } in
+            Rle_rewrite_l p (Rabs_pos lem (a 0))
+        end))
+
+-- ============================================================================
+-- 3. The radius
+-- ============================================================================
+
+def is_radius (lem : ExcludedMiddle.{1}) (a : Nat -> R) (rho : R) : U 1 := is_lub.{1} (radius_set lem a) rho
+
+def radius_exists (lem : ExcludedMiddle.{1}) (a : Nat -> R) (hb : bound.{1} (radius_set lem a)) :
+    Sigma (rho : R) * is_radius lem a rho :=
+  completeness.{1} lem lem (radius_set lem a) hb (inTrunc (R0, radius_set_0 lem a))
+
+theorem radius_nonneg (lem : ExcludedMiddle.{1}) (a : Nat -> R) (rho : R) (h : is_radius lem a rho) : Rle R0 rho :=
+  fst h R0 (radius_set_0 lem a)
+
+theorem radius_outside (lem : ExcludedMiddle.{1}) (a : Nat -> R) (rho : R) (h : is_radius lem a rho) (x : R)
+    (hx : Rlt rho (Rabs lem x)) (s : R) : infinite_sum lem (fun i => Rmult (a i) (pow x i)) s -> Empty :=
+  fun hs =>
+    Rlt_not_le rho (Rabs lem x) hx (fst h (Rabs lem x) (Rabs_pos lem x, ps_cv_bounded lem a x s hs))
+
+theorem radius_inside (lem : ExcludedMiddle.{1}) (a : Nat -> R) (rho : R) (h : is_radius lem a rho) (x : R)
+    (hx : Rlt (Rabs lem x) rho) : Sigma (s : R) * infinite_sum lem (fun i => Rabs lem (Rmult (a i) (pow x i))) s :=
+  let u : Nat -> R := fun (n : Nat) => sum_f_R0 (fun (i : Nat) => Rabs lem (Rmult (a i) (pow x i))) n in
+  let y : R := Rabs lem x in
+  let eps : R := Rplus rho (Ropp y) in
+  let p : Rplus rho (Ropp (Rplus rho (Ropp y))) = y := by { ring R_cring } in
+  R_complete lem u
+    (cauchy_merely lem u
+      (truncRecProp.{1, 1} isPropTrunc.{1}
+        (fun (w : Sigma (r : R) * (fst (radius_set lem a r) * Rlt (Rplus rho (Ropp eps)) r)) =>
+          inTrunc (abel_cauchy lem a (fst w) x (snd (fst (snd w))) (Rlt_rewrite_l p (snd (snd w)))))
+        (lub_approx.{1} lem lem (radius_set lem a) rho eps h (Rlt_minus_pos y rho hx))))
