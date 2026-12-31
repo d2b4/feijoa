@@ -408,6 +408,8 @@ theorem exposeFin_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Γ 
       split at hE
       · next D b hg =>
           split at hE
+          · cases hE
+          split at hE
           · next hD =>
               split at hE
               · next c' hb =>

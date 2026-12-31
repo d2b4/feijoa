@@ -351,7 +351,7 @@ Object-level HoTT propositions (`isProp P := Π x y : P, PathP (_. P) x y`) expr
 | a case split on `x : Fin (succ k)` | the second case if `x` is `k`, otherwise the first with `x` unchanged (`finCase`) |
 | any `x : Fin 0` | 0, in code that no run reaches |
 
-**How the type is found.** `finIndex?` compares the type with the recursion above and returns `i` for `Fin i`. It looks at the definition and not at the name, so an author's own copy counts. For a function applied to `i`, `exposeFin` evaluates the function's body with a variable for `i`. Evaluating `Fin 1000` itself would give a sum of 1,000 types.
+**How the type is found.** `finIndex?` compares the type with the recursion above and returns `i` for `Fin i`. It looks at the definition and not at the name, so an author's own copy counts. For a function applied to `i`, `exposeFin` evaluates the function's body with a variable for `i`. Evaluating `Fin 1000` itself would give a sum of 1,000 types. It looks only at functions whose argument type is written as `Nat` or as a name (`canBeNat`), because evaluating the argument types of all functions into types took a third of the time to extract a service.
 
 **One type must always be held in one way.** `Fin 1` evaluates to `Sum Empty Unit`, whose elements could also be held as a sum. So `foldFin` writes `Sum Empty Unit` as `Fin 1` and `Sum (Fin i) Unit` as `Fin (succ i)` wherever `extNormTy` meets them.
 

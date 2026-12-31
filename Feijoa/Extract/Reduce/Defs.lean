@@ -395,12 +395,19 @@ def isNormTy (fin : Bool) {d n : Nat} : Ty d n → Bool
   | .list A => isNormTy fin A
   | A => isShaped A && (fin || (finIndex? A).isNone)
 
+/-- Whether the type is written as `Nat` or as a name, which can stand for `Nat`. Most functions into types take
+    something else, and evaluating its type to find out took a third of the time to extract a service. -/
+def canBeNat {d n : Nat} : Ty d n → Bool
+  | .nat | .el (.cNat _) | .el (.const _ _) | .el (.lift _) => true
+  | _ => false
+
 /-- `Fin i`, if the code is a function `Fin` applied to `i`. The body of the function is evaluated with a variable for
     `i`, because `Fin 1000` would unfold to a sum of 1,000 types. -/
 def exposeFin (fuel : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n) : Tm d n → Option (Ty d n)
   | .app g i =>
       match extWhnfTm fuel S Γ g with
       | some (.lam A b) =>
+          if !canBeNat A then none else
           match extWhnfTy fuel S Γ A with
           | some .nat =>
               match extWhnfTm fuel S (.snoc Γ .nat) b with

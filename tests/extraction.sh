@@ -3490,6 +3490,23 @@ for entry, args, expected in (
     run(entry, args, expected)
 PY
 
+echo "  -> A match on a part of a returned pair that is a bare inl, inr or nil (#508)"
+# Reads lib/.
+cat > "$scratch/Part.fj" <<'FJ'
+module Part
+import Foundations.Prelude
+def sum1 (n : Nat) : (Sum Unit Nat) * Nat := (inr n, n)
+def sum2 (n : Nat) : Nat * (Sum Unit Nat) := (n, inr n)
+def list1 (n : Nat) : (List Nat) * Nat := (nil, n)
+def part1 (n : Nat) : Nat := match fst (sum1 n) with | inl _ => 0 | inr k => succ k end
+def part2 (n : Nat) : Nat := match snd (sum2 n) with | inl _ => 0 | inr k => succ k end
+def part3 (n : Nat) : Nat := match fst (list1 n) with | nil => succ n | cons k _ => k end
+FJ
+for entry in part1 part2 part3; do
+  got=$("$feijoa_bin" extract --root lib --root "$scratch" "$scratch/Part.fj" --entry "Part.$entry" --run '[3]')
+  [ "$got" = 4 ] || { echo "ERROR: Part.$entry gave '$got', not 4"; exit 1; }
+done
+
 echo "  -> A value bound by let is computed once for all its uses (#593)"
 # Reads lib/.
 "$feijoa_bin" extract --root lib examples/surface/LetSharing.fj --entry Surface.LetSharing.add_half --output "$scratch/let_add_half.lean" >/dev/null
