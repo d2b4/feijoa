@@ -1,0 +1,220 @@
+-- Ported from Quince: theories/Analysis/AbsoluteSeries.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Absolutely convergent series. A convergent sequence is Cauchy; the partial sums of `f` move by at
+-- most as much as those of `|f|`, so a series whose absolute values sum converges itself, by Cauchy
+-- completeness, and its sum is bounded by the sum of the absolute values. A series bounded termwise
+-- in absolute value by a convergent series converges: the comparison test. The tail of a convergent
+-- series from any index converges, and partial sums of non-negative terms are at most the sum.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. `merely` is `Trunc`. Every ported declaration but `block_sum` is a
+-- `Lemma` or `Theorem ... Qed` in Quince, so a `theorem` here. `Rdist_block` is not in Quince: the
+-- distance between two partial sums, which Quince computes inside `partial_sums_dist_le`.
+
+module Analysis.AbsoluteSeries
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Hierarchy.Fin
+import Hierarchy.RangeSum
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+import Reals.Dist
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Combinatorics.ListSum
+import Analysis.CauchyComplete
+import Analysis.GeometricSeries
+import Analysis.LimitOrder
+import Analysis.Series
+import Reals.PartSum
+import Reals.Pow
+
+-- ============================================================================
+-- 1. Convergent sequences are Cauchy
+-- ============================================================================
+
+theorem cv_cauchy (lem : ExcludedMiddle.{1}) (u : Nat -> R) (l : R) : Un_cv lem u l -> Cauchy_crit lem u :=
+  fun hu eps he =>
+    let e : R := Rmult eps (Rinv lem (Rplus R1 R1)) in
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : cv_index lem u l e) =>
+        inTrunc (fst w, fun (n m : Nat) (hn : leq (fst w) n) (hm : leq (fst w) m) =>
+          Rdist_halves lem (u n) l (u m) eps (snd w n hn) (Rlt_rewrite_l (Rdist_sym lem (u m) l) (snd w m hm))))
+      (hu e (Rhalf_pos lem eps he))
+
+-- ============================================================================
+-- 2. Partial sums over a block
+-- ============================================================================
+
+-- The terms `f (succ n)`, ..., `f (add n k)`.
+def block_sum (f : Nat -> R) (n k : Nat) : R := @sum_range.{1} R Rplus R0 (fun i => f (succ (add n i))) k
+
+theorem block_sum_0 (f : Nat -> R) (n : Nat) : block_sum f n 0 = R0 := <i> R0
+
+theorem sum_f_R0_block (f : Nat -> R) (n k : Nat) :
+    sum_f_R0 f (add n k) = Rplus (sum_f_R0 f n) (block_sum f n k) :=
+  sum_range_add.{1} issemiring_R f (succ n) k
+
+theorem Rabs_sum_range_le (lem : ExcludedMiddle.{1}) (g : Nat -> R) (k : Nat) :
+    Rle (Rabs lem (@sum_range.{1} R Rplus R0 g k)) (@sum_range.{1} R Rplus R0 (fun i => Rabs lem (g i)) k) :=
+  match k return (k. Rle (Rabs lem (@sum_range.{1} R Rplus R0 g k))
+      (@sum_range.{1} R Rplus R0 (fun i => Rabs lem (g i)) k)) with
+  | zero => inr (Rabs_R0 lem)
+  | succ j =>
+      let s : R := @sum_range.{1} R Rplus R0 g j in
+      let t : R := @sum_range.{1} R Rplus R0 (fun (i : Nat) => Rabs lem (g i)) j in
+      Rle_trans (Rabs lem (Rplus s (g j))) (Rplus (Rabs lem s) (Rabs lem (g j))) (Rplus t (Rabs lem (g j)))
+        (Rabs_triang lem s (g j)) (Rplus_le_compat_r (Rabs lem s) t (Rabs lem (g j)) (Rabs_sum_range_le lem g j))
+  end
+
+-- The same over `Fin m`.
+theorem Rabs_sum_fin_le (lem : ExcludedMiddle.{1}) (m : Nat) :
+    Pi (f : Fin m -> R) ->
+      Rle (Rabs lem (@sum_fin.{1} R Rplus R0 m f)) (@sum_fin.{1} R Rplus R0 m (fun j => Rabs lem (f j))) :=
+  match m return (m. Pi (f : Fin m -> R) ->
+      Rle (Rabs lem (@sum_fin.{1} R Rplus R0 m f)) (@sum_fin.{1} R Rplus R0 m (fun j => Rabs lem (f j)))) with
+  | zero => fun f => inr (Rabs_R0 lem)
+  | succ k => fun f =>
+      let g : Fin k -> R := fun (j : Fin k) => f (inl j) in
+      let s : R := @sum_fin.{1} R Rplus R0 k g in
+      let t : R := @sum_fin.{1} R Rplus R0 k (fun (j : Fin k) => Rabs lem (g j)) in
+      let a : R := f (inr tt) in
+      Rle_trans (Rabs lem (Rplus s a)) (Rplus (Rabs lem s) (Rabs lem a)) (Rplus t (Rabs lem a))
+        (Rabs_triang lem s a) (Rplus_le_compat_r (Rabs lem s) t (Rabs lem a) (Rabs_sum_fin_le lem k g))
+  end
+
+theorem Rdist_block (lem : ExcludedMiddle.{1}) (f : Nat -> R) (n k : Nat) :
+    Rdist lem (sum_f_R0 f n) (sum_f_R0 f (add n k)) = Rabs lem (block_sum f n k) :=
+  let s : R := sum_f_R0 f n in
+  trans.{1} (ap.{1, 1} (Rdist lem s) (sum_f_R0_block f n k))
+    (trans.{1} (Rdist_sym lem s (Rplus s (block_sum f n k))) (Rdist_add_r lem s (block_sum f n k)))
+
+-- Partial sums of `f` are no further apart than those of `g` when `|f| <= g`.
+theorem partial_sums_dist_le (lem : ExcludedMiddle.{1}) (f g : Nat -> R)
+    (h : Pi (i : Nat) -> Rle (Rabs lem (f i)) (g i)) (n m : Nat) :
+    Rle (Rdist lem (sum_f_R0 f n) (sum_f_R0 f m)) (Rdist lem (sum_f_R0 g n) (sum_f_R0 g m)) :=
+  let D : (Nat -> R) -> Nat -> Nat -> R :=
+    fun (F : Nat -> R) (p q : Nat) => Rdist lem (sum_f_R0 F p) (sum_f_R0 F q) in
+  let key : Pi (p k : Nat) -> Rle (D f p (add p k)) (D g p (add p k)) :=
+    fun (p k : Nat) =>
+      let b : R := block_sum g p k in
+      let l : Rle (Rabs lem (block_sum f p k)) b :=
+        Rle_trans (Rabs lem (block_sum f p k))
+          (@sum_range.{1} R Rplus R0 (fun (i : Nat) => Rabs lem (f (succ (add p i)))) k) b
+          (Rabs_sum_range_le lem (fun (i : Nat) => f (succ (add p i))) k)
+          (sum_range_le.{1, 1} R_ordered_ring (fun (i : Nat) => Rabs lem (f (succ (add p i))))
+            (fun (i : Nat) => g (succ (add p i))) k (fun (i : Nat) (_ : lt i k) => h (succ (add p i)))) in
+      Rle_rewrite_l (sym.{1} (Rdist_block lem f p k))
+        (Rle_rewrite_r (sym.{1} (Rdist_block lem g p k))
+          (Rle_trans (Rabs lem (block_sum f p k)) b (Rabs lem b) l (Rle_abs lem b))) in
+  match leq_dichotomy n m return (_. Rle (D f n m) (D g n m)) with
+  | inl nm =>
+      transport.{0, 1} (fun (q : Nat) => Rle (D f n q) (D g n q)) (nat_add_sub_r_cancel n m nm) (key n (sub m n))
+  | inr mn =>
+      let mn1 : leq m n := leq_trans m (succ m) n (leq_succ_r m m (leq_refl m)) mn in
+      let k : Rle (D f m n) (D g m n) :=
+        transport.{0, 1} (fun (q : Nat) => Rle (D f m q) (D g m q)) (nat_add_sub_r_cancel m n mn1)
+          (key m (sub n m)) in
+      Rle_rewrite_l (Rdist_sym lem (sum_f_R0 f m) (sum_f_R0 f n))
+        (Rle_rewrite_r (Rdist_sym lem (sum_f_R0 g m) (sum_f_R0 g n)) k)
+  end
+
+-- ============================================================================
+-- 3. Absolute convergence and comparison
+-- ============================================================================
+
+theorem cauchy_compare (lem : ExcludedMiddle.{1}) (u v : Nat -> R)
+    (h : Pi (n m : Nat) -> Rle (Rdist lem (u n) (u m)) (Rdist lem (v n) (v m))) :
+    Cauchy_crit lem v -> Cauchy_crit lem u :=
+  fun hv eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : cauchy_index lem v eps) =>
+        inTrunc (fst w, fun (n m : Nat) (hn : leq (fst w) n) (hm : leq (fst w) m) =>
+          Rle_lt_trans (Rdist lem (u n) (u m)) (Rdist lem (v n) (v m)) eps (h n m) (snd w n m hn hm)))
+      (hv eps he)
+
+theorem cauchy_merely (lem : ExcludedMiddle.{1}) (u : Nat -> R) : Trunc (Cauchy_crit lem u) -> Cauchy_crit lem u :=
+  fun hc eps he => truncRecProp.{1, 1} isPropTrunc.{1} (fun (c : Cauchy_crit lem u) => c eps he) hc
+
+theorem sum_cauchy_compare (lem : ExcludedMiddle.{1}) (f g : Nat -> R)
+    (h : Pi (i : Nat) -> Rle (Rabs lem (f i)) (g i)) (l : R) :
+    infinite_sum lem g l -> Cauchy_crit lem (fun n => sum_f_R0 f n) :=
+  fun hg =>
+    cauchy_compare lem (fun (n : Nat) => sum_f_R0 f n) (fun (n : Nat) => sum_f_R0 g n)
+      (partial_sums_dist_le lem f g h) (cv_cauchy lem (fun (n : Nat) => sum_f_R0 g n) l hg)
+
+-- The comparison test: `|f| <= g` with `g` summable.
+theorem sum_cv_compare (lem : ExcludedMiddle.{1}) (f g : Nat -> R)
+    (h : Pi (i : Nat) -> Rle (Rabs lem (f i)) (g i)) (l : R) :
+    infinite_sum lem g l -> Sigma (s : R) * infinite_sum lem f s :=
+  fun hg => R_complete lem (fun (n : Nat) => sum_f_R0 f n) (sum_cauchy_compare lem f g h l hg)
+
+-- Absolute convergence implies convergence.
+theorem sum_cv_abs (lem : ExcludedMiddle.{1}) (f : Nat -> R) (l : R) :
+    infinite_sum lem (fun i => Rabs lem (f i)) l -> Sigma (s : R) * infinite_sum lem f s :=
+  sum_cv_compare lem f (fun (i : Nat) => Rabs lem (f i)) (fun (i : Nat) => Rle_refl (Rabs lem (f i))) l
+
+-- The sum is bounded by the sum of the absolute values.
+theorem sum_abs_le (lem : ExcludedMiddle.{1}) (f : Nat -> R) (s l : R) :
+    infinite_sum lem f s -> infinite_sum lem (fun i => Rabs lem (f i)) l -> Rle (Rabs lem s) l :=
+  fun hs hl =>
+    Un_cv_le lem (fun (n : Nat) => Rabs lem (sum_f_R0 f n)) (fun (n : Nat) => sum_f_R0 (fun (i : Nat) => Rabs lem (f i)) n)
+      (Rabs lem s) l (cv_cvabs lem (fun (n : Nat) => sum_f_R0 f n) s hs) hl
+      (fun (n : Nat) => Rabs_sum_range_le lem f (succ n))
+
+-- The geometric series converges absolutely inside the unit disc.
+theorem geometric_abs (lem : ExcludedMiddle.{1}) (x : R) (h : Rlt (Rabs lem x) R1) :
+    infinite_sum lem (fun i => Rabs lem (pow x i)) (Rinv lem (Rplus R1 (Ropp (Rabs lem x)))) :=
+  infinite_sum_ext lem (fun (i : Nat) => pow (Rabs lem x) i) (fun (i : Nat) => Rabs lem (pow x i))
+    (Rinv lem (Rplus R1 (Ropp (Rabs lem x)))) (fun (i : Nat) => sym.{1} (pow_abs lem x i))
+    (GP_infinite lem (Rabs lem x) (Rlt_rewrite_l (sym.{1} (Rabs_Rabsolu lem x)) h))
+
+-- ============================================================================
+-- 4. Tails of series
+-- ============================================================================
+
+theorem infinite_sum_tail (lem : ExcludedMiddle.{1}) (a : Nat -> R) (l : R) (hs : infinite_sum lem a l) (N : Nat) :
+    infinite_sum lem (fun k => a (add k N)) (Rplus l (Ropp (@sum_range.{1} R Rplus R0 a N))) :=
+  let s : R := @sum_range.{1} R Rplus R0 a N in
+  Un_cv_ext lem (fun (m : Nat) => Rplus (sum_f_R0 a (add m N)) (Ropp s))
+    (fun (m : Nat) => sum_f_R0 (fun (k : Nat) => a (add k N)) m) (Rplus l (Ropp s))
+    (fun (m : Nat) =>
+      let t : R := sum_f_R0 (fun (k : Nat) => a (add k N)) m in
+      let p : Rplus (Rplus s t) (Ropp s) = t := by { ring R_cring } in
+      trans.{1} (ap.{1, 1} (fun (w : R) => Rplus w (Ropp s)) (sum_range_add_tail.{1} issemiring_R a (succ m) N)) p)
+    (CV_minus lem (fun (m : Nat) => sum_f_R0 a (add m N)) (fun _ => s) l s
+      (Un_cv_shift lem (fun (n : Nat) => sum_f_R0 a n) l N hs) (Un_cv_const lem s))
+
+-- Partial sums of non-negative terms are at most the sum.
+theorem sum_range_le_lim (lem : ExcludedMiddle.{1}) (a : Nat -> R) (h0 : Pi (k : Nat) -> Rle R0 (a k)) (l : R)
+    (hs : infinite_sum lem a l) (n : Nat) : Rle (@sum_range.{1} R Rplus R0 a n) l :=
+  let s : R := @sum_range.{1} R Rplus R0 a n in
+  Un_cv_le lem (fun _ => s) (fun (m : Nat) => sum_f_R0 a (add m n)) s l (Un_cv_const lem s)
+    (Un_cv_shift lem (fun (n : Nat) => sum_f_R0 a n) l n hs)
+    (fun (m : Nat) =>
+      let t : R := sum_f_R0 (fun (k : Nat) => a (add k n)) m in
+      Rle_rewrite_r (sym.{1} (sum_range_add_tail.{1} issemiring_R a (succ m) n))
+        (Rle_plus_nonneg s t (cond_pos_sum (fun (k : Nat) => a (add k n)) m (fun (k : Nat) => h0 (add k n)))))
+
+theorem sum_range_add_tail_two (a : Nat -> R) :
+    @sum_range.{1} R Rplus R0 a (add 2 1) = Rplus (@sum_range.{1} R Rplus R0 a 1) (Rplus (a 1) (a 2)) :=
+  let x : R := a 0 in
+  let y : R := a 1 in
+  let w : R := a 2 in
+  let p : Rplus (Rplus (Rplus R0 x) y) w = Rplus (Rplus R0 x) (Rplus y w) := by { ring R_cring } in
+  p
