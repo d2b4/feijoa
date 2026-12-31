@@ -33,7 +33,7 @@ def withSpineTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (f f' : Tm 0 n) 
   | .lam _ _ =>
       match (spineTy S f).bind (extNormTy fuel S Γ) with
       | some (.pi A B) =>
-          match eraseCoreTy A, eraseCoreTy B with
+          match eraseTermTy false A, eraseTermTy false B with
           | .ok (some _), .ok (some _) => .ann f' (.pi A B)
           | _, _ => f'
       | _ => f'
@@ -73,12 +73,12 @@ def callTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) : Tm 0 n → Option (
   | t => spineTy S t
 
 /-- Can the call `p`, which evaluates to a pair, be lowered as a call? Only if programs can hold a value of its
-    type. The fractions of `Numbers.Rationals` cannot be: the type of their proof depends on the denominator.
+    type, which is known.
     Asking first matters for the time. A call that is lowered in vain is lowered again by its component, and in
     a nested sum that would double the work at each level. -/
 def lowersAsPair (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (p : Tm 0 n) : Bool :=
   match (callTy fuel S Γ p).bind (extNormTy fuel S Γ) with
-  | some (.sigma A B) => (eraseCoreTy (.sigma A B)).isOk
+  | some (.sigma A B) => (eraseTermTy false (.sigma A B)).isOk
   | _ => false
 
 /-- The type of `snd p`, if it does not depend on `fst p`. -/
@@ -93,7 +93,7 @@ def sndTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (p : Tm 0 n) : Option 
 def isDataTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (A : Ty 0 n) : Bool :=
   match extNormTy fuel S Γ A with
   | some A' =>
-      match eraseCoreTy A' with
+      match eraseTermTy false A' with
       | .ok (some _) => true
       | _ => false
   | none => false

@@ -83,16 +83,17 @@ theorem placeIn_le {n : Nat} (x : Nat) (l : List (Fin n)) : placeIn x l ≤ l.le
   | nil => exact Nat.le_refl _
   | cons y ys ih => unfold placeIn; split <;> simp only [List.length] <;> omega
 
-theorem problemKey_problem {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) :
+theorem problemKey_problem {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Expected n)) :
     problemKey (problem Γ t e).t (problem Γ t e).expected = problemKey t e := by
   have hF := hash_var_renumber fun x => placeIn_le x (usedVars Γ t e)
   have h0 := Nat.le_of_eq (Nat.zero_add (usedVars Γ t e).length)
   simp only [problemKey, problem, Tm.fold_renumber (ρ := fun x => placeIn x (usedVars Γ t e)) hF t 0 _ h0]
   cases e with
   | none => simp only [Option.map]
-  | some A => simp only [Option.map, Ty.fold_renumber (ρ := fun x => placeIn x (usedVars Γ t (some A))) hF A 0 _ h0]
+  | some E =>
+      simp only [Option.map, Expected.renumber, Ty.fold_renumber (ρ := fun x => placeIn x (usedVars Γ t (some E))) hF E.ty 0 _ h0]
 
-theorem shapeDigit_problem {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) :
+theorem shapeDigit_problem {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Expected n)) :
     shapeDigit (problem Γ t e).t (problem Γ t e).expected = shapeDigit t e := by
   cases e <;> simp only [shapeDigit, problem, Tm.shape_renumber] <;> rfl
 
@@ -121,14 +122,14 @@ theorem FailedTerms.find?_add {p : FailedTerm → Bool} (f : FailedTerm) (t : Fa
 /-! ## Looking up a term that failed -/
 
 theorem ExtractErr.failed_inTerm (tr : Trail) (err : ExtractErr) {n : Nat} (Γ : Ctx 0 n) (t : Tm 0 n)
-    (e : Option (Ty 0 n)) : (err.inTerm tr Γ t e).failed tr =
+    (e : Option (Expected n)) : (err.inTerm tr Γ t e).failed tr =
       { err.failed tr with
         terms := (err.failed tr).terms.add ⟨n, Γ, t, e, err.reason, problemKey t e⟩ (problemKey t e)
         shapes := (err.failed tr).shapes ||| 1 <<< shapeDigit t e } := rfl
 
 /-- After a term failed, every term with the same `Problem` is found. -/
 theorem Failed.why?_inTerm (tr : Trail) (err : ExtractErr) {n m : Nat} (Γ : Ctx 0 n) (t : Tm 0 n)
-    (e : Option (Ty 0 n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Ty 0 m)) (h : problem Γ t e = problem Δ u e') :
+    (e : Option (Expected n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Expected m)) (h : problem Γ t e = problem Δ u e') :
     (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true := by
   have hd : (1 <<< shapeDigit u e').testBit (shapeDigit u e') = true := by
     rw [Nat.testBit, Nat.shiftLeft_shiftRight]; rfl
@@ -143,7 +144,7 @@ theorem Failed.why?_inTerm (tr : Trail) (err : ExtractErr) {n m : Nat} (Γ : Ctx
 
 /-- A term that is found is still found after another one failed. -/
 theorem Failed.why?_inTerm_of_isSome (tr : Trail) (err : ExtractErr) {n m : Nat} (Γ : Ctx 0 n) (t : Tm 0 n)
-    (e : Option (Ty 0 n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Ty 0 m))
+    (e : Option (Expected n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Expected m))
     (h : ((err.failed tr).why? Δ u e').isSome = true) :
     (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true := by
   unfold why? at h
