@@ -226,3 +226,4 @@ import Analysis.ExpDerivative
 import Foundations.IntIteration
 import Algebra.AbHom
 import Algebra.IntPower
+import Algebra.Subgroup
