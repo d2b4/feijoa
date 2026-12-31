@@ -2986,6 +2986,18 @@ for name, wl, n, p in CASES:
     why = ladder(name, wl, n, p)
     assert why is None, why
 
+# #660: a `let` reads all that follows it to count the uses of its variable. It computed the type of every
+# application there too, and here each type unfolds through 20 names: 15 more `let`s before 200
+# applications cost about 428,000 allocations, and 44,000 without the types.
+def w660(n):
+    ops = "def Op0 : U 0 := Nat -> Nat\n" + "".join(f"def Op{i} : U 0 := Op{i - 1}\n" for i in range(1, 21))
+    lets = "".join(f"  let y{i} : Nat := plus y{i - 1} y{i - 1} in\n" for i in range(1, n + 1))
+    return (f"module R660x{n}\n{ops}def f : Op20 := fun n => n\n"
+            "def plus (n m : Nat) : Nat :=\n  match n with\n  | zero => m\n  | succ k => succ (plus k m)\n  end\n"
+            f"def t (x y0 : Nat) : Nat :=\n{lets}  plus y{n} ({'f (' * 200}x{')' * 200})\n", [], 0)
+more = allocations("#660", w660, 16) - allocations("#660", w660, 1)
+assert more <= 100_000, f"#660: 15 more lets cost {more} allocations"
+
 # #493: the winding number of n loops is a coercion along n nested Glue types. The Glue rule copies
 # its tube, so while it kept a tube that no face reaches, each loop doubled the cost: the counts above
 # the module's own at 2, 4 and 8 loops were 383,787 -> 2,446,361 -> 46,949,089, and 20 loops ran out of
