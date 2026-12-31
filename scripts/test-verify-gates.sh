@@ -230,6 +230,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (troot / "Feijoa/Kernel").mkdir()
     (troot / "Feijoa/Model").mkdir()
     (troot / "Feijoa/CLI").mkdir()
+    (troot / "Feijoa/Extract").mkdir()
     (troot / "Feijoa/Rules").mkdir()
     (troot / "Feijoa/Cost").mkdir()
     (troot / "Feijoa/Frontend").mkdir()
@@ -351,6 +352,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (troot / "Feijoa/Cost/BadDag.lean", "import Feijoa.Model.Interp\n"),
         (troot / "Feijoa/Cost/BadCliDag.lean", "import Feijoa.CLI.Main\n"),
         (troot / "Feijoa/Cost/BadBridgeDag.lean", "import Feijoa.Bridge\n"),
+        (troot / "Feijoa/Extract/BadModelDag.lean", "import Feijoa.Model.Soundness\n"),
     ]
     # Issue #332: imports a line regex missed, read by Lean's header parser instead. A second import
     # on the same line, and the `public`, `meta` and `all` forms of a Lean 4.36.0 `module` file.
@@ -394,6 +396,11 @@ with tempfile.TemporaryDirectory() as tmp:
     expect_fail(run_gate5(troot), "via Feijoa.lean -> Feijoa.Metrics", "Feijoa.lean reaching Feijoa.Cost through Feijoa.Metrics")
     (troot / "Feijoa.lean").write_text(orig_root)
     (troot / "Feijoa/Metrics.lean").unlink()
+    # The program does not contain the model, which a proof of the extractor imports (ADR-35).
+    orig_main = (troot / "Main.lean").read_text()
+    (troot / "Main.lean").write_text("import Feijoa.Model.Soundness\n" + orig_main)
+    expect_fail(run_gate5(troot), "the program must not contain the model", "Main.lean importing Feijoa.Model")
+    (troot / "Main.lean").write_text(orig_main)
     # Issue #332: the same through imports a line regex missed: a second import on one line, and a
     # `module` file's `public import` (in a root and in the module the root reaches).
     for root_name in ["Feijoa.lean", "Main.lean"]:

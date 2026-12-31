@@ -193,6 +193,9 @@ ALLOWED_LAYER_IMPORTS = {
 ALLOWED_MODULE_IMPORTS = {
     "Frontend": {"Feijoa.Extract.Runtime", "Feijoa.Extract.Codec"},
 }
+# One proof of the extractor needs a theorem of the model: `Empty` has no closed element (`Model.consistency`), so
+# code that takes one never runs (ADR-35).
+EXTRA_IMPORTS = {pathlib.Path("Feijoa/Extract/Residualize/Sound.lean"): {"Feijoa.Model.Soundness"}}
 # Roots that build the `feijoa` binary must never pull in the cost proofs.
 NO_COST_ROOTS = {pathlib.Path("Feijoa.lean"), pathlib.Path("Main.lean")}
 
@@ -266,6 +269,8 @@ for root in sorted(NO_COST_ROOTS):
             # CountSteps makes the counts, and imports Lean's elaborator.
             if imp in ("Feijoa.Cost", "CountSteps") or imp.startswith("Feijoa.Cost."):
                 errors.append(f"{root}: imports {imp} (via {' -> '.join(path)}); the cost proofs are for Feijoa/Audit.lean only")
+            elif root.name == "Main.lean" and (imp == "Feijoa.Model" or imp.startswith("Feijoa.Model.")):
+                errors.append(f"{root}: imports {imp} (via {' -> '.join(path)}); the program must not contain the model")
             elif imp.startswith("Feijoa") or imp == "Main":
                 nf = module_file(imp)
                 if nf is not None:
@@ -281,7 +286,8 @@ for lf in mainline_files:
         if owner_layer is not None and imp.startswith("Feijoa."):
             target_layer = imp.split(".")[1]
             if (target_layer not in ALLOWED_LAYER_IMPORTS[owner_layer]
-                    and imp not in ALLOWED_MODULE_IMPORTS.get(owner_layer, ())):
+                    and imp not in ALLOWED_MODULE_IMPORTS.get(owner_layer, ())
+                    and imp not in EXTRA_IMPORTS.get(lf, ())):
                 errors.append(
                     f"{lf}: layer DAG violation ({owner_layer} cannot import {imp}; allowed: {sorted(ALLOWED_LAYER_IMPORTS[owner_layer])})"
                 )

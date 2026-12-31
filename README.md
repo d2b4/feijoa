@@ -97,7 +97,7 @@ We know of no other system that has computing univalence, a verified checker and
 ## Limitations
 
 - You cannot declare your own inductive or higher inductive types. Truncation is propositional, and set truncation can be defined from quotients, but there is no general n-truncation.
-- Extracted programs are pure functions on first-order data. Nothing is proved about their running time yet ([design](docs/design/program-cost.md)).
+- Extracted programs are pure functions on first-order data. A bound on the steps that a program takes can be [stated and proved](docs/guide.md#proving-what-a-program-costs), and so far one example has one. How long a step takes is not proved.
 - The kernel, elaborator and extractor refuse some correct input, and compositions through nested `Glue` types can be slow to check ([open defects](docs/capability-map.md#4-open-defects)).
 - `feijoa check` checks every import again from source. That takes under a second for most files in `examples/`, and about 90 seconds for all of `lib/`.
 - `--fuel` bounds the depth of recursion and not the total work. Set `--timeout-ms` when you check files that you do not trust.

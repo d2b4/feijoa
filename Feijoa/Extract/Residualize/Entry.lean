@@ -72,7 +72,7 @@ theorem irTyToExportSig_toIRTy :
           exact irTyToDataTy_toIR hOut
 
 /-- Packaged verified extraction output: inferred observable `ExportSig`, decoded
-    erasure shape `shape` (computed from the same `extNormTy` + `eraseCoreShape` pass
+    erasure shape `shape` (computed from the same `extEntryTy` + `eraseCoreShape` pass
     used for lowering), and closed `IRExpr`. -/
 private theorem lvl_lmap_of_inScope0 (f : Nat → Lvl) :
     ∀ {l : Lvl}, l.inScope 0 = true → l.lmap f = l
@@ -268,7 +268,7 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
     {A : Ty 0 0} {body : Tm 0 0} {prog : ExtractedProg}
     (hEntry : S.lookup entry = some ⟨A, .defDecl body, 0⟩)
     (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
-    ∃ A', extNormTy fuel S .nil A = some A' ∧
+    ∃ A', extEntryTy fuel S A = some A' ∧
       A'.isF2Skeleton = true ∧
       prog.shape = eraseShape A' ∧
       prog.shape.toIR = some prog.sig.toIRTy ∧
@@ -276,12 +276,16 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
       ExtRelSh S A (.const entry []) prog.shape (some prog.sig.toIRTy) (prog.ir.eval ()) := by
   unfold extractToIRWith at hExt
   rw [hEntry] at hExt; dsimp only at hExt
-  cases hNormA : extNormTy fuel S .nil A with
+  cases hNormA : extEntryTy fuel S A with
   | none => rw [hNormA] at hExt; cases hExt
   | some A' =>
       rw [hNormA] at hExt; dsimp only at hExt
+      split at hExt
+      · cases hExt
+      next hF2 =>
+      replace hF2 : A'.isF2Skeleton = true := by simpa using hF2
       obtain ⟨sh, hSh, h1⟩ := except_ok_bind hExt
-      obtain ⟨hShEq, hF2⟩ := eraseCoreShape_ok_eq hSh
+      have hShEq := (eraseCoreShape_ok_eq hSh).1
       cases hToIR : sh.toIR with
       | none => rw [hToIR] at h1; cases h1
       | some T =>
@@ -297,12 +301,12 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
               obtain ⟨hScA, hScB, hBodyTy⟩ := sigWf_lookup_def hSig hEntry
               have hAlnil : A.lsubst [] = A := ty_lmap_of_lvlScoped0 _ hScA
               have hBlnil : body.lsubst [] = body := tm_lmap_of_lvlScoped0 _ hScB
-              obtain ⟨hAA', _⟩ := extNormTy_sound hSig hNormA (hBodyTy.tyWf hSig)
+              have hAA' := extEntryTy_sound hSig hNormA (hBodyTy.tyWf hSig)
               have hBodyTy' : HasType S [] .nil body A' := .conv hBodyTy hAA'
               have hLow := mapError_ok hLow
-              have hSound := lowerTm_sound hSig liftBool fuel hBodyTy' (fun _ h => by cases h; rfl) hLow
+              have hSound := lowerTm_sound hSig liftBool fuel hBodyTy' (.of hSig) hLow
               have hRelBody := lowerRes_ir_extRelSh hSound hEx (γ := TSub.id) (ρ := ()) trivial
-              rw [hSound.2.2.1 A' rfl hF2, Ty.tsubst_id, Tm.tsubst_id] at hRelBody
+              rw [hSound.sh_some, Ty.tsubst_id, Tm.tsubst_id] at hRelBody
               have hcTy : HasType S [] .nil (.const entry []) A := by
                 have h0 : HasType S [] .nil (.const entry []) (A.lsubst []).closedShift :=
                   HasType.const (S := S) (d := 0) (n := 0) (Φ := []) .nil hEntry rfl
@@ -329,8 +333,8 @@ theorem extractToIRWith_sound_erased {S : Sig} (hSig : SigWf S)
     (hEntry : S.lookup entry = some ⟨A, .defDecl body, 0⟩)
     (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
     ExtRel S A (.const entry []) (some prog.sig.toIRTy) (prog.ir.eval ()) := by
-  obtain ⟨_, _, _, _, _, _, hRel⟩ := extractToIRWith_sound_sh hSig hEntry hExt
-  exact ⟨prog.shape, hRel⟩
+  obtain ⟨_, _, hF2, hSh, _, _, hRel⟩ := extractToIRWith_sound_sh hSig hEntry hExt
+  exact ⟨prog.shape, by rw [hSh]; exact eraseShape_hasProof_f2 hF2, hRel⟩
 
 /-- **General Proof-Erased Extraction Soundness (strictly `[propext, Quot.sound]`):**
     Covers both direct `DataTy` functions and proof-carrying certified functions such as
@@ -513,8 +517,9 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
             simp [h1, h2] at hSh
       | leaf lk => cases lk <;> simp [eraseShape] at hSh
       | unOp op _ => cases op <;> simp [eraseShape] at hSh
-      | sum _ _ | pathP _ _ _ | el _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
+      | sum _ _ | pathP _ _ _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           simp [eraseShape] at hSh
+      | el _ => simp only [eraseShape] at hSh; split at hSh <;> cases hSh
   | .sigR s2, D, restIR, A, f, fv, a, x, hSh, hF2, hNoPre, hToIR, hf, hRep => by
       cases A with
       | binder bk A1 A2 =>
@@ -527,7 +532,7 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
               simp [h1, h2] at hSh
             exact hSh
           have hSh2' : s2 = eraseShape (A2.tsubst1 (.fst f)) := by
-            rw [eraseShape_tsubst1, hSh2]
+            rw [Ty.tsubst1, eraseShape_tsubst_f2 hF2.2, hSh2]
           have hF2' : (A2.tsubst1 (.fst f)).isF2Skeleton = true := by
             rw [Ty.tsubst1, isF2Skeleton_tsubst]; exact hF2.2
           simp only [EShape.hasErasedInput] at hNoPre
@@ -542,8 +547,9 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
             simp [h1, h2] at hSh
       | leaf lk => cases lk <;> simp [eraseShape] at hSh
       | unOp op _ => cases op <;> simp [eraseShape] at hSh
-      | sum _ _ | pathP _ _ _ | el _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
+      | sum _ _ | pathP _ _ _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           simp [eraseShape] at hSh
+      | el _ => simp only [eraseShape] at hSh; split at hSh <;> cases hSh
   | .piKeep s1 s2, D, restIR, A, f, fv, a, x, hSh, hF2, hNoPre, hToIR, hf, hRep => by
       cases A with
       | binder bk A1 A2 =>
@@ -570,7 +576,7 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
                   subst hA1; subst hS1D
                   have hApp := ExtRelSh.elim_piKeep hSig hf a x hRep.extRelSh
                   have hSh2' : eraseShape (A2.tsubst1 a) = s2 := by
-                    rw [eraseShape_tsubst1, ← hSh2]
+                    rw [Ty.tsubst1, eraseShape_tsubst_f2 hF2.2, ← hSh2]
                   refine ⟨.app f a, A2.tsubst1 a, fun h => ApplyNoPrecond.app h, ?_, ?_, ?_, ?_⟩
                   · rw [Ty.tsubst1, isF2Skeleton_tsubst]; exact hF2.2
                   · rw [hSh2']; exact hNoPre.2
@@ -582,8 +588,9 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
             simp [h1, h2] at hSh
       | leaf lk => cases lk <;> simp [eraseShape] at hSh
       | unOp op _ => cases op <;> simp [eraseShape] at hSh
-      | sum _ _ | pathP _ _ _ | el _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
+      | sum _ _ | pathP _ _ _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           simp [eraseShape] at hSh
+      | el _ => simp only [eraseShape] at hSh; split at hSh <;> cases hSh
 
 private theorem extRelSh_applyArgs_noPreconds {S : Sig} (hSig : SigWf S) :
     ∀ (ins : List DataTy) (out : DataTy) {A : Ty 0 0} {f : Tm 0 0}
@@ -612,7 +619,7 @@ private theorem extRelSh_applyArgs_noPreconds {S : Sig} (hSig : SigWf S) :
 
 /-- **Verified Meaning of `hasErasedInputPreconds = false` (strictly `[propext, Quot.sound]`):**
     Whenever `extractToIRWith` succeeds with `prog.hasErasedInputPreconds = false`
-    (derived from the exact `extNormTy`-decoded `EShape` used for lowering), **every**
+    (derived from the exact `extEntryTy`-decoded `EShape` used for lowering), **every**
     post-compilation runtime host input tuple `xs_host : HostArgs prog.sig.inputs`
     applies directly to `.const entry` via `ApplyNoPrecond` (with zero caller proof
     obligations, regardless of whether the source type was spelled directly or via `El`/codes
@@ -716,13 +723,15 @@ theorem extractWith_sound {S : Sig} (hSig : SigWf S) {fuel : Nat} {entry : DeclI
           Rep es.output v_src
             (evalArgs es.inputs es.output ((hSigEq ▸ prog.ir).eval ()) xs_host) := by
   have hF2Core : es.toCoreTy.isF2Skeleton = true := isF2Skeleton_toCoreTyAux es.output es.inputs
-  have hNormId : extNormTy fuel S .nil es.toCoreTy = some es.toCoreTy := extNormTy_id_of_f2 fuel S .nil hF2Core
+  have hNormId : extEntryTy fuel S es.toCoreTy = some es.toCoreTy := extEntryTy_of_f2 fuel S hF2Core
   obtain ⟨A', hNormA', _, hShEq, _, _, hErased⟩ := extractToIRWith_sound_sh hSig hEntry hExt
   rw [hNormId] at hNormA'; injection hNormA' with hA'eq; subst hA'eq
   have hSigEq : prog.sig = es := by
     unfold extractToIRWith at hExt
     rw [hEntry] at hExt; dsimp only at hExt
     rw [hNormId] at hExt; dsimp only at hExt
+    split at hExt
+    · cases hExt
     obtain ⟨sh, hSh, h1⟩ := except_ok_bind hExt
     have hShCore : sh = eraseShape es.toCoreTy := (eraseCoreShape_ok_eq hSh).1
     have hCoreEr : sh.toIR = some es.toIRTy := by

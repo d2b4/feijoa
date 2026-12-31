@@ -1,0 +1,105 @@
+-- A queue made of two lists, and a program that serves a list of requests with it.
+--
+-- This file has the program and the proof that it answers as a queue should. `QueueCost.fj` proves that it
+-- takes a number of steps that is linear in the number of requests, although one request can take many.
+
+module CostExamples.Queue
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListReverse
+
+-- 1. The queue. Its items are those of the front list, and then those of the second one from its end
+
+def Queue (A : U 0) : U 0 := List A * List A
+
+def put {A : U 0} (a : A) (q : Queue A) : Queue A := (fst q, cons a (snd q))
+
+-- The first item of `l`, and a queue of the others.
+def from_list {A : U 0} (l : List A) : Option A * Queue A :=
+  match l with | nil => (none, (nil, nil)) | cons h t => (some h, (t, nil)) end
+
+-- The first item and the others. When the first list is empty, the second one is turned round.
+def take {A : U 0} (q : Queue A) : Option A * Queue A :=
+  match fst q with
+  | nil => from_list (reverse (snd q))
+  | cons h t => (some h, (t, snd q))
+  end
+
+-- 2. The program. The request `some a` puts `a` in, and `none` takes an item out
+
+-- One request, for a queue and the answers so far, the last one first.
+def serve {A : U 0} (c : Option A) (s : Queue A * List (Option A)) : Queue A * List (Option A) :=
+  match c with
+  | inl a => (put a (fst s), snd s)
+  | inr _ => let r := take (fst s) in (snd r, cons (fst r) (snd s))
+  end
+
+def serve_all {A : U 0} (cs : List (Option A)) (s : Queue A * List (Option A)) : Queue A * List (Option A) :=
+  match cs with | nil => s | cons c t => serve_all t (serve c s) end
+
+-- The answers to the requests `none`, in order, for a queue that is empty at first.
+def answers {A : U 0} (cs : List (Option A)) : List (Option A) :=
+  reverse (snd (serve_all cs ((nil, nil), nil)))
+
+-- The program that runs, for items that are numbers.
+def answers_nat (cs : List (Option Nat)) : List (Option Nat) := answers cs
+
+-- 3. What a queue should do, on the list of its items
+
+def front {A : U 0} (l : List A) : Option A * List A :=
+  match l with | nil => (none, nil) | cons h t => (some h, t) end
+
+def replies {A : U 0} (cs : List (Option A)) (l : List A) : List (Option A) :=
+  match cs with
+  | nil => nil
+  | cons c t =>
+      match c with
+      | inl a => replies t (app l (cons a nil))
+      | inr _ => cons (fst (front l)) (replies t (snd (front l)))
+      end
+  end
+
+-- 4. The proof
+
+def items {A : U 0} (q : Queue A) : List A := app (fst q) (reverse (snd q))
+
+theorem put_right {A : U 0} (a : A) (q : Queue A) : items (put a q) = app (items q) (cons a nil) :=
+  trans (ap (fun (r : List A) => app (fst q) r) (reverse_cons a (snd q)))
+    (app_assoc (fst q) (reverse (snd q)) (cons a nil))
+
+theorem from_list_right {A : U 0} (l : List A) : (fst (from_list l), items (snd (from_list l))) = front l :=
+  match l with
+  | nil => <i> (none, nil)
+  | cons h t => <i> (some h, app_nil t @ i)
+  end
+
+theorem take_right {A : U 0} (q : Queue A) : (fst (take q), items (snd (take q))) = front (items q) :=
+  match fst q return (f.
+    ((fst (take (f, snd q)), items (snd (take (f, snd q)))) = front (app f (reverse (snd q))))) with
+  | nil => from_list_right (reverse (snd q))
+  | cons h t => <i> (some h, app t (reverse (snd q)))
+  end
+
+theorem serve_right {A : U 0} (cs : List (Option A)) : Pi (s : Queue A * List (Option A)) ->
+    reverse (snd (serve_all cs s)) = reverse_onto (snd s) (replies cs (items (fst s))) :=
+  match cs with
+  | nil => fun s => <i> reverse (snd s)
+  | cons c t =>
+      match c with
+      | inl a => fun s =>
+          trans (serve_right t (put a (fst s), snd s))
+            (ap (fun (l : List A) => reverse_onto (snd s) (replies t l)) (put_right a (fst s)))
+      | inr _ => fun s =>
+          trans (serve_right t (snd (take (fst s)), cons (fst (take (fst s))) (snd s)))
+            (ap (fun (r : Option A * List A) => reverse_onto (snd s) (cons (fst r) (replies t (snd r))))
+              (take_right (fst s)))
+      end
+  end
+
+-- The program answers as a queue should.
+theorem answers_right {A : U 0} (cs : List (Option A)) : answers cs = replies cs nil :=
+  serve_right cs ((nil, nil), nil)
