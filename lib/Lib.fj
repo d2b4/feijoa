@@ -212,3 +212,4 @@ import Analysis.Radius
 import Analysis.ExpSeries
 import Analysis.ExpBinomial
 import Analysis.ExpModel
+import Analysis.Exp
