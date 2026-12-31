@@ -2,6 +2,7 @@
 
 - **Change:** The first step of [what to build](../design/program-cost.md#what-to-build). `IRExpr.evalSteps` evaluates a `CoreIR` program and counts its steps, `feijoa extract --run --steps` prints the count beside the result, and `tests/steps.py` gates how the steps of fourteen programs grow.
 - **Proofs:** `IRExpr.runSteps_eq`: the result beside the count is the one that `IRExpr.eval` gives (`propext`, `Quot.sound`). `CLI.runExtractedSteps_eq`, pinned: `--steps` changes nothing but the count, on success and on failure. That the count is the one which ADR-33 describes is a definition, so `FeijoaTests/Steps.lean` compares it with counts made by hand for each kind of expression.
+- **Cost of the counter itself** (ADR-40): `Feijoa/Cost/CountedRun.lean` bounds the steps of seven of its recursive functions, among them reading a variable, powers, the two simple loops, and passing the arguments in and the result out. Ten more are in `cost_gaps.txt`. `evalSteps` and `evalArgsC` run the user's program, `EnvC` is a type, and the other loops keep functions in a pair or a list, whose calls `count_steps` can't see.
 - **Differences from the trial's function,** `CountSteps.lean`:
   - It covers what #606 added: folds that stop, `listFoldFun`, and powers, which cost one step for each multiplication.
   - The count so far is an argument. In the trial each part returned its steps, and they were added up after a call. A loop then keeps a stack frame for each turn, because no call is the last thing that a turn does.
