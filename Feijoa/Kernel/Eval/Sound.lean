@@ -1990,14 +1990,14 @@ mutual
               · next A0 B0 =>
                   have hFallback :
                       (match tyDown0 (.sum A0 B0) with
-                       | some (.sum A1 B1) => whnfTm fuel unfoldConst S Φ Γ (.fhcom (.sum A1 B1) r r' φ u b)
-                       | _ => .ok (.com (.sum A0 B0) r r' φ u b)) = .ok t' →
+                       | some (.sum A1 B1) => CheckOutcome.ok (Tm.fhcom (.sum A1 B1) r r' φ u b)
+                       | _ => .ok (Tm.com (.sum A0 B0) r r' φ u b)) = .ok t' →
                       TmEq S Φ Γ (.com A r r' φ u b) t' T ∧ HasType S Φ Γ t' T := by
                     intro hf
                     split at hf
                     · next A1 B1 hdown =>
                         have hstep := com_sum_fhcom_step hdown hA' hu' hb' hcap' hTyEq'
-                        exact whnf_step hSig (hComCong.trans hstep) (fun hm => whnfTm_sound hSig fuel unfoldConst hm hf)
+                        cases hf; have hall := hComCong.trans hstep; exact ⟨hall, (hall.hasTypes hSig).2⟩
                     · cases hf; exact ⟨hComCong, (hComCong.hasTypes hSig).2⟩
                   cases hA' with
                   | sum hA0 hB0 =>
@@ -2040,14 +2040,14 @@ mutual
               · next A0 =>
                   have hFallback :
                       (match tyDown0 (.list A0) with
-                       | some (.list A1) => whnfTm fuel unfoldConst S Φ Γ (.fhcom (.list A1) r r' φ u b)
-                       | _ => .ok (.com (.list A0) r r' φ u b)) = .ok t' →
+                       | some (.list A1) => CheckOutcome.ok (Tm.fhcom (.list A1) r r' φ u b)
+                       | _ => .ok (Tm.com (.list A0) r r' φ u b)) = .ok t' →
                       TmEq S Φ Γ (.com A r r' φ u b) t' T ∧ HasType S Φ Γ t' T := by
                     intro hf
                     split at hf
                     · next A1 hdown =>
                         have hstep := com_list_fhcom_step hdown hA' hu' hb' hcap' hTyEq'
-                        exact whnf_step hSig (hComCong.trans hstep) (fun hm => whnfTm_sound hSig fuel unfoldConst hm hf)
+                        cases hf; have hall := hComCong.trans hstep; exact ⟨hall, (hall.hasTypes hSig).2⟩
                     · cases hf; exact ⟨hComCong, (hComCong.hasTypes hSig).2⟩
                   cases hA' with
                   | list hA0 =>

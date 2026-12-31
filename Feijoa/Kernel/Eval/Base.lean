@@ -803,10 +803,11 @@ variable [cmp : GlueCmp]
           | .sigma Dom Cod => wTm unfoldConst Φ Γ (comSigmaReductFast Dom Cod r r' φ u b)
           | .pathP Body a0 a1 => wTm unfoldConst Φ Γ (comPathPReductFast Body a0 a1 r r' φ u b)
           | .sum A0 B0 =>
+              -- Evaluating this `fhcom` would find the same stuck cap or side again and return it as it is.
               let fallback : Unit → CheckOutcome (Tm d _) := fun _ =>
                 match tyDown0 (.sum A0 B0) with
                 | some (.sum A1 B1) =>
-                    wTm unfoldConst Φ Γ (.fhcom (.sum A1 B1) r r' φ u b)
+                    .ok (.fhcom (.sum A1 B1) r r' φ u b)
                 | _ => .ok (.com (.sum A0 B0) r r' φ u b)
               (wTm true Φ Γ b).bind fun b' =>
                 match b' with
@@ -831,7 +832,7 @@ variable [cmp : GlueCmp]
               let fallback : Unit → CheckOutcome (Tm d _) := fun _ =>
                 match tyDown0 (.list A0) with
                 | some (.list A1) =>
-                    wTm unfoldConst Φ Γ (.fhcom (.list A1) r r' φ u b)
+                    .ok (.fhcom (.list A1) r r' φ u b)
                 | _ => .ok (.com (.list A0) r r' φ u b)
               (wTm true Φ Γ b).bind fun b' =>
                 match b' with
