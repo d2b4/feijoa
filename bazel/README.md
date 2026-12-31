@@ -1,6 +1,6 @@
 # Bazel build
 
-This is Feijoa's only build ([why](../docs/decisions/adr-38-bazel-only-build.md)), with rules written for this repository. The check before a merge is `bazel test //...` ([how](#the-checks-as-bazel-tests)). The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` after each merge and every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
+This is Feijoa's only build ([why](../docs/decisions/adr-38-bazel-only-build.md)), with rules written for this repository. The check before a merge is `scripts/verify.sh`, which is `bazel test //...` and two comparisons with other commits ([how](#the-checks-as-bazel-tests)). The workflow [bazel.yml](../.github/workflows/bazel.yml) runs `bazel test //...` on `main` after each merge and every Monday; `gh workflow run bazel.yml --ref <branch>` runs it by hand. Measurements are in the [research log](../docs/research-log/2026-12-26-bazel-prototype.md).
 
 ## Use
 
@@ -34,7 +34,7 @@ Set it before the first build and leave it: adding or removing it later rebuilds
 
 ## The checks as Bazel tests
 
-`bazel test //...` is every check of the repository. `bash scripts/verify.sh` runs `git diff --check` and then this. [organization.md](../docs/organization.md#verification-gates-scriptsverifysh) lists the gates and their tests.
+`bazel test //...` is every check of the repository except two that need git: `git diff --check`, and [`cost_list.py`](../scripts/gates/cost_list.py), which refuses a new line on the list of functions without a bound. `bash scripts/verify.sh` runs those two and then this. [organization.md](../docs/organization.md#verification-gates-scriptsverifysh) lists the gates and their tests.
 
 A gate that is a script is a `gate_test` ([gate_test.bzl](gate_test.bzl)). It runs in a copy of the files that [BUILD.bazel](../BUILD.bazel) declares for it, so a file that the script needs and that is not declared fails the test. A pass is reused until one of those files, or a compiled module that the script imports, changes. Some details:
 
