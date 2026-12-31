@@ -295,6 +295,27 @@ Follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--nativ
 
 `feijoa extract <file.fj> --entry <Mod.name> --run '<json-args>'` checks and extracts the entry, then evaluates it inside `feijoa` with the proved `CoreIR` evaluator and prints the result the native program would print; `--run -` reads the arguments from stdin. For example, `feijoa extract --root lib examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodePos3 --run '[]'` prints `{"inl":3}`. No Lean text is printed, elaborated or compiled, so the run does not trust the printer, Lean's elaborator, `lean -c` or `leanc` for this program ([native-tcb.md](design/native-tcb.md)). Arguments that do not decode as the entry's inputs report `INVALID_RUN_INPUT` and exit `1`, as the native program does. `--run` cannot be combined with `--output`, `--verify` or `--stats`.
 
+A long recursion that passes on a changed argument can stop with `Stack overflow detected`. How far it gets depends on where the recursive call stands:
+
+| A turn of the recursion | `--run` | `--run --steps` | Compiled |
+| --- | --- | --- | --- |
+| Passes every argument on as it is, as `succ k => sub 7 (f k a)` | constant stack | constant stack | constant stack |
+| Changes an argument, and the call is the last thing that it does, as `succ k => f k (sub 7 a)` | about 3.5 million turns ([#627](https://github.com/d2b4/feijoa/issues/627)) | constant stack | constant stack |
+| Changes an argument, and has work left after the call, as `succ k => succ (f k (sub 7 a))` | about 2.5 million | about 7 million | more than 30 million |
+
+The numbers are from these three programs over `Nat`, and other programs differ. In the last row each turn needs stack in all three.
+
+### Counting the steps of a run (`--steps`)
+
+Add `--steps` to `--run` to see how much work the program does:
+
+```sh
+feijoa extract --root lib examples/surface/StepCounts.fj --entry Surface.StepCounts.merged --run '[[1,3],[2]]' --steps
+# {"result":[1,2,3],"steps":86}   (another version of Feijoa may count fewer)
+```
+
+A step is one operation of the extracted program or one turn of a loop. The count is of the program after all of the extractor's improvements, so it can differ from what the source suggests. It is the same in every run and on every machine. To see how a program scales, run it on inputs of size `n`, `2n` and `4n`: the steps of a linear program double each time, and those of a quadratic one grow fourfold. The count leaves out the length of numbers, since adding two numbers is one step however long they are, and it is not time ([what a step is](design/program-cost.md#what-a-step-is)).
+
 **JSON wire format:** Arguments are passed as a JSON array in `argv[1]` or on stdin (`[]` for 0-arg entries): `Unit` ↔ `null`, `Bool` ↔ `true`/`false`, `Nat` ↔ strict RFC 8259 unsigned integer (no leading zeros like `03`), `Pair` ↔ `[a, b]`, `Sum` ↔ `{"inl": a}` / `{"inr": b}`, `List` ↔ `[x1, x2, ...]`.
 
 See [docs/design/extraction.md](design/extraction.md) for the exact proof coverage and native TCB boundary (`EmitLean.lean` pretty-printer, standalone prelude, `lean -c`/`leanc`, and OS runtime).

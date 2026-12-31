@@ -223,6 +223,14 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Syntax.Ctx.lookupFastAux_steps_le",
     "Feijoa.Extract.usedFrom_steps_le",
     "Feijoa.Extract.ExtractErr.reason_steps_le",
+    # and of the functions around the counter of a program's steps (ADR-33)
+    "Feijoa.Extract.IRTy.counted_steps_le",
+    "Feijoa.Extract.EnvC.get_steps_le",
+    "Feijoa.Extract.natPowLoopC_steps_le",
+    "Feijoa.Extract.natFoldLoopC_steps_le",
+    "Feijoa.Extract.listFoldLoopC_steps_le",
+    "Feijoa.Extract.DataTy.toCounted_steps_le",
+    "Feijoa.Extract.DataTy.ofCounted_steps_le",
     "Feijoa.Frontend.Surface.zonk_ok_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_body_zonked",
     "Feijoa.Frontend.Surface.finishLetIn_retTy_zonked",
@@ -368,6 +376,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.CLI.extractSurfaceFromFiles_sound",
     # `feijoa extract --run` (issue #216): the in-process evaluation of an extracted entry
     "Feijoa.CLI.runExtracted_ok",
+    # `feijoa extract --run --steps` (ADR-33)
+    "Feijoa.CLI.runExtractedSteps_eq",
     # Issue #411: the pure part of every extracted program's `main`, which `evalExtracted` also runs
     "Feijoa.Extract.runExportedChars_ok",
     "Feijoa.Extract.runExportedChars_error",
@@ -486,6 +496,8 @@ PRODUCTION_ENTRY_THEOREMS = {
     "extractSurfaceFromFiles": "Feijoa.CLI.extractSurfaceFromFiles_sound",
     # `feijoa extract --run` (issue #216) prints this function's result with exit 0.
     "runExtracted": "Feijoa.CLI.runExtracted_ok",
+    # The same with `--steps` (ADR-33).
+    "runExtractedSteps": "Feijoa.CLI.runExtractedSteps_eq",
 }
 # Entry points that never report acceptance on their own (goal display re-checks via checkSurfaceFiles).
 NON_ACCEPTING_ENTRY_POINTS = {"inspectSurfaceFileGoals"}

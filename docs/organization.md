@@ -73,11 +73,11 @@ feijoa/
 │   ├── Kernel/                # Cof/{Defs} (re-exports Rules.CofDec), Outcome, Eval/{Base,GlueSound,SideSound,Sound,Mono,Lit,LitBase,LitPrim,LitArith,LitWay,LitComplete,NoError,Fold,Spine,Shared/{Table,Eval,Meaning,TableSound,ReadSound,CollectSound,ForceSound,CallSound,ElimSound,StepSound,EvalSound,EvalMono}}, Conv/{Core,SoundTm,Sound,Mono,CodeComplete}, Check/{Defs,Sound}, Complete
 │   ├── Model/                 # Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Trunc,Id,Quot,Pushout}, Interp/{Base,Core,F3,Trunc,Id,Quot,QuotTy,QuotRec,Pushout,PushoutRec,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # Core language (Span, Lexer, AST, Core, Resolve/{Graph,Elab/{Defs,Sound,Visible},Check/{Defs,Sound},Link/{Elab,Assumptions,Module,Renumber,Interface,View,FastView,Separate,Matcher,SeparateMatcher}}) & Surface/ (AST, Lexer, Section, Struct, Parser, PrettyCore, Validate/{Numbered,Decls,Levels,LvlSound}, LetShare, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono}, Infer, Unify, RingNorm, Linarith, Tactic, Elab, Lower/{Defs,Sound}; what each one does: docs/design/elaborator.md §2.1) & ObjectFile/ (Format, Core, Interface, Checked, ImportOrder, Elaborate, CheckModule, Join: stored modules, docs/design/object-files.md)
-│   ├── Extract/               # Runtime, CoreIR/{Defs,Sound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,ExtRel,PartOfCall,PartOfCallSound,LowerDefs,Lower,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}, RunExported, KernelRfl
-│   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, ObjectFiles, CheckModule, Join, Extract/{Defs,Sound,Run,RunSound}
+│   ├── Extract/               # Runtime, CoreIR/{Defs,Sound,Demand,DemandSound,Steps,StepsSound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,ExtRel,PartOfCall,PartOfCallSound,LowerDefs,Lower,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}, RunExported, KernelRfl
+│   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, ObjectFiles, CheckModule, Join, Extract/{Defs,Sound,Run,RunSound,RunSteps}
 │   ├── LSP/                   # Protocol/{Defs,Sound}, Goals, Server, ElabMemo, Objects, ObjectsSound, IO (+ IO/Sound), BeqSound, ElabMemoSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
-│   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet), and bounds on the steps of our own functions (Steps, FailedTerms, ADR-40; `FeijoaCost` library, issues #100, #141); only Audit.lean imports them
+│   ├── Cost/                  # Size measures and size proofs (Measure, Size, ETmMeasure, Zonk, ElabLet), and bounds on the steps of our own functions (Steps, FailedTerms, CountedRun, ADR-40; `FeijoaCost` library, issues #100, #141); only Audit.lean imports them
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, SharedEval, Frontend, Extract, Kan, F3, F4, F5, F6, Link, Surface/{Base,Core,Hints,Hygiene,Features,Recent}, LSP, Sha256) & Negative.lean suites, the test-only core reader (CoreText), and the audit fixtures (AuditFixtures)
@@ -105,6 +105,8 @@ feijoa/
 ├── tests/
 │   ├── extraction.sh          # End-to-end CLI, LSP/MCP, --verify, prelude parity, and native C tests
 │   ├── boundaries.sh          # Boundary and parity tests (renaming invariance, verdict parity, roots, LSP framing)
+│   ├── steps.py               # What `extract --run --steps` prints, and how the steps of extracted programs grow
+│   ├── growth.py              # The rule for growth that steps.py and boundaries.sh share
 │   ├── alpha_invariance.py    # Renaming invariance of the default pipeline
 │   ├── goal_parity.py         # `check` and `check --goals` agree on the examples; negative controls for it and for tools/FjGoals.lean
 │   └── lsp_*_precedence.py    # LSP open-document and root precedence tests
@@ -201,7 +203,7 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 | `[3/7]` | `//:unit_tests` | |
 | `[4/7]` | `//:axioms_test` | `scripts/gates/axioms.py` |
 | `[5/7]` | `//:source_scan_test`, `//:env_audit_test`, `//:proof_dependency_test`, `//:cbv_probe_test`, `//:verify_gates_test`, `//:cost_coverage_test`, `//:proof_coverage_test` | `scripts/gates/source_scan.py`, `scripts/gates/env_audit.sh` with `audit_coverage.py`, `scripts/gates/cost_coverage.sh`, `scripts/gates/coverage.py`, `lean_proof_dependency_test` in `bazel/lean/defs.bzl`, `scripts/test-verify-gates.sh` |
-| `[6/7]` | `//:extraction_test`, `//:extraction_library_test`, `//:boundaries_test`, `//:boundaries_library_test` | `tests/extraction.sh`, `tests/boundaries.sh` |
+| `[6/7]` | `//:extraction_test`, `//:extraction_library_test`, `//:boundaries_test`, `//:boundaries_library_test`, `//:steps_test` | `tests/extraction.sh`, `tests/boundaries.sh`, `tests/steps.py` |
 | `[7/7]` | `//:documents_test`, `//:syntax_test`, `//:library_gate_self_test` | `scripts/gates/documents.py`, `scripts/gates/syntax.sh`, `scripts/verify-lib.sh` |
 
 `bazel test //...` also runs the library gate (`//:library_gate_test`, a full check of `lib/`), checks every `.fj` module of `lib/` and `examples/` once and joins the checks, and runs the tests of the build itself.

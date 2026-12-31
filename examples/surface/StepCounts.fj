@@ -1,0 +1,90 @@
+-- Programs whose steps tests/steps.py counts, to see that they grow as they should (docs/design/program-cost.md).
+
+module Surface.StepCounts
+
+import Foundations.Prelude
+import Foundations.Naturals
+
+-- A loop that does little else than turn
+def alternate (n a : Nat) : Nat := match n with | zero => a | succ k => alternate k (sub 7 a) end
+
+def leb (m n : Nat) : Bool :=
+  match m with
+  | zero => true
+  | succ k => match n with | zero => false | succ j => leb k j end
+  end
+
+-- Merge two sorted lists. The unused argument `u` was meant to delay the recursive call. The extracted
+-- program was quadratic in spite of it, because it visited the whole second list at each call (#592).
+def merge_into (x : Nat) (rest : List Nat -> List Nat) (ys : List Nat) (u : Unit) : List Nat :=
+  match ys with
+  | nil => cons x (rest nil)
+  | cons y t =>
+      match leb x y with
+      | true => cons x (rest (cons y t))
+      | false => cons y (merge_into x rest t tt)
+      end
+  end
+
+def merge (xs : List Nat) : List Nat -> List Nat :=
+  match xs with
+  | nil => fun ys => ys
+  | cons x t => fun ys => merge_into x (merge t) ys tt
+  end
+
+def merged (xs ys : List Nat) : List Nat := merge xs ys
+
+-- A queue made of two lists: items leave at the front of the first and arrive at the front of the second.
+def rev_onto {A : U 0} (xs acc : List A) : List A :=
+  match xs with | nil => acc | cons h t => rev_onto t (cons h acc) end
+
+def take {A : U 0} (d : A) (front back : List A) : A * (List A * List A) :=
+  match front with
+  | nil =>
+      match rev_onto back nil with
+      | nil => (d, (nil, nil))
+      | cons h t => (h, (t, nil))
+      end
+  | cons h t => (h, (t, back))
+  end
+
+-- Run commands on an empty queue: `succ a` puts `a` in, and `zero` takes an item out. The items taken out,
+-- the last one first.
+def step (c : Nat) (q : List Nat * List Nat) (out : List Nat) : (List Nat * List Nat) * List Nat :=
+  match c with
+  | zero =>
+      let r : Nat * (List Nat * List Nat) := take 0 (fst q) (snd q) in
+      (snd r, cons (fst r) out)
+  | succ a => ((fst q, cons a (snd q)), out)
+  end
+
+def run (cs : List Nat) (s : (List Nat * List Nat) * List Nat) : (List Nat * List Nat) * List Nat :=
+  match cs with
+  | nil => s
+  | cons c t => run t (step c (fst s) (snd s))
+  end
+
+def answers (cs : List Nat) : List Nat := snd (run cs ((nil, nil), nil))
+
+-- Jobs with a name and a number of rounds take turns for `n` turns. The names of those that are done, the
+-- last one first.
+def Job : U 0 := Nat * Nat
+
+def turns (n : Nat) (s : Job * (List Job * List Job)) (out : List Nat) : List Nat :=
+  match n with
+  | zero => out
+  | succ k =>
+      match snd (fst s) with
+      | zero => turns k (take (0, 0) (fst (snd s)) (snd (snd s))) (cons (fst (fst s)) out)
+      | succ m => turns k (take (0, 0) (fst (snd s)) (cons (fst (fst s), m) (snd (snd s)))) out
+      end
+  end
+
+def schedule (n : Nat) (jobs : List Job) : List Nat := turns n (take (0, 0) jobs nil) nil
+
+-- Quadratic, because each item goes to the end of the list so far. The test has to notice it.
+def snoc (xs : List Nat) (a : Nat) : List Nat :=
+  match xs with | nil => cons a nil | cons h t => cons h (snoc t a) end
+
+def reverse_slowly (xs : List Nat) : List Nat :=
+  match xs with | nil => nil | cons h t => snoc (reverse_slowly t) h end
