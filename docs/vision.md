@@ -76,7 +76,7 @@ These are not settled, and no work should assume an answer.
 
 1. **What should come first in the library of programming constructs?** [The libraries](#the-libraries) says what belongs in it, and [ADR-34](decisions/adr-34-program-library.md) gives a first order, which later evidence may change.
 2. **Should authors be able to define their own inductive types?** Version 1 left this out, and authors choose from a fixed list of built-in types. Programs often need their own trees and syntax.
-3. **Should certified programs cover effects?** Today a program is a pure function on simple data. Running time is no longer part of this question: Dan asked on 2026-12-30 for a way to prove the efficiency of programs that also applies to users' own, and [a design](design/program-cost.md) says how. None of it is built yet.
+3. **How far should certified programs cover effects?** Input and output, without a new language feature: a program is a state machine that asks questions, run by a short loop that is tested and not proved ([proposal](design/programs-with-effects.md), 2026-12-31). Nothing is built yet, and crashes, time and many clients stay open. Running time is no longer part of this question: Dan asked on 2026-12-30 for a way to prove the efficiency of programs that also applies to users' own, and [a design](design/program-cost.md) says how. None of that is built yet either.
 4. **What result would show how far certified programming can go?** The experiment has no stated measure yet.
 
 ## Where this came from
