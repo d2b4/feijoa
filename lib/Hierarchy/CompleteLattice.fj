@@ -1,0 +1,132 @@
+-- Ported from Quince: theories/Hierarchy/CompleteLattice.v at b351c18
+-- Upstream source: UniMath module UniMath.OrderTheory.Lattice.CompleteHeyting (sections 1, 3 and 4), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Complete lattices: lattices in which every indexed family `f` has a least upper bound `sup f`. The
+-- infimum, the top and the bottom are derived, with their laws; a complete lattice is a bounded
+-- lattice; a binary join is a supremum over `Bool`. `HProp` with the truncated sum is the example.
+--
+-- `Sup.{u, w} A` is the operation on families indexed by types of level `w`, so `w` is an argument of
+-- the class. The infimum indexes a family by a part of the carrier, so there the index level is
+-- `max u w`, and the top by the carrier itself, so there it is `u`. For that reason neither applies to
+-- `HProp.{u}`, whose suprema have index types of level `u` and which is in `U (succ u)`, as in Quince. A
+-- family's index type is an explicit argument of a law. `Univalence` and `Funext` are dropped (Feijoa
+-- proves them), and an order `x ≤ y` is `lattice_le meet x y`.
+
+module Hierarchy.CompleteLattice
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Lattice
+import Hierarchy.LatticeOrder
+import Hierarchy.BoundedLattice
+import Hierarchy.HPropLattice
+
+-- 1. Complete lattices
+
+def is_upper_bound.{u, v, w} {A : U u} (le : Le.{u, v} A) {I : U w} (f : I -> A) (x : A) : U (max w v) :=
+  Pi (i : I) -> le (f i) x
+
+structure IsCompleteLattice.{u, w} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) (sup : Sup.{u, w} A) :
+    U (max u (succ w)) where
+  complete_lattice_lattice : IsLattice.{u} meet join;
+  sup_upper_bound : Pi (I : U w) (f : I -> A) -> is_upper_bound.{u, u, w} (le_lattice.{u} meet) f (@sup I f);
+  sup_least : Pi (I : U w) (f : I -> A) (y : A) ->
+    is_upper_bound.{u, u, w} (le_lattice.{u} meet) f y -> lattice_le.{u} meet (@sup I f) y
+end
+
+theorem ishprop_iscompletelattice.{u, w} {A : U u} (meet : Meet.{u} A) (join : Join.{u} A) (sup : Sup.{u, w} A) :
+    isProp.{max u (succ w)} (IsCompleteLattice.{u, w} meet join sup) :=
+  fun p q =>
+    let hs : isSet.{u} A := p.complete_lattice_lattice.lattice_meet_semilattice.meet_set in
+    <i> IsCompleteLattice_mk
+      ((ishprop_islattice.{u} meet join p.complete_lattice_lattice q.complete_lattice_lattice) @ i)
+      (fun I f k => (hs (meet (f k) (@sup I f)) (f k) (p.sup_upper_bound I f k) (q.sup_upper_bound I f k)) @ i)
+      (fun I f y h => (hs (meet (@sup I f) y) (@sup I f) (p.sup_least I f y h) (q.sup_least I f y h)) @ i)
+
+-- 2. The infimum
+
+def is_lower_bound.{u, v, w} {A : U u} (le : Le.{u, v} A) {I : U w} (f : I -> A) (x : A) : U (max w v) :=
+  Pi (i : I) -> le x (f i)
+
+section CompleteLatticeLemmas
+  universe u w
+  variable {A : U u} {meet : Meet.{u} A} {join : Join.{u} A} {sup : Sup.{u, max u w} A}
+    [C : IsCompleteLattice.{u, max u w} meet join sup]
+
+  -- The supremum of the lower bounds.
+  def inf (meet : Meet.{u} A) (sup : Sup.{u, max u w} A) {I : U w} (f : I -> A) : A :=
+    @sup (Sigma (x : A) * is_lower_bound.{u, u, w} (le_lattice.{u} meet) f x) (fun l => fst l)
+
+  include C
+
+  theorem inf_lower_bound {I : U w} (f : I -> A) :
+      is_lower_bound.{u, u, w} (le_lattice.{u} meet) f (inf.{u, w} meet sup f) :=
+    fun i =>
+      C.sup_least (Sigma (x : A) * is_lower_bound.{u, u, w} (le_lattice.{u} meet) f x) (fun l => fst l) (f i)
+        (fun l => snd l i)
+
+  def inf_greatest {I : U w} (f : I -> A) (y : A) (h : is_lower_bound.{u, u, w} (le_lattice.{u} meet) f y) :
+      lattice_le.{u} meet y (inf.{u, w} meet sup f) :=
+    C.sup_upper_bound (Sigma (x : A) * is_lower_bound.{u, u, w} (le_lattice.{u} meet) f x) (fun l => fst l) (y, h)
+end CompleteLatticeLemmas
+
+-- 3. Top, bottom, the bounded lattice
+
+def top_sup.{u} {A : U u} (sup : Sup.{u, u} A) : A := @sup A (fun x => x)
+def bot_sup.{u, w} {A : U u} (sup : Sup.{u, w} A) : A := @sup Empty (fun e => emptyRec _ e)
+
+section CompleteLatticeBounds
+  universe u
+  variable {A : U u} {meet : Meet.{u} A} {join : Join.{u} A} {sup : Sup.{u, u} A}
+    [C : IsCompleteLattice.{u, u} meet join sup]
+  include C
+
+  def le_top_sup (x : A) : lattice_le.{u} meet x (top_sup.{u} sup) :=
+    C.sup_upper_bound A (fun (y : A) => y) x
+
+  def bot_sup_le (x : A) : lattice_le.{u} meet (bot_sup.{u, u} sup) x :=
+    C.sup_least Empty (fun e => emptyRec _ e) x (fun e => emptyRec _ e)
+
+  theorem isboundedlattice_iscompletelattice :
+      IsBoundedLattice.{u} meet join (@top_sup.{u} A sup) (@bot_sup.{u, u} A sup) :=
+    let L := C.complete_lattice_lattice in
+    IsBoundedLattice_mk L
+      (fun x => antisymm_lattice_le {{L.lattice_meet_semilattice}} (join (bot_sup.{u, u} sup) x) x
+        (join_le_case {{L}} (bot_sup.{u, u} sup) x x (bot_sup_le x) (L.lattice_meet_semilattice.meet_idem x))
+        (join_le_r {{L}} (bot_sup.{u, u} sup) x))
+      (fun x => antisymm_lattice_le {{L.lattice_meet_semilattice}} (meet (top_sup.{u} sup) x) x
+        (meet_le_r {{L}} (top_sup.{u} sup) x)
+        (meet_le_case {{L}} (top_sup.{u} sup) x x (le_top_sup x) (L.lattice_meet_semilattice.meet_idem x)))
+end CompleteLatticeBounds
+
+-- A binary join is the supremum of the two-element family.
+theorem join_sup_bool.{u, w} {A : U u} {meet : Meet.{u} A} {join : Join.{u} A} {sup : Sup.{u, w} A}
+    [C : IsCompleteLattice.{u, w} meet join sup] (x y : A) :
+    join x y = @sup Bool (fun b => match b with | true => x | false => y end) :=
+  let L := C.complete_lattice_lattice in
+  let f : Bool -> A := fun (b : Bool) => match b with | true => x | false => y end in
+  antisymm_lattice_le {{L.lattice_meet_semilattice}} (join x y) (@sup Bool f)
+    (join_le_case {{L}} x y (@sup Bool f) (C.sup_upper_bound Bool f true) (C.sup_upper_bound Bool f false))
+    (C.sup_least Bool f (join x y) (fun (b : Bool) =>
+      match b return (c. lattice_le.{u} meet (f c) (join x y)) with
+      | true => join_le_l {{L}} x y
+      | false => join_le_r {{L}} x y
+      end))
+
+-- 4. `HProp` as a complete lattice
+
+def sup_hprop.{u} : Sup.{succ u, u} HProp.{u} :=
+  fun {I : U u} (f : I -> HProp.{u}) => (Trunc (Sigma (i : I) * fst (f i)), isPropTrunc)
+
+theorem sup_hprop_example : fst (@sup_hprop.{0} Bool (fun b => (b = true, isSetBool b true))) :=
+  inTrunc (true, <i> true)
+
+theorem iscompletelattice_hprop.{u} : IsCompleteLattice.{succ u, u} meet_hprop.{u} join_hprop.{u} sup_hprop.{u} :=
+  IsCompleteLattice_mk islattice_hprop.{u}
+    (fun I f i => @hpropPath.{u} (hprop_and (f i) (@sup_hprop.{u} I f)) (f i) (fun x => fst x)
+      (fun p => (p, inTrunc (i, p))))
+    (fun I f y h => @hpropPath.{u} (hprop_and (@sup_hprop.{u} I f) y) (@sup_hprop.{u} I f) (fun x => fst x)
+      (fun s => (s, truncRecProp (snd y) (fun (w : Sigma (i : I) * fst (f i)) =>
+        snd (transport.{succ u, u} (fun (P : HProp.{u}) => fst P) (sym (h (fst w))) (snd w))) s)))
