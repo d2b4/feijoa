@@ -1,0 +1,167 @@
+-- Ported from Quince: theories/Analysis/LimitOrder.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Limits and the order: a limit respects a pointwise inequality between two sequences, hence one
+-- against a constant; the squeeze theorem; a sequence whose squares are bounded by one tending to
+-- zero tends to zero; `1 / INR (succ n)` tends to zero; an eventually constant sequence converges
+-- to its value, and a sequence with a positive limit is eventually positive.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. `merely` is `Trunc`. Every ported declaration is a `Lemma ... Qed` in
+-- Quince, so a `theorem` here. `cv_both` and `both_index` are not in Quince: one index past which
+-- two convergent sequences are both close to their limits, which Quince finds again in each proof
+-- with `nat_max`; here it is the sum of the two indices.
+
+module Analysis.LimitOrder
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+import Reals.Dist
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Reals.Archimedean
+
+-- ============================================================================
+-- 1. Limits respect the order
+-- ============================================================================
+
+-- An index past which `u` is within `e` of `l` and `v` within `e` of `m`.
+def both_index (lem : ExcludedMiddle.{1}) (u v : Nat -> R) (l m e : R) : U 1 :=
+  Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> Rlt (Rdist lem (u n) l) e * Rlt (Rdist lem (v n) m) e)
+
+theorem cv_both (lem : ExcludedMiddle.{1}) (u v : Nat -> R) (l m e : R) :
+    Un_cv lem u l -> Un_cv lem v m -> Rlt R0 e -> Trunc (both_index lem u v l m e) :=
+  fun hu hv he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w1 : cv_index lem u l e) =>
+        truncRecProp.{1, 1} isPropTrunc.{1}
+          (fun (w2 : cv_index lem v m e) =>
+            inTrunc (add (fst w1) (fst w2), fun (n : Nat) (hn : leq (add (fst w1) (fst w2)) n) =>
+              (snd w1 n (leq_trans (fst w1) (add (fst w1) (fst w2)) n (leq_add_r (fst w1) (fst w2)) hn),
+               snd w2 n (leq_trans (fst w2) (add (fst w1) (fst w2)) n (leq_add_l (fst w1) (fst w2)) hn))))
+          (hv e he))
+      (hu e he)
+
+theorem Un_cv_le (lem : ExcludedMiddle.{1}) (u v : Nat -> R) (l m : R) :
+    Un_cv lem u l -> Un_cv lem v m -> (Pi (n : Nat) -> Rle (u n) (v n)) -> Rle l m :=
+  fun hu hv huv =>
+    match Rle_lt_dec lem l m return (_. Rle l m) with
+    | inl p => p
+    | inr p =>
+        let e : R := Rmult (Rplus l (Ropp m)) (Rinv lem (Rplus R1 R1)) in
+        let s : Rplus e e = Rplus l (Ropp m) := Rhalf_sum lem (Rplus l (Ropp m)) in
+        let no : Empty :=
+          truncRecProp.{1, 0} isPropEmpty
+            (fun (w : both_index lem u v l m e) =>
+              let n : Nat := fst w in
+              let c : Rlt (Rdist lem (u n) l) e * Rlt (Rdist lem (v n) m) e := snd w n (leq_refl n) in
+              let h1 : Rlt (Rplus l (Ropp e)) (u n) := fst (Rdist_lt_bounds lem (u n) l e (fst c)) in
+              let h2 : Rlt (v n) (Rplus m e) := snd (Rdist_lt_bounds lem (v n) m e (snd c)) in
+              let h3 : Rle (u n) (v n) := huv n in
+              let k : Empty := by { linarith (R_ordered_field lem) } in
+              k)
+            (cv_both lem u v l m e hu hv (Rhalf_pos lem (Rplus l (Ropp m)) (Rlt_minus_pos m l p))) in
+        emptyRec _ no
+    end
+
+theorem Un_cv_le_const (lem : ExcludedMiddle.{1}) (u : Nat -> R) (l c : R) :
+    Un_cv lem u l -> (Pi (n : Nat) -> Rle (u n) c) -> Rle l c :=
+  fun hu h => Un_cv_le lem u (fun _ => c) l c hu (Un_cv_const lem c) h
+
+theorem Un_cv_ge_const (lem : ExcludedMiddle.{1}) (u : Nat -> R) (l c : R) :
+    Un_cv lem u l -> (Pi (n : Nat) -> Rle c (u n)) -> Rle c l :=
+  fun hu h => Un_cv_le lem (fun _ => c) u c l (Un_cv_const lem c) hu h
+
+-- ============================================================================
+-- 2. The squeeze theorem
+-- ============================================================================
+
+theorem Un_cv_squeeze (lem : ExcludedMiddle.{1}) (u v w : Nat -> R) (l : R) :
+    Un_cv lem u l -> Un_cv lem w l -> (Pi (n : Nat) -> Rle (u n) (v n)) ->
+      (Pi (n : Nat) -> Rle (v n) (w n)) -> Un_cv lem v l :=
+  fun hu hw huv hvw eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (N : both_index lem u w l l eps) =>
+        inTrunc (fst N, fun (n : Nat) (hn : leq (fst N) n) =>
+          let c : Rlt (Rdist lem (u n) l) eps * Rlt (Rdist lem (w n) l) eps := snd N n hn in
+          Rdist_lt_of_bounds lem (v n) l eps
+            (Rlt_le_trans (Rplus l (Ropp eps)) (u n) (v n) (fst (Rdist_lt_bounds lem (u n) l eps (fst c))) (huv n))
+            (Rle_lt_trans (v n) (w n) (Rplus l eps) (hvw n) (snd (Rdist_lt_bounds lem (w n) l eps (snd c))))))
+      (cv_both lem u w l l eps hu hw he)
+
+-- A sequence whose squares are bounded by one tending to 0 tends to 0.
+theorem sq_le_cv_zero (lem : ExcludedMiddle.{1}) (u v : Nat -> R)
+    (h : Pi (k : Nat) -> Rle (Rmult (u k) (u k)) (v k)) (hv : Un_cv lem v R0) : Un_cv lem u R0 :=
+  fun eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : cv_index lem v R0 (Rmult eps eps)) =>
+        inTrunc (fst w, fun (k : Nat) (hk : leq (fst w) k) =>
+          let b : Rlt (Rabs lem (v k)) (Rmult eps eps) := Rlt_rewrite_l (Rdist_0_r lem (v k)) (snd w k hk) in
+          let c : Rlt (Rmult (u k) (u k)) (Rmult eps eps) :=
+            Rle_lt_trans (Rmult (u k) (u k)) (Rabs lem (v k)) (Rmult eps eps)
+              (Rle_trans (Rmult (u k) (u k)) (v k) (Rabs lem (v k)) (h k) (Rle_abs lem (v k))) b in
+          Rlt_rewrite_l (sym.{1} (Rdist_0_r lem (u k))) (abs_lt_of_sqr_lt lem (u k) eps he c)))
+      (hv (Rmult eps eps) (Rmult_lt_0_compat eps eps he he))
+
+-- ============================================================================
+-- 3. The Archimedean limit
+-- ============================================================================
+
+theorem Un_cv_inv_INR (lem : ExcludedMiddle.{1}) : Un_cv lem (fun n => Rinv lem (INR (succ n))) R0 :=
+  fun eps he =>
+    truncRecProp.{0, 1} isPropTrunc.{1}
+      (fun (w : Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> Rlt (Rinv lem (INR (succ n))) eps)) =>
+        inTrunc (fst w, fun (n : Nat) (hn : leq (fst w) n) =>
+          let x : R := Rinv lem (INR (succ n)) in
+          Rlt_rewrite_l
+            (sym.{1} (trans.{1} (Rdist_0_r lem x)
+              (Rabs_pos_eq lem x (Rlt_le_incl R0 x (Rinv_pos lem (INR (succ n)) (INR_S_pos n))))))
+            (snd w n hn)))
+      (Rinv_INR_lt lem eps he)
+
+theorem Un_cv_inv_INR_mult (lem : ExcludedMiddle.{1}) (c : R) :
+    Un_cv lem (fun n => Rmult (Rinv lem (INR (succ n))) c) R0 :=
+  let q : Rmult R0 c = R0 := by { ring R_cring } in
+  transport.{1, 1} (Un_cv lem (fun (n : Nat) => Rmult (Rinv lem (INR (succ n))) c)) q
+    (CV_mult lem (fun (n : Nat) => Rinv lem (INR (succ n))) (fun _ => c) R0 c (Un_cv_inv_INR lem)
+      (Un_cv_const lem c))
+
+-- ============================================================================
+-- 4. Eventually constant and eventually positive sequences
+-- ============================================================================
+
+theorem cv_eventually (lem : ExcludedMiddle.{1}) (u : Nat -> R) (l : R)
+    (h : Trunc (Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> u n = l))) : Un_cv lem u l :=
+  fun eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> u n = l)) =>
+        inTrunc (fst w, fun (n : Nat) (hn : leq (fst w) n) =>
+          Rlt_rewrite_l
+            (sym.{1} (trans.{1} (ap.{1, 1} (fun (t : R) => Rdist lem t l) (snd w n hn)) (Rdist_eq lem l))) he))
+      h
+
+-- A sequence with a positive limit is eventually positive.
+theorem cv_eventually_pos (lem : ExcludedMiddle.{1}) (u : Nat -> R) (l : R) (c : Un_cv lem u l) (hl : Rlt R0 l) :
+    Trunc (Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> Rlt R0 (u n))) :=
+  truncRecProp.{1, 0} isPropTrunc.{0}
+    (fun (w : cv_index lem u l l) =>
+      inTrunc (fst w, fun (n : Nat) (hn : leq (fst w) n) =>
+        Rlt_rewrite_l (Rplus_opp_r l) (fst (Rdist_lt_bounds lem (u n) l l (snd w n hn)))))
+    (c l hl)
