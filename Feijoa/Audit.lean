@@ -1006,6 +1006,25 @@ example : ∀ {d n k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = 
     Tm.dsubstFastAt.steps s dd hd t ≤ 13 * t.size + 9 * t.cofSize :=
   @Feijoa.Syntax.Tm.dsubstFastAt_steps_le
 
+example : ∀ {d n : Nat} (A : Ty d n) (l k : Nat), Ty.used.steps l k A ≤ A.size :=
+  @Feijoa.Syntax.Ty.used_steps_le
+
+example : ∀ {d n : Nat} (l k : Nat) (t : Tm d n), Tm.used.steps l k t ≤ t.size :=
+  @Feijoa.Syntax.Tm.used_steps_le
+
+open Feijoa.Kernel.Shared in
+example : ∀ {d n k : Nat} (ρ : Env d n k) (x : Nat) (h : x < k), Env.get.steps ρ x h ≤ x + 1 :=
+  @Feijoa.Kernel.Shared.Env.get_steps_le
+
+open Feijoa.Kernel.Shared in
+example : ∀ {α : Type} (t : Tree α) (key path : Nat), Tree.find.steps key path t ≤ t.height + 1 :=
+  @Feijoa.Kernel.Shared.Tree.find_steps_le
+
+open Feijoa.Kernel.Shared in
+example : ∀ {α : Type} (key : Nat) (v : α) (t : Tree α) (path : Nat),
+    Tree.insert.steps key v path t ≤ t.height + 1 :=
+  @Feijoa.Kernel.Shared.Tree.insert_steps_le
+
 -- The same for what the extractor runs to look up a term that it could not translate (#661).
 example : ∀ (F : Feijoa.Extract.Fold) {d n : Nat} (A : Ty d n) (k : Nat),
     Ty.fold.steps F k A + 1 ≤ 5 * A.size :=
@@ -1022,6 +1041,9 @@ example : ∀ {ρ ρ_steps : Nat → Nat} {w : Nat}, (∀ x, ρ_steps x ≤ w) �
 example : ∀ {ρ ρ_steps : Nat → Nat} {w : Nat}, (∀ x, ρ_steps x ≤ w) → ∀ {d n : Nat} (k m : Nat) (t : Tm d n),
     Tm.renumber.steps ρ ρ_steps k (m := m) t ≤ (w + 3) * t.size :=
   @Feijoa.Syntax.Tm.renumber_steps_le
+
+example : ∀ (k : Nat) {d n : Nat} (t : Tm d n), Tm.shape.steps k t ≤ 3 * k + 2 :=
+  @Feijoa.Syntax.Tm.shape_steps_le
 
 example : ∀ {d n : Nat} (t : Tm d n), Tm.waits.steps t ≤ t.size :=
   @Feijoa.Syntax.Tm.waits_steps_le
@@ -1085,23 +1107,18 @@ example : ∀ (D : Feijoa.Extract.DataTy) (v : D.toIR.denoteC),
     Feijoa.Extract.DataTy.ofCounted.steps D v ≤ 2 * D.valueSize (D.ofCounted v) :=
   @Feijoa.Extract.DataTy.ofCounted_steps_le
 
-example : ∀ {d n : Nat} (A : Ty d n) (l k : Nat), Ty.used.steps l k A ≤ A.size :=
-  @Feijoa.Syntax.Ty.used_steps_le
+-- Issue #697: the two numbers that are compared first never hide a term that failed before.
+example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
+    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Ty 0 m)),
+    Feijoa.Extract.problem Γ t e = Feijoa.Extract.problem Δ u e' →
+    (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
+  @Feijoa.Extract.Failed.why?_inTerm
 
-example : ∀ {d n : Nat} (l k : Nat) (t : Tm d n), Tm.used.steps l k t ≤ t.size :=
-  @Feijoa.Syntax.Tm.used_steps_le
-
-open Feijoa.Kernel.Shared
-
-example : ∀ {d n k : Nat} (ρ : Env d n k) (x : Nat) (h : x < k), Env.get.steps ρ x h ≤ x + 1 :=
-  @Feijoa.Kernel.Shared.Env.get_steps_le
-
-example : ∀ {α : Type} (t : Tree α) (key path : Nat), Tree.find.steps key path t ≤ t.height + 1 :=
-  @Feijoa.Kernel.Shared.Tree.find_steps_le
-
-example : ∀ {α : Type} (key : Nat) (v : α) (t : Tree α) (path : Nat),
-    Tree.insert.steps key v path t ≤ t.height + 1 :=
-  @Feijoa.Kernel.Shared.Tree.insert_steps_le
+example : ∀ (tr : Feijoa.Extract.Trail) (err : Feijoa.Extract.ExtractErr) {n m : Nat}
+    (Γ : Ctx 0 n) (t : Tm 0 n) (e : Option (Ty 0 n)) (Δ : Ctx 0 m) (u : Tm 0 m) (e' : Option (Ty 0 m)),
+    ((err.failed tr).why? Δ u e').isSome = true →
+    (((err.inTerm tr Γ t e).failed tr).why? Δ u e').isSome = true :=
+  @Feijoa.Extract.Failed.why?_inTerm_of_isSome
 
 end
 
@@ -1393,6 +1410,7 @@ example :
 #print axioms Feijoa.Syntax.Tm.fold_steps_le
 #print axioms Feijoa.Syntax.Ty.renumber_steps_le
 #print axioms Feijoa.Syntax.Tm.renumber_steps_le
+#print axioms Feijoa.Syntax.Tm.shape_steps_le
 #print axioms Feijoa.Syntax.Tm.waits_steps_le
 #print axioms Feijoa.Syntax.Tm.callee?_steps_le
 #print axioms Feijoa.Syntax.Tm.args_steps_le
@@ -1409,6 +1427,8 @@ example :
 #print axioms Feijoa.Extract.listFoldLoopC_steps_le
 #print axioms Feijoa.Extract.DataTy.toCounted_steps_le
 #print axioms Feijoa.Extract.DataTy.ofCounted_steps_le
+#print axioms Feijoa.Extract.Failed.why?_inTerm
+#print axioms Feijoa.Extract.Failed.why?_inTerm_of_isSome
 #print axioms Feijoa.Frontend.Surface.zonk_ok_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_body_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked

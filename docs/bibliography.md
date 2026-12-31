@@ -580,7 +580,19 @@ The Rocq development team. *Primitive objects,* in the reference manual of Rocq 
 
 The Lean developers. The kernel of Lean 4.36.0, `src/kernel/type_checker.cpp` and `instantiate.cpp`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/kernel/type_checker.cpp)
 
-Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables, and for [the cost of the checker](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) the fields of `type_checker.h`, among them the table of comparisons that succeeded and the one of pairs whose arguments did not match, which the kernel goes on to unfold. The files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
+Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables, and for [the cost of the checker](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) the fields of `type_checker.h`, among them the table of comparisons that succeeded and the one of pairs whose arguments did not match, which the kernel goes on to unfold. Each node of a term holds its hash, computed from those of its parts when the node is built, so finding a term in a table does not begin by reading it: `Expr.Data`, `Expr.mkData` and `Expr.hash` in [`src/Lean/Expr.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean), read for the same section and not stored. The other files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
+
+### Rocq shared terms
+
+The Rocq development team. Hashes and sharing of terms in the kernel of Rocq 9.1.0, [`kernel/constr.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/kernel/constr.ml) and [`kernel/hConstr.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/kernel/hConstr.ml)
+
+A comment in the first file says why Rocq computes the hash of a term together with its shared form, and neither stops at a depth nor stores a hash in each term. The second makes a table of a term for the type checker, where equal parts are shared and compared by address, and each variable stands with its type. [Work beside an evaluation](design/checker-cost.md#work-beside-an-evaluation) weighs these ways. Read: the comment "hash-consing" and the function `hash` in the first file; the comments and the types in the second, without the functions that fill the table. No copy is stored.
+
+### Agda terms
+
+The Agda team. The internal syntax of Agda 2.8.0, `Agda.Syntax.Internal`. [Source](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/Syntax/Internal.hs)
+
+The type `Term` has no field for a hash or another stored result ([comparison](design/checker-cost.md#work-beside-an-evaluation)). Read: the declaration of `Term`. No copy is stored.
 
 ### Rocq lazy reduction
 
@@ -599,6 +611,12 @@ A "call-by-need environment machine with an implicit heap", used for reduction d
 The Lean developers. The type `Nat` of Lean 4.36.0, in `Init/Prelude.lean`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Init/Prelude.lean)
 
 The kernel and the compiler treat `Nat` specially and use binary numbers for it, and an attribute on each arithmetic function names the C function that replaces it ([folds over `Nat`](design/extraction.md#folds-over-nat-568)). Read: the comment on `Nat` and the attributes on its functions; `lean_nat_pow` in [`runtime/object.cpp`](https://github.com/leanprover/lean4/blob/v4.36.0/src/runtime/object.cpp), which refuses an exponent of 2³² or more for a base above 1; `Nat.repr` and `toDigits` in `Init/Data/Repr.lean`, which divide by ten once for each digit of a large number. Stored copies: `sha256:4e328f8f9ab8c511907489e361c418d0d0ea31759d33863f166536c4f827133e`, `sha256:8191f01219b25f6e5c2d31cec7484fb2af079376f2678f1ec9382760b10df2e7` and `sha256:d61665f84f97f41c7d49a6e7746621dd6842878b127306ea67a27d706187ec15`.
+
+### Lean 4 expressions
+
+The Lean developers. `Lean.Expr` in Lean 4.36.0. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean)
+
+Each expression stores a 32-bit hash and its approximate depth, computed from those of its parts when it is built, so no comparison of hashes visits an expression ([comparison](design/extraction.md#deeply-nested-programs-617-632-661)). Read: `Expr.Data`, `Expr.mkData` and the computed field `Expr.data`, in the Lean release that this repository pins.
 
 ### Lean 4 finite numbers
 

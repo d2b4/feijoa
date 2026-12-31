@@ -9,7 +9,7 @@
 1. **A bound on the steps of each function is needed and is not enough.** It would have ruled out 9 to 14 of the 29 slowdowns that we had recorded in Feijoa's own code.
 2. **A pass that builds terms also needs a bound on the size of its result,** from the source of a declaration to its core. Functions with linear bounds can make an exponential program ([proved](#why-a-bound-on-steps-is-not-enough)).
 3. **A checked search asks no question twice, and is told the choices that multiply its questions.** A table does the first. For the second, the untrusted part that made such a choice writes it down. In a trial on Feijoa's matcher, 17,701 comparisons fell to 2,874 with a table, and to 42 when core also said which `let`s it keeps.
-4. **For evaluation and the comparison of terms, no useful bound in the size of the terms exists,** as long as the terms are all that the checker gets. There we claim that no work is repeated, and we test how the time grows.
+4. **For evaluation and the comparison of terms, no useful bound in the size of the terms exists,** as long as the terms are all that the checker gets. There we claim that no work is repeated and that one step costs little, also in what it reads, and we test how the time grows.
 5. **Users' programs get the same method and not the same claims.** In both cases Feijoa generates the count from the code, tests it at growing sizes, and proves a bound in the size of the input. The two counts are made on different code, and proved in different systems ([table](#users-programs-and-feijoas-own-code)).
 
 ## The problem
@@ -48,6 +48,8 @@ def double (t : T) : T := .node t t
 
 [`Chain.lean`](../experiments/checker-cost/Chain.lean) proves that `double` takes one step, that `k` calls of it take at most `2k + 1`, and that reading a term takes at most as many steps as its size. It also proves that doubling `k` times and then reading takes at least `2 ^ k`. So with every line of the list of gaps gone, Feijoa could still take exponential time. This has happened: a `let` that is used twice was copied at each level (#98, and today #680), a rule of composition copied its tube twice (#493, #503), and the extractor writes a function out at each call ([#664](https://github.com/d2b4/feijoa/issues/664), 16 small functions, 25 MB).
 
+**It happened again on the day of this proposal, with the bounds in place** ([#697](https://github.com/d2b4/feijoa/issues/697)). [#655](https://github.com/d2b4/feijoa/pull/655) made the extractor remember the terms that it could not translate, and look each term up before it tries it. It came with proved bounds for the functions that compute and search the hash of a term, most of them linear. They are true. But they are in the size of the term written out, and the terms come from evaluation and share their parts. We built the program with and without #655: `repeated_in 19` takes 44 s to extract instead of 4.3 s, with the same result, and the added time doubles with each step of `n` ([log](../research-log/2026-12-31-lookup-cost.md)). [`Lookup.lean`](../experiments/checker-cost/Lookup.lean) proves the general case: `k` steps that each build one node take at least `2 ^ k - 1` steps in all, if a function with a linear bound reads the term before each. The rule for this is [below](#work-beside-an-evaluation).
+
 ## The design
 
 ### 1. Functions that walk their input
@@ -72,7 +74,7 @@ theorem work_le (hq : q ∈ U) (hn : m q < n) : (solve next cost n q {}).2.work 
 theorem solve_iff (hq : q ∈ U) (hn : m q < n) : (solve next cost n q {}).1 = true ↔ Yes next q
 ```
 
-Here `U` is any set of questions that contains the first one and is closed under `next`, `cost q` is what it takes to list the ways of `q` and go through them, and `m` is a measure that gets smaller from each question to those it leads to. The first theorem says that every question is paid for once, and the second that yes and no are both right. The measure is needed. Two reviewers of an earlier version found that a "no" can be wrong if it is remembered while the question is still open, or because the fuel ran out. So a table comes with three proofs: the measure, a polynomial bound on the length of `U`, and one on `cost`.
+Here `U` is any set of questions that contains the first one and is closed under `next`, `cost q` is what it takes to list the ways of `q` and go through them, and `m` is a measure that gets smaller from each question to those it leads to. **`cost q` has to include looking up the questions of these ways.** The theorem does not count that by itself, and a lookup in the table of #655 could cost exponentially more than the work that it guards. The first theorem says that every question is paid for once, and the second that yes and no are both right. The measure is needed. Two reviewers of an earlier version found that a "no" can be wrong if it is remembered while the question is still open, or because the fuel ran out. So a table comes with three proofs: the measure, a polynomial bound on the length of `U`, and one on `cost`.
 
 **Second: write down a choice that multiplies the questions.** If a choice changes every question after it, `n` such choices make up to `2 ^ n` different questions, and no table helps. Before the matcher runs, the untrusted elaborator has already chosen. It leaves a mark, and the checked part skips the ways that do not fit the mark. The mark is not trusted. It only takes ways away, so a wrong one can lead to a refusal and never to a wrong yes:
 
@@ -106,6 +108,33 @@ Both run the user's program, so their work cannot be bounded by the size of the 
 3. **The growth is tested** on families of input that are generated and not taken from past incidents, among them refused ones ([#521](https://github.com/d2b4/feijoa/issues/521)).
 
 What remains is the user's own program: a proof by computation takes as long as the computation.
+
+#### Work beside an evaluation
+
+**It has a bound without the size of the term.** The second claim above counts the nodes that a step makes. It says nothing about the nodes that it reads, and #655 only added reading. The rule is for each function that the evaluator, the comparison or the extractor runs at a step, on a term that was computed. A bound in `size` does not count there, unless a theorem bounds that size. There are three ways to meet the rule:
+
+| Way | What the theorem bounds the steps by | What it costs |
+| --- | --- | --- |
+| **Stop** after a fixed number of nodes | `c * limit`, as `look_steps_le` in [`Lookup.lean`](../experiments/checker-cost/Lookup.lean) does for a small model. `lookSome_le` proves that the whole is then linear in the number of steps | What lies beyond the limit is not seen |
+| **Store** the result in each node when it is built | A constant | A field in the type of terms, which the kernel, the model and the proofs share. Each function that builds a term has to fill it, and it has to be right |
+| **Keep terms in a table,** where a part is a number, and equal parts have the same one | A constant for each lookup, and a constant for each different part that is added | The terms have to be made in the table from the start, because turning an ordinary term into a table reads all of it |
+
+A Lean function on an ordinary term cannot read each shared part once, since it cannot tell that two parts are one object in memory. In the definition, which is what we count, they are two. That takes the third way.
+
+**Other systems use the last two.** In Lean each node of a term holds its hash ([source](../bibliography.md#lean-4-kernel-evaluator)). Rocq weighs all three in a comment ([source](../bibliography.md#rocq-shared-terms)). It does not stop at a limit, because the large numerals `S (S …)` then have the same hash. It does not store a hash in each term, because most terms are small and would take more memory. For checking types it builds a table of the term, where equal parts are shared, each has its hash, and variables with different types are kept apart. In Agda 2.8 terms hold no hash ([source](../bibliography.md#agda-terms)). We did not look for how it finds a term in a table.
+
+**For the lookup of failed terms we propose the first way** ([#698](https://github.com/d2b4/feijoa/issues/698)). It is a change to a few functions of the extractor. The theorem to prove bounds the steps of `Failed.why?` in the limit, the height of the tree of failed terms and the number of variables in scope. For the lookup of #655 that is false, so nobody could have proved it.
+
+**What the limit costs:** a term above it is not remembered. So it is tried again at each level, and a chain around such a term takes exponential time as it did before #655. The limit has to be far above the terms of the chains that #655 repaired, and nobody has measured where that is. If a program has failed terms above any limit that is fast enough, the third way is the one to take. It has no such gap. The evaluator of ADR-36 already keeps its values in a table, but it gives them back as ordinary terms, so the extractor would have to work on that table. The second way loses nothing either, but it changes the type that all our theorems are about, to speed up one lookup.
+
+The repair of the slowdown ([#702](https://github.com/d2b4/feijoa/pull/702), open when this was written) makes the full reading rare, and leaves the theorem open.
+
+**Substitution and shifting** have bounds in the size of the term too, and the evaluator runs them at its steps. For most of these the cure is the evaluator of ADR-36, which runs terms in an environment instead of substituting. It does not meet the rule in full: it reads the term of a waiting step to find its variables (`Tm.used`, with a bound in the size), [at most once for each step](shared-evaluation.md#the-design), where substitution copies the term.
+
+**So the tests of growth need two more things:**
+
+- **A family whose terms share their parts.** The tests of #655 had chains of nested calls, whose terms are small. The generated count shows the defect without any timing: on a pair of a pair of a pair, with the same term on both sides, the count of the real `Tm.fold` is 2,043 at 8 levels, 32,763 at 12 and 524,283 at 16 ([`Real.lean`](../experiments/checker-cost/Real.lean)).
+- **The time of large programs before and after a change,** also of programs that the change is not about. #655 also doubled the time of a search over all pairs of `Fin 200`, by reading the types of hundreds of variables. That is polynomial, and only such a comparison shows it.
 
 ### 4. What a proof cannot show here
 
@@ -169,15 +198,17 @@ We found no proof assistant with a machine-checked bound on the time of its own 
 - **More to prove.** A generic attempt is no substitute for that. We ran `count_steps` and one tactic on all 553 functions, with no help by hand. 59 got a proved linear bound, where a number such as the fuel counts with its value, and 225 more a count without a bound. For 234 the count could not be made, mostly because a function takes an operation of an unknown instance (a class argument) or gets a function as data. The other 35 gave no answer in ten minutes for their module.
 - **A table is more code to trust or to prove,** and it takes memory. It needs a fast test whether two questions are equal, and a proof that questions get smaller.
 - **A mark becomes part of what core has to say.** Core from which it is missing or in which it is wrong is refused, though it may be a right translation. So each mark changes the relation that the theorems speak about, and the format of core files.
+- **A lookup that stops forgets large terms.** Above the limit, the repeated work that the table was made to prevent comes back ([why](#work-beside-an-evaluation)).
 - **Bounds that chain break together.** If one pass gets slower, the bounds after it move.
 
 ## What to build
 
-1. **Generated growth tests** ([#521](https://github.com/d2b4/feijoa/issues/521)) for each pass, on accepted and on refused files. The four new defects were found in this way by hand in one evening.
-2. **The matcher** (#668 and #673). It is the test of this design, because it is on every path. #689 builds the table and the marks. The bound on the number of questions is left (#685).
-3. **The elaborator's second attempt** (#681), which needs no design.
-4. **The copied `let`** (#680): a design proposal, because the repair may change core. Then the theorem on the size of core.
-5. **The comparison of terms** (#677): a design proposal after ADR-36 is built, because the table of values changes what a question looks like.
+1. **Generated growth tests** ([#521](https://github.com/d2b4/feijoa/issues/521)) for each pass, on accepted and on refused files, and on terms that share their parts. The four new defects were found in this way by hand in one evening.
+2. **A lookup that stops** (#698), the first use of the rule for work beside an evaluation. First measure how large the failed terms of the known chains are, to choose the limit.
+3. **The matcher** (#668 and #673). It is the test of this design, because it is on every path. #689 builds the table and the marks. The bound on the number of questions is left (#685).
+4. **The elaborator's second attempt** (#681), which needs no design.
+5. **The copied `let`** (#680): a design proposal, because the repair may change core. Then the theorem on the size of core.
+6. **The comparison of terms** (#677): a design proposal after ADR-36 is built, because the table of values changes what a question looks like.
 
 The bounds on steps go on beside this in [#669](https://github.com/d2b4/feijoa/issues/669). We do not ask for a bound on the size of each function's result. It would be many theorems, and part 1 shows how little one says.
 
@@ -186,6 +217,7 @@ The bounds on steps go on beside this in [#669](https://github.com/d2b4/feijoa/i
 - **Are the matcher's questions few?** With the marks we know of no input where they are many. A theorem is missing (#685). Before it is proved, another choice like that of the `let`s could still hide there.
 - **Which other searches have a choice that multiplies their questions?** We looked for one only in the matcher.
 - **Is "no question twice" enough for the comparison?** Its questions carry a context and a type, and may differ in ways that do not matter. Then a table finds nothing. Untried.
+- **Which other functions read a computed term at each step?** We looked at the lookup of #655 only. A gate could list them: the functions that the extractor and the evaluator call, whose bound names `size`.
 - **Is the sorting of the slowdowns right?** One agent did it from the issues. Another did it again, and agreed on most. Its doubts are in the log.
 
 This proposal is wrong if a slowdown reaches `main` in a function that has the bounds asked for here, for a reason that is not in [part 4](#4-what-a-proof-cannot-show-here).

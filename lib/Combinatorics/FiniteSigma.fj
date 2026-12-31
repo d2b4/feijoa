@@ -138,15 +138,13 @@ theorem finmult_const.{u} (X : U u) [fX : Finite.{u} X] (n : Nat) :
 
 -- 4. Examples
 
--- `Fin 2` is written out here because an implicit `X` would be filled in as its unfolding,
--- `Sum (Fin 1) Unit`, for which there is no instance (#566).
 theorem fcard_sigma_example :
-    @fcard.{0} (Sigma (x : Fin 2) * Fin 3) (@finite_sigma_nat.{0} (Fin 2) finite_fin (fun (x : Fin 2) => 3)) = 6 :=
+    fcard.{0} (Sigma (x : Fin 2) * Fin 3) {{finite_sigma_nat.{0} (fun (x : Fin 2) => 3)}} = 6 :=
   <i> 6
 
-theorem finadd_example : @finadd.{0} (Fin 3) finite_fin (fun (x : Fin 3) => @fin_to_nat 3 x) = 3 := <i> 3
+theorem finadd_example : finadd.{0} (fun (x : Fin 3) => @fin_to_nat 3 x) = 3 := <i> 3
 
-theorem finmult_example : @finmult.{0} (Fin 3) finite_fin (fun (x : Fin 3) => succ (@fin_to_nat 3 x)) = 6 := <i> 6
+theorem finmult_example : finmult.{0} (fun (x : Fin 3) => succ (@fin_to_nat 3 x)) = 6 := <i> 6
 
 theorem fcard_hfiber_example :
     @fcard.{0} (hfiber.{0, 0} (Fin 3) Unit (fun (x : Fin 3) => tt) tt)

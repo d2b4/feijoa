@@ -75,10 +75,13 @@ bash scripts/bench.sh              # reproducible CLI check, native C, and hot-l
 
 The cases are the check workloads of #97, #98, #152, #249, #258, #301, #412, #493, #623, D17, D18 and #409, and three extraction workloads: #18's type family of arity `n`, an entry that compares a sum of `n` rationals, and the winding number of `n` loops (#503). Checking the arity file is about 98% of its extraction count, so that ladder counts `extract` minus `check` on the same file; a planted quadratic extractor cost on top of it must fail. The rational entry's imports cost about 19.5 million allocations at any `n`, so its ladder counts the allocations above `n = 0`. The ladder for the winding number does the same, and so does the one for #623's search in a finite type. Section `[#623]` holds the memory of a loop and of three programs that take a list of 1,000 elements apart below 120 MB, because the evaluator keeps each argument until no step needs it. Three negative controls make sure the rule fails for its stated reason: `blow n`, which calls itself on two different arguments, must grow more than fiftyfold from `n = 8` to `16`; a planted quadratic declared linear (`p = 1`) passes the old `N`-vs-`2N` check at `N = 16` and must fail on its `2N`-to-`4N` ratio; and `blow` at `n = 3, 6, 12` declared with `p = 6` stays under that bound and must fail for its rising exponent. #409's workload, one declaration with `n` instance slots, grows linearly before and after its fix, so besides its ladder it has a ceiling on the allocations a slot costs, which the search before the fix exceeds about threefold ([research log](research-log/2026-12-20-instance-search-profile.md)).
 
+The `[#697]` block beside it guards the lookup of terms that could not be translated. One of its programs has a ceiling on allocations. The other three compare the processor time of `feijoa extract` with that of `feijoa check` on the same file, because visiting a term again allocates nothing. Those times vary from run to run, so the limits are 2 to 5 times what the programs take.
+
 To add a case, write a generator `n -> (source, flags, exit code)` beside the others, measure it at `N`, `2N` and `4N`, and pick `p` so that both ratios sit under `1.25 · 2^p` with room left. Choose `N` large enough that a fixed cost such as library imports does not hide the growth, or subtract the count at size `0` as the rational case does. Run the block alone while editing:
 
 ```sh
 bash tests/boundaries.sh --filter '#125'
+bash tests/boundaries.sh --filter '[#697]'            # what a lookup of failed terms costs
 bash tests/extraction.sh --filter 'extract --stats'   # the extract --stats schema test
 ```
 
@@ -225,6 +228,17 @@ git worktree remove --force "$work/base" && rm -r "$work"
 ```
 
 If the base is older than [ADR-29](decisions/adr-29-core-and-surface-names.md), which renamed the flag that `core` passes, merge `main` into the branch first. If the branch changes nothing that `feijoa` is built from, skip the second build and the `clean`, and copy the program to the same path in the base. Printing the core takes about a minute for each version, and both run at once. If a file is not accepted, its error is shown and there is no comparison, so fix it first. The list can name a declaration too many, because the script matches names as text. The last command prints nothing if no result gained or lost an assumption. None of this covers Lean, which has its own command.
+
+If a change to the elaborator gives many statements another text with the same meaning, have the kernel compare them. An example is a change that fills in `Fin 3` where the elaborator filled in `Sum (Fin 2) Unit`. For each declaration of `lib/` and `examples/` whose type has another text, `old-types` checks a theorem over the new build that has the old type and whose proof is the new declaration, so the kernel accepts it only if the two types are equal by computation. It compares the bodies of `def`s in the same way, with a constant path. Run this in the same shell, before the last two lines of the block above, which remove the base's worktree. The builds take as long as a build of the library, and the comparison a few seconds:
+
+```sh
+for d in "$work/base" "$PWD"; do
+  (cd "$d" && bash scripts/bazel.sh build --remote_download_outputs=all //lib:all //examples:all)
+done
+bash scripts/bazel.sh run //:old-types -- "$work/base/.bazel/bin" "$PWD/.bazel/bin"
+```
+
+It prints each statement and body that the kernel refuses, each module and declaration that is gone, and each declaration of another kind, such as an axiom that was a theorem. Each of those needs an entry. It also names the modules that are new, and does not look into them. The others need one entry together, with the counts that it prints.
 
 ### The pinned Lean theorems
 

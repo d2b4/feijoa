@@ -2772,7 +2772,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, #623, D17, D18, #409 (with a ceiling a slot), and extract --stats ladders for arity, Q and #503"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, #623, D17, D18, #409 (with a ceiling a slot), extract --stats ladders for arity, Q and #503"
 # Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
@@ -3154,6 +3154,79 @@ assert per_slot <= INST_SLOT_CEILING, \
     f"instance slots (#409): {per_slot:.0f} allocations a slot from 16 to 64 slots exceeds {INST_SLOT_CEILING} ({inst})"
 PY
 
+echo "  -> [#697] Looking up failed terms costs little: two searches over finite types, and a long chain of successors"
+# Reads lib/.
+python3 - "$feijoa_bin" "$scratch" <<'PY'
+import json, pathlib, resource, subprocess, sys
+
+feijoa, scratch = sys.argv[1], pathlib.Path(sys.argv[2]) / "u697"
+scratch.mkdir()
+
+def run(command, name, src, *args):
+    """The report of `feijoa`, and its processor time."""
+    path = scratch / f"{name}.fj"
+    path.write_text(f"module {name}\n{src}")
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    r = subprocess.run([feijoa, command, "--json", "--stats", "--root", "lib", "--fuel", "1000000000", str(path), *args],
+                       capture_output=True, text=True, timeout=240)
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    assert r.returncode == 0, (command, name, r.returncode, r.stderr[-500:])
+    return json.loads(r.stdout), after.ru_utime - before.ru_utime
+
+def extract(name, src):
+    return run("extract", name, src, "--entry", f"{name}.e", "--output", str(scratch / f"{name}.lean"))
+
+ANY = """import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+def anyFin (n : Nat) : (Fin n -> Bool) -> Bool :=
+  match n return (k. (Fin k -> Bool) -> Bool) with
+  | zero => fun p => false
+  | succ m => fun p => match p (inr tt) with | true => true | false => anyFin m (fun x => p (inl x)) end
+  end
+"""
+
+# Once a term has failed, the extractor looks up every term before it tries it. The lookup read the types of
+# all variables that the term needs, so a search over all pairs of `Fin 100` cost 30.4M allocations, and 21.8M
+# after the repair. The evaluator that computes each argument once (#623) makes more steps for a search that
+# uses nothing twice: 35.9M now, and 44.4M with the lookup that read all the types.
+SEARCH = ANY + """def around (n : Nat) : (Fin n -> Fin n -> Bool) -> Nat :=
+  match n return (k. (Fin k -> Fin k -> Bool) -> Nat) with
+  | zero => fun r => 0
+  | succ m => fun r => add (match anyFin m (fun x => r (inl x) (inr tt)) with | true => 0 | false => 1 end)
+      (around m (fun x y => r (inl x) (inl y)))
+  end
+def e : Nat := around 100 (fun x y => true)
+"""
+report, _ = extract("XSearch", SEARCH)
+assert report["stats"]["allocations"] <= 40_000_000, ("search", report["stats"])
+
+# The lookup also visited a part that a term shares once for each way to reach it. That allocates nothing, so
+# this compares the processor time with the time to check the file. Here the first 21 values of a sequence in
+# `Fin 20` are searched for one that repeats. That took 26 times as long as the check, and takes as long now.
+REPEATS = """import Hierarchy.Fin
+import Hierarchy.FinSegments
+import Combinatorics.FiniteType
+import Combinatorics.FiniteInjSurj
+def repeated_in (n : Nat) : Nat :=
+  fst (@finite_enumeration_repeats.{0} (Fin (succ n)) finite_fin (fun k => @fin_nat n k))
+def e : Nat := repeated_in 19
+"""
+checked, extracted = run("check", "XRepeats", REPEATS)[1], extract("XRepeats", REPEATS)[1]
+assert extracted <= 12 * checked, ("repeats", checked, extracted)
+
+# Every part of a term is looked up, so a lookup must not visit the whole term. The first repair did for a
+# chain of successors, and then 20,000 of them took 10 to 40 times as long as the check. They take as long as
+# the check now. `anyFin` makes a term fail in the second program, and none fails in the first.
+N = 20000
+chain = "succ (" * N + "x" + ")" * N
+for name, src in (("XChain", f"def e (x : Nat) : Nat := {chain}\n"),
+                  ("XChainAfter", ANY + "def e (x : Nat) : Nat := add (match anyFin 3 (fun y => true) with "
+                                        f"| true => x | false => 0 end) ({chain})\n")):
+    checked, extracted = run("check", name, src)[1], extract(name, src)[1]
+    assert extracted <= 5 * checked, (name, checked, extracted)
+PY
+
 echo "  -> Object files in the agent server: they spare elaboration if this program made them"
 lo="$scratch/lsp-objects"
 mkdir -p "$lo/src" "$lo/out/bin" "$lo/out/lib"
@@ -3215,6 +3288,43 @@ expect("files made with other fuel", 0)
 elaborate("0" * 64)
 expect("files of another program", 0)
 PY
+
+echo "  -> old-types: the kernel tells another way to write a statement from another statement, and nothing goes unnoticed"
+ot="$scratch/old-types"
+# `M` and `Other` both declare `Two`, so that the name alone does not say which one the old statement means.
+old_types_build() { # folder, body of `d`, statement and proof of `t`, further declarations, a module of its own
+  local b="$ot/$1" m with=() checked=()
+  mkdir -p "$b/lib" "$b/examples"
+  printf 'module Other\n\ndef Two : U 0 := Nat\n' > "$b/Other.fj"
+  printf 'module M\n\nimport Other\n\ndef Two : U 0 := Sum Unit Unit\n\ndef two : Two := inl tt\n\ndef d : Two := %s\n\ntheorem t : %s\n\n%b\n' \
+    "$2" "$3" "$4" > "$b/M.fj"
+  printf 'module %s\n\ndef one : Nat := 1\n' "$5" > "$b/$5.fj"
+  for m in Other M "$5"; do
+    "$feijoa_bin" elaborate ${with[@]+"${with[@]}"} --write-interface "$b/lib/$m.fji" --write-core "$b/lib/$m.fjo" "$b/$m.fj"
+    "$feijoa_bin" check-module --core "$b/lib/$m.fjo" ${checked[@]+"${checked[@]}"} --write-checked "$b/lib/$m.fjk" \
+      --write-record "$b/lib/$m.fjr" "$b/$m.fj" > /dev/null
+    if [[ "$m" == Other ]]; then with=(--interface "$b/lib/Other.fji"); checked=(--checked "$b/lib/Other.fjk"); fi
+  done
+}
+kept='theorem k : Nat := 0\n\ndef o : Nat := 0\n\ndef gone : Nat := 0'
+old_types_build old two 'Path Two two (inl tt) := <_> two' "$kept" First
+old_types_build same 'inl tt' 'Path Two two two := <_> two' "$kept" First
+old_types_build wrong 'inr tt' 'Path Two (inr tt) (inr tt) := <_> inr tt' 'axiom k : Nat\n\ntheorem o : Nat := 0' Second
+old_types() { "$FEIJOA_BUILD/bin/old-types" "$ot/old" "$ot/$1" > "$ot/$1.txt"; }
+old_types same && [[ "$(cat "$ot/same.txt")" == "with another text: 1 types and 1 bodies of definitions; gone, of another kind, or refused by the kernel: 0" ]] \
+  || fail "old-types must accept a statement and a body that are only written differently: $(cat "$ot/same.txt")"
+! old_types wrong || fail "old-types must fail when something is gone or means something else"
+sort "$ot/wrong.txt" | diff - <(sort <<'EOF'
+lib/First: the module is gone
+lib/Second: a new module
+M.gone: gone
+M.k: was theorem, and is axiom
+M.o: was def, and is theorem
+M.t: the type is not the same: TYPE_MISMATCH
+M.d: the body is not the same: PATH_BOUNDARY_MISMATCH
+with another text: 1 types and 1 bodies of definitions; gone, of another kind, or refused by the kernel: 6
+EOF
+) || fail "old-types must name everything that is gone or means something else"
 
 echo "  -> Object files: elaborate one module at a time, then check from the core files"
 ob="$scratch/objects"
