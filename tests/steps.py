@@ -76,8 +76,8 @@ CASES = [
     (FIN, "Surface.FinLoops.repeat_fin", lambda n: [n], 50, 2, 34),
     # Services on bytes (#715). A step that is computed once for each part of its result takes twice the steps
     # (#711). A queue of n times that is turned round to look at the first one takes the second power.
-    (SERVICES, "ServiceExamples.Runs.day_tree", lambda n: [n], 25, 1, 19500),
-    (SERVICES, "ServiceExamples.Runs.ticks_tree", lambda n: [n, n, n], 50, 1, 3000),
+    (SERVICES, "ServiceExamples.Runs.day_tree", lambda n: [n], 25, 1, 10600),
+    (SERVICES, "ServiceExamples.Runs.ticks_tree", lambda n: [n, n, n], 50, 1, 1700),
     # Each would take far more steps if a value named with `let` were computed again at each use (#593).
     (SHARING, "Surface.LetSharing.halve_often", lambda n: [n], 50, 1, 105),
     (SHARING, "Surface.LetSharing.count_from_zero", lambda n: [n], 50, 1, 15),
