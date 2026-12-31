@@ -1,0 +1,222 @@
+-- Origin: written for Feijoa in milestone M12.13, as the program for the product of two matrices.
+--
+-- `matrix_mult` of `Algebra.Matrix` takes matrices as functions on `Fin n`, and the extractor refuses such
+-- a program when a size is an input (#589). Here a matrix is the list of its rows. A row of the product
+-- is the sum of the second matrix's rows, each multiplied by the entry of the first matrix's row that
+-- stands at its place, so no matrix is transposed and no entry is looked up. `rows_product_correct` says
+-- that the result is the list of rows of `matrix_mult`, for all sizes and in any type with a sum and a
+-- product: no law is needed, because both add in the same order.
+
+module Programs.MatrixProduct
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+import Hierarchy.Operations
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Combinatorics.ListSum
+import Algebra.Matrix
+
+-- 1. The program
+
+section Program
+  universe u
+  variable {A : U u} (plus : Plus.{u} A) (mult : Mult.{u} A)
+  include plus mult
+
+  -- `add_scaled r b acc` adds `r` times the row `b` to the row `acc`.
+  def add_scaled (r : A) (b : List A) : List A -> List A :=
+    match b return (_. List A -> List A) with
+    | nil => fun acc => nil
+    | cons x bs => fun acc =>
+        match acc with
+        | nil => nil
+        | cons a as => cons (plus a (mult r x)) (add_scaled plus mult r bs as)
+        end
+    end
+
+  -- `row_product r B acc` adds to `acc` the rows of `B`, each multiplied by the entry of `r` at its place.
+  def row_product (r : List A) : List (List A) -> List A -> List A :=
+    match r return (_. List (List A) -> List A -> List A) with
+    | nil => fun B acc => acc
+    | cons x r => fun B acc =>
+        match B with
+        | nil => acc
+        | cons b B => row_product plus mult r B (add_scaled plus mult x b acc)
+        end
+    end
+end Program
+
+-- `rows_product plus mult z k M B` multiplies the list of rows `M` by the list `B` of rows of length `k`.
+def rows_product.{u} {A : U u} (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A) (k : Nat)
+    (M B : List (List A)) : List (List A) :=
+  list_map (fun (r : List A) => row_product plus mult r B (repeat z k)) M
+
+-- 2. The rows of a matrix
+
+-- `entries n v` is the list of the entries of `v`, in order.
+def entries.{u} {A : U u} (n : Nat) : (Fin n -> A) -> List A :=
+  match n return (m. (Fin m -> A) -> List A) with
+  | zero => fun v => nil
+  | succ n => fun v => app (entries.{u} n (fun i => v (inl i))) (cons (v (inr tt)) nil)
+  end
+
+def rows.{u} {A : U u} (m n : Nat) (M : matrix.{u} A m n) : List (List A) := entries m (fun i => entries n (M i))
+
+theorem length_entries.{u} {A : U u} (n : Nat) : Pi (v : Fin n -> A) -> length (entries n v) = n :=
+  match n return (m. Pi (v : Fin m -> A) -> length (entries m v) = m) with
+  | zero => fun v => <i> 0
+  | succ n => fun v =>
+      trans (length_app (entries n (fun i => v (inl i))) (cons (v (inr tt)) nil))
+        (trans (ap (fun k => add k 1) (length_entries.{u} n (fun i => v (inl i)))) (nat_add_comm n 1))
+  end
+
+theorem entries_ext.{u} {A : U u} (n : Nat) (v w : Fin n -> A) (h : Pi (i : Fin n) -> v i = w i) :
+    entries n v = entries n w :=
+  <t> entries n (fun i => h i @ t)
+
+theorem list_map_entries.{u, v} {A : U u} {B : U v} (f : A -> B) (n : Nat) :
+    Pi (v : Fin n -> A) -> list_map f (entries n v) = entries n (fun i => f (v i)) :=
+  match n return (m. Pi (v : Fin m -> A) -> list_map f (entries m v) = entries m (fun i => f (v i))) with
+  | zero => fun v => <i> nil
+  | succ n => fun v =>
+      trans (list_map_app f (entries n (fun i => v (inl i))) (cons (v (inr tt)) nil))
+        (ap (fun l => app l (cons (f (v (inr tt))) nil)) (list_map_entries.{u, v} f n (fun i => v (inl i))))
+  end
+
+theorem repeat_last.{u} {A : U u} (x : A) (n : Nat) : repeat x (succ n) = app (repeat x n) (cons x nil) :=
+  match n return (m. repeat x (succ m) = app (repeat x m) (cons x nil)) with
+  | zero => <i> cons x nil
+  | succ n => ap (fun l => cons x l) (repeat_last.{u} x n)
+  end
+
+theorem repeat_entries.{u} {A : U u} (x : A) (n : Nat) : repeat x n = entries n (fun _ => x) :=
+  match n return (m. repeat x m = entries m (fun _ => x)) with
+  | zero => <i> nil
+  | succ n => trans (repeat_last x n) (ap (fun l => app l (cons x nil)) (repeat_entries.{u} x n))
+  end
+
+-- 3. The program computes `matrix_mult`
+
+section Correct
+  universe u
+  variable {A : U u} (plus : Plus.{u} A) (mult : Mult.{u} A) (z : Zero.{u} A)
+  include plus mult
+
+  -- One more entry at the end of both rows.
+  theorem add_scaled_app (r x a : A) (b : List A) : Pi (acc : List A) (e : length b = length acc) ->
+      add_scaled plus mult r (app b (cons x nil)) (app acc (cons a nil)) =
+        app (add_scaled plus mult r b acc) (cons (plus a (mult r x)) nil) :=
+    match b return (b. Pi (acc : List A) (e : length b = length acc) ->
+        add_scaled plus mult r (app b (cons x nil)) (app acc (cons a nil)) =
+          app (add_scaled plus mult r b acc) (cons (plus a (mult r x)) nil)) with
+    | nil => fun acc =>
+        match acc return (acc. (length (nil : List A) = length acc) ->
+            add_scaled plus mult r (cons x nil) (app acc (cons a nil)) = cons (plus a (mult r x)) nil) with
+        | nil => fun e => <i> cons (plus a (mult r x)) nil
+        | cons a0 as => fun e => emptyRec _ (neq_nat_zero_succ (length as) e)
+        end
+    | cons x0 bs => fun acc =>
+        match acc return (acc. (length (cons x0 bs) = length acc) ->
+            add_scaled plus mult r (app (cons x0 bs) (cons x nil)) (app acc (cons a nil)) =
+              app (add_scaled plus mult r (cons x0 bs) acc) (cons (plus a (mult r x)) nil)) with
+        | nil => fun e => emptyRec _ (neq_nat_zero_succ (length bs) (sym e))
+        | cons a0 as => fun e =>
+            ap (fun l => cons (plus a0 (mult r x0)) l)
+              (add_scaled_app plus mult r x a bs as (path_nat_succ (length bs) (length as) e))
+        end
+    end
+
+  theorem add_scaled_entries (r : A) (k : Nat) : Pi (b acc : Fin k -> A) ->
+      add_scaled plus mult r (entries k b) (entries k acc) = entries k (fun j => plus (acc j) (mult r (b j))) :=
+    match k return (k. Pi (b acc : Fin k -> A) ->
+        add_scaled plus mult r (entries k b) (entries k acc) = entries k (fun j => plus (acc j) (mult r (b j)))) with
+    | zero => fun b acc => <i> nil
+    | succ k => fun b acc =>
+        trans
+          (add_scaled_app plus mult r (b (inr tt)) (acc (inr tt)) (entries k (fun j => b (inl j)))
+            (entries k (fun j => acc (inl j)))
+            (trans (length_entries k (fun j => b (inl j))) (sym (length_entries k (fun j => acc (inl j))))))
+          (ap (fun l => app l (cons (plus (acc (inr tt)) (mult r (b (inr tt)))) nil))
+            (add_scaled_entries plus mult r k (fun j => b (inl j)) (fun j => acc (inl j))))
+    end
+
+  -- One more row at the end.
+  theorem row_product_app (x : A) (b : List A) (r : List A) : Pi (B : List (List A)) (acc : List A)
+      (e : length r = length B) ->
+      row_product plus mult (app r (cons x nil)) (app B (cons b nil)) acc =
+        add_scaled plus mult x b (row_product plus mult r B acc) :=
+    match r return (r. Pi (B : List (List A)) (acc : List A) (e : length r = length B) ->
+        row_product plus mult (app r (cons x nil)) (app B (cons b nil)) acc =
+          add_scaled plus mult x b (row_product plus mult r B acc)) with
+    | nil => fun B acc =>
+        match B return (B. (length (nil : List A) = length B) ->
+            row_product plus mult (cons x nil) (app B (cons b nil)) acc = add_scaled plus mult x b acc) with
+        | nil => fun e => <i> add_scaled plus mult x b acc
+        | cons b0 B => fun e => emptyRec _ (neq_nat_zero_succ (length B) e)
+        end
+    | cons x0 r => fun B acc =>
+        match B return (B. (length (cons x0 r) = length B) ->
+            row_product plus mult (app (cons x0 r) (cons x nil)) (app B (cons b nil)) acc =
+              add_scaled plus mult x b (row_product plus mult (cons x0 r) B acc)) with
+        | nil => fun e => emptyRec _ (neq_nat_zero_succ (length r) (sym e))
+        | cons b0 B => fun e =>
+            row_product_app plus mult x b r B (add_scaled plus mult x0 b0 acc) (path_nat_succ (length r) (length B) e)
+        end
+    end
+
+  include z
+
+  -- The row of the product for the row `r` of the first matrix.
+  theorem row_product_entries (k n : Nat) : Pi (r : Fin n -> A) (B : matrix.{u} A n k) ->
+      row_product plus mult (entries n r) (rows n k B) (repeat z k) =
+        entries k (fun j => sum_fin plus z n (fun l => mult (r l) (B l j))) :=
+    match n return (n. Pi (r : Fin n -> A) (B : matrix.{u} A n k) ->
+        row_product plus mult (entries n r) (rows n k B) (repeat z k) =
+          entries k (fun j => sum_fin plus z n (fun l => mult (r l) (B l j)))) with
+    | zero => fun r B => repeat_entries z k
+    | succ n => fun r B =>
+        let r1 : Fin n -> A := fun l => r (inl l) in
+        let B1 : matrix.{u} A n k := fun l => B (inl l) in
+        trans
+          (row_product_app plus mult (r (inr tt)) (entries k (B (inr tt))) (entries n r1) (rows n k B1) (repeat z k)
+            (trans (length_entries n r1) (sym (length_entries n (fun i => entries k (B1 i))))))
+          (trans (ap (add_scaled plus mult (r (inr tt)) (entries k (B (inr tt)))) (row_product_entries plus mult z k n r1 B1))
+            (add_scaled_entries plus mult (r (inr tt)) k (B (inr tt))
+              (fun j => sum_fin plus z n (fun l => mult (r1 l) (B1 l j)))))
+    end
+
+  theorem rows_product_correct (m n k : Nat) (M : matrix.{u} A m n) (B : matrix.{u} A n k) :
+      rows_product plus mult z k (rows m n M) (rows n k B) = rows m k (matrix_mult plus mult z m n k M B) :=
+    trans
+      (list_map_entries (fun (r : List A) => row_product plus mult r (rows n k B) (repeat z k)) m (fun i => entries n (M i)))
+      (entries_ext m (fun i => row_product plus mult (entries n (M i)) (rows n k B) (repeat z k))
+        (fun i => entries k (matrix_mult plus mult z m n k M B i)) (fun i => row_product_entries plus mult z k n (M i) B))
+end Correct
+
+-- 4. How many operations an entry takes
+
+-- `rows_product` works for any sum and product, so it also runs on counts, where a sum or a product of
+-- two values costs one more than both. An entry of the result is then the number of operations that go
+-- into it: `n` products and `n` sums. This does not count work that the program would throw away.
+def count_op : Nat -> Nat -> Nat := fun a b => succ (add a b)
+
+theorem sum_fin_count (n : Nat) : sum_fin count_op 0 n (fun _ => count_op 0 0) = mul n 2 :=
+  match n return (m. sum_fin count_op 0 m (fun _ => count_op 0 0) = mul m 2) with
+  | zero => <i> 0
+  | succ n =>
+      trans (ap (fun a => count_op a 1) (sum_fin_count n)) (ap (fun a => succ a) (nat_add_comm (mul n 2) 1))
+  end
+
+theorem rows_product_operations (m n k : Nat) :
+    rows_product count_op count_op 0 k (rows m n (fun _ _ => 0)) (rows n k (fun _ _ => 0)) =
+      rows m k (fun _ _ => mul n 2) :=
+  trans (rows_product_correct count_op count_op 0 m n k (fun _ _ => 0) (fun _ _ => 0))
+    (ap (fun a => rows m k (fun _ _ => a)) (sum_fin_count n))
+
+theorem rows_product_example :
+    rows_product add mul 0 2 (cons (cons 1 (cons 2 nil)) (cons (cons 3 (cons 4 nil)) nil))
+        (cons (cons 5 (cons 6 nil)) (cons (cons 7 (cons 8 nil)) nil)) =
+      cons (cons 19 (cons 22 nil)) (cons (cons 43 (cons 50 nil)) nil) :=
+  <i> cons (cons 19 (cons 22 nil)) (cons (cons 43 (cons 50 nil)) nil)
