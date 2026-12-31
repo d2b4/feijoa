@@ -1,7 +1,8 @@
 # The declarations of lib/ that get a hypothesis from the `include` of a section and do not use it, each with
 # these hypotheses (issue #708). //:unused_includes_test compares the list with the core of the library.
 # A theorem on it says less than it could. A line may stay for lemmas that a tactic or another theorem calls
-# with the same arguments, and for functions of one data structure that take the same parameters.
+# with the same arguments, and for functions of one data structure that take the same parameters. The seven
+# lines that could go are in issue #741.
 # bash scripts/gates/unused_includes.sh --write writes the lines again.
 Combinatorics.FiniteSubset.finite_class: Rr
 Combinatorics.FiniteSubset.old_related: hR Rt Rs

@@ -24,17 +24,7 @@ import Foundations.Relations
 section KernelClasses
   universe u v
   variable {A : U u} (R : A -> A -> U v) (hR : Pi (x y : A) -> isProp.{v} (R x y))
-  include R
-
-  theorem ishprop_irreflexive : isProp.{max u v} (Irreflexive.{u, v} R) :=
-    fun i1 i2 => <i> fun x p => (isPropEmpty (i1 x p) (i2 x p)) @ i
-
-  theorem ishprop_antisymmetric (hA : isSet.{u} A) :
-      isProp.{max u v} (AntiSymmetric.{u, v} R) :=
-    fun a1 a2 => <i> fun x y p q => (hA x y (a1 x y p q) (a2 x y p q)) @ i
-
-  -- The others need that `R` is a family of propositions.
-  include hR
+  include R hR
 
   theorem ishprop_reflexive : isProp.{max u v} (Reflexive.{u, v} R) :=
     fun r1 r2 => <i> fun x => (hR x x (r1 x) (r2 x)) @ i
@@ -45,6 +35,20 @@ section KernelClasses
   theorem ishprop_transitive : isProp.{max u v} (Transitive.{u, v} R) :=
     fun t1 t2 => <i> fun x y z p q => (hR x z (t1 x y z p q) (t2 x y z p q)) @ i
 end KernelClasses
+
+-- These two hold also if `R` is no family of propositions.
+section AnyRelation
+  universe u v
+  variable {A : U u} (R : A -> A -> U v)
+  include R
+
+  theorem ishprop_irreflexive : isProp.{max u v} (Irreflexive.{u, v} R) :=
+    fun i1 i2 => <i> fun x p => (isPropEmpty (i1 x p) (i2 x p)) @ i
+
+  theorem ishprop_antisymmetric (hA : isSet.{u} A) :
+      isProp.{max u v} (AntiSymmetric.{u, v} R) :=
+    fun a1 a2 => <i> fun x y p q => (hA x y (a1 x y p q) (a2 x y p q)) @ i
+end AnyRelation
 
 -- ============================================================================
 -- 2. Equivalence relations
