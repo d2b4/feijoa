@@ -1,8 +1,8 @@
 # 2026-12-30 — `extract --run --steps`, and Ladders on the Steps of Extracted Programs (ADR-33)
 
 - **Change:** The first step of [what to build](../design/program-cost.md#what-to-build). `IRExpr.evalSteps` evaluates a `CoreIR` program and counts its steps, `feijoa extract --run --steps` prints the count beside the result, and `tests/steps.py` gates how the steps of fourteen programs grow.
-- **Proofs:** `IRExpr.runSteps_eq`: the result beside the count is the one that `IRExpr.eval` gives (`propext`, `Quot.sound`). `CLI.runExtractedSteps_eq`, pinned: `--steps` changes nothing but the count, on success and on failure. That the count is the one which ADR-33 describes is a definition, so `FeijoaTests/Steps.lean` compares it with counts made by hand for each kind of expression.
-- **Cost of the counter itself** (ADR-40): `Feijoa/Cost/CountedRun.lean` bounds the steps of seven of its recursive functions, among them reading a variable, powers, the two simple loops, and passing the arguments in and the result out. Ten more are in `cost_gaps.txt`. `evalSteps` and `evalArgsC` run the user's program, `EnvC` is a type, and the other loops keep functions in a pair or a list, whose calls `count_steps` can't see.
+- **Proofs:** `IRExpr.runSteps_eq`: the result beside the count is the one that `IRExpr.eval` gives (`propext`, `Quot.sound`). It rests on `IRExpr.evalSteps_same` (`propext`). `CLI.runExtractedSteps_eq`, pinned: `--steps` changes nothing but the count, on success and on failure (`propext`, `Quot.sound`). That the count is the one which ADR-33 describes is a definition, so `FeijoaTests/Steps.lean` compares it with counts made by hand for each kind of expression.
+- **Cost of the counter itself** (ADR-40): `Feijoa/Cost/CountedRun.lean` bounds the steps of seven of its recursive functions, among them reading a variable, powers, the two simple loops, and passing the arguments in and the result out (each `propext`, `Quot.sound`). Ten more are in `cost_gaps.txt`. `evalSteps` and `evalArgsC` run the user's program, `EnvC` is a type, and the other loops keep functions in a pair or a list, whose calls `count_steps` can't see.
 - **Differences from the trial's function,** `CountSteps.lean`:
   - It covers what #606 added: folds that stop, `listFoldFun`, and powers, which cost one step for each multiplication.
   - The count so far is an argument. In the trial each part returned its steps, and they were added up after a call. A loop then keeps a stack frame for each turn, because no call is the last thing that a turn does.
@@ -11,12 +11,14 @@
   2. A function made inside the evaluator took nine arguments. The machine passes at most six in registers, and a call that needs stack for the others cannot give its own back.
   3. A function that takes its argument first and the count in a second call goes through `lean_apply`, which keeps a frame for that.
 
-  `natFoldFunHostC`, `listFoldFunHostC` and `closure` in `Steps.lean` avoid all three. `IRExpr.eval` has the first, so `--run` alone stops at about 4 million turns: [#627](https://github.com/d2b4/feijoa/issues/627).
+  `natFoldFunHostC`, `listFoldFunHostC` and `closure` in `Steps.lean` avoid all three. `IRExpr.eval` has the first, so `--run` alone stops between 3.5 and 4 million turns: [#627](https://github.com/d2b4/feijoa/issues/627).
 
 | `Surface.StepCounts.alternate` | `--run` | `--run --steps` | Compiled, `-O3` |
 | --- | ---: | ---: | ---: |
 | 3 million turns | 1.1 s, 843 MB | 0.7 s, 20 MB | |
 | 10 million turns | out of stack | 2.3 s, 20 MB | 0.014 s |
+
+A turn that changes an argument and has work left after the call keeps a frame in all three. For `nt n a := match n with | zero => a | succ k => succ (nt k (sub 7 a)) end`, which the review of #628 found, the limits are about 2.5 million turns with `--run`, 7 million with `--steps` and more than 30 million compiled.
 
 On the programs below at `N` = 100,000 and on two searches of a million turns, counting takes 1.1 to 1.6 times as long as `--run` alone.
 

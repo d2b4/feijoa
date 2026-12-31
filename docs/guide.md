@@ -293,7 +293,17 @@ Follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--nativ
 
 ### Running an entry without compiling it (`--run`)
 
-`feijoa extract <file.fj> --entry <Mod.name> --run '<json-args>'` checks and extracts the entry, then evaluates it inside `feijoa` with the proved `CoreIR` evaluator and prints the result the native program would print; `--run -` reads the arguments from stdin. For example, `feijoa extract --root lib examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodePos3 --run '[]'` prints `{"inl":3}`. No Lean text is printed, elaborated or compiled, so the run does not trust the printer, Lean's elaborator, `lean -c` or `leanc` for this program ([native-tcb.md](design/native-tcb.md)). Arguments that do not decode as the entry's inputs report `INVALID_RUN_INPUT` and exit `1`, as the native program does. `--run` cannot be combined with `--output`, `--verify` or `--stats`. A loop of more than about 3 million turns can run out of stack under `--run` alone ([#627](https://github.com/d2b4/feijoa/issues/627)). It does not in a compiled program, or with `--steps`.
+`feijoa extract <file.fj> --entry <Mod.name> --run '<json-args>'` checks and extracts the entry, then evaluates it inside `feijoa` with the proved `CoreIR` evaluator and prints the result the native program would print; `--run -` reads the arguments from stdin. For example, `feijoa extract --root lib examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodePos3 --run '[]'` prints `{"inl":3}`. No Lean text is printed, elaborated or compiled, so the run does not trust the printer, Lean's elaborator, `lean -c` or `leanc` for this program ([native-tcb.md](design/native-tcb.md)). Arguments that do not decode as the entry's inputs report `INVALID_RUN_INPUT` and exit `1`, as the native program does. `--run` cannot be combined with `--output`, `--verify` or `--stats`.
+
+A long recursion that passes on a changed argument can stop with `Stack overflow detected`. How far it gets depends on where the recursive call stands:
+
+| A turn of the recursion | `--run` | `--run --steps` | Compiled |
+| --- | --- | --- | --- |
+| Passes every argument on as it is, as `succ k => sub 7 (f k a)` | constant stack | constant stack | constant stack |
+| Changes an argument, and the call is the last thing that it does, as `succ k => f k (sub 7 a)` | about 3.5 million turns ([#627](https://github.com/d2b4/feijoa/issues/627)) | constant stack | constant stack |
+| Changes an argument, and has work left after the call, as `succ k => succ (f k (sub 7 a))` | about 2.5 million | about 7 million | more than 30 million |
+
+The numbers are from these three programs over `Nat`, and other programs differ. In the last row each turn needs stack in all three.
 
 ### Counting the steps of a run (`--steps`)
 

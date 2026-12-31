@@ -17,8 +17,10 @@ multiplication that it makes. `docs/design/program-cost.md` gives the reasons.
 that `IRExpr.eval` gives.
 
 The count so far is an argument, and a counted function takes it too. So a call in tail position stays in
-tail position, and a loop of any length runs in constant stack. Each loop below counts what the loop of the
-same name in `Runtime.lean`, less the `C`, does, and has to change with it.
+tail position, and a loop whose recursive call is the last thing that a turn does runs in constant stack,
+however long it is. A turn that passes on a changed argument and has work left after the call keeps a frame,
+as it does in the compiled program. Each loop below counts what the loop of the same name in
+`Runtime.lean`, less the `C`, does, and has to change with it.
 -/
 
 namespace Feijoa.Extract
