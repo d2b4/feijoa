@@ -164,6 +164,10 @@ theorem find_or_update (d : V) (j k : K) (g : V -> V) (m : D.Map V) :
   trans (<i> value_or d ((D.find_alter V j k (fun r => some (g (value_or d r))) m) @ i))
     (ap_cond (value_or d) (E.eqb j k) (some (g (find_or D d j m))) (D.find V j m))
 
+theorem find_or_put (d : V) (j k : K) (v : V) (m : D.Map V) :
+    find_or D d j (put D k v m) = cond (E.eqb j k) v (find_or D d j m) :=
+  trans (<i> value_or d ((find_put D j k v m) @ i)) (ap_cond (value_or d) (E.eqb j k) (some v) (D.find V j m))
+
 theorem find_or_empty (d : V) (j : K) : find_or D d j (D.empty V) = d :=
   <i> value_or d ((D.find_empty V j) @ i)
 
