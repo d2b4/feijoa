@@ -44,11 +44,11 @@ The library has the parts from which a user can build a program that answers req
 The operations are standard, and so are their costs:
 
 - **A queue** adds at one end and takes at the other. The one with [two lists](../bibliography.md#okasaki-1998) takes constant time for each operation, on average over any sequence in which each queue is used once.
-- **A map** in a balanced tree compares a key with others a number of times that grows with the logarithm of the number of entries, whatever the keys are ([ordered maps](m12-12-ordered-maps.md)). A map by a hash is faster for most keys, and has no such bound when [strangers choose the keys](#names-that-share-a-hash).
+- **A map** in the tree `b_tree`, which has six levels, makes at most 92 comparisons of keys in a look-up and 98 in a change, and one more for every 117,649 entries, whatever the keys are. That is [proved](m12-12-ordered-maps.md#what-is-proved-about-the-cost) about counts written beside the program. So the cost is a constant up to about a million entries, and beyond that it grows slowly in proportion to their number. A map by a hash is faster for most keys, and has no such bound when [strangers choose the keys](#names-that-share-a-hash).
 - **The rate limiter** keeps the times of each client in a queue. Each time enters once and leaves once, so all requests together do a constant number of queue operations each on average, whatever the limit is.
 - **Reading and writing** should take time in proportion to the number of bytes.
 
-So over the tree a request of bounded length should take a number of steps that grows with the logarithm of the number of jobs or clients, on average. Step 2 is to prove a bound for a whole run, over the simplest map first, with [the counting function](../decisions/adr-33-program-cost.md) that is being built. Until then the numbers here are tests.
+So over the tree a request of bounded length should take a constant number of steps on average, up to about a million jobs or clients, and beyond that a few more for every 117,649 of them. Step 2 is to prove a bound for a whole run, over the simplest map first, with [the counting function](../decisions/adr-33-program-cost.md) that is being built. Until then the numbers here are tests.
 
 | Program | Steps for n = 10 | 100 | 1,000 |
 | --- | ---: | ---: | ---: |
