@@ -1015,6 +1015,11 @@ example : ∀ (cs : List Char) (acc : List Nat) (count : Nat),
     Feijoa.Frontend.takeDigits.steps acc count cs ≤ 2 * cs.length + 1 :=
   @Feijoa.Frontend.takeDigits_steps_le
 
+-- Issue #629: the numeral whose digits are joined two by two is the one read digit by digit.
+example : ∀ (d : Nat) (cs : List Char),
+    Feijoa.Frontend.takeNatChars d cs = Feijoa.Frontend.readDigits d 1 cs :=
+  Feijoa.Frontend.takeNatChars_eq
+
 example : ∀ (e : Feijoa.Frontend.Surface.ETm) (ns : List Feijoa.Frontend.Name),
     Feijoa.Frontend.globalNames.steps e ns ≤ (ns.length + e.size + 3) * e.size :=
   @Feijoa.Frontend.globalNames_steps_le
@@ -1265,8 +1270,18 @@ example :
         t.countVar target :=
   Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar
 
--- Issue #98: on `zonk`-produced inputs (as passed by `elabSurfaceTerm`), `finishLetIn` leaves zero
--- solved term metavariables on BOTH the β-sharing branch and the zeta-expansion branch.
+-- Issue #660: a term that does not use the variable has no dependent use of it.
+example :
+    ∀ (whnfFuel : Nat) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
+      (st : Feijoa.Frontend.Surface.ElabState) (lctx : List Feijoa.Frontend.Surface.LocalEntry)
+      (target : Nat) (t : Feijoa.Frontend.Surface.ETm) (exp? : Thunk (Option Feijoa.Frontend.Surface.ETm)),
+      (Feijoa.Frontend.Surface.scanVarUsage whnfFuel globals st lctx target t exp?).count = 0 →
+      (Feijoa.Frontend.Surface.scanVarUsage whnfFuel globals st lctx target t exp?).depUse = false :=
+  Feijoa.Frontend.Surface.scanVarUsage_depUse_eq_false
+
+-- Issue #98: on `zonk`-produced inputs, `finishLetIn` leaves zero solved term metavariables on BOTH the
+-- β-sharing branch and the zeta-expansion branch. `elabSurfaceTerm` passes its inputs unzonked since #603, so
+-- a shared `let` can hold solved metavariables until the zonk at the end of the declaration.
 example :
     ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
       (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
@@ -1481,6 +1496,7 @@ example :
 #print axioms Feijoa.Frontend.Trie.insert_steps_le
 #print axioms Feijoa.Frontend.Trie.ofList_steps_le
 #print axioms Feijoa.Frontend.takeDigits_steps_le
+#print axioms Feijoa.Frontend.takeNatChars_eq
 #print axioms Feijoa.Frontend.globalNames_steps_le
 #print axioms Feijoa.Syntax.Ty.dsubstFastAt_steps_le
 #print axioms Feijoa.Syntax.Tm.dsubstFastAt_steps_le
@@ -1519,6 +1535,7 @@ example :
 #print axioms Feijoa.Frontend.Surface.finishLetIn_retTy_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_size_le
 #print axioms Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar
+#print axioms Feijoa.Frontend.Surface.scanVarUsage_depUse_eq_false
 #print axioms Feijoa.Frontend.Surface.finishLetIn_zonked_all
 #print axioms Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
 #print axioms Feijoa.Syntax.Lvl.leDec_iff

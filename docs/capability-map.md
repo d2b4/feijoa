@@ -61,7 +61,7 @@ Tracked in [pocs.md](pocs.md). Update state to `in-progress`, `concluded (<link 
 
 ## 4. Open defects
 
-This table lists **currently open, narrowed, or partially mitigated** defects. Closed defects (`D1`–`D9`, `D11`–`D19`, `#98`, `#221`, `#230`, `#252`, `#258`, `#261`, `#427`, `#428`, `#432`, `#471`, `#473`, `#493`, `#503`, `#544`, `#562`, `#568`, `#586`, `#588`, `#591`, `#592`, `#593`, `#594`, `#599`, `#603`, `#617`, `#618`, `#620`, `#627`, `#629`, `#632`, `#646`, `#647`, `#656`, `#658`, `#660`, `#661`) are archived with their regression checks in [defect-history.md](defect-history.md). Four kinds of open defect have no row: slowness that nobody has met outside of files made to show it, bounds and theorems that are missing, errors in documents, and defects of the repository's own tools. The [open issues](https://github.com/d2b4/feijoa/issues) have them all.
+This table lists **currently open, narrowed, or partially mitigated** defects. Closed defects (`D1`–`D9`, `D11`–`D19`, `#98`, `#221`, `#230`, `#252`, `#258`, `#261`, `#427`, `#428`, `#432`, `#471`, `#473`, `#493`, `#503`, `#508`, `#544`, `#562`, `#568`, `#586`, `#588`, `#591`, `#592`, `#593`, `#594`, `#599`, `#603`, `#617`, `#618`, `#620`, `#627`, `#629`, `#632`, `#646`, `#647`, `#656`, `#658`, `#660`, `#661`) are archived with their regression checks in [defect-history.md](defect-history.md). Four kinds of open defect have no row: slowness that nobody has met outside of files made to show it, bounds and theorems that are missing, errors in documents, and defects of the repository's own tools. The [open issues](https://github.com/d2b4/feijoa/issues) have them all.
 
 | Defect | Who is affected, and how | State | Regression check / Notes |
 | --- | --- | --- | --- |

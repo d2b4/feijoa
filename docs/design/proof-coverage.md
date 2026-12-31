@@ -149,7 +149,7 @@ Modules: `Feijoa.Frontend.AST`, `Feijoa.Frontend.Core`, `Feijoa.Frontend.Resolve
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Frontend.checkCoreModules_sound` | `FeijoaTests/Frontend/Multi.lean` | – |
 | Accepts | Tested | – | `FeijoaTests/Frontend/Basic.lean` | Nothing says that a name that is in scope resolves ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Partly | `Frontend.Trie.get_steps_le`, `Frontend.Trie.insert_steps_le`, `Frontend.Trie.ofList_steps_le`, `Frontend.globalNames_steps_le` | `tests/boundaries.sh` | Finding a declaration by its name or number takes 15 steps in a module of any size, and one for each entry whose hash is the same. The rest has no bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Frontend.Trie.get_steps_le`, `Frontend.Trie.insert_steps_le`, `Frontend.Trie.ofList_steps_le`, `Frontend.globalNames_steps_le` | `tests/boundaries.sh` | In a module of any size it takes at most 15 steps from the hash of a name or number to the list of the declarations with that hash. The list is read entry by entry, without a bound on its length, and the rest has no bound yet either ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Core terms
 

@@ -17,8 +17,9 @@ Proved about the production `scanVarUsage` and `finishLetIn` of `Feijoa.Frontend
 - `scanVarUsage_count_eq_countVar` (#98): the single-pass `scanVarUsage` variable-usage summary
   counts `.lvar target` identically to `ETm.countVar`.
 - `finishLetIn_zonked_all` (#98): when `finishLetIn` receives `zonk`-produced `(A', eVal', body',
-  bodyTy)` (as guaranteed by `elabSurfaceTerm`'s `.letIn` case), its returned term contains no solved
-  term metavariable of `st2` on **both** the β-sharing branch and the zeta-expansion branch.
+  bodyTy)`, its returned term contains no solved term metavariable of `st2` on **both** the β-sharing
+  branch and the zeta-expansion branch. `elabSurfaceTerm` passes them unzonked (#603), so what it keeps
+  as a redex can hold solved metavariables until the zonk at the end of the declaration.
 - `finishLetIn_shares_size_eq` (#98): whenever the zonked body uses `.lvar 0` at least twice in
   non-dependent positions (`depUse = false`, clean return/synthesized type, meta-free domain and
   return type), `finishLetIn` takes the β-sharing branch and emits a term of strictly linear size
@@ -150,7 +151,8 @@ theorem scanVarUsage_count_eq_countVar (whnfFuel : Nat) (globals : List GlobalIn
 
 /-- A term without the variable has no dependent use of it. So an application whose argument does not
     use the variable needs no type of its head, which is why `scanVarUsage` does not compute one
-    (issue #660). -/
+    (issue #660). The proof names its simp lemmas, because some of the default ones about `Nat` use
+    `Classical.choice`, which ADR-05 keeps out of the front end. -/
 theorem scanVarUsage_depUse_eq_false (whnfFuel : Nat) (globals : List GlobalInfo)
     (st : ElabState) (lctx : List LocalEntry) (target : Nat) (t : ETm) (exp? : Thunk (Option ETm))
     (h : (scanVarUsage whnfFuel globals st lctx target t exp?).count = 0) :
@@ -163,14 +165,21 @@ theorem scanVarUsage_depUse_eq_false (whnfFuel : Nat) (globals : List GlobalInfo
     (motive_2 := fun _ => True)
   case unOp =>
     intro op a iha lctx target exp? h
-    cases op <;> dsimp only [scanVarUsage] at h ⊢ <;> first | exact iha _ _ _ h | simp [h]
+    cases op <;> dsimp only [scanVarUsage] at h ⊢ <;> first
+      | exact iha _ _ _ h
+      | simp only [h, Nat.lt_irrefl, gt_iff_lt, decide_false, Bool.false_and]
   case binOp =>
     intro op f u ihf ihu lctx target exp? h
-    cases op <;> dsimp only [scanVarUsage] at h ⊢ <;> simp_all [Nat.add_eq_zero_iff]
+    cases op <;> dsimp only [scanVarUsage] at h ⊢ <;>
+      simp_all only [Nat.add_eq_zero_iff, Nat.lt_irrefl, gt_iff_lt, decide_false, Bool.false_and,
+        Bool.or_self, ite_self]
   all_goals
     intros
     try trivial
-    try (dsimp only [scanVarUsage] at *; simp_all [Nat.add_eq_zero_iff])
+    try
+      dsimp only [scanVarUsage] at *
+      simp_all only [Nat.add_eq_zero_iff, Nat.lt_irrefl, gt_iff_lt, decide_false, Bool.or_self,
+        Bool.and_false]
 
 private theorem zk_occursMeta_false {fuel : Nat} {st : ElabState} {t0 t : ETm}
     (ht : zonk fuel st t0 = .ok t) {id : Nat} {m : MetaEntry} {sol : ETm}
@@ -180,9 +189,9 @@ private theorem zk_occursMeta_false {fuel : Nat} {st : ElabState} {t0 t : ETm}
   | ok z => exact zonk_ok_zonked fuel st t z hz id m sol hl hs
   | outOfFuel => exact zonk_ok_zonked fuel st t0 t ht id m sol hl hs
 
-/-- When `finishLetIn` is called on `zonk`-produced `(A', eVal', body', bodyTy)` (as in
-    `elabSurfaceTerm`'s `.letIn` arm), its returned term contains no solved term metavariable of `st2`
-    on **both** the β-sharing branch and the zeta-expansion branch (issue #98). -/
+/-- When `finishLetIn` is called on `zonk`-produced `(A', eVal', body', bodyTy)`, its returned term
+    contains no solved term metavariable of `st2` on **both** the β-sharing branch and the zeta-expansion
+    branch (issue #98). `elabSurfaceTerm`'s `.letIn` arm passes them unzonked since issue #603. -/
 theorem finishLetIn_zonked_all (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
     (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A0 v0 b0 t0 A' eVal' body' bodyTy : ETm) (expected? : Option ETm)
