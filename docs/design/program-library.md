@@ -1,6 +1,6 @@
 # How The Library Of Programming Constructs Should Be Built
 
-**Status:** accepted with the pull request that adds it, 2026-12-30. [ADR-34](../decisions/adr-34-program-library.md) records the decision. Its first two data structures, [finite maps](#what-the-first-entry-changed) and [maps in order](#what-maps-in-order-added), are in `lib/Programs/`. The survey, the drafts and the trials it rests on are not public, so this page says what they showed.
+**Status:** accepted with the pull request that adds it, 2026-12-30. [ADR-34](../decisions/adr-34-program-library.md) records the decision. Its first two data structures, [finite maps](#what-the-first-entry-changed) and [maps in order](#what-maps-in-order-added), are in `lib/Programs/`, and so are the [parts of a small service](#what-the-small-service-added). The survey, the drafts and the trials it rests on are not public, so this page says what they showed.
 
 **The decision.** The [vision](../vision.md#the-libraries) promises a library of reusable parts for people and agents who write their own certified programs. None existed when this was written. What should an entry look like, and which entries come first?
 
@@ -80,6 +80,7 @@ These follow from how extraction works at `1322fb8`, and each can go when its ca
 - Name a slow value with `let` when you use it more than once. It is then [computed once](extraction.md#arguments-computed-once-593).
 - Do not call a recursive result in a branch that may not need it without delaying it, by making it a function of a dummy argument.
 - Do not use a recursive result under a condition inside another expression, such as `match (match b with | true => rec t | false => none end) with …` or `f (cond b (rec t) x)`. The compiled recursion then [visits the whole list](https://github.com/d2b4/feijoa/issues/684), also where the source stops early. Put the condition on the outside, or write a loop that carries its answer along. Time each operation on a large structure, because no proof shows this.
+- Give a loop its step as an argument, `run_with (step : A -> S -> S * B)`, and do not take it from a structure inside the loop. A `let` whose value comes through a structure with a type parameter is [computed at each use](https://github.com/d2b4/feijoa/issues/711).
 - Do not transport between implementations in a program. The extractor refuses most of these.
 
 ### What this does not promise
@@ -100,13 +101,13 @@ The rule follows from the vision's description of the library: take next the par
 | 2 | **Tables, and maps without order** | Look-up comes first for 10 modules in one sorting and 7 in the other. At most six of the ten could use such a map | **Done:** `Programs.FiniteMap` and its two implementations ([what changed](#what-the-first-entry-changed), [report](../experiments/m12-10-finite-maps.md)) |
 | 3 | **Maps that keep keys in order** | Sorted containers, overlaps of intervals and longest prefixes need it. So trees come up here, as a means | **Done:** `Programs.OrderedMap` and its two implementations ([what they added](#what-maps-in-order-added), [report](../experiments/m12-12-ordered-maps.md)) |
 | 4 | **Checkers of answers** from other programs, with one worked case | The shortest theorems, and slowness matters least | Tried and proved for resolution proofs. The [backlog entry on protocols](https://github.com/d2b4/feijoa/issues/464) keeps its label and does not start because of this |
-| 5 | **A queue, with clients written as machines** | It carries state, which every service needs. No module in the sample waits for it | Tried and proved |
-| 6 | **Message formats** | Proof adds much, because someone else chooses the input. They want maps and numbers first | Drafted |
+| 5 | **A queue, with clients written as machines** | It carries state, which every service needs. No module in the sample waits for it | **Done:** `Programs.Queue` and `Programs.Service` ([what they added](#what-the-small-service-added), [report](../experiments/m12-14-small-service.md)) |
+| 6 | **Message formats** | Proof adds much, because someone else chooses the input. They want maps and numbers first | **Done** for formats with one encoding of each value: `Programs.Format`, `Programs.NumberFormat` and `Programs.Wire` |
 | 7 | **Sorting** | Tests already check a sort well | Drafted |
 
 Trees that authors define stop 4 modules in both sortings, three of them syntax such as JSON. They can be built from lists now. Packaging that as an entry is worth doing when the first user needs it.
 
-**A small service comes before entry 4:** one program that decodes a request and updates a map and a queue, each taken as an argument. It tests whether statements with several interfaces can be read and extracted, before more of them exist.
+**A small service comes before entry 4:** one program that decodes a request and updates a map and a queue, each taken as an argument. It tests whether statements with several interfaces can be read and extracted, before more of them exist. It is [done](#what-the-small-service-added).
 
 The queue moves from first to fifth. It was first because everything after it used machines. The trials for tables and checkers needed none, so that reason is gone.
 
@@ -177,7 +178,7 @@ std++ is the nearest in form: an interface of operations and laws as a value, in
 
 ## Costs
 
-- **More arguments.** Each client carries its interface, and laws name the implementation's type by a field. The trial's largest client uses two interfaces and has 33 lines with its proof. Nobody has tried more than two here. EiffelBase2's authors could verify 84% of over 200 client methods, and the failures were in classes that use up to seven structures at once.
+- **More arguments.** Each client carries its interface, and laws name the implementation's type by a field. The trial's largest client uses two interfaces and has 33 lines with its proof. The [services](#what-the-small-service-added) use a map, a queue and a format. Nobody has tried more here. EiffelBase2's authors could verify 84% of over 200 client methods, and the failures were in classes that use up to seven structures at once.
 - **Longer extraction.** Extraction writes out a copy of the implementation at each use. The survey's program with a map of 256 lists takes 5 to 9 seconds to extract. With 16 lists it takes under a second, so 16 is the better default.
 - **An entry costs more to write than one implementation.** The plain implementation is about five lines for the table and for the map. The client written by another agent earned its cost: it exposed faults that we had missed.
 - **Changing a law breaks every implementation.** Adding the two missing laws for `eq` meant editing four implementations.
@@ -205,6 +206,16 @@ Maps that keep their keys in order are the second data structure ([`M12.12`](../
 - **A tree can be fast without a type of trees.** A tree with a fixed number of levels is built by recursion on that number, over a structure that holds a type and its operations. With 8 to 16 subtrees in each row, six levels are enough for some ten millions of entries. Its rows are lists, so it takes 3 times as long as Lean's `Std.TreeMap` at 100,000 entries, and 9 times at a million.
 
 **Timing found what the proofs could not.** The first version was proved right and balanced, and two of its operations read the whole map once they were extracted. The [rule above](#rules-for-programs-that-run) about conditions inside other expressions comes from it.
+
+## What the small service added
+
+Two services in [`examples/services/`](../../examples/services/README.md) take a map and a queue as arguments, and formats that turn requests into bytes ([`M12.14`](../experiments/m12-14-small-service.md)). Queues and formats keep the form of an entry. The rest is new:
+
+- **A program that keeps a state is a `Service`:** a type of states, a first state and a step. Its specification is a second service that is easy to read. `InStep` relates the states of the two, and one theorem about a single step gives equal replies to all requests.
+- **Statements with several interfaces stay readable.** Each theorem takes the map and the queue as ordinary arguments, and names no implementation. Nothing here calls for instance arguments.
+- **A format is a value with laws, like a map.** `pair_of`, `either`, `list_of` and `as_type` build formats from formats, so the author of a service proves nothing about bytes. The laws give each value one encoding. That excludes many formats in use, such as Protocol Buffers ([comparison](../experiments/m12-14-small-service.md#how-others-do-it)). A format that others have fixed needs a weaker interface, without the law `enc_dec`. We add it when a program needs it.
+- **An interface needs a way to look without taking.** A client that called `pop`, looked, and kept the old queue took quadratic time, because the fast queue is fast only when each queue is used once. `first` repairs it. Ask of each operation of a new interface what a client loses if it throws the result away.
+- **The laws say nothing about long numbers.** A message with one number of 65,000 digits takes half a second to read (#716), so a format for input that strangers send needs a limit.
 
 ## Matrices are lists of rows
 
@@ -242,7 +253,7 @@ These are times of native programs compiled with `-O3`, reading the input includ
 ## What is open
 
 - **Does the order hold?** If authors of three real programs name other obstacles, follow them. A second reader who sorts the 43 modules differently would also change it.
-- **Does a program with several interfaces stay readable?** The first service that uses a queue, a map and a format together will show it. If its statements cannot be read, try instance arguments ([ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower)) before modules.
+- **Do programs with more than three interfaces stay readable?** The [first services](#what-the-small-service-added), with a map, a queue and a format, do. If the statements of a larger one cannot be read, try instance arguments ([ADR-19](../decisions.md#adr-19-explicit-structures-first-instance-search-gated-on-the-algebra-tower)) before modules.
 - **Should maps be built in?** An array or a map in the extractor would be faster and would add to what has to be proved. Take it up when a real program is too slow with the maps above, which give the baseline. For maps in order an array would gain more: at a million entries they take 9 times as long as Lean's, and most of that is [reading memory](../experiments/m12-12-ordered-maps.md#where-the-factor-comes-from).
 - **Should extraction name types?** It would remove a limit reported here, and change no promise.
 - **What would undo the design:** an entry whose client needs to know the implementation. Then its interface is wrong, or this way of writing interfaces is.
