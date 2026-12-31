@@ -43,7 +43,7 @@ A test is the right choice for what a proof can't see: constant factors, the sta
 
 ## How a cost is proved
 
-`count_steps f` ([`tools/CountSteps.lean`](../../tools/CountSteps.lean)) reads the definition of `f` and defines `f.steps`: one step for each call, with arguments and `let` values worked out first, and only the branch that is taken. A bound is then an ordinary theorem about `f.steps`:
+`count_steps f` ([`tools/CountSteps.lean`](../../tools/CountSteps.lean)) reads the definition of `f` and defines `f.steps`: one step for each call, with arguments, `let` values and `Thunk`s worked out first, and only the branch that is taken. A bound is then an ordinary theorem about `f.steps`:
 
 ```lean
 theorem Tm.shiftDT_steps_le … (t : Tm d n) :
@@ -209,7 +209,7 @@ Modules: `Feijoa.Extract.CoreIR`, `Feijoa.Extract.Reduce`, `Feijoa.Extract.Resid
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Extract.extract_sound`, `CLI.extractSurfaceFromFiles_sound`, `Bridge.extractSurfaceFromFiles_semantic_adequacy` | `FeijoaTests/Extract.lean`, `tests/extraction.sh` | – |
 | Accepts | Tested | – | `tests/extraction.sh` | No class of programs is stated that always extracts ([#692](https://github.com/d2b4/feijoa/issues/692), [#555](https://github.com/d2b4/feijoa/issues/555), [#508](https://github.com/d2b4/feijoa/issues/508)) |
-| Fast | Partly | `Syntax.Tm.fold_steps_le`, `Extract.usedFrom_steps_le`, `Extract.FailedTerms.find?_steps_le`, `Extract.FailedTerms.add_steps_le`, `Syntax.Tm.renumber_steps_le`, `Syntax.Tm.shape_steps_le`, `Extract.isShaped_steps_le`, `Extract.EShape.recast_steps_le`, `Extract.EShape.recast_loopFree` | `tests/extraction.sh`, `tests/boundaries.sh` | Looking up a term that failed before is bounded in the size of the term, which counts shared parts each time, so a lookup can still take exponential time ([#698](https://github.com/d2b4/feijoa/issues/698)). The question what a program leaves out is bounded, and so is the conversion between two forms of a value. The converting program has no loop and no call. How often a term is tried is not ([#690](https://github.com/d2b4/feijoa/issues/690)), nor are the other passes ([#669](https://github.com/d2b4/feijoa/issues/669)). Known slowdowns: [#616](https://github.com/d2b4/feijoa/issues/616), [#636](https://github.com/d2b4/feijoa/issues/636), [#664](https://github.com/d2b4/feijoa/issues/664), [#679](https://github.com/d2b4/feijoa/issues/679) |
+| Fast | Partly | `Extract.lowerTm_asked_le`, `Extract.Failed.why?_steps_le`, `Extract.Failed.add_steps_le`, `Extract.isShaped_steps_le`, `Extract.EShape.recast_steps_le`, `Extract.EShape.recast_loopFree` | `tests/extraction.sh`, `tests/boundaries.sh` | [How many terms the search tries](extraction-search.md#what-is-proved) is bounded, and so are a lookup of a failed term, the question what a program leaves out, and the conversion between two forms of a value. The converting program has no loop and no call. The other passes are not ([#669](https://github.com/d2b4/feijoa/issues/669)), nor is the size of the translated program. Known slowdowns: [#616](https://github.com/d2b4/feijoa/issues/616), [#636](https://github.com/d2b4/feijoa/issues/636), [#664](https://github.com/d2b4/feijoa/issues/664), [#679](https://github.com/d2b4/feijoa/issues/679) |
 
 ### Running and printing programs
 

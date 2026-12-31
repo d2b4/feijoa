@@ -2,6 +2,7 @@ import CountSteps
 
 /-! # Counts for functions of Lean's library (`Feijoa.Cost.Lists`) -/
 
+-- Counted here once, because two files that both count one function cannot be imported together.
 count_steps List.map List.foldr List.length Option.map Fin.succ
 
 /-- `Option.map` with a function that takes no step of its own, such as a constructor. -/

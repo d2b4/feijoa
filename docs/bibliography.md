@@ -622,7 +622,7 @@ The kernel and the compiler treat `Nat` specially and use binary numbers for it,
 
 The Lean developers. `Lean.Expr` in Lean 4.36.0. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean)
 
-Each expression stores a 32-bit hash and its approximate depth, computed from those of its parts when it is built, so no comparison of hashes visits an expression ([comparison](design/extraction.md#deeply-nested-programs-617-632-661)). Read: `Expr.Data`, `Expr.mkData` and the computed field `Expr.data`, in the Lean release that this repository pins.
+Each expression stores a 32-bit hash and its approximate depth, computed from those of its parts when it is built, so no comparison of hashes visits an expression ([comparison](design/extraction-search.md#the-alternatives)). Read: `Expr.Data`, `Expr.mkData` and the computed field `Expr.data`, in the Lean release that this repository pins.
 
 ### Lean 4 finite numbers
 
@@ -817,6 +817,18 @@ Shows how a proof with `O` can go wrong, and why a bound with exact constants ma
 Andrea Condoluci, Beniamino Accattoli and Claudio Sacerdoti Coen. *Sharing Equality is Linear.* PPDP 2019. [arXiv:1907.06101](https://arxiv.org/abs/1907.06101)
 
 Decides in linear time whether two λ-terms with shared parts are equal when written out. Cited in [what others do](design/checker-cost.md#what-others-do) for how a comparison can be bounded by the size with sharing. Read: the introduction. Stored copy: `sha256:a6e3bd27a78064fad96a30dc1ae06a9d2bbd2504385a0a1bfe98829205ad1528`.
+
+### Ford 2002
+
+Bryan Ford. *Packrat Parsing: Simple, Powerful, Lazy, Linear Time.* ICFP 2002. [doi:10.1145/581478.581483](https://doi.org/10.1145/581478.581483) · [arXiv:cs/0603077](https://arxiv.org/abs/cs/0603077)
+
+A parser that tries its choices in order, with unlimited lookahead, takes linear time if it keeps every answer. The model for [the extractor's search](design/extraction-search.md#the-algorithm). Read: the abstract and §§1 and 2. Stored copy: `sha256:4fde97d8dd3815da2e17043aceac97e6a9e4bcec5efe4363cd8d04acbde77a3c`.
+
+### Maziarz et al. 2021
+
+Krzysztof Maziarz, Tom Ellis, Alan Lawrence, Andrew Fitzgibbon and Simon Peyton Jones. *Hashing Modulo Alpha-Equivalence.* PLDI 2021. [doi:10.1145/3453483.3454088](https://doi.org/10.1145/3453483.3454088) · [arXiv:2105.02856](https://arxiv.org/abs/2105.02856)
+
+Computes a hash for every part of a term, equal for parts that differ in the names of bound variables, in `O(n (log n)²)`. One of the [alternatives](design/extraction-search.md#the-alternatives) for the extractor's table of failed terms. Read: the abstract and §1. Stored copy: `sha256:37cda15bd6ff8605da609667e1eb54d8bc407455d5a19ec509c3403c7f51008d`.
 
 ### Carneiro 2019
 
