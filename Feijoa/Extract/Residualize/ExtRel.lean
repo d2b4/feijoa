@@ -587,14 +587,14 @@ theorem shSize_eq_zero {sh : EShape} (h : shSize sh = 0) : sh = .erased := by
   cases sh <;> first | rfl | (simp [shSize] at h)
 
 theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
-    ∀ (k : Nat) {A : Ty 1 0}, shSize (eraseShape A) ≤ k → A.isF2Skeleton = true →
+    ∀ (k : Nat) {A : Ty 1 0}, shSize (eraseShape A) ≤ k →
       ∀ {r r' : Dim 0} {φ : Cof 0}, isRefutable0 φ = true →
       ∀ {t : Tm 1 0} {b : Tm 0 0} {e : Option IRTy} {v : OptDenote e},
         TyWf S [] .nil A →
         HasType S [φ.dshift] .nil t A →
         ExtRelSh S (A.dsubst1 r) b (eraseShape A) e v →
         ExtRelSh S (A.dsubst1 r') (.com A r r' φ t b) (eraseShape A) e v
-  | 0, A, hle, _, r, r', φ, href, t, b, e, v, hA, ht, hrel => by
+  | 0, A, hle, r, r', φ, href, t, b, e, v, hA, ht, hrel => by
       have hsh : eraseShape A = .erased := shSize_eq_zero (Nat.eq_zero_of_le_zero hle)
       rw [hsh] at hrel ⊢
       have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
@@ -604,7 +604,7 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
       cases e with
       | none => exact .com hA ht hb hcap
       | some _ => exact False.elim hrel
-  | k + 1, A, hle, hf2, r, r', φ, href, t, b, e, v, hA, ht, hrel => by
+  | k + 1, A, hle, r, r', φ, href, t, b, e, v, hA, ht, hrel => by
       have hbot : CofEntails (d := 0) [φ] .cbot := isRefutable0_sound href
       have hbotD : CofEntails (d := 1) [φ.dshift] .cbot := hbot.dshift
       have hb : HasType S [] .nil b (A.dsubst1 r) := hrel.hasType
@@ -613,14 +613,16 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
       have hcomTy : HasType S [] .nil (.com A r r' φ t b) (A.dsubst1 r') :=
         .com hA ht hb hcap
       cases A with
-      | el _ | glue _ _ _ _ | quot _ _ | pushout _ _ _ _ _ => simp [Ty.isF2Skeleton] at hf2
-      | pathP _ _ _ | id _ _ _ =>
+      | el _ | glue _ _ _ _ | quot _ _ | pushout _ _ _ _ _ | pathP _ _ _ | id _ _ _ =>
           cases e with
           | none => exact hcomTy
           | some _ => exact False.elim hrel
       | unOp op A1 =>
           cases op with
-          | trunc => simp [Ty.isF2Skeleton] at hf2
+          | trunc =>
+              cases e with
+              | none => exact hcomTy
+              | some _ => exact False.elim hrel
           | list =>
               have hA1 := hA.inv_list
               have hle1 : shSize (eraseShape A1) ≤ k := by simp [eraseShape, shSize] at hle; omega
@@ -677,13 +679,12 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
                             | some T' =>
                                 rw [he1] at hhd
                                 obtain ⟨rfl, hru⟩ := hhd
-                                exact ⟨rfl, com_refutable_extRelSh_aux hSig k hle1 hf2 href hA1 hAbortH hru⟩
+                                exact ⟨rfl, com_refutable_extRelSh_aux hSig k hle1 href hA1 hAbortH hru⟩
                       exact aux v t b ht hb hlist
                   | _ => exact False.elim hrel
       | leaf lk =>
           cases lk with
-          | u _ | s1 => simp [Ty.isF2Skeleton] at hf2
-          | empty =>
+          | u _ | s1 | empty =>
               cases e with
               | none => exact hcomTy
               | some _ => exact False.elim hrel
@@ -727,8 +728,6 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
                       exact ExtRelSh.expand hSig hcomTy hcomFhEq hfhRel
                   | _ => exact False.elim hrel
       | sum A1 A2 =>
-          simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
-          obtain ⟨hf2_1, hf2_2⟩ := hf2
           obtain ⟨hA1, hA2⟩ := tyWf_inv_sum hA
           have hle1 : shSize (eraseShape A1) ≤ k := by simp [eraseShape, shSize] at hle; omega
           have hle2 : shSize (eraseShape A2) ≤ k := by simp [eraseShape, shSize] at hle; omega
@@ -763,7 +762,7 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
                       | some T1' =>
                           rw [he1] at hu
                           obtain ⟨rfl, hru⟩ := hu
-                          exact ⟨rfl, com_refutable_extRelSh_aux hSig k hle1 hf2_1 href hA1 hAbort1 hru⟩
+                          exact ⟨rfl, com_refutable_extRelSh_aux hSig k hle1 href hA1 hAbort1 hru⟩
                   | inr v2 =>
                       obtain ⟨u, heq, hu⟩ := hsum
                       have hAbort2 : HasType S [φ.dshift] .nil .abort A2 := .abort hbotD (hA2.faceCons _)
@@ -786,13 +785,11 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
                       | some T2' =>
                           rw [he2] at hu
                           obtain ⟨rfl, hru⟩ := hu
-                          exact ⟨rfl, com_refutable_extRelSh_aux hSig k hle2 hf2_2 href hA2 hAbort2 hru⟩
+                          exact ⟨rfl, com_refutable_extRelSh_aux hSig k hle2 href hA2 hAbort2 hru⟩
               | _ => exact False.elim hrel
       | binder bk A1 A2 =>
         cases bk with
         | sigma =>
-          simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
-          obtain ⟨hf2_1, hf2_2⟩ := hf2
           obtain ⟨hA1, hA2⟩ := tyWf_inv_sigma hA
           have hEqSig : TmEq S [] .nil (.com (.sigma A1 A2) r r' φ t b)
               (comSigmaReduct A1 A2 r r' φ t b) (.sigma (A1.dsubst1 r') (A2.dsubst1 r')) :=
@@ -827,8 +824,6 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
             simp only [Ty.dsubst1]
             rw [Ty.tsubst1_dsubst]
             exact TyEq.tsubst1_cong .nil hA2r (.fst hb) hFstFillEq_r.sym
-          have hf2_fill : (A2.tsubst1 fstFill).isF2Skeleton = true := by
-            rw [Ty.tsubst1, isF2Skeleton_tsubst]; exact hf2_2
           have hA1r' : TyWf S [] .nil (A1.dsubst1 r') := hA1.dsubst (DSub.single r')
           have hA2r' : TyWf S [] (.snoc .nil (A1.dsubst1 r')) (A2.dsubst1 r') :=
             hA2.dsubst (DSub.single r')
@@ -852,7 +847,7 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
                       have hle2 : shSize (eraseShape (A2.tsubst1 fstFill)) ≤ k := by
                         rw [hshFill]; simp [shSize] at hle; omega
                       have hr2 := ExtRelSh.elim_sigR hSig (A1 := A1.dsubst1 r) (A2 := A2.dsubst1 r) hrel
-                      have hp2Rel0 := com_refutable_extRelSh_aux hSig k hle2 hf2_fill (r' := r') href hA2Fill hSndT
+                      have hp2Rel0 := com_refutable_extRelSh_aux hSig k hle2 (r' := r') href hA2Fill hSndT
                         (by rw [hshFill]; exact ExtRelSh.conv hA2Fill_r_eq hr2)
                       rw [hshFill] at hp2Rel0
                       have hp2Rel := ExtRelSh.conv hA2Fill_r' hp2Rel0
@@ -880,7 +875,7 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
                   | some T =>
                       have hle1 : shSize (eraseShape A1) ≤ k := by simp [shSize] at hle; omega
                       have hr1 := ExtRelSh.elim_sigL hSig (A1 := A1.dsubst1 r) (A2 := A2.dsubst1 r) hrel
-                      have hp1Rel := com_refutable_extRelSh_aux hSig k hle1 hf2_1 (r' := r') href hA1 (.fst ht) hr1
+                      have hp1Rel := com_refutable_extRelSh_aux hSig k hle1 (r' := r') href hA1 (.fst ht) hr1
                       have hFstEq : TmEq S [] .nil (.fst (.com (.sigma A1 A2) r r' φ t b)) p1 (A1.dsubst1 r') :=
                         (TmEq.fst_cong hEqSig).trans (TmEq.sigma_fst_beta hA1r' hA2r' hp1 hp2)
                       exact ⟨hcomTy, A1.dsubst1 r', A2.dsubst1 r', .refl hSigWf',
@@ -911,8 +906,8 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
                               (((TmEq.sigma_snd_beta hA1r hA2r hr1.hasType hr2.hasType).conv hTyConv_b1).conv hTyConv_b2)
                           have hSndRel_b := ExtRelSh.expand hSig (.snd hb) hSndEq_b
                             (ExtRelSh.conv (hTyConv_b1.trans hTyConv_b2) hr2)
-                          have hp1Rel := com_refutable_extRelSh_aux hSig k hle1 hf2_1 (r' := r') href hA1 (.fst ht) hFstRel_b
-                          have hp2Rel0 := com_refutable_extRelSh_aux hSig k hle2 hf2_fill (r' := r') href hA2Fill hSndT
+                          have hp1Rel := com_refutable_extRelSh_aux hSig k hle1 (r' := r') href hA1 (.fst ht) hFstRel_b
+                          have hp2Rel0 := com_refutable_extRelSh_aux hSig k hle2 (r' := r') href hA2Fill hSndT
                             (by rw [hshFill]; exact ExtRelSh.conv hA2Fill_r_eq hSndRel_b)
                           rw [hshFill] at hp2Rel0
                           have hp2Rel := ExtRelSh.conv hA2Fill_r' hp2Rel0
@@ -920,8 +915,6 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
                             p1, p2, hEqSig, hp1Rel, hp2Rel⟩
                       | _ => exact False.elim hrel
         | pi =>
-          simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
-          obtain ⟨hf2_1, hf2_2⟩ := hf2
           obtain ⟨hA1, hA2⟩ := tyWf_inv_pi hA
           have hEqPi : TmEq S [] .nil (.com (.pi A1 A2) r r' φ t b)
               (comPiReduct A1 A2 r r' φ t b) (.pi (A1.dsubst1 r') (A2.dsubst1 r')) :=
@@ -985,14 +978,12 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
               simp [B', eraseShape_tsubst]
             have hleBu : shSize (eraseShape (B'.tsubst (TSub.dshift (TSub.single u)))) ≤ k := by
               rw [hshBu]; exact hle2
-            have hf2_bu : (B'.tsubst (TSub.dshift (TSub.single u))).isF2Skeleton = true := by
-              simp [B', hf2_2]
             have hCapU_rel : ExtRelSh S ((B'.tsubst (TSub.dshift (TSub.single u))).dsubst1 r)
                 (cap.tsubst (TSub.single u)) (eraseShape (B'.tsubst (TSub.dshift (TSub.single u))))
                 (some T2) v2 := by
               rw [hCapU_eq, hBu_r_eq, hshBu]; exact hAppBRel
             have hComU_rel :=
-              com_refutable_extRelSh_aux hSig k hleBu hf2_bu (r' := r') href hBuWf hTubeU hCapU_rel
+              com_refutable_extRelSh_aux hSig k hleBu (r' := r') href hBuWf hTubeU hCapU_rel
             rw [hshBu] at hComU_rel
             have hComU_rel' := ExtRelSh.conv hBuR' hComU_rel
             have hAppEq : TmEq S [] .nil (.app (.com (.pi A1 A2) r r' φ t b) u)
@@ -1037,22 +1028,21 @@ theorem com_refutable_extRelSh_aux {S : Sig} (hSig : SigWf S) :
                           refine ⟨hcomTy, A1.dsubst1 r', A2.dsubst1 r', .refl hPiWf', fun u x hux => ?_⟩
                           have hAbortA1 : HasType S [Cof.cbot.dshift] .nil .abort A1 :=
                             .abort (CofEntails.head [] .cbot).dshift (hA1.faceCons _)
-                          have hCoeRel := com_refutable_extRelSh_aux hSig k hle1 hf2_1
+                          have hCoeRel := com_refutable_extRelSh_aux hSig k hle1
                             (r := r') (r' := r) (φ := .cbot) rfl hA1 hAbortA1 hux
                           exact hStepApp hle2 hux.hasType (hr (Tm.coe A1 r' r u) x hCoeRel)
                       | _ => exact False.elim hrel
 
 theorem com_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 1 0}
-    (hf2 : A.isF2Skeleton = true)
     {r r' : Dim 0} {φ : Cof 0} (href : isRefutable0 φ = true)
     {t : Tm 1 0} {b : Tm 0 0} {e : Option IRTy} {v : OptDenote e}
     (hA : TyWf S [] .nil A) (ht : HasType S [φ.dshift] .nil t A)
     (hrel : ExtRelSh S (A.dsubst1 r) b (eraseShape A) e v) :
     ExtRelSh S (A.dsubst1 r') (.com A r r' φ t b) (eraseShape A) e v :=
-  com_refutable_extRelSh_aux hSig (shSize (eraseShape A)) (Nat.le_refl _) hf2 href hA ht hrel
+  com_refutable_extRelSh_aux hSig (shSize (eraseShape A)) (Nat.le_refl _) href hA ht hrel
 
 theorem fhcom_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
-    (hd : A.hasFhcom = true) (hf2 : A.isF2Skeleton = true)
+    (hd : A.hasFhcom = true)
     {r r' : Dim 0} {φ : Cof 0} (href : isRefutable0 φ = true)
     {t : Tm 1 0} {b : Tm 0 0} {e : Option IRTy} {v : OptDenote e}
     (hA : TyWf S [] .nil A) (ht : HasType S [φ.dshift] .nil t A.dshift)
@@ -1102,8 +1092,6 @@ theorem fhcom_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
               | nat => exact fhcom_nat_extRelSh hSig href ht hrel
               | _ => exact False.elim hrel
   | sum A1 A2 =>
-      simp only [Ty.isF2Skeleton, Bool.and_eq_true] at hf2
-      obtain ⟨hf2_1, hf2_2⟩ := hf2
       obtain ⟨hA1, hA2⟩ := tyWf_inv_sum hA
       cases e with
       | none => exact False.elim hrel
@@ -1142,9 +1130,7 @@ theorem fhcom_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
                   | some T1' =>
                       rw [he1] at hu
                       obtain ⟨rfl, hru⟩ := hu
-                      have hf2_1d : A1.dshift.isF2Skeleton = true := by
-                        rw [Ty.dshift, isF2Skeleton_dsubst]; exact hf2_1
-                      have hcom1 := com_refutable_extRelSh hSig hf2_1d (A := A1.dshift) (r := r) (r' := r') href
+                      have hcom1 := com_refutable_extRelSh hSig (A := A1.dshift) (r := r) (r' := r') href
                         hA1.dshift hAbort1 (by
                           simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id,
                             eraseShape_dsubst]; exact hru)
@@ -1180,9 +1166,7 @@ theorem fhcom_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
                   | some T2' =>
                       rw [he2] at hu
                       obtain ⟨rfl, hru⟩ := hu
-                      have hf2_2d : A2.dshift.isF2Skeleton = true := by
-                        rw [Ty.dshift, isF2Skeleton_dsubst]; exact hf2_2
-                      have hcom2 := com_refutable_extRelSh hSig hf2_2d (A := A2.dshift) (r := r) (r' := r') href
+                      have hcom2 := com_refutable_extRelSh hSig (A := A2.dshift) (r := r) (r' := r') href
                         hA2.dshift hAbort2 (by
                           simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id,
                             eraseShape_dsubst]; exact hru)
@@ -1198,8 +1182,6 @@ theorem fhcom_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
       | some _ => exact False.elim hrel
     | list =>
       have hA1 := hA.inv_list
-      have hf2_1d : A1.dshift.isF2Skeleton = true := by
-        rw [Ty.dshift, isF2Skeleton_dsubst]; exact hf2
       cases e with
       | none => exact False.elim hrel
       | some T =>
@@ -1262,7 +1244,7 @@ theorem fhcom_refutable_extRelSh {S : Sig} (hSig : SigWf S) {A : Ty 0 0}
                     | some T' =>
                         rw [he1] at hhd
                         obtain ⟨rfl, hru⟩ := hhd
-                        have hcom1 := com_refutable_extRelSh hSig hf2_1d (A := A1.dshift) (r := r) (r' := r') href
+                        have hcom1 := com_refutable_extRelSh hSig (A := A1.dshift) (r := r) (r' := r') href
                           hA1.dshift hAbortH (by
                             simp only [Ty.dsubst1, Ty.dshift, Ty.dsubst_comp, DSub.single_shift, Ty.dsubst_id,
                               eraseShape_dsubst]; exact hru)

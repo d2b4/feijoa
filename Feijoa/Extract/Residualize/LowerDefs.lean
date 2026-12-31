@@ -608,7 +608,7 @@ where
           match extNormTy normFuel S Γ.dshiftFast A with
           | none => .error (.fuelExhausted tr.chain)
           | some A' =>
-              if isRefutable0 φ && A'.isF2Skeleton then do
+              if isRefutable0 φ && isFixedLine A' then do
                 let rB ← lowerNext tr ec b (some (A'.dsubst1Fast r))
                 finishLower normFuel S Γ exp { ty := A'.dsubst1Fast r', irTy := rB.irTy, expr := rB.expr }
               else
@@ -647,7 +647,7 @@ where
           lowerNext tr ec b exp
         else if extCofEval0 φ then
           lowerNext tr ec (t.dsubst1Fast r') exp
-        else if isRefutable0 φ && A.isF2Skeleton then do
+        else if isRefutable0 φ && isShaped A then do
           let rB ← lowerNext tr ec b (some A)
           finishLower normFuel S Γ exp rB
         else

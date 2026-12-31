@@ -1778,11 +1778,11 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                 have hLine : TmEq S [] Γ (.com A r r' φ t1 b1) (.com A' r r' φ t1 b1) T_b :=
                   tmEq_com_line hSig (fun hA => (extNormTy_sound hSig hNormA hA).1) ht_b
                 have htA' : HasType S [] Γ (.com A' r r' φ t1 b1) T_b := (hLine.hasTypes hSig).2
-                cases hguard : (isRefutable0 φ && A'.isF2Skeleton) with
+                cases hguard : (isRefutable0 φ && isFixedLine A') with
                 | true =>
                     rw [hguard] at hB; simp only [↓reduceIte] at hB
                     simp only [Bool.and_eq_true] at hguard
-                    obtain ⟨href, hf2⟩ := hguard
+                    obtain ⟨href, _⟩ := hguard
                     obtain ⟨hA'wf, ht1, hb1, _, hTyEq⟩ := htA'.inv_com hSig
                     obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
                     have hSB := ihSub ec b1 (some (A'.dsubst1 r)) hb1
@@ -1803,9 +1803,7 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                         hA'wf.tsubst .nil hρ.subValid.dshift
                       have htγ : HasType S [φ.dshift] .nil (t1.tsubst (TSub.dshift γ)) (A'.tsubst (TSub.dshift γ)) :=
                         ht1.tsubst .nil (hρ.subValid.dshift.faceCons φ.dshift)
-                      have hf2γ : (A'.tsubst (TSub.dshift γ)).isF2Skeleton = true := by
-                        rw [isF2Skeleton_tsubst]; exact hf2
-                      have hres := com_refutable_extRelSh hSig hf2γ (r' := r') href hAγ htγ
+                      have hres := com_refutable_extRelSh hSig (r' := r') href hAγ htγ
                         (by rw [eraseShape_tsubst]; exact hRelB)
                       rw [eraseShape_tsubst] at hres; exact hres
                     exact lowerSound_of_tmEq hSig hLine (finishLower_sound hSig exp_b hExpOnly hComSound hFin)
@@ -1937,11 +1935,11 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
             exact hVia (tmEq_fhcom_face hSig (extCofEval0_sound hφ) ht_b) hB
         | false =>
             rw [hφ] at hB; simp only [Bool.false_eq_true, ↓reduceIte] at hB
-            cases hguard : (isRefutable0 φ && A.isF2Skeleton) with
+            cases hguard : (isRefutable0 φ && isShaped A) with
             | true =>
                 rw [hguard] at hB; simp only [↓reduceIte] at hB
                 simp only [Bool.and_eq_true] at hguard
-                obtain ⟨href, hf2⟩ := hguard
+                obtain ⟨href, _⟩ := hguard
                 obtain ⟨rB, hrB, hFin⟩ := except_ok_bind hB
                 have hSB := ihSub ec b1 (some A) hb1 (fun _ h => by cases h; rfl) hrB
                 have hRBty : rB.ty = A := hSB.2.2.1 A rfl
@@ -1956,15 +1954,13 @@ theorem lowerTmWith_sound {S : Sig} (hSig : SigWf S)
                     | unOp op _ => cases op <;> simp [Ty.hasFhcom, Ty.tsubst] at hd ⊢
                     | binder bk _ _ => cases bk <;> simp [Ty.hasFhcom] at hd ⊢
                     | _ => simp [Ty.hasFhcom, Ty.tsubst] at hd ⊢
-                  have hf2γ : (A.tsubst γ).isF2Skeleton = true := by
-                    rw [isF2Skeleton_tsubst]; exact hf2
                   have hAγ : TyWf S [] .nil (A.tsubst γ) := hAwf.tsubst .nil hρ.subValid
                   have htγ : HasType S [φ.dshift] .nil (t1.tsubst (TSub.dshift γ)) (A.tsubst γ).dshift := by
                     have h0 := ht1.tsubst .nil (hρ.subValid.dshift.faceCons φ.dshift)
                     have hAd : A.dshift.tsubst (TSub.dshift γ) = (A.tsubst γ).dshift := by
                       rw [Ty.dshift, Ty.dshift, Ty.tsubst_dsubst_comm]; rfl
                     rw [hAd] at h0; exact h0
-                  have hres := fhcom_refutable_extRelSh hSig hdγ hf2γ (r := r) (r' := r') href hAγ htγ
+                  have hres := fhcom_refutable_extRelSh hSig hdγ (r := r) (r' := r') href hAγ htγ
                     (by rw [eraseShape_tsubst]; exact hRelB)
                   rw [eraseShape_tsubst] at hres; exact hres
                 exact finishLower_sound hSig exp_b hExpOnly hFhSound hFin

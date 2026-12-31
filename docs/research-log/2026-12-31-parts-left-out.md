@@ -32,9 +32,10 @@ The review of [#696](https://github.com/d2b4/feijoa/pull/696) found working prog
 
 - **A type that is evaluated holds more.** For an unknown `n` a program keeps the number of a `Tagged n` and leaves the proof out. `Tagged 2` evaluates to `Nat * Unit`, whose elements are pairs.
 - **The type of an entry was no longer evaluated,** because the new rules can read `Tagged 2` as it stands. `x : Tagged 2 := (3, tt)` stopped with `LIVE_CUBICAL_OP`. Now the type of an entry is evaluated until every part is plain data, as before this step (`extEntryTy`).
+- **A value transported along such a type was refused,** as in `coe (i. Sum Nat (P 2)) 0 1 x`. The program of a transport is the program of its value, and the extractor knew this only for types without a recursion in them. The proof does not need that limit, so it is gone, and a type line with a proof about an unknown number works too.
 - **The two forms met inside a program,** which I found by trying more programs of this kind. In `ident 1 (k, tt)`, with `ident n` a function on `Tagged (succ n)`, the function takes a number and the argument is a pair. That stopped with `EXTRACT_IR_TYPE_MISMATCH`. The same happened to lists and sums of such pairs.
 
-So the extractor now converts one form to the other ([design](../design/extraction.md#one-type-in-two-forms)). Two theorems rule this kind of defect out: `EShape.recast_sound` says that the value keeps its meaning, and `LowerRes.retype_total` says that the conversion is found whenever both forms keep the same data. The test has 8 such programs (`TwoForms`).
+So the extractor now converts one form to the other ([design](../design/extraction.md#one-type-in-two-forms)). Two theorems rule this kind of defect out: `EShape.recast_sound` says that the value keeps its meaning, and `LowerRes.retype_total` says that the conversion is found whenever both forms keep the same data. The test has 11 such programs (`TwoForms`).
 
 `nat_leq_dec`, the library's decision of `leq`, is also a value with a proof that is left out, so programs can branch on it now ([#648](https://github.com/d2b4/feijoa/issues/648)). It compares 100,000 with 100,001 in 0.1 s, imports included.
 
@@ -55,7 +56,7 @@ So the extractor now converts one form to the other ([design](../design/extracti
 | 1,000,000 and 1 | `a = 1`, `b = 999999` | 1.3 s |
 
   The last two rows show that the time grows with the sum of the inputs, because the library's function recurses on a bound for that sum.
-- **What the theorems say:** the same as before. `Lower.lean` and `Sound.lean` prove the extraction theorems for the new cases. The relation `ExtRel` between a term and its run-time value has not changed, and of the 486 theorems in `Feijoa/Audit.lean` none reaches a relation that means something else. Ten rest on a changed function of the extractor ([how to list them](../testing.md#the-pinned-lean-theorems)).
+- **What the theorems say:** the same as before. `Lower.lean` and `Sound.lean` prove the extraction theorems for the new cases. The relation `ExtRel` between a term and its run-time value has not changed, and of the 486 theorems that `Feijoa/Audit.lean` listed before none reaches a relation that means something else. Ten rest on a changed function of the extractor ([how to list them](../testing.md#the-pinned-lean-theorems)).
 - **New import:** the proof that a value taken from `Empty` is never reached uses that `Empty` has no closed element, which the [model](../../Feijoa/Model/) proves. So `Residualize/Sound.lean` imports `Feijoa.Model.Soundness`. `scripts/gates/source_scan.py` allows this one import and no other. In a file with an axiom the extractor refuses such a value as before.
 - **Replay:** build this version and the one before it, copy each program, and run, from the root of this version:
 

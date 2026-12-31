@@ -905,7 +905,7 @@ done
   && [[ "$(run_rc extract "$scratch/EmptyExport.fj" --entry EmptyExport.given --run '[false]')" == 0 && "$(cat "$scratch/run_rc.out")" == false ]] \
   || { echo "ERROR: EmptyExport.given must extract with an erased input precondition and run [false] to false" >&2; exit 1; }
 
-echo "  -> Types, elements of Empty and proofs by recursion are left out of a program (ADR-35), unless the file has an axiom"
+echo "  -> Types, elements of Empty and proofs by recursion are left out of a program (ADR-35). An element of Empty is refused if the file has an axiom"
 cat > "$scratch/LeftOut.fj" <<'FJ'
 module LeftOut
 def left (x : Sum Nat Empty) : Nat := match x with | inl n => n | inr e => emptyRec _ e end
@@ -935,8 +935,8 @@ sed 's/^module LeftOut$/module LeftOutAx\naxiom ax : Empty/' "$scratch/LeftOut.f
   && grep -F UNSUPPORTED_EMPTY_TYPE "$scratch/run_rc.err" > /dev/null \
   || { echo "ERROR: with an axiom in the file, LeftOutAx.left must fail with UNSUPPORTED_EMPTY_TYPE:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
 # A number with a proof about it. The proof's type is a recursion, so for an unknown n a program holds the number alone,
-# and for a known n it can hold a pair with a unit value. Each program here has the second form where a function or its
-# own type has the first. Two earlier versions refused some of them with IR_TYPE_MISMATCH.
+# and for a known n it can hold a pair with a unit value. In these programs the second form
+# is used where a function, a type line or the program's own type has the first. Two earlier versions refused some of them.
 cat > "$scratch/TwoForms.fj" <<'FJ'
 module TwoForms
 def Holds (n : Nat) : U 0 := match n with | zero => Empty | succ k => Unit end
@@ -955,10 +955,14 @@ def twice (n : Nat) (f : Tagged (succ n) -> Tagged (succ n)) (x : Tagged (succ n
 def functions (k : Nat) : Nat * Unit := twice 1 ((fun x => (succ (fst x), tt)) : Nat * Unit -> Nat * Unit) (k, tt)
 def through (n : Nat) (f : Holds (succ n) -> Nat) (g : Nat -> Holds (succ n)) : Nat := f (g 0)
 def proofs (k : Nat) : Nat := through 1 ((fun u => succ k) : Unit -> Nat) ((fun n => tt) : Nat -> Unit)
+def coe_sum (k : Nat) : Nat := match coe (i. Opt 2) 0 1 (inl (k, tt)) with | inl y => fst y | inr _ => 0 end
+def coe_list (k : Nat) : Nat := match coe (i. List (match 2 return (j. U 0) with | zero => Empty | succ j => Unit end)) 0 1 (cons tt nil) with | nil => 0 | cons y ys => k end
+def coe_open (n : Nat) (x : Opt (succ n)) : Opt (succ n) := coe (i. Opt (succ n)) 0 1 x
+def coe_known (k : Nat) : Nat := match coe_open 1 (inl (k, tt)) with | inl y => fst y | inr _ => 0 end
 FJ
 for row in 'pair|[]|[3,null]' 'next|[[[1,null],[2,null]]]|[[2,null],[3,null]]' 'own|[[4,null]]|[4,null]' 'inside|[6]|5' \
     'lists|[[[[1,null]],[]]]|[[[1,null]],[]]' 'sums|[{"inl":[5,null]}]|{"inl":[5,null]}' 'sums|[{"inr":null}]|{"inr":null}' \
-    'functions|[5]|[7,null]' 'proofs|[5]|6'; do
+    'functions|[5]|[7,null]' 'proofs|[5]|6' 'coe_sum|[5]|5' 'coe_list|[5]|5' 'coe_known|[5]|5'; do
   IFS='|' read -r entry input want <<< "$row"
   [[ "$(run_rc extract "$scratch/TwoForms.fj" --entry "TwoForms.$entry" --run "$input")" == 0 && "$(cat "$scratch/run_rc.out")" == "$want" ]] \
     || { echo "ERROR: TwoForms.$entry on $input must be $want:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }

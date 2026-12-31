@@ -1067,6 +1067,12 @@ example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isProofCode.steps t ≤ 2
 example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.isShaped.steps A ≤ 4 * A.size :=
   @Feijoa.Extract.isShaped_steps_le
 
+example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isTypeVar.steps t ≤ t.size :=
+  @Feijoa.Extract.isTypeVar_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.isFixedLine.steps A ≤ 4 * A.size :=
+  @Feijoa.Extract.isFixedLine_steps_le
+
 example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.holdsType.steps A ≤ A.size :=
   @Feijoa.Extract.holdsType_steps_le
 
@@ -1383,6 +1389,8 @@ example :
 #print axioms Feijoa.Extract.isRecHeaded_steps_le
 #print axioms Feijoa.Extract.isProofCode_steps_le
 #print axioms Feijoa.Extract.isShaped_steps_le
+#print axioms Feijoa.Extract.isTypeVar_steps_le
+#print axioms Feijoa.Extract.isFixedLine_steps_le
 #print axioms Feijoa.Extract.holdsType_steps_le
 #print axioms Feijoa.Extract.hasEmptyInput_steps_le
 #print axioms Feijoa.Extract.EShape.agrees_steps_le

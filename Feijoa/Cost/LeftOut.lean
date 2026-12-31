@@ -8,9 +8,10 @@ The extractor asks each type whether a program keeps its values (`docs/design/ex
 recursion are left out"). Each question takes a number of steps that is linear in the size of the type, term or shape,
 counted as in `Feijoa.Cost.Steps`:
 
-- `Ty.isShaped_steps_le`: at most `4 * size` steps for the whole question, with the three functions that it asks about a
+- `isShaped_steps_le`: at most `4 * size` steps for the whole question, with the three functions that it asks about a
   code (`isVarHeaded_steps_le`, `isRecHeaded_steps_le`, `isProofCode_steps_le`);
-- `holdsType_steps_le`, `hasEmptyInput_steps_le`: at most `size` steps;
+- `isFixedLine_steps_le`: at most `4 * size` steps to see that a transport along a type line keeps the value;
+- `isTypeVar_steps_le`, `holdsType_steps_le`, `hasEmptyInput_steps_le`: at most `size` steps;
 - `EShape.agrees_steps_le`: comparing two shapes takes at most as many steps as the first one has nodes;
 - `dflt_steps_le`: the value for code that never runs takes at most one step for each node of its type.
 -/
@@ -19,7 +20,7 @@ namespace Feijoa.Extract
 
 open Feijoa.Syntax
 
-count_steps isVarHeaded isProofCode isRecHeaded isShaped holdsType hasEmptyInput EShape.agrees dflt
+count_steps isVarHeaded isProofCode isRecHeaded isShaped isTypeVar isFixedLine holdsType hasEmptyInput EShape.agrees dflt
 
 /-- Takes both branches of each `&&` and `||`, then `omega`. -/
 local macro "both_branches" : tactic => `(tactic|
@@ -50,6 +51,17 @@ theorem isShaped_steps_le {d n : Nat} (A : Ty d n) : isShaped.steps A ≤ 4 * A.
     | exact True.intro
     | (unfold_steps; simp only [Ty.size]
        use_bounds [isVarHeaded_steps_le, isRecHeaded_steps_le, isProofCode_steps_le]; both_branches)
+
+theorem isTypeVar_steps_le {d n : Nat} (t : Tm d n) : isTypeVar.steps t ≤ t.size := by
+  induction t using Tm.rec (motive_1 := fun {_ _} _ => True)
+  each_node head_node
+
+theorem isFixedLine_steps_le {d n : Nat} (A : Ty d n) : isFixedLine.steps A ≤ 4 * A.size := by
+  induction A using Ty.rec (motive_2 := fun {_ _} _ => True)
+  each_node first
+    | exact True.intro
+    | (unfold_steps; simp only [Ty.size]
+       use_bounds [isTypeVar_steps_le, isRecHeaded_steps_le, isProofCode_steps_le]; both_branches)
 
 theorem holdsType_steps_le {d n : Nat} (A : Ty d n) : holdsType.steps A ≤ A.size := by
   induction A using Ty.rec (motive_2 := fun {_ _} _ => True)

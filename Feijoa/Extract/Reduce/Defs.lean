@@ -129,6 +129,23 @@ def isShaped {d n : Nat} : Ty d n → Bool
   | .el c => isVarHeaded c || (isRecHeaded c && isProofCode c)
   | .glue _ _ _ _ | .s1 | .trunc _ | .quot _ _ | .pushout _ _ _ _ _ => false
 
+/-- Whether the code is a type argument, a part of one, or one applied to arguments. Unlike `isVarHeaded`, it does not
+    take `p @ i`: the ends of a path `p` can be known types. -/
+def isTypeVar {d n : Nat} : Tm d n → Bool
+  | .var _ => true
+  | .app f _ => isTypeVar f
+  | .fst p | .snd p => isTypeVar p
+  | _ => false
+
+/-- Whether a program keeps the same of a value at both ends of a line of types, so that a transport along the line
+    keeps the value. -/
+def isFixedLine {d n : Nat} : Ty d n → Bool
+  | .empty | .unit | .bool | .nat | .pathP _ _ _ | .id _ _ _ | .u _ => true
+  | .sum A B | .binder _ A B => isFixedLine A && isFixedLine B
+  | .list A => isFixedLine A
+  | .el c => isTypeVar c || (isRecHeaded c && isProofCode c)
+  | .glue _ _ _ _ | .s1 | .trunc _ | .quot _ _ | .pushout _ _ _ _ _ => false
+
 /-- Whether a value of the type takes a type as an argument, or has one as a part. -/
 def holdsType {d n : Nat} : Ty d n → Bool
   | .u _ => true
