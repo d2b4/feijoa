@@ -1,0 +1,229 @@
+-- Origin: written for Feijoa. Queues: what goes in first comes out first.
+--
+-- A program takes a queue as an argument `C : Queue A` and uses its operations. A proof about the program
+-- uses the laws, which say what each operation does to `items`, the list of what is waiting, first one
+-- first. `list_queue` is that list itself. `two_list_queue` is the fast one, the batched queue of Okasaki's
+-- "Purely Functional Data Structures". An item joins the front of a second list, and that list is turned
+-- round when the first one is used up.
+--
+-- So one `pop` can take long, but each item is moved at most once, and `n` operations on a new queue take
+-- time in proportion to `n`. That holds for a program that goes on with the newest queue. If a program takes
+-- an item out only to look at it, and goes on with the queue from before, the same list can be turned round
+-- each time. Use `first` for that. It never turns a list round in a queue that these operations have built.
+
+module Programs.Queue
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListReverse
+import Programs.BoolTest
+import Programs.AssocList
+
+-- The first item of a list and the rest.
+def uncons {A : U 0} (l : List A) : Option (A * List A) :=
+  match l with | nil => none | cons x t => some (x, t) end
+
+def head_of {A : U 0} (l : List A) : Option A := match l with | nil => none | cons x _ => some x end
+
+def drop_while {A : U 0} (p : A -> Bool) (l : List A) : List A :=
+  match l with | nil => nil | cons x t => match p x with | true => drop_while p t | false => l end end
+
+def with_rest {A X Y : U 0} (g : X -> Y) (r : Option (A * X)) : Option (A * Y) :=
+  match r with | inl p => some (fst p, g (snd p)) | inr _ => none end
+
+structure Queue (A : U 0) : U 1 where
+  Q : U 0;
+  empty : Q;
+  push : A -> Q -> Q;                                     -- join at the end
+  first : Q -> Option A;                                  -- look at the first one, if there is one
+  pop : Q -> Option (A * Q);                              -- take it
+  items : Q -> List A;
+  items_empty : items empty = nil;
+  items_push : Pi (x : A) -> Pi (q : Q) -> items (push x q) = app (items q) (cons x nil);
+  items_first : Pi (q : Q) -> first q = head_of (items q);
+  items_pop : Pi (q : Q) -> with_rest items (pop q) = uncons (items q)
+end
+
+-- 1. The simplest queue
+
+def list_queue (A : U 0) : Queue A := Queue_mk
+  (List A) nil (fun x q => app q (cons x nil)) head_of uncons (fun q => q)
+  (<i> nil) (fun x q => <i> app q (cons x nil)) (fun q => <i> head_of q)
+  (fun q => match q return (l. with_rest (fun (z : List A) => z) (uncons l) = uncons l) with
+     | nil => <i> none
+     | cons x t => <i> some (x, t)
+     end)
+
+-- 2. Two lists: what comes out next, and what came in last, in reverse. After `settle` the first list is empty
+-- only if the queue is.
+
+def two_items {A : U 0} (q : List A * List A) : List A := app (fst q) (reverse (snd q))
+
+def settle {A : U 0} (front back : List A) : List A * List A :=
+  match front with | nil => (reverse back, nil) | cons _ _ => (front, back) end
+
+theorem items_settle {A : U 0} (front back : List A) :
+    two_items (settle front back) = app front (reverse back) :=
+  match front return (f. two_items (settle f back) = app f (reverse back)) with
+  | nil => app_nil (reverse back)
+  | cons x t => <i> app (cons x t) (reverse back)
+  end
+
+def two_first {A : U 0} (q : List A * List A) : Option A :=
+  match fst q with | nil => head_of (reverse (snd q)) | cons x _ => some x end
+
+def two_pop {A : U 0} (q : List A * List A) : Option (A * (List A * List A)) :=
+  match fst q with
+  | nil => match reverse (snd q) with | nil => none | cons x t => some (x, (t, nil)) end
+  | cons x t => some (x, settle t (snd q))
+  end
+
+theorem two_items_pop {A : U 0} (front back : List A) :
+    with_rest two_items (two_pop (front, back)) = uncons (app front (reverse back)) :=
+  match front return (f. with_rest two_items (two_pop (f, back)) = uncons (app f (reverse back))) with
+  | nil =>
+      match reverse back return (r. with_rest two_items
+          (match r with | nil => none | cons x t => some (x, (t, nil)) end) = uncons r) with
+      | nil => <i> none
+      | cons x t => <i> some (x, (app_nil t) @ i)
+      end
+  | cons x t => <i> some (x, (items_settle t back) @ i)
+  end
+
+def two_list_queue (A : U 0) : Queue A := Queue_mk
+  (List A * List A) (nil, nil) (fun x q => settle (fst q) (cons x (snd q))) two_first two_pop two_items
+  (<i> nil)
+  (fun x q => trans (items_settle (fst q) (cons x (snd q)))
+    (trans (<i> app (fst q) ((reverse_cons x (snd q)) @ i))
+      (app_assoc (fst q) (reverse (snd q)) (cons x nil))))
+  (fun q => match fst q return (f. two_first (f, snd q) = head_of (app f (reverse (snd q)))) with
+     | nil => <i> head_of (reverse (snd q))
+     | cons x t => <i> some x
+     end)
+  (fun q => two_items_pop (fst q) (snd q))
+
+-- 3. What follows from the laws
+
+theorem uncons_some {A : U 0} (l : List A) (p : A * List A) : uncons l = some p -> l = cons (fst p) (snd p) :=
+  match l return (l0. uncons l0 = some p -> l0 = cons (fst p) (snd p)) with
+  | nil => fun e => emptyRec _ (some_ne_none (sym e))
+  | cons x t => fun e => <i> cons (fst (isinj_some e @ i)) (snd (isinj_some e @ i))
+  end
+
+theorem uncons_none {A : U 0} (l : List A) : uncons l = none -> l = nil :=
+  match l return (l0. uncons l0 = none -> l0 = nil) with
+  | nil => fun _ => <i> nil
+  | cons x t => fun e => emptyRec _ (some_ne_none e)
+  end
+
+section Facts
+variable {A : U 0} (C : Queue A)
+include C
+
+-- What a program learns when it branches on `pop`.
+theorem pop_some (q : C.Q) (p : A * C.Q) (e : C.pop q = some p) : C.items q = cons (fst p) (C.items (snd p)) :=
+  uncons_some (C.items q) (fst p, C.items (snd p)) (trans (sym (C.items_pop q)) (<i> with_rest C.items (e @ i)))
+
+theorem pop_none (q : C.Q) (e : C.pop q = none) : C.items q = nil :=
+  uncons_none (C.items q) (trans (sym (C.items_pop q)) (<i> with_rest C.items (e @ i)))
+
+-- The other way round: the items decide what `pop` answers.
+theorem pop_nil (q : C.Q) (e : C.items q = nil) : C.pop q = none :=
+  (match C.pop q return (r. C.pop q = r -> r = none) with
+   | inl p => fun h =>
+       let f : some (fst p, C.items (snd p)) = none := <i> uncons ((trans (sym (pop_some C q p h)) e) @ i) in
+       emptyRec _ (some_ne_none f)
+   | inr _ => fun _ => <i> none
+   end) (<i> C.pop q)
+
+theorem pop_cons (q : C.Q) (x : A) (t : List A) (e : C.items q = cons x t) :
+    Sigma (r : C.Q) * ((C.pop q = some (x, r)) * (C.items r = t)) :=
+  (match C.pop q return (r. C.pop q = r -> Sigma (r0 : C.Q) * ((r = some (x, r0)) * (C.items r0 = t))) with
+   | inl p => fun h =>
+       let f : (fst p, C.items (snd p)) = (x, t) :=
+         isinj_some (<i> uncons ((trans (sym (pop_some C q p h)) e) @ i)) in
+       (snd p, (<i> some (fst (f @ i), snd p), <i> snd (f @ i)))
+   | inr _ => fun h =>
+       let f : some (x, t) = none := <i> uncons ((trans (sym e) (pop_none C q h)) @ i) in
+       emptyRec _ (some_ne_none f)
+   end) (<i> C.pop q)
+
+-- 4. Many at a time
+
+def push_all (l : List A) : C.Q -> C.Q :=
+  match l with | nil => fun q => q | cons x t => fun q => push_all C t (C.push x q) end
+
+theorem items_push_all (l : List A) : Pi (q : C.Q) -> C.items (push_all C l q) = app (C.items q) l :=
+  match l with
+  | nil => fun q => sym (app_nil (C.items q))
+  | cons x t => fun q =>
+      trans (items_push_all C t (C.push x q))
+        (trans (<i> app ((C.items_push x q) @ i) t) (sym (app_assoc (C.items q) (cons x nil) t)))
+  end
+
+-- 5. Take items from the front as long as they pass a test. `n` must be the number of items, and the program gets
+-- the number that is left. It looks at each item before it takes it, and takes each one once.
+section While
+variable (p : A -> Bool)
+include p
+
+def drop_front (n : Nat) : C.Q -> Nat * C.Q :=
+  match n with
+  | zero => fun q => (0, q)
+  | succ k => fun q =>
+      match C.first q with
+      | inl x =>
+          match p x with
+          | true => match C.pop q with | inl r => drop_front C p k (snd r) | inr _ => (0, q) end
+          | false => (succ k, q)
+          end
+      | inr _ => (0, q)
+      end
+  end
+
+-- What it says about the queue that is left, `r`, and about the items `l` that there were before.
+def Dropped (l : List A) (r : Nat * C.Q) : U 0 :=
+  (C.items (snd r) = drop_while p l) * (fst r = length (C.items (snd r)))
+
+theorem drop_front_right (n : Nat) : Pi (q : C.Q) -> n = length (C.items q) ->
+    Dropped C p (C.items q) (drop_front C p n q) :=
+  match n with
+  | zero => fun q e =>
+      let z : C.items q = nil := length_0 (C.items q) (sym e) in
+      (trans z (<i> drop_while p ((sym z) @ i)), e)
+  | succ k => fun q e =>
+      (match C.items q return (l. C.items q = l -> succ k = length l -> Dropped C p l (drop_front C p (succ k) q)) with
+       | nil => fun _ e0 => emptyRec _ (neq_nat_zero_succ k (sym e0))
+       | cons x t => fun h e0 =>
+           let w := pop_cons C q x t h in
+           let r : C.Q := fst w in
+           let f : C.first q = some x := trans (C.items_first q) (<i> head_of (h @ i)) in
+           let H : Bool -> U 0 := fun b =>
+             let z : Nat * C.Q := cond b (drop_front C p k r) (succ k, q) in
+             (C.items (snd z) = cond b (drop_while p t) (cons x t)) * (fst z = length (C.items (snd z))) in
+           let g : H (p x) :=
+             match p x return (b. H b) with
+             | true =>
+                 let er : C.items r = t := snd (snd w) in
+                 let c : Dropped C p (C.items r) (drop_front C p k r) :=
+                   drop_front_right C p k r (trans (path_nat_succ k (length t) e0) (<i> length ((sym er) @ i))) in
+                 (trans (fst c) (<i> drop_while p (er @ i)), snd c)
+             | false => (h, trans e0 (<i> length ((sym h) @ i)))
+             end in
+           let G : Option A -> Option (A * C.Q) -> U 0 := fun o o1 =>
+             Dropped C p (cons x t) (match o with
+               | inl y =>
+                   match p y with
+                   | true => match o1 with | inl z => drop_front C p k (snd z) | inr _ => (0, q) end
+                   | false => (succ k, q)
+                   end
+               | inr _ => (0, q)
+               end) in
+           coe (i. G (f @ i) (fst (snd w) @ i)) 1 0 g
+       end) (<i> C.items q) e
+  end
+end While
+end Facts
