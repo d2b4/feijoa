@@ -91,17 +91,18 @@ The β-rule says that `unglue φ e B (glueTm φ T e B t a)` is `a`, with the sam
 
 Conversion of two stuck `unglue` terms compares the faces and the equivalences in the same way, and the base types with `convTy`.
 
-**Two ways, one after the other.** `checkDecl` first checks a declaration with the annotations compared as written, and only if that fails, a second time with the comparison above. Both ways are one program with a parameter, `GlueCmp`, and the theorems hold for either. A declaration that checked before #544 still checks, because the first way is the old checker: [a script](../research-log/2026-12-29-old-statements.md) has Lean prove it. With the second way alone nobody could show that. It evaluates annotations that the old checker left alone, so it would have to be proved that evaluating a well-typed term always ends, and no theorem here says so.
+**Three ways, one after the other.** `checkDecl` first checks a declaration with the annotations compared as written, and only if that fails, a second time with the comparison above. If that fails too, a third way also [reads levels from bodies](#the-level-of-an-application-588). All three are one program with a parameter, `GlueCmp`, and the theorems hold for each. `checkDecl_of_with` proves that `checkDecl` accepts what any of them accepts, with the same fuel. A declaration that checked before #544 still checks, because the first way is the old checker: [a script](../research-log/2026-12-29-old-statements.md) has Lean prove it. With the second way alone nobody could show that. It evaluates annotations that the old checker left alone, so it would have to be proved that evaluating a well-typed term always ends, and no theorem here says so.
 
-If neither way accepts, `checkDecl` answers as follows:
+If no way accepts, `checkDecl` answers as follows:
 
-- *Both find an error:* it reports the error of the second way.
-- *One of them or both run out of fuel:* it reports that it ran out of fuel. With more fuel that way might still accept, and more fuel must never change an answer (`checkDecl_mono`).
+- *All find an error:* it reports the error of the last way.
+- *One or more run out of fuel:* it reports that it ran out of fuel. With more fuel that way might still accept, and more fuel must never change an answer (`checkDecl_mono`).
 
 **Costs.**
 - *A declaration that the first way accepts* costs what it did before. `feijoa check --json --stats --root lib lib/Lib.fj` makes 1,832,275,613 allocations with and without this change (measured 2026-12-29).
-- *A declaration that the first way refuses* is checked twice, so an error takes up to about twice as long to appear, and more if the second way evaluates much. The declarations before it are not checked again.
+- *A declaration that the first way refuses* is checked up to three times, so an error takes up to about three times as long to appear, and more if the later ways evaluate much. The declarations before it are not checked again.
 - *The second way* normalizes both base types, and evaluates both equivalences on each disjunct of the face that can hold. It does so only where the annotations differ as written.
+- *The third way* evaluates a type under a binder where the second says that two types differ.
 - *The proofs* carry the parameter as an instance argument, so that most of them do not mention it.
 
 The extractor uses the same evaluator, always with the comparison above.
@@ -118,10 +119,18 @@ The extractor uses the same evaluator, always with the comparison above.
 - *Compute without comparing.* [Agda](../bibliography.md#agda-glue-primitives) does this: its `unglue` returns the base of any `glue` term and ignores the annotations. It would remove the limits above, but here no rule justifies the step, so `whnfTm_sound` could not be proved.
 - *Add a rule that equal `Glue` types have equal parts when the face cannot hold.* That would also settle the closed terms that are still stuck. But it changes the rules, the model would have to be shown to satisfy it, and none of the examples in the issue needs it.
 - *Compare with full conversion.* That would also remove most of the limits. Conversion calls the evaluator, so the two would have to be defined and proved together, which would rewrite most of their proofs.
-- *Compare only after evaluation.* The checker would be simpler and never check anything twice. But the completeness theorems (`checkDecl_complete`, `checkSig_complete`) would then speak of other derivations than before, and nothing would show that the old ones are among them (see "Two ways").
+- *Compare only after evaluation.* The checker would be simpler and never check anything twice. But the completeness theorems (`checkDecl_complete`, `checkSig_complete`) would then speak of other derivations than before, and nothing would show that the old ones are among them (see "Three ways").
 - *Leave it as a documented limit.* Then a closed `Bool` might not compute, and computing such a term is what the kernel is for.
 
 What would change this choice: a program from the library that one of the remaining limits refuses. The 132 modules of `lib/` do not even need the second way: `main` at `06c9549`, which only compares annotations as written, accepts them all (checked 2026-12-29). A proof that evaluation ends on well-typed terms would make the first way unnecessary.
+
+### The level of an application (#588)
+
+To compare the codes of two function types, sigma types or quotients, conversion needs the universe level of each part (`inferCodeLvl`). A part can be an application that has not been computed, as `(fun y => A -> B) x` is after a lemma about every family `P` is used at `fun y => A -> B`. Conversion computes the application and reads the level of the result. But if the result is again a function type, a sigma type or a quotient, or has one inside, `inferCodeLvlExact` gives no level. For those the level of the whole is the larger of the levels of two parts, one of which stands under a binder, and the soundness proof would have to carry an equation between levels out of that binder, which no theorem here does.
+
+`inferBodyLvl` reads the level in another place: from the body of the function, under its binders and before the argument is put in. A level does not depend on the argument, and `inferBodyLvl_sound` proves that the application then has a type of that level.
+
+**This runs only in the last of the three ways of `checkDecl`** ([above](#when-unglue-computes-on-glue)). It would be simpler to do it always, and more declarations would be accepted at the first attempt. But looking for a level can run out of fuel, and then the whole comparison does, where without a level it would have gone on to unfold a constant and accepted. Two such declarations are in `FeijoaTests/Core.lean`. Treating the lack of fuel as "no level" is no way out, because more fuel could then change an answer from "different" to "equal" (`convTm_mono`).
 
 ## Bidirectional typechecking
 

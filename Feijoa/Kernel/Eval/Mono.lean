@@ -140,7 +140,7 @@ theorem ifSameGlue_mono {c₁ c₂ : GlueCmp} [hc : GlueCmp.SameGlue c₁ c₂] 
   rw [hc.glue]
   cases c₂.glue with
   | asWritten => exact .ite hYes hNo
-  | evaluated =>
+  | evaluated | bodyLevels =>
       exact (sameGlueWith_mono hTy hTm hle Φ Γ φ e B φ' e' B').bind fun _ => .ite hYes hNo
 
 /-- More fuel does not change an answer of the normalizers, and neither does a way of comparing that

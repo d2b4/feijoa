@@ -268,7 +268,11 @@ private theorem inferCodeLvl_le {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig
   | _, _, Φ, Γ, .app f _ =>
       (inferCodeLvlExact_le S f₁ hle Φ Γ _).bind fun
         | some _ => .refl _
-        | none => inferBodyLvl_le hle S 0 Φ Γ f
+        | none => by
+            simp only [hw.glue]
+            cases w₂.glue with
+            | asWritten | evaluated => exact .refl _
+            | bodyLevels => exact inferBodyLvl_le hle S 0 Φ Γ f
   | _, _, Φ, Γ, .var _ | _, _, Φ, Γ, .const _ _ | _, _, Φ, Γ, .emptyRec _ _
   | _, _, Φ, Γ, .tt | _, _, Φ, Γ, .true | _, _, Φ, Γ, .false | _, _, Φ, Γ, .boolRec _ _ _ _
   | _, _, Φ, Γ, .zero | _, _, Φ, Γ, .natLit _ | _, _, Φ, Γ, .succ _ | _, _, Φ, Γ, .natRec _ _ _ _
@@ -301,18 +305,7 @@ private theorem inferBodyLvl_le {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig
   | lam A b =>
       cases k with
       | succ k => simp only [inferBodyLvl]; exact inferBodyLvl_le hle S k Φ (.snoc Γ A) b
-      | zero =>
-          cases b with
-          | cBinder op a b =>
-              cases op with
-              | pi => simp only [inferBodyLvl]; exact inferCodeLvl_le hle S Φ (.snoc Γ A) (.cPi a b)
-              | sigma => simp only [inferBodyLvl]; exact inferCodeLvl_le hle S Φ (.snoc Γ A) (.cSigma a b)
-          | cQuot a r => simp only [inferBodyLvl]; exact inferCodeLvl_le hle S Φ (.snoc Γ A) (.cQuot a r)
-          | binOp op f u =>
-              cases op with
-              | app => simp only [inferBodyLvl]; exact inferBodyLvl_le hle S 0 Φ (.snoc Γ A) f
-              | _ => simp only [inferBodyLvl]; exact OutcomeLe.refl _
-          | _ => simp only [inferBodyLvl]; exact OutcomeLe.refl _
+      | zero => simp only [inferBodyLvl]; exact inferCodeLvl_le hle S Φ (.snoc Γ A) b
   | _ => simp only [inferBodyLvl]; exact OutcomeLe.refl _
 termination_by sizeOf t
 end
@@ -823,7 +816,7 @@ private theorem convNeutStep_le {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig
     · rw [hw.glue]
       cases w₂.glue with
       | asWritten => exact .ite ((hNeut Φ Γ _ _).bind fun _ => .refl _) (.refl _)
-      | evaluated =>
+      | evaluated | bodyLevels =>
         refine (convAnd_mono
           (sameEquivWith_mono (fun Φ t => whnfTm_le (c₁ := w₁) (c₂ := w₂) hle true S Φ Γ t) Φ _ _ _ _)
           (.ite (.refl _) (hTy Φ Γ _ _))).bind fun _ => ?_

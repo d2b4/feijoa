@@ -774,12 +774,12 @@ theorem convTyStep_sound {S : Sig} (hSig : SigWf S) (tryFast : Bool) (fuel : Nat
 
 private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     {rec : {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Option Lvl)}
-    (ihRec : ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {l k : Lvl},
-      HasType S Φ Γ t (.u l) → rec Φ Γ t = .ok (some k) → TyEq S Φ Γ (.u l) (.u k)) :
-    ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {l k : Lvl},
-      HasType S Φ Γ a (.u l) →
+    (ihRec : ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {T : Ty d n} {k : Lvl},
+      HasType S Φ Γ t T → rec Φ Γ t = .ok (some k) → TyEq S Φ Γ T (.u k)) :
+    ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {T : Ty d n} {k : Lvl},
+      HasType S Φ Γ a T →
       inferCodeLvlExactStep fuel S rec Φ Γ a = .ok (some k) →
-      TyEq S Φ Γ (.u l) (.u k)
+      TyEq S Φ Γ T (.u k)
   | _, _, _, _, .cEmpty l', _, _, ha, h => by
       simp only [inferCodeLvlExactStep, CheckOutcome.ok.injEq, Option.some.injEq] at h
       subst h; exact (ha.inv_cEmpty hSig).sym
@@ -875,14 +875,14 @@ private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : N
                     (.u_lmax_cong
                       (inferCodeLvlExactStep_sound hSig fuel ihRec hb1 hb_ok)
                       (inferCodeLvlExactStep_sound hSig fuel ihRec hc1 hc_ok)))
-  | _, _, Φ, Γ, .app f u, l, k, ha, h => by
+  | _, _, Φ, Γ, .app f u, T₀, k, ha, h => by
       have hfallback :
           ((synthNeutralTyWith (whnfTy fuel S Φ Γ) S Γ (.app f u)).bind fun
             | some T => (whnfTy fuel S Φ Γ T).bind fun
                 | .u l' => .ok (some l')
                 | _ => rec Φ Γ (.app f u)
             | none => rec Φ Γ (.app f u)) = .ok (some k) →
-          TyEq S Φ Γ (.u l) (.u k) := by
+          TyEq S Φ Γ T₀ (.u k) := by
         intro hf_ok
         obtain ⟨oT, hS_ok, hf_ok⟩ := CheckOutcome.bind_ok hf_ok
         cases oT with
@@ -976,10 +976,10 @@ private theorem inferCodeLvlExactStep_sound {S : Sig} (hSig : SigWf S) (fuel : N
           · exact ihRec ha h
 
 private theorem inferCodeLvlExact_sound {S : Sig} (hSig : SigWf S) :
-    ∀ (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {l k : Lvl},
-      HasType S Φ Γ a (.u l) →
+    ∀ (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {T : Ty d n} {k : Lvl},
+      HasType S Φ Γ a T →
       inferCodeLvlExact fuel S Φ Γ a = .ok (some k) →
-      TyEq S Φ Γ (.u l) (.u k)
+      TyEq S Φ Γ T (.u k)
   | 0, _, _, _, _, _, _, _, ha, h =>
       inferCodeLvlExactStep_sound hSig 0 (fun _ h0 => by cases h0) ha h
   | fuel + 1, _, _, _, _, _, _, _, ha, h =>
@@ -1033,10 +1033,20 @@ private theorem EndsInU.app {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx
   exact ⟨_, hf.app hu₁, (hB.tsubst hSig k hu.ctxWf (.single hu.ctxWf hu₁)).congr
     (hT.sym.trans (hBB.tsubst1 hu.ctxWf hu)) k⟩
 
+omit cmp in
+/-- Only the way `bodyLevels` reads a level from a body. -/
+private theorem of_bodyLevels {g : GlueWay} {o : CheckOutcome (Option Lvl)} {l : Lvl}
+    (h : (match g with
+      | .asWritten | .evaluated => CheckOutcome.ok none
+      | .bodyLevels => o) = .ok (some l)) : o = .ok (some l) := by
+  cases g with
+  | bodyLevels => exact h
+  | asWritten | evaluated => cases h
+
 mutual
 private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
-    ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {l k : Lvl},
-      HasType S Φ Γ a (.u l) →
+    ∀ {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {a : Tm d n} {T : Ty d n} {k : Lvl},
+      HasType S Φ Γ a T →
       inferCodeLvl fuel S Φ Γ a = .ok (some k) →
       HasType S Φ Γ a (.u k)
   | _, _, _, _, .cEmpty l', _, _, ha, h => by
@@ -1186,7 +1196,7 @@ private theorem inferCodeLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
           exact .conv ha (inferCodeLvlExact_sound hSig fuel ha h_ok)
       | none =>
           obtain ⟨A, B, hf, hu, hT⟩ := ha.inv_app hSig
-          obtain ⟨T', hf', hE⟩ := inferBodyLvl_sound hSig fuel 0 hf h
+          obtain ⟨T', hf', hE⟩ := inferBodyLvl_sound hSig fuel 0 hf (of_bodyLevels h)
           obtain ⟨_, happ, rfl⟩ := hE.app hSig 0 hu hT hf'
           exact happ
   | _, _, Φ, Γ, .var _, _, _, ha, h
@@ -1245,7 +1255,7 @@ private theorem inferBodyLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
       HasType S Φ Γ t T →
       inferBodyLvl fuel S k Φ Γ t = .ok (some l) →
       ∃ T', HasType S Φ Γ t T' ∧ EndsInU S Φ l (k + 1) Γ T T'
-  | k, _, _, _, Γ, t, _, _, ht, h => by
+  | k, _, _, Φ, Γ, t, T, l, ht, h => by
       cases t with
       | binOp op f u =>
           cases op with
@@ -1263,31 +1273,8 @@ private theorem inferBodyLvl_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) :
               obtain ⟨B', hb', hE⟩ := inferBodyLvl_sound hSig fuel k hb h
               exact ⟨_, .lam hA hb', A, B, B', hT.sym, rfl, hE⟩
           | zero =>
-              cases b with
-              | cBinder op a b =>
-                  cases op with
-                  | pi =>
-                      simp only [inferBodyLvl] at h
-                      obtain ⟨_, _, _, _, hU⟩ := hb.inv_cPi hSig
-                      exact ⟨_, .lam hA (inferCodeLvl_sound hSig fuel (hb.conv hU.sym) h), A, B, _, hT.sym, rfl, rfl⟩
-                  | sigma =>
-                      simp only [inferBodyLvl] at h
-                      obtain ⟨_, _, _, _, hU⟩ := hb.inv_cSigma hSig
-                      exact ⟨_, .lam hA (inferCodeLvl_sound hSig fuel (hb.conv hU.sym) h), A, B, _, hT.sym, rfl, rfl⟩
-              | cQuot a r =>
-                  simp only [inferBodyLvl] at h
-                  obtain ⟨_, _, _, _, hU⟩ := hb.inv_cQuot hSig
-                  exact ⟨_, .lam hA (inferCodeLvl_sound hSig fuel (hb.conv hU.sym) h), A, B, _, hT.sym, rfl, rfl⟩
-              | binOp op f u =>
-                  cases op with
-                  | app =>
-                      simp only [inferBodyLvl] at h
-                      obtain ⟨A₁, B₁, hf, hu, hT₁⟩ := hb.inv_app hSig
-                      obtain ⟨T', hf', hE⟩ := inferBodyLvl_sound hSig fuel 0 hf h
-                      obtain ⟨_, happ, rfl⟩ := hE.app hSig 0 hu hT₁ hf'
-                      exact ⟨_, .lam hA happ, A, B, _, hT.sym, rfl, rfl⟩
-                  | _ => simp [inferBodyLvl] at h
-              | _ => simp [inferBodyLvl] at h
+              simp only [inferBodyLvl] at h
+              exact ⟨_, .lam hA (inferCodeLvl_sound hSig fuel hb h), A, B, _, hT.sym, rfl, rfl⟩
       | _ => simp [inferBodyLvl] at h
 termination_by _ _ _ _ _ t => sizeOf t
 end

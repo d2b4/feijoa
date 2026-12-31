@@ -510,7 +510,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
                   | some _ => .ok (some B1)
                   | none => .ok none
               else .ok none
-          | .evaluated =>
+          | .evaluated | .bodyLevels =>
               let checks :=
                 convAnd (sameEquivWith (fun Φ' t => whnfTm fuel true S Φ' Γ t) Φ φ1 e1 φ2 e2) fun _ =>
                   if B1 = B2 then .ok true else cty Φ Γ B1 B2
@@ -595,7 +595,8 @@ mutual
     `some k` with `HasType S Φ Γ a (.u k)`. Handles all canonical universe codes,
     all neutral terms via `synthNeutralTyWith` + `whnfTy`, and reducible code terms
     (β-redexes, pair projections, etc.) via `inferCodeLvlExact`. That gives up on a redex whose value is
-    a function type, a sigma type or a quotient; its level is then read from the body (`inferBodyLvl`). -/
+    a function type, a sigma type or a quotient, or has one inside. The way `bodyLevels` then reads the
+    level from the body (`inferBodyLvl`). -/
 def inferCodeLvl (fuel : Nat) (S : Sig) :
     {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Option Lvl)
   | _, _, _, _, .cEmpty l | _, _, _, _, .cUnit l | _, _, _, _, .cBool l
@@ -653,22 +654,21 @@ def inferCodeLvl (fuel : Nat) (S : Sig) :
   | _, _, Φ, Γ, .app f u =>
       (inferCodeLvlExact fuel S Φ Γ (.app f u)).bind fun
         | some l => .ok (some l)
-        | none => inferBodyLvl fuel S 0 Φ Γ f
+        | none =>
+            match cmp.glue with
+            | .asWritten | .evaluated => .ok none
+            | .bodyLevels => inferBodyLvl fuel S 0 Φ Γ f
   | _, _, Φ, Γ, t => inferCodeLvlExact fuel S Φ Γ t
 termination_by structural _ _ _ _ t => t
 
-/-- The level of the function type, sigma type or quotient that `t` gives when it is applied to `k + 1`
-    arguments, read under the binders of `t` without reducing anything (#588): a level does not depend on
-    the arguments. `t` is a function of at least that many variables, or such a function applied, and its
-    body may again be one that is applied. Otherwise `none`. -/
+/-- The level of the type that `t` gives when it is applied to `k + 1` arguments, read under the binders of
+    `t` without computing the application (#588): a level does not depend on the arguments. `t` is a
+    function of at least that many variables, or such a function applied. Otherwise `none`. -/
 def inferBodyLvl (fuel : Nat) (S : Sig) :
     (k : Nat) → {d n : Nat} → FaceCtx d → Ctx d n → Tm d n → CheckOutcome (Option Lvl)
   | k, _, _, Φ, Γ, .app f _ => inferBodyLvl fuel S (k + 1) Φ Γ f
   | k + 1, _, _, Φ, Γ, .lam A b => inferBodyLvl fuel S k Φ (.snoc Γ A) b
-  | 0, _, _, Φ, Γ, .lam A (.cPi a b) => inferCodeLvl fuel S Φ (.snoc Γ A) (.cPi a b)
-  | 0, _, _, Φ, Γ, .lam A (.cSigma a b) => inferCodeLvl fuel S Φ (.snoc Γ A) (.cSigma a b)
-  | 0, _, _, Φ, Γ, .lam A (.cQuot a r) => inferCodeLvl fuel S Φ (.snoc Γ A) (.cQuot a r)
-  | 0, _, _, Φ, Γ, .lam A (.app f _) => inferBodyLvl fuel S 0 Φ (.snoc Γ A) f
+  | 0, _, _, Φ, Γ, .lam A b => inferCodeLvl fuel S Φ (.snoc Γ A) b
   | _, _, _, _, _, _ => .ok none
 termination_by structural _ _ _ _ _ t => t
 end

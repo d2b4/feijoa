@@ -195,7 +195,8 @@ theorem ifSameGlue_beta [cmp : GlueCmp] {α : Type} {S : Sig} (hSig : SigWf S)
   · split at h
     · next hs => exact .inl ⟨sameGlueWith_beta hSig hTy hTm (fuel := fuel) (ite_eq_left hs) ht, h⟩
     · exact .inr h
-  · obtain ⟨ok, hs, h⟩ := CheckOutcome.bind_ok h
+  all_goals
+    obtain ⟨ok, hs, h⟩ := CheckOutcome.bind_ok h
     cases ok with
     | true => exact .inl ⟨sameGlueWith_beta hSig hTy hTm hs ht, h⟩
     | false => exact .inr h
