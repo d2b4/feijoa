@@ -2805,6 +2805,10 @@ def w97(n):   # once-used let chain with implicits (#97: exponential zeta substi
     body = "".join(f"  let a{i} := trans {'p' if i == 1 else f'a{i-1}'} p in\n" for i in range(1, n + 1))
     return (f"module R97x{n}\n{TRANS}theorem t (x : Nat) (p : x = x) : x = x :=\n{body}  a{n}\n", [], 0)
 
+def w603(n):  # n unused lets with implicits (#603: each step read every let value's metavariables again, cubic)
+    body = "".join(f"  let q{i} : x = x := trans p p in\n" for i in range(n))
+    return (f"module R603x{n}\n{TRANS}theorem t (x : Nat) (p : x = x) : x = x :=\n{body}  p\n", [], 0)
+
 def w98(n):   # twice-used let chain (#98: a zeta-expanded let copied per use)
     body = "".join(f"  let a{i} := trans {'p' if i == 1 else f'a{i-1}'} {'p' if i == 1 else f'a{i-1}'} in\n"
                    for i in range(1, n + 1))
@@ -2979,12 +2983,24 @@ def allocations(name, wl, n):
 def ladder(name, wl, n, p):
     return ladder_failure(name, [(n * k, allocations(name, wl, n * k)) for k in (1, 2, 4)], p)
 
-CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#249", w249, 10, 1), ("D17", wD17, 4096, 0),
+CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#603", w603, 60, 2), ("#249", w249, 10, 1), ("D17", wD17, 4096, 0),
          ("D18", wD18, 15, 2), ("#301h", w301h, 8, 2), ("#301s/#152", w301s, 16, 2),
          ("#258", w258, 10, 1), ("#412t", w412t, 5, 2), ("#412q", w412q, 5, 2)]
 for name, wl, n, p in CASES:
     why = ladder(name, wl, n, p)
     assert why is None, why
+
+# #660: a `let` reads all that follows it to count the uses of its variable. It computed the type of every
+# application there too, and here each type unfolds through 20 names: 15 more `let`s before 200
+# applications cost about 428,000 allocations, and 44,000 without the types.
+def w660(n):
+    ops = "def Op0 : U 0 := Nat -> Nat\n" + "".join(f"def Op{i} : U 0 := Op{i - 1}\n" for i in range(1, 21))
+    lets = "".join(f"  let y{i} : Nat := plus y{i - 1} y{i - 1} in\n" for i in range(1, n + 1))
+    return (f"module R660x{n}\n{ops}def f : Op20 := fun n => n\n"
+            "def plus (n m : Nat) : Nat :=\n  match n with\n  | zero => m\n  | succ k => succ (plus k m)\n  end\n"
+            f"def t (x y0 : Nat) : Nat :=\n{lets}  plus y{n} ({'f (' * 200}x{')' * 200})\n", [], 0)
+more = allocations("#660", w660, 16) - allocations("#660", w660, 1)
+assert more <= 100_000, f"#660: 15 more lets cost {more} allocations"
 
 # #493: the winding number of n loops is a coercion along n nested Glue types. The Glue rule copies
 # its tube, so while it kept a tube that no face reaches, each loop doubled the cost: the counts above
@@ -3662,6 +3678,30 @@ path.write_text(src)
 r = subprocess.run([feijoa, "check", "--root", "lib", "--timeout-ms", "2000", "--json", str(path)],
                    capture_output=True, text=True, timeout=120)
 assert r.returncode == 0 and '"status":"ok"' in r.stdout, (r.returncode, r.stdout[-300:], r.stderr[-500:])
+PY
+
+echo "  -> [#629] Reading a numeral of 200,000 digits takes under 1.5 s (4.9 s when each digit multiplied the whole number)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#629 numeral time bound failed"
+import pathlib, resource, subprocess, sys
+
+path = pathlib.Path(sys.argv[2]) / "R629.fj"
+path.write_text(f"module R629\n\ndef x : Nat := {'7' * 200_000}\n")
+r = subprocess.run([sys.argv[1], "check", str(path)], capture_output=True, text=True, timeout=60)
+t = resource.getrusage(resource.RUSAGE_CHILDREN)
+assert r.returncode == 0, (r.returncode, r.stdout[-300:], r.stderr[-500:])
+assert t.ru_utime + t.ru_stime < 1.5, f"{t.ru_utime + t.ru_stime:.1f} s of processor time; expected about 0.1 s"
+PY
+
+echo "  -> [#620] A module of 16,000 declarations checks in under 1.5 s of processor time (11.6 s when each looked through all names)"
+python3 - "$feijoa_bin" "$scratch" <<'PY' || fail "#620 declaration time bound failed"
+import pathlib, resource, subprocess, sys
+
+path = pathlib.Path(sys.argv[2]) / "R620.fj"
+path.write_text("module R620\n\n" + "".join(f"def d{i} : Nat := zero\n" for i in range(16_000)))
+r = subprocess.run([sys.argv[1], "check", str(path)], capture_output=True, text=True, timeout=60)
+t = resource.getrusage(resource.RUSAGE_CHILDREN)
+assert r.returncode == 0, (r.returncode, r.stdout[-300:], r.stderr[-500:])
+assert t.ru_utime + t.ru_stime < 1.5, f"{t.ru_utime + t.ru_stime:.1f} s of processor time; expected about 0.15 s"
 PY
 
 echo "  -> [#494] A composition at Bool, Nat, Sum or List computes when its sides do on each face, and stays stuck when one does not"

@@ -137,7 +137,7 @@ def libV : CheckState :=
 /-! ## Views that do not agree with the library -/
 
 /-- A view with a name for a declaration that it does not have is not a good view. -/
-example : ¬ ViewOk { viewC with syms := [⟨[['A']], ['a'], 2, .theoremDecl⟩] } := fun h =>
+example : ¬ ViewOk { viewC with syms := [⟨[['A']], ['a'], 2, .theoremDecl⟩], tables := ⟨_, rfl⟩ } := fun h =>
   absurd (h.symsLt _ (List.mem_singleton_self _)) (by decide)
 
 /-- `C`'s view with another type for `b`. -/
@@ -150,14 +150,14 @@ example : ¬ Agrees swap modC.name (modC.imports.map Prod.snd)
 
 /-- `C`'s view if it did not record that `b` rests on an axiom, itself. -/
 example : ¬ Agrees swap modC.name (modC.imports.map Prod.snd)
-    { viewC with ledger := [(1, []), (0, [])] } libB := by
+    { viewC with ledger := [(1, []), (0, [])], tables := ⟨_, rfl⟩ } libB := by
   intro h
   obtain ⟨_, hb, _⟩ := (h.ledger 0 (by decide) 1).mp (by decide)
   cases hb
 
 /-- `C`'s view if it lacked the name `A.a`. -/
 example : ¬ Agrees swap modC.name (modC.imports.map Prod.snd)
-    { viewC with syms := [⟨[['B']], ['b'], 0, .axiomDecl⟩] } libB := by
+    { viewC with syms := [⟨[['B']], ['b'], 0, .axiomDecl⟩], tables := ⟨_, rfl⟩ } libB := by
   intro h
   obtain ⟨e, he, _, heq⟩ := (h.syms ⟨[['A']], ['a'], 0, .theoremDecl⟩).mp
     ⟨by decide, by unfold Visible; decide⟩
@@ -166,7 +166,7 @@ example : ¬ Agrees swap modC.name (modC.imports.map Prod.snd)
 
 /-- `C`'s view if it had a name in `A` that the library lacks. -/
 example : ¬ Agrees swap modC.name (modC.imports.map Prod.snd)
-    { viewC with syms := ⟨[['A']], ['z'], 1, .theoremDecl⟩ :: viewC.syms } libB := by
+    { viewC with syms := ⟨[['A']], ['z'], 1, .theoremDecl⟩ :: viewC.syms, tables := ⟨_, rfl⟩ } libB := by
   intro h
   exact absurd ((h.syms ⟨[['A']], ['z'], 0, .theoremDecl⟩).mpr
     ⟨_, List.mem_cons_self .., by unfold Visible; decide, rfl⟩).1 (by decide)

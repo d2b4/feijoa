@@ -34,10 +34,11 @@ So the missing proofs are mostly of two kinds: that a part **accepts** what it s
 ## The rule
 
 1. **A repair names the kind of its defect,** and says which theorem would rule out that kind in that part. Prove it in the same pull request if it is within reach, or open an issue for it. If no theorem fits, say why, and test the kind and not the one case: a family of generated input, at growing sizes for a slowdown.
-2. **A new recursive function comes with a bound on its steps,** or with a line in [`cost_gaps.txt`](../../scripts/gates/cost_gaps.txt) and the reason in the pull request.
+2. **A new recursive function comes with a proved bound on its steps, and so does one that changes.** The bound is in the right size, and each phase has one of its own ([the rule in full](checker-cost.md#the-rule)).
 3. **A bound speaks about the size of the input,** not about the steps of other functions, and covers input that is refused. A bound that repeated the code allowed an exponential slowdown (#258), and three slowdowns by doubling (#258, #617, #668) showed only where the answer was no.
 4. **A theorem about acceptance names its class of input.** "Some inputs are accepted" is not one.
 5. **A changed row** in the map below is part of the pull request that changes it.
+6. **A change for speed proves that no answer is lost.** The old version stays in the tests, and a theorem says that whatever it answered, the new one answers. If that is out of reach, the pull request says so and compares both on generated input that uses every form that the changed code reads. The first repair of #700 had only such a comparison, without two of the forms, and refused two programs that were accepted before.
 
 A test is the right choice for what a proof can't see: constant factors, the stack and memory of the compiled program, reading and writing files, the Lean compiler, and whether a statement says what people meant. It is also the way to find out what to prove.
 
@@ -61,7 +62,7 @@ One tactic proves every case: `unfold_steps`, then `use_bounds` for the hypothes
 - Memory and stack.
 - What the Lean compiler does to the definition. It mostly saves work. Where it once added some, by working out arguments that a branch ignores ([ADR-24](../decisions/adr-24-cbv-trap-gate.md)), the count includes that work too.
 
-**Which functions have no bound.** A gate walks from `main` through the compiled definitions, takes every recursive function of ours, and looks for a theorem in `Feijoa/Cost/` whose left side has its steps and whose right side has no steps. The rest must be exactly the lines of `cost_gaps.txt`. A function that loops only through one of Lean's own, such as `List.map`, is not on the list; its loops count in the bounds of its callers. [#669](https://github.com/d2b4/feijoa/issues/669) is for shortening the list. Three kinds of function will stay on it. [What a proof that Feijoa is fast has to say](checker-cost.md) proposes what to prove for them, and a bound on the size of the core that a pass returns:
+**Which functions have no bound.** A gate walks from `main` through the compiled definitions, takes every recursive function of ours, and looks for a theorem in `Feijoa/Cost/` whose left side has its steps and whose right side has no steps. The rest must be exactly the lines of [`cost_gaps.txt`](../../scripts/gates/cost_gaps.txt), which only gets shorter, and of [`cost_exceptions.txt`](../../scripts/gates/cost_exceptions.txt), which the reviewers accept line by line ([ADR-45](../decisions/adr-45-bounds-per-phase.md)). A function that loops only through one of Lean's own, such as `List.map`, is not on the list; its loops count in the bounds of its callers. [#669](https://github.com/d2b4/feijoa/issues/669) is for shortening the list. Three kinds of function will stay on it. [What a proof that Feijoa is fast has to say](checker-cost.md) proposes what to prove for them, and a bound on the size of the core that a pass returns:
 
 - **The evaluator and what calls it** run the user's program, so no bound in the size of the input exists. What can be stated is that one step of evaluation costs little, that equal work is not repeated ([ADR-36](../decisions/adr-36-shared-evaluation.md)), and that the answer does not depend on the fuel, which is proved.
 - **Unification, instance search and the tactics** search. What can be stated is a bound on the number of tries, or on each try.
@@ -99,7 +100,7 @@ Modules: `Feijoa.Frontend.Lexer`, `Feijoa.Frontend.Span`, `Feijoa.Frontend.Surfa
 | --- | --- | --- | --- | --- |
 | Right | Partly | `Frontend.Surface.expandSectionDecl_spec`, `Frontend.Surface.expandStructDecl_names` | `FeijoaTests/Surface/Core.lean` | Accepted: the parser defines the syntax, so there is nothing else to compare it with. What it expands has theorems |
 | Accepts | Tested | – | `FeijoaTests/Surface/Core.lean`, `tests/boundaries.sh` | The [grammar](surface-grammar.md) is a document, not a definition to compare with ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Open | – | `tests/boundaries.sh` | A numeral takes quadratic time ([#629](https://github.com/d2b4/feijoa/issues/629)). No bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Frontend.takeDigits_steps_le` | `tests/boundaries.sh` | The digits of a numeral are read in one pass. The rest has no bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Finding and ordering imports
 
@@ -119,7 +120,7 @@ Modules: `Feijoa.Frontend.Surface.Elab`, `Feijoa.Frontend.Surface.ElabIR`, `Feij
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Frontend.Surface.checkSurfaceCharModules_sound` | `tests/alpha_invariance.py` | Not about the elaborator: the matcher and the kernel check what it returns |
 | Accepts | Tested | – | `FeijoaTests/Surface/Features.lean`, `tests/alpha_invariance.py` | The largest gap ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Partly | `Frontend.Surface.finishLetIn_size_le` | `tests/boundaries.sh` | One bound on the size of a `let`. Long chains of `let` take cubic time ([#603](https://github.com/d2b4/feijoa/issues/603), [#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Frontend.Surface.finishLetIn_size_le` | `tests/boundaries.sh` | One bound on the size of a `let`. The rest has no bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Tactics
 
@@ -129,7 +130,7 @@ Modules: `Feijoa.Frontend.Surface.Tactic`, `Feijoa.Frontend.Surface.RingNorm`, `
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Kernel.checkDecl_sound` | – | Not about the tactics: the kernel checks the proofs that they write |
 | Accepts | Tested | – | `FeijoaTests/Surface/Recent.lean` | No class of goals is stated that a tactic always solves ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Open | – | `tests/boundaries.sh` | `linarith` below many `let`s ([#660](https://github.com/d2b4/feijoa/issues/660)), and `ring` on wide sums ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Open | – | `tests/boundaries.sh` | `ring` on wide sums, and no bound for the others ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Matcher
 
@@ -149,7 +150,7 @@ Modules: `Feijoa.Frontend.AST`, `Feijoa.Frontend.Core`, `Feijoa.Frontend.Resolve
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Frontend.checkCoreModules_sound` | `FeijoaTests/Frontend/Multi.lean` | – |
 | Accepts | Tested | – | `FeijoaTests/Frontend/Basic.lean` | Nothing says that a name that is in scope resolves ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Open | – | – | Quadratic in the number of declarations of a module ([#620](https://github.com/d2b4/feijoa/issues/620)) |
+| Fast | Partly | `Frontend.Trie.get_steps_le`, `Frontend.Trie.insert_steps_le`, `Frontend.Trie.ofList_steps_le`, `Frontend.globalNames_steps_le` | `tests/boundaries.sh` | In a module of any size it takes at most 15 steps from the hash of a name or number to the list of the declarations with that hash. The list is read entry by entry, without a bound on its length, and the rest has no bound yet either ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Core terms
 
@@ -265,10 +266,10 @@ Modules: `Main`
 
 ## What to prove next
 
-By how many defects each would have ruled out, for its cost:
+For cost, [the list](../../scripts/gates/cost_gaps.txt) is in the order of work, and [the table of phases](checker-cost.md#the-phases) says what each phase still owes. By how many defects each would have ruled out:
 
-1. **The matcher:** a bound in the sizes of the text and the core, instead of in the number of questions ([#685](https://github.com/d2b4/feijoa/issues/685)).
-2. **The passes over `CoreIR`,** once the open work on them has landed, and the other functions that walk a tree once ([#669](https://github.com/d2b4/feijoa/issues/669)).
+1. **The matcher:** the number of its different questions is polynomial in the text and the core, which gives the first theorem for a whole phase ([#685](https://github.com/d2b4/feijoa/issues/685)).
+2. **The functions that can double,** at the top of the list ([#669](https://github.com/d2b4/feijoa/issues/669)).
 3. **The comparison of types:** which equal types it finds equal ([#671](https://github.com/d2b4/feijoa/issues/671)). Our checker has fuel, so the theorem can do without the axiom of Sozeau et al.: for two types of a stated class, if the comparison ends and says no, the rules do not make them equal. That it ends is a separate question.
 4. **The elaborator:** first the tests with rewrites that keep the meaning, then theorems for the pieces that fail ([#670](https://github.com/d2b4/feijoa/issues/670)).
 

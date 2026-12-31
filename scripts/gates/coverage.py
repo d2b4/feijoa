@@ -19,7 +19,8 @@ try:
 except ValueError:
     sys.exit(f"PROOF COVERAGE FAILED: {DOC} has no coverage map")
 pinned = set(re.findall(r"^#print axioms Feijoa\.(\S+)", pathlib.Path("Feijoa/Audit.lean").read_text(), re.M))
-gaps = [l.split(": ")[0] for l in pathlib.Path("scripts/gates/cost_gaps.txt").read_text().splitlines() if not l.startswith("#")]
+gaps = [l.split()[2].rstrip(":") for f in ("cost_gaps.txt", "cost_exceptions.txt")
+        for l in pathlib.Path("scripts/gates", f).read_text().splitlines() if not l.startswith(("#", "by hand"))]
 
 def names(cell):
     return re.findall(r"`([^`]+)`", cell)
@@ -105,7 +106,7 @@ for title in parts:
     row = re.search(rf"^### {re.escape(title)}\n.*?^\| Fast \| ([^|]+) \|", text, re.M | re.S)
     has_gap = any(part_of(g) == title for g in gaps)
     if row and row[1] == "Proved" and has_gap:
-        errors.append(f"{title}: Fast is Proved, but cost_gaps.txt has functions of this part")
+        errors.append(f"{title}: Fast is Proved, but cost_gaps.txt or cost_exceptions.txt has functions of this part")
 
 if errors:
     print("PROOF COVERAGE FAILED:", file=sys.stderr)

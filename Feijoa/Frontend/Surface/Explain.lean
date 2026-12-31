@@ -148,15 +148,17 @@ def explainDecl (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportSpec)
   let impMods := impSpecs.map (·.mod)
   -- A wrong expression often makes an omitted argument wrong too, and then the expression says more.
   let (omitted, others) := p.eqs.reverse.partition fun e => e.subject matches .omitted ..
-  firstFalseEq fuel globals st (visibleSyms st.syms mod impMods) mod impMods d.levelParams r.st (others ++ omitted)
+  firstFalseEq fuel globals st st.syms mod impMods d.levelParams r.st (others ++ omitted)
 
 /-- `st` with `d` added as it is, without a check. -/
 private def assumeDecl (mod : ModName) (impMods : List ModName) (st : CheckState) (d : CoreDecl) :
     Option CheckState := do
-  let c ← (elabDecl (visibleSyms st.syms mod impMods) mod impMods d).toOption
+  let c ← (elabDecl (namedSyms st.tables d) mod impMods d).toOption
+  let entry := { mod, name := d.name, declId := st.sig.len, kind := d.kind }
   some { st with
-    syms := { mod, name := d.name, declId := st.sig.len, kind := d.kind } :: st.syms
-    sig := st.sig.snoc c }
+    syms := entry :: st.syms
+    sig := st.sig.snoc c
+    tables := st.tables.pushName entry }
 
 /-- Why the kernel refused the declaration `decl` of the module `mod`, one of `mods`, whose core is in
     `cores`. The declarations before it have passed, so they are only added to the kernel's

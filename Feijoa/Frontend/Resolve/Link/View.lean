@@ -103,7 +103,8 @@ def addIfaceDecl (F : CheckedInterface) (view : CheckState) (d : IfaceDecl) : Op
       revDecls := view.revDecls
       syms
       sig := view.sig.snoc (d.core.cmap (F.place syms))
-      ledger := (view.sig.len, d.axioms.map (F.place syms)) :: view.ledger }
+      ledger := (view.sig.len, d.axioms.map (F.place syms)) :: view.ledger
+      tables := view.tables.push _ _ }
 
 def addIfaceDecls (F : CheckedInterface) : CheckState → List IfaceDecl → Option CheckState
   | view, [] => some view
@@ -184,11 +185,12 @@ theorem Exact.eq_of_declId {st : CheckState} (h : Exact st) {e1 e2 : SymEntry} (
   exact (Option.some.inj this).symm
 
 theorem Exact.snoc {st : CheckState} (h : Exact st) {e : SymEntry} {d : Decl} {v : List DeclId}
-    {cds : List CheckedDecl} (hid : e.declId = st.sig.len)
+    {cds : List CheckedDecl} {tables : Tables (e :: st.syms) ((st.sig.len, v) :: st.ledger)}
+    (hid : e.declId = st.sig.len)
     (hfresh : ∀ e' ∈ st.syms, e'.mod = e.mod → e'.name ≠ e.name)
     (hdeps : ∀ a ∈ declDeps d, a < st.sig.len) (hv : ∀ a ∈ v, a ≤ st.sig.len)
     (hwf : SigWf (st.sig.snoc d)) :
-    Exact ⟨cds, e :: st.syms, st.sig.snoc d, (st.sig.len, v) :: st.ledger⟩ where
+    Exact ⟨cds, e :: st.syms, st.sig.snoc d, (st.sig.len, v) :: st.ledger, tables⟩ where
   order := by
     simp only [List.reverse_cons, List.map_append, h.order, Sig.len_snoc, List.range_succ,
       List.map_cons, List.map_nil, hid]
@@ -319,10 +321,11 @@ theorem Faithful.congr {f f' : DeclId → DeclId} {view lib : CheckState} (h : F
 /-- Add the same declaration to a view and, renumbered, find it in the library. -/
 theorem Faithful.snoc {f : DeclId → DeclId} {view lib : CheckState} (h : Faithful f view lib)
     {e : SymEntry} {d d' : Decl} {v : List DeclId} {cds : List CheckedDecl}
+    {tables : Tables (e :: view.syms) ((view.sig.len, v) :: view.ledger)}
     (hid : e.declId = view.sig.len) (he : e.cmap f ∈ lib.syms)
     (hd : lib.sig.lookup (f view.sig.len) = some d') (hdd : d'.iface = d.iface.cmap f)
     (hv : ∀ a, a ∈ lookupAssumptions lib.ledger (f view.sig.len) ↔ ∃ b ∈ v, f b = a) :
-    Faithful f ⟨cds, e :: view.syms, view.sig.snoc d, (view.sig.len, v) :: view.ledger⟩ lib where
+    Faithful f ⟨cds, e :: view.syms, view.sig.snoc d, (view.sig.len, v) :: view.ledger, tables⟩ lib where
   syms := by
     intro e' he'
     rcases List.mem_cons.mp he' with rfl | he'
@@ -380,19 +383,20 @@ theorem addIfaceDecl_faithful {F : CheckedInterface} {K view view' lib : CheckSt
     ∃ f', Exact view' ∧ Faithful f' view' lib ∧ view'.revDecls = view.revDecls ∧
       view'.syms = ⟨F.name, d.name, view.sig.len, d.kind⟩ :: view.syms := by
   unfold addIfaceDecl at h
+  dsimp only at h
   split at h
   · cases h
   rename_i hdup
-  simp only at h
   split at h
   · cases h
   cases h
+  generalize view.tables.push _ _ = tables
   have hFresh := hasDecl_false_iff.mp (Bool.eq_false_iff.mpr hdup)
   obtain ⟨en, d0, hen, hmod, hname, hkind, hd0, hcore, hax⟩ := hF.decls i d hd
   have henMem : en ∈ K.syms := List.mem_reverse.mp (List.mem_of_getElem? hen)
   have henId := hK.at hen
   generalize hn : F.refs.length + i = n at *
-  generalize hs : (⟨F.name, d.name, view.sig.len, d.kind⟩ : SymEntry) :: view.syms = syms
+  generalize hs : (⟨F.name, d.name, view.sig.len, d.kind⟩ : SymEntry) :: view.syms = syms at tables ⊢
   have hNameAt : ∀ (c : Nat) (e : SymEntry), K.syms.reverse[c]? = some e → F.names[c]? = some (e.mod, e.name) := by
     intro c e he
     rw [hF.names, List.getElem?_map, he]; rfl
@@ -434,15 +438,14 @@ theorem addIfaceDecl_faithful {F : CheckedInterface} {K view view' lib : CheckSt
     rw [hcore, ← Decl.iface_cmap]
     exact (hSwf.link hV.wf hMaps).snoc_iface
   have hV' : Exact ⟨view.revDecls, syms, view.sig.snoc (d.core.cmap (F.place syms)),
-      (view.sig.len, d.axioms.map (F.place syms)) :: view.ledger⟩ := by
-    rw [← hs]
-    refine hV.snoc rfl hFresh ?_ ?_ (hs ▸ hWf)
+      (view.sig.len, d.axioms.map (F.place syms)) :: view.ledger, tables⟩ := by
+    subst hs
+    refine hV.snoc rfl hFresh ?_ ?_ hWf
     · intro a ha
-      rw [hs, hcore, Decl.deps_cmap] at ha
+      rw [hcore, Decl.deps_cmap] at ha
       obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
       exact (hgc b (hdeps b hb)).1
     · intro a ha
-      rw [hs] at ha
       obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
       rw [hax] at hb
       rcases Nat.lt_or_eq_of_le (hK.axiomsLe n hnlt b hb) with hlt | rfl
@@ -458,17 +461,17 @@ theorem addIfaceDecl_faithful {F : CheckedInterface} {K view view' lib : CheckSt
     · rw [hgn, hf'n]
   obtain ⟨d', hd'1, hd'2⟩ := hp.sig n d0 hd0
   refine ⟨f', hV', ?_, rfl, rfl⟩
-  rw [← hs]
+  subst hs
   refine (hf.congr hV hf'c).snoc rfl ?_ (by rw [hf'n]; exact hd'1) ?_ ?_
   · have := hp.syms en henMem
     rw [SymEntry.cmap, henId] at this
     simp only [SymEntry.cmap, hf'n]
     rw [← hmod, ← hname, ← hkind]
     exact this
-  · rw [hs, hd'2, hcore, Decl.iface_cmap, Decl.iface_iface, Decl.cmap_cmap]
+  · rw [hd'2, hcore, Decl.iface_cmap, Decl.iface_iface, Decl.cmap_cmap]
     exact Decl.cmap_congr fun a ha => (hf'g a (Nat.le_of_lt (hdeps a ha))).symm
   · intro a
-    rw [hs, hf'n, hp.ledger n hnlt a, hax]
+    rw [hf'n, hp.ledger n hnlt a, hax]
     have hle := hK.axiomsLe n hnlt
     constructor
     · rintro ⟨b, hb, rfl⟩

@@ -62,7 +62,7 @@ rm -rf "$scratch"
 Before committing to `main`, run every check from the repository root. Only what your change can affect runs again:
 
 ```sh
-bash scripts/verify.sh             # every check: git diff --check, then bazel test //...
+bash scripts/verify.sh             # every check: git diff --check, cost_list.py, then bazel test //...
 bash scripts/bench.sh              # reproducible CLI check, native C, and hot-loop univalence timings
 ```
 
@@ -113,7 +113,7 @@ python3 tests/counted.py .bazel/bin/bin/feijoa
 
 ### On GitHub Actions
 
-[`verify.yml`](../.github/workflows/verify.yml) runs the same `bazel test //...` on a GitHub machine. It starts only when asked, because each run spends the account's Actions minutes:
+[`verify.yml`](../.github/workflows/verify.yml) runs the same script on a GitHub machine. It starts only when asked, because each run spends the account's Actions minutes:
 
 ```sh
 gh workflow run verify.yml --ref <branch>

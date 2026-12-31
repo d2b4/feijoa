@@ -50,14 +50,18 @@ set_option maxHeartbeats 800000 in
      | .error _ => ([], 0)) =
       ([modName ["Examples", "NatBase"], modName ["Examples", "NatClient"]], 8)
 
-/-! ## Visible symbols
+/-! ## Symbols by name
 
-`elabDecl_visibleSyms` would also hold if `visibleSyms` kept every entry, so this checks that it
-drops those of modules that are not imported. -/
+`elabDecl_namedSyms` would also hold if `namedSyms` kept every entry, so this checks that it keeps those of
+the names in the declaration, each once and in the order of the table. -/
 
 #guard
-  let entry (m : String) : SymEntry := ⟨[m.toList], "x".toList, 0, .defDecl⟩
-  visibleSyms ([entry "Own", entry "Other", entry "Imported"]) ["Own".toList] [["Imported".toList]] ==
-    [entry "Own", entry "Imported"]
+  let entry (m x : String) : SymEntry := ⟨[m.toList], x.toList, 0, .defDecl⟩
+  let use (x : String) : Surface.ETm := .leaf (.gvar none x.toList)
+  let syms := (List.range 1000).map (fun i => entry "Other" s!"x{i}") ++
+    [entry "Own" "x7", entry "Own" "y", entry "Imported" "y"]
+  let sd : CoreDecl := ⟨⟨1, 1⟩, .defDecl, "d".toList, [], use "y", some (.binOp .app (use "x7") (use "y"))⟩
+  namedSyms (⟨_, rfl⟩ : Tables syms []) sd =
+    [entry "Other" "x7", entry "Own" "x7", entry "Own" "y", entry "Imported" "y"]
 
 end Feijoa.Frontend.Tests
