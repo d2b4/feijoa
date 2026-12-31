@@ -168,6 +168,13 @@ RFL_SHAPE_THEOREMS = {
 
 # Required headline theorem inventory (omitting any entry fails Gate [4/7]).
 REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
+    # Issue #623: the evaluator that computes each argument once agrees with the one it replaces (ADR-36)
+    "Feijoa.Kernel.Shared.whnfTy_ok",
+    "Feijoa.Kernel.Shared.whnfTm_ok",
+    "Feijoa.Kernel.Shared.whnfTy_of_ok",
+    "Feijoa.Kernel.Shared.whnfTm_of_ok",
+    "Feijoa.Kernel.Shared.whnfTy_mono",
+    "Feijoa.Kernel.Shared.whnfTm_mono",
     # Issue #207: the pure LSP frame header scanner
     "Feijoa.LSP.decimalValue_natDecimalBytes",
     "Feijoa.LSP.scanHeader_lspFrameOf",

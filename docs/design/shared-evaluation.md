@@ -143,7 +143,7 @@ So the fast checkers either evaluate in an environment or remember results. Of t
 
 - **Proofs.** The evaluator and its proofs of soundness and monotonicity are about 4,500 lines. The old ones stay, and the new evaluator and its three proofs come on top. The model suggests one to three thousand lines more. That is a guess.
 - **Two evaluators in the code.** A new type former needs a rule in the old evaluator, and a line in the new one if it should share.
-- **Programs that share nothing get slower,** by up to 5 times in our tests ([below](#where-sharing-costs-time)).
+- **Programs that share nothing get slower,** by up to 5 times in our tests ([below](#where-sharing-costs-time)), and by 6.6 times on `append` with the evaluator that was built ([log](../research-log/2026-12-31-shared-evaluator-proofs.md)).
 - **The library takes about the same time.** Its 176 modules, from source and side by side, took 91 s to 100 s with the trial in four runs, and 87 s to 98 s without. The means are 95 s and 92 s. The output is the same.
 - **Memory follows what is in use, not the number of steps,** and is a few times what it is today:
 
