@@ -448,8 +448,6 @@ Feijoa.Frontend.Surface.Validate.Levels: Feijoa.Frontend.Surface.sLvlListEqv
 Feijoa.Frontend.Surface.Validate.Levels: Feijoa.Frontend.Surface.sLvlNames
 Feijoa.Frontend.Surface.Validate.Levels: Feijoa.Frontend.Surface.sLvlToLvl
 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.args
-Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.check
-Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.checkBody
 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.cofOk
 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.find
 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.findDim

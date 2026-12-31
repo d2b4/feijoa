@@ -31,7 +31,7 @@ theorem checkDeclsIncremental_complete {fuel : Nat} {curMod : ModName} {impSpecs
     ∀ {ds : List SurfaceDecl} {globals globalsEnd : List GlobalInfo} {metaEnv metaEnvEnd : SurfaceMetaEnv}
       {st stEnd : CheckState} {sds : List CoreDecl} (revCks : List DeclCheckpoint),
       elabSurfaceDecls fuel curMod impSpecs globals ds = .ok (sds, globalsEnd) →
-      checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs metaEnv ds sds = .ok metaEnvEnd →
+      checkSurfaceDeclsMatches curMod impSpecs metaEnv ds sds = .ok metaEnvEnd →
       checkModDecls fuel curMod (impSpecs.map (·.mod)) st sds = .ok stEnd →
       ∃ cks, checkDeclsIncremental fuel curMod impSpecs globals metaEnv st ds revCks =
         .allOk cks globalsEnd metaEnvEnd stEnd
@@ -107,12 +107,12 @@ theorem elabSurfaceModulesAux_split {fuel : Nat} {rootMod : SurfaceModule} :
         bind, Except.bind]
 
 /-- Validation of module lists ending in one module splits into the prefix and that module. -/
-theorem checkSurfaceModsMatches_split {fuel : Nat} {m2 : SurfaceModule} {m1 : CoreModule} :
+theorem checkSurfaceModsMatches_split {m2 : SurfaceModule} {m1 : CoreModule} :
     ∀ {env env2 : SurfaceMetaEnv} {ms2 : List SurfaceModule} {ms1 : List CoreModule},
       ms2.length = ms1.length →
-      checkSurfaceModsMatches fuel env (ms2 ++ [m2]) (ms1 ++ [m1]) = .ok env2 →
-      ∃ env1, checkSurfaceModsMatches fuel env ms2 ms1 = .ok env1 ∧
-        checkSurfaceModMatches fuel env1 m2 m1 = .ok env2
+      checkSurfaceModsMatches env (ms2 ++ [m2]) (ms1 ++ [m1]) = .ok env2 →
+      ∃ env1, checkSurfaceModsMatches env ms2 ms1 = .ok env1 ∧
+        checkSurfaceModMatches env1 m2 m1 = .ok env2
   | env, env2, [], [], _, h => by
       simp only [List.nil_append, checkSurfaceModsMatches] at h
       obtain ⟨env1, hM, h1⟩ := except_bind_ok h
@@ -166,7 +166,7 @@ theorem checkSurfaceCharModules_rootSteps {files : ModName → Option (List Char
       ∃ sds globalsEnd metaEnvEnd stEnd,
         elabSurfaceDecls fuel rootMod.name rootMod.effectiveImportSpecs globalsDeps rootMod.decls =
           .ok (sds, globalsEnd) ∧
-        checkSurfaceDeclsMatches (fuel + 512) rootMod.name rootMod.effectiveImportSpecs metaEnvDeps
+        checkSurfaceDeclsMatches rootMod.name rootMod.effectiveImportSpecs metaEnvDeps
           rootMod.decls sds = .ok metaEnvEnd ∧
         checkModDecls fuel rootMod.name (rootMod.effectiveImportSpecs.map (·.mod)) stDeps sds =
           .ok stEnd := by

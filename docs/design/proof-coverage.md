@@ -137,9 +137,9 @@ Modules: `Feijoa.Frontend.Surface.Validate`
 
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
-| Right | Partly | `Frontend.Surface.checkSurfaceModsMatches_sound`, `Frontend.Surface.Numbered.check_sound`, `Frontend.Surface.Numbered.var_only_binder` | `FeijoaTests/Surface/Hygiene.lean` | The relation leaves some inferred terms free ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#235](https://github.com/d2b4/feijoa/issues/235)) |
-| Accepts | Partly | `Frontend.Surface.Numbered.check_complete`, `Frontend.Surface.Numbered.checkBody_complete` | `FeijoaTests/Surface/Numbered.lean` | It finds every match that the relation has, with enough fuel ([#613](https://github.com/d2b4/feijoa/issues/613)). The relation leaves out some correct bodies ([#236](https://github.com/d2b4/feijoa/issues/236)) |
-| Fast | Open | – | – | Doubles with each nested annotation in a refused body ([#668](https://github.com/d2b4/feijoa/issues/668)) |
+| Right | Partly | `Frontend.Surface.checkSurfaceModsMatches_sound`, `Frontend.Surface.Numbered.check_iff`, `Frontend.Surface.Numbered.var_only_binder` | `FeijoaTests/Surface/Hygiene.lean` | The relation leaves some inferred terms free ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#235](https://github.com/d2b4/feijoa/issues/235)) |
+| Accepts | Partly | `Frontend.Surface.checkSurfaceModsMatches_complete`, `Frontend.Surface.Numbered.checkBody_iff` | `FeijoaTests/Surface/Numbered.lean` | It accepts all that the relation allows, at any size. The relation leaves out some correct bodies ([#236](https://github.com/d2b4/feijoa/issues/236)) |
+| Fast | Partly | `Frontend.Surface.search_steps_le` | `tests/boundaries.sh` | The bound is in the number of questions that can come up. That they are few is tested and not proved ([#685](https://github.com/d2b4/feijoa/issues/685)) |
 
 ### Resolver and declaration loop
 
@@ -257,7 +257,7 @@ Modules: `Main`
 
 By how many defects each would have ruled out, for its cost:
 
-1. **The matcher:** a search that compares each pair of terms once, with a bound that holds for refused bodies ([#668](https://github.com/d2b4/feijoa/issues/668)).
+1. **The matcher:** a bound in the sizes of the text and the core, instead of in the number of questions ([#685](https://github.com/d2b4/feijoa/issues/685)).
 2. **The passes over `CoreIR`,** once the open work on them has landed, and the other functions that walk a tree once ([#669](https://github.com/d2b4/feijoa/issues/669)).
 3. **The comparison of types:** which equal types it finds equal ([#671](https://github.com/d2b4/feijoa/issues/671)).
 4. **The elaborator:** first the tests with rewrites that keep the meaning, then theorems for the pieces that fail ([#670](https://github.com/d2b4/feijoa/issues/670)).

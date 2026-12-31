@@ -1,6 +1,8 @@
 import Feijoa
 import Feijoa.Cost.Size
 import Feijoa.Cost.Steps
+import Feijoa.Cost.Search
+import Feijoa.Cost.MatcherSizes
 import Feijoa.Cost.ElabLet
 import Feijoa.Syntax.FastSubst.Shape
 import Lean.Meta.Basic
@@ -1005,6 +1007,28 @@ example : ∀ {d n k0 d0 : Nat} (s : FastDSub k0 d0) (dd : Nat) (hd : d0 + dd = 
 
 end
 
+-- ADR-40, issue #668: the matcher's search takes a number of steps that grows with the number of questions
+-- that can come up, `S.length`, and not with the number of ways to reach them, also if the answer is no.
+example :
+    ∀ {α : Type} {ways : α → List (List α)} {ways_steps key key_steps : α → Nat} {eq : α → α → Bool}
+      {eq_steps : α → α → Nat} {S : List α} {tree : α → Nat} {W E K D T : Nat},
+      Feijoa.Frontend.Surface.Space ways ways_steps key key_steps eq_steps S tree W E K D T →
+      (∀ g, eq g g = true) → ∀ (fuel : Nat) {g : α}, g ∈ S →
+      Feijoa.Frontend.Surface.search.steps ways ways_steps key key_steps eq eq_steps fuel g .none ≤
+        (W + S.length * (E + 1) + 2 * D + 8) * T * (1 + K * S.length) :=
+  @Feijoa.Frontend.Surface.search_steps_le
+
+-- The sizes of core and of the text, which the matcher works out, take linear time.
+example : ∀ t : Feijoa.Frontend.Surface.ETm, Feijoa.Frontend.Surface.ETm.size.steps t + 1 ≤ 3 * t.size :=
+  @Feijoa.Frontend.Surface.ETm.size_steps_le
+
+example :
+    ∀ e : Feijoa.Frontend.Surface.SurfaceExpr, Feijoa.Frontend.Surface.SurfaceExpr.size.steps e + 1 ≤ 4 * e.size :=
+  @Feijoa.Frontend.Surface.SurfaceExpr.size_steps_le
+#print axioms Feijoa.Frontend.Surface.search_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.size_steps_le
+#print axioms Feijoa.Frontend.Surface.SurfaceExpr.size_steps_le
+
 -- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
 example :
     ∀ (fuel : Nat) (st : Feijoa.Frontend.Surface.ElabState) (t z : Feijoa.Frontend.Surface.ETm),
@@ -1017,16 +1041,16 @@ example :
 example :
     ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
       (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
-      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (size : Nat) (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm)
       (expected? : Option Feijoa.Frontend.Surface.ETm) (bZ vZ : Feijoa.Frontend.Surface.ETm),
       Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ → Feijoa.Frontend.Surface.zonk fuel st2 eVal' = .ok vZ →
       (annotated = true → ∃ AZ, Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ) →
-      (∃ nm, (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+      (∃ nm, (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
           body' bodyTy expected?).1 =
         .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit nm A' bodyTy)) eVal') ∨
       ∀ (id : Nat) (m : Feijoa.Frontend.Surface.MetaEntry) (sol : Feijoa.Frontend.Surface.ETm),
         Feijoa.Frontend.Surface.lookupMeta st2 id = some m → m.sol = some sol →
-        (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
+        (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body'
           bodyTy expected?).1.occursMeta id = false :=
   Feijoa.Frontend.Surface.finishLetIn_body_zonked
 
@@ -1034,12 +1058,12 @@ example :
 example :
     ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
       (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
-      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (size : Nat) (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm)
       (tZ vZ : Feijoa.Frontend.Surface.ETm),
       Feijoa.Frontend.Surface.zonk fuel st2 bodyTy = .ok tZ → Feijoa.Frontend.Surface.zonk fuel st2 eVal' = .ok vZ →
       ∀ (id : Nat) (m : Feijoa.Frontend.Surface.MetaEntry) (sol : Feijoa.Frontend.Surface.ETm),
         Feijoa.Frontend.Surface.lookupMeta st2 id = some m → m.sol = some sol →
-        (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
+        (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body'
           bodyTy none).2.occursMeta id = false :=
   Feijoa.Frontend.Surface.finishLetIn_retTy_zonked
 
@@ -1047,14 +1071,14 @@ example :
 example :
     ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
       (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
-      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (size : Nat) (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm)
       (expected? : Option Feijoa.Frontend.Surface.ETm) (bZ vZ AZ : Feijoa.Frontend.Surface.ETm),
       Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ → Feijoa.Frontend.Surface.zonk fuel st2 eVal' = .ok vZ →
       (annotated = true → Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ) →
-      (∃ nm, (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+      (∃ nm, (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
           body' bodyTy expected?).1 =
         .binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit nm A' bodyTy)) eVal') ∨
-      (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal' body'
+      (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body'
           bodyTy expected?).1.size ≤
         bZ.size + bZ.countVar 0 * (if annotated then vZ.size + AZ.size + 1 else vZ.size) :=
   Feijoa.Frontend.Surface.finishLetIn_size_le
@@ -1073,7 +1097,7 @@ example :
 example :
     ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
       (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
-      (decl x : Feijoa.Frontend.Name) (annotated : Bool)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (size : Nat)
       (A0 v0 b0 t0 A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm)
       (expected? : Option Feijoa.Frontend.Surface.ETm),
       Feijoa.Frontend.Surface.zonk fuel st2 A0 = .ok A' →
@@ -1082,7 +1106,7 @@ example :
       Feijoa.Frontend.Surface.zonk fuel st2 t0 = .ok bodyTy →
       ∀ (id : Nat) (m : Feijoa.Frontend.Surface.MetaEntry) (sol : Feijoa.Frontend.Surface.ETm),
         Feijoa.Frontend.Surface.lookupMeta st2 id = some m → m.sol = some sol →
-        (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+        (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
           body' bodyTy expected?).1.occursMeta id = false :=
   Feijoa.Frontend.Surface.finishLetIn_zonked_all
 
@@ -1091,7 +1115,7 @@ example :
 example :
     ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
       (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
-      (decl x : Feijoa.Frontend.Name) (annotated : Bool)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (size : Nat)
       (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm) (expected? : Option Feijoa.Frontend.Surface.ETm)
       (AZ bZ tZ : Feijoa.Frontend.Surface.ETm),
       Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ →
@@ -1106,7 +1130,7 @@ example :
       (match (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2
         ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ).ty? with
         | some tyS => tyS.countVar 0 == 0 | none => true) = true →
-      (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated A' eVal'
+      (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
         body' bodyTy expected?).1.size =
         body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 :=
   Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
@@ -2421,10 +2445,10 @@ example (name : Feijoa.Frontend.ModName) (n : Nat) (st : Feijoa.Frontend.CheckSt
   rfl
 
 example :
-    ∀ {fuel : Nat} {mods : List Feijoa.Frontend.Surface.SurfaceModule}
+    ∀ {mods : List Feijoa.Frontend.Surface.SurfaceModule}
       {cores : List Feijoa.Frontend.CoreModule} {lib : Feijoa.Frontend.Surface.SurfaceMetaEnv},
       Feijoa.Frontend.Surface.ImportsFirst mods →
-      Feijoa.Frontend.Surface.MatchJoins fuel mods mods cores lib →
+      Feijoa.Frontend.Surface.MatchJoins mods mods cores lib →
       mods.length = cores.length ∧
       (∀ e ∈ lib, ∃ m ∈ mods, m.name = e.mod) ∧
       ∀ p ∈ mods.zip cores, ∃ view own,
@@ -2459,38 +2483,38 @@ example {m : Feijoa.Frontend.Surface.SurfaceModule} {rest : List Feijoa.Frontend
       Feijoa.Frontend.Surface.ImportsFirst rest :=
   ⟨fun h => match h with | .cons h1 h2 h3 => ⟨h1, h2, h3⟩, fun h => .cons h.1 h.2.1 h.2.2⟩
 
-example {fuel : Nat} {mods : List Feijoa.Frontend.Surface.SurfaceModule} :
-    Feijoa.Frontend.Surface.MatchJoins fuel mods [] [] [] :=
+example {mods : List Feijoa.Frontend.Surface.SurfaceModule} :
+    Feijoa.Frontend.Surface.MatchJoins mods [] [] [] :=
   .nil
 
-example {fuel : Nat} {mods : List Feijoa.Frontend.Surface.SurfaceModule} {m : Feijoa.Frontend.Surface.SurfaceModule}
+example {mods : List Feijoa.Frontend.Surface.SurfaceModule} {m : Feijoa.Frontend.Surface.SurfaceModule}
     {c : Feijoa.Frontend.CoreModule} {ms : List Feijoa.Frontend.Surface.SurfaceModule}
     {cs : List Feijoa.Frontend.CoreModule} {lib' : Feijoa.Frontend.Surface.SurfaceMetaEnv} :
-    Feijoa.Frontend.Surface.MatchJoins fuel mods (m :: ms) (c :: cs) lib' ↔
+    Feijoa.Frontend.Surface.MatchJoins mods (m :: ms) (c :: cs) lib' ↔
       ∃ view own lib, lib' = own ++ lib ∧
-        Feijoa.Frontend.Surface.MatchJoins fuel mods ms cs lib ∧
+        Feijoa.Frontend.Surface.MatchJoins mods ms cs lib ∧
         Feijoa.Frontend.Surface.EntriesAgree mods m view lib ∧
-        Feijoa.Frontend.Surface.checkSurfaceModMatches fuel view m c = .ok (own ++ view) :=
+        Feijoa.Frontend.Surface.checkSurfaceModMatches view m c = .ok (own ++ view) :=
   ⟨fun h => match h with | .cons h1 h2 h3 => ⟨_, _, _, rfl, h1, h2, h3⟩,
    fun ⟨_, _, _, he, h1, h2, h3⟩ => he ▸ .cons h1 h2 h3⟩
 
 example :
-    ∀ {fuel : Nat} {mods : List Feijoa.Frontend.Surface.SurfaceModule}
+    ∀ {mods : List Feijoa.Frontend.Surface.SurfaceModule}
       {cores : List Feijoa.Frontend.CoreModule} {Fs : List Feijoa.Frontend.Surface.MatchInterface},
       Feijoa.Frontend.Surface.ImportsFirst mods →
-      Feijoa.Frontend.Surface.SeparateMatches fuel mods cores Fs →
-      Feijoa.Frontend.Surface.MatchJoins fuel mods mods cores (Fs.flatMap (·.entries)) :=
+      Feijoa.Frontend.Surface.SeparateMatches mods cores Fs →
+      Feijoa.Frontend.Surface.MatchJoins mods mods cores (Fs.flatMap (·.entries)) :=
   @Feijoa.Frontend.Surface.SeparateMatches.joins
 
-example {fuel : Nat} : Feijoa.Frontend.Surface.SeparateMatches fuel [] [] [] := .nil
+example : Feijoa.Frontend.Surface.SeparateMatches [] [] [] := .nil
 
-example {fuel : Nat} {m : Feijoa.Frontend.Surface.SurfaceModule} {c : Feijoa.Frontend.CoreModule}
+example {m : Feijoa.Frontend.Surface.SurfaceModule} {c : Feijoa.Frontend.CoreModule}
     {ms : List Feijoa.Frontend.Surface.SurfaceModule} {cs : List Feijoa.Frontend.CoreModule}
     {Fs' : List Feijoa.Frontend.Surface.MatchInterface} :
-    Feijoa.Frontend.Surface.SeparateMatches fuel (m :: ms) (c :: cs) Fs' ↔
-      ∃ Fs used env, Feijoa.Frontend.Surface.SeparateMatches fuel ms cs Fs ∧ (∀ F ∈ used, F ∈ Fs) ∧
+    Feijoa.Frontend.Surface.SeparateMatches (m :: ms) (c :: cs) Fs' ↔
+      ∃ Fs used env, Feijoa.Frontend.Surface.SeparateMatches ms cs Fs ∧ (∀ F ∈ used, F ∈ Fs) ∧
         Feijoa.Frontend.Surface.coversImports (m.imports.map Prod.snd) used = true ∧
-        Feijoa.Frontend.Surface.checkSurfaceModMatches fuel (used.flatMap (·.entries)) m c = .ok env ∧
+        Feijoa.Frontend.Surface.checkSurfaceModMatches (used.flatMap (·.entries)) m c = .ok env ∧
         Fs' = ⟨m.name, m.imports.map Prod.snd,
           env.take (env.length - (used.flatMap (·.entries)).length)⟩ :: Fs :=
   ⟨fun h => match h with | .cons h1 h2 h3 h4 => ⟨_, _, _, h1, h2, h3, h4, rfl⟩,
@@ -2543,18 +2567,33 @@ example :
   @Feijoa.Frontend.checkCoreModules_sound
 
 example :
-    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+    ∀ {env env' : Feijoa.Frontend.Surface.SurfaceMetaEnv}
       {m2 : Feijoa.Frontend.Surface.SurfaceModule} {m1 : Feijoa.Frontend.CoreModule},
-      Feijoa.Frontend.Surface.checkSurfaceModMatches fuel env m2 m1 = .ok env' →
+      Feijoa.Frontend.Surface.checkSurfaceModMatches env m2 m1 = .ok env' →
       Feijoa.Frontend.Surface.SurfaceModMatches env m2 m1 env' :=
   @Feijoa.Frontend.Surface.checkSurfaceModMatches_sound
 
 example :
-    ∀ {fuel : Nat} {env env' : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+    ∀ {env env' : Feijoa.Frontend.Surface.SurfaceMetaEnv}
       {ms2 : List Feijoa.Frontend.Surface.SurfaceModule} {ms1 : List Feijoa.Frontend.CoreModule},
-      Feijoa.Frontend.Surface.checkSurfaceModsMatches fuel env ms2 ms1 = .ok env' →
+      Feijoa.Frontend.Surface.checkSurfaceModsMatches env ms2 ms1 = .ok env' →
       Feijoa.Frontend.Surface.SurfaceModsMatch env ms2 ms1 env' :=
   @Feijoa.Frontend.Surface.checkSurfaceModsMatches_sound
+
+-- A module that agrees with its core is never refused.
+example :
+    ∀ {env env' : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+      {m2 : Feijoa.Frontend.Surface.SurfaceModule} {m1 : Feijoa.Frontend.CoreModule},
+      Feijoa.Frontend.Surface.SurfaceModMatches env m2 m1 env' →
+      Feijoa.Frontend.Surface.checkSurfaceModMatches env m2 m1 = .ok env' :=
+  @Feijoa.Frontend.Surface.checkSurfaceModMatches_complete
+
+example :
+    ∀ {env env' : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+      {ms2 : List Feijoa.Frontend.Surface.SurfaceModule} {ms1 : List Feijoa.Frontend.CoreModule},
+      Feijoa.Frontend.Surface.SurfaceModsMatch env ms2 ms1 env' →
+      Feijoa.Frontend.Surface.checkSurfaceModsMatches env ms2 ms1 = .ok env' :=
+  @Feijoa.Frontend.Surface.checkSurfaceModsMatches_complete
 
 example :
     ∀ {a b : Feijoa.Frontend.SLvl},
@@ -2574,29 +2613,18 @@ example :
           (fun x => ((Feijoa.Frontend.lookupLocal lctx x).map fun i => σ i.val).getD 0) a :=
   @Feijoa.Frontend.Surface.Numbered.lvlOk_elabLvl
 
-example :
-    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} (fuel : Nat) (c : Feijoa.Frontend.Surface.Numbered.Ctx)
-      (e : Feijoa.Frontend.Surface.SurfaceExpr) (t : Feijoa.Frontend.Surface.ETm),
-      Feijoa.Frontend.Surface.Numbered.check G fuel c e t = true → Feijoa.Frontend.Surface.Numbered.Matches G c e t :=
-  @Feijoa.Frontend.Surface.Numbered.check_sound
-
+-- The comparison accepts exactly what the rules allow: nothing else, and nothing less. It takes no bound.
 example :
     ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
       {e : Feijoa.Frontend.Surface.SurfaceExpr} {t : Feijoa.Frontend.Surface.ETm},
-      Feijoa.Frontend.Surface.Numbered.Matches G c e t → ∃ n, Feijoa.Frontend.Surface.Numbered.check G n c e t = true :=
-  @Feijoa.Frontend.Surface.Numbered.check_complete
-
-example :
-    ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} (fuel : Nat) (a : Feijoa.Frontend.Surface.Numbered.At)
-      (e : Feijoa.Frontend.Surface.SurfaceExpr) (t : Feijoa.Frontend.Surface.ETm),
-      Feijoa.Frontend.Surface.Numbered.checkBody G fuel a e t = true → Feijoa.Frontend.Surface.Numbered.Body G a e t :=
-  @Feijoa.Frontend.Surface.Numbered.checkBody_sound
+      Feijoa.Frontend.Surface.Numbered.check G c e t = true ↔ Feijoa.Frontend.Surface.Numbered.Matches G c e t :=
+  @Feijoa.Frontend.Surface.Numbered.check_iff
 
 example :
     ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {a : Feijoa.Frontend.Surface.Numbered.At}
       {e : Feijoa.Frontend.Surface.SurfaceExpr} {t : Feijoa.Frontend.Surface.ETm},
-      Feijoa.Frontend.Surface.Numbered.Body G a e t → ∃ n, Feijoa.Frontend.Surface.Numbered.checkBody G n a e t = true :=
-  @Feijoa.Frontend.Surface.Numbered.checkBody_complete
+      Feijoa.Frontend.Surface.Numbered.checkBody G a e t = true ↔ Feijoa.Frontend.Surface.Numbered.Body G a e t :=
+  @Feijoa.Frontend.Surface.Numbered.checkBody_iff
 
 -- What a name in the text can mean. `Peel t u` takes off wrappers that only core has: `El`, `lift`, an annotation.
 -- The name of a variable: only the variable with that binder's number, and no declaration of that name.
@@ -2850,12 +2878,12 @@ example :
 #print axioms Feijoa.Frontend.Surface.loadSurfaceModuleGraph_sound
 #print axioms Feijoa.Frontend.Surface.checkSurfaceModMatches_sound
 #print axioms Feijoa.Frontend.Surface.checkSurfaceModsMatches_sound
+#print axioms Feijoa.Frontend.Surface.checkSurfaceModMatches_complete
+#print axioms Feijoa.Frontend.Surface.checkSurfaceModsMatches_complete
 #print axioms Feijoa.Frontend.Surface.sLvlEqv_iff
 #print axioms Feijoa.Frontend.Surface.Numbered.lvlOk_elabLvl
-#print axioms Feijoa.Frontend.Surface.Numbered.check_sound
-#print axioms Feijoa.Frontend.Surface.Numbered.check_complete
-#print axioms Feijoa.Frontend.Surface.Numbered.checkBody_sound
-#print axioms Feijoa.Frontend.Surface.Numbered.checkBody_complete
+#print axioms Feijoa.Frontend.Surface.Numbered.check_iff
+#print axioms Feijoa.Frontend.Surface.Numbered.checkBody_iff
 #print axioms Feijoa.Frontend.Surface.Numbered.var_only_binder
 #print axioms Feijoa.Frontend.Surface.Numbered.let_reads_value
 #print axioms Feijoa.Frontend.Surface.Numbered.case_reads_pattern
@@ -3105,7 +3133,7 @@ example {fuel : Nat} {m : Feijoa.Frontend.Surface.SurfaceModule} {c : Feijoa.Fro
       c.name = m.name ∧ c.imports = m.imports ∧
       Feijoa.Frontend.Surface.coversImports (m.imports.map Prod.snd) (used.map (·.matcher)) = true ∧
       (∃ env,
-        Feijoa.Frontend.Surface.checkSurfaceModMatches (fuel + 512)
+        Feijoa.Frontend.Surface.checkSurfaceModMatches
           (Feijoa.Frontend.Surface.entriesOf (used.map (·.matcher))) m c = .ok env ∧
         f.matcher = Feijoa.Frontend.Surface.matchInterfaceOf m
           (Feijoa.Frontend.Surface.entriesOf (used.map (·.matcher))).length env) ∧
@@ -4012,15 +4040,15 @@ example :
   @Feijoa.LSP.SurfaceImportSpecs.beqNoSpan_eq
 
 example :
-    ∀ {fuel : Nat} {env : Feijoa.Frontend.Surface.SurfaceMetaEnv}
+    ∀ {env : Feijoa.Frontend.Surface.SurfaceMetaEnv}
       {curMod : Feijoa.Frontend.ModName}
       {ss1 ss2 : List Feijoa.Frontend.Surface.SurfaceImportSpec}
       {d1 d2 : Feijoa.Frontend.Surface.SurfaceDecl} {sd : Feijoa.Frontend.CoreDecl},
       ss1.map Feijoa.Frontend.Surface.SurfaceImportSpec.eraseSpan =
         ss2.map Feijoa.Frontend.Surface.SurfaceImportSpec.eraseSpan →
       d1.eraseSpan = d2.eraseSpan →
-      Feijoa.Frontend.Surface.checkSurfaceDeclMatches fuel env curMod ss1 d1 sd = .ok () →
-      Feijoa.Frontend.Surface.checkSurfaceDeclMatches fuel env curMod ss2 d2 sd = .ok () :=
+      Feijoa.Frontend.Surface.checkSurfaceDeclMatches env curMod ss1 d1 sd = .ok () →
+      Feijoa.Frontend.Surface.checkSurfaceDeclMatches env curMod ss2 d2 sd = .ok () :=
   @Feijoa.LSP.checkSurfaceDeclMatches_congr
 
 example :
@@ -4029,7 +4057,7 @@ example :
       {coreDeps : List Feijoa.Frontend.CoreModule} {metaEnv : Feijoa.Frontend.Surface.SurfaceMetaEnv}
       {globals : List Feijoa.Frontend.Surface.GlobalInfo} {st : Feijoa.Frontend.CheckState},
       Feijoa.LSP.checkDepsPrefix objects fuel deps = .ok (coreDeps, metaEnv, globals, st) →
-      Feijoa.Frontend.Surface.checkSurfaceModsMatches (fuel + 512) [] deps coreDeps = .ok metaEnv ∧
+      Feijoa.Frontend.Surface.checkSurfaceModsMatches [] deps coreDeps = .ok metaEnv ∧
       Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState coreDeps = .ok st ∧
       Feijoa.Frontend.Surface.SurfaceModsMatch [] deps coreDeps metaEnv ∧
       Feijoa.Frontend.checkCoreModules coreDeps fuel = .ok (Feijoa.Frontend.reportOfCheckState coreDeps st) ∧
@@ -4047,13 +4075,13 @@ example :
       {prefCoreDecls : List Feijoa.Frontend.CoreDecl}
       {globalsStart globalsEnd : List Feijoa.Frontend.Surface.GlobalInfo}
       {newCks : List Feijoa.LSP.DeclCheckpoint},
-      Feijoa.Frontend.Surface.checkSurfaceModsMatches (fuel + 512) [] surfaceDeps coreDeps = .ok metaEnvDeps →
+      Feijoa.Frontend.Surface.checkSurfaceModsMatches [] surfaceDeps coreDeps = .ok metaEnvDeps →
       Feijoa.Frontend.checkModList fuel Feijoa.Frontend.initCheckState coreDeps = .ok stDeps →
       rootMod.name = curMod →
       rootMod.effectiveImportSpecs = impSpecs →
       impSpecs.map (·.mod) = rootMod.imports.map Prod.snd →
       rootMod.decls = prefSurfaceDecls ++ tailSurfaceDecls →
-      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps prefSurfaceDecls prefCoreDecls =
+      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches curMod impSpecs metaEnvDeps prefSurfaceDecls prefCoreDecls =
         .ok metaEnvStart →
       Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps prefCoreDecls = .ok stStart →
       Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs globalsStart metaEnvStart stStart tailSurfaceDecls [] =
@@ -4142,7 +4170,7 @@ example :
       {st stEnd : Feijoa.Frontend.CheckState} {sds : List Feijoa.Frontend.CoreDecl}
       (revCks : List Feijoa.LSP.DeclCheckpoint),
       Feijoa.Frontend.Surface.elabSurfaceDecls fuel curMod impSpecs globals ds = .ok (sds, globalsEnd) →
-      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs metaEnv ds sds = .ok metaEnvEnd →
+      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches curMod impSpecs metaEnv ds sds = .ok metaEnvEnd →
       Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) st sds = .ok stEnd →
       ∃ cks, Feijoa.LSP.checkDeclsIncremental fuel curMod impSpecs globals metaEnv st ds revCks =
         .allOk cks globalsEnd metaEnvEnd stEnd :=
@@ -4194,7 +4222,7 @@ example :
       ss.map Feijoa.Frontend.Surface.SurfaceImportSpec.eraseSpan =
         impSpecs.map Feijoa.Frontend.Surface.SurfaceImportSpec.eraseSpan →
       Feijoa.Frontend.Surface.elabSurfaceDecls fuel curMod impSpecs globalsDeps ds = .ok (sds, globalsEnd) →
-      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches (fuel + 512) curMod impSpecs metaEnvDeps ds sds =
+      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches curMod impSpecs metaEnvDeps ds sds =
         .ok metaEnvEnd →
       Feijoa.Frontend.checkModDecls fuel curMod (impSpecs.map (·.mod)) stDeps sds = .ok stEnd →
       pre.map (·.surfaceDecl.eraseSpan) = (ds.take pre.length).map Feijoa.Frontend.Surface.SurfaceDecl.eraseSpan →
@@ -4313,13 +4341,13 @@ example :
   @Feijoa.LSP.checkModDecls_eraseSpans
 
 example :
-    ∀ {fuel : Nat} {curMod : Feijoa.Frontend.ModName} {ss : List Feijoa.Frontend.Surface.SurfaceImportSpec}
+    ∀ {curMod : Feijoa.Frontend.ModName} {ss : List Feijoa.Frontend.Surface.SurfaceImportSpec}
       {env envEnd : Feijoa.Frontend.Surface.SurfaceMetaEnv} {ds1 ds2 : List Feijoa.Frontend.Surface.SurfaceDecl}
       {sds1 sds2 : List Feijoa.Frontend.CoreDecl},
       ds1.map Feijoa.Frontend.Surface.SurfaceDecl.eraseSpan = ds2.map Feijoa.Frontend.Surface.SurfaceDecl.eraseSpan →
       sds1.map Feijoa.LSP.eraseCoreDeclSpan = sds2.map Feijoa.LSP.eraseCoreDeclSpan →
-      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches fuel curMod ss env ds1 sds1 = .ok envEnd →
-      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches fuel curMod ss env ds2 sds2 = .ok envEnd :=
+      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches curMod ss env ds1 sds1 = .ok envEnd →
+      Feijoa.Frontend.Surface.checkSurfaceDeclsMatches curMod ss env ds2 sds2 = .ok envEnd :=
   @Feijoa.LSP.checkSurfaceDeclsMatches_eraseSpans
 
 example :

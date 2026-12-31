@@ -182,9 +182,14 @@ def costRatchets : List CostRatchet := [
   -- The matcher (ADR-31). Most of its slow comparisons are of the numbers of binders, and `goParents`
   -- walks the parents of a structure to find a field. Matching takes 4% of the time of elaborating
   -- (`docs/research-log/2026-12-30-numbered-core-switch.md`), so they are pinned and not replaced.
+  -- `Ask.holds` compares two texts, by the three `beq`s, only when an answer with the same key is there.
   { label := "Matcher"
     roots := [`Feijoa.Frontend.Surface.Numbered.check, `Feijoa.Frontend.Surface.Numbered.checkBody]
     allow := [
+      ("Feijoa.Frontend.Surface.Numbered.Ask.holds", ["Decidable.decide"]),
+      ("Feijoa.Frontend.Surface.SurfaceBranches.beq._f", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.SurfaceExpr.beq._f", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.SurfaceTactic.beq._f", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.avoids", ["Decidable.decide", "instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.dimOk", ["Decidable.decide", "instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.Numbered.instOk._f", ["Decidable.decide", "instBEqOfDecidableEq"]),
@@ -201,6 +206,7 @@ def costRatchets : List CostRatchet := [
       ("Feijoa.Frontend.Surface.EDim.dsubst1", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.ETm.countVar._f", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.ETm.same._f", ["instBEqOfDecidableEq"]),
+      ("Feijoa.Frontend.Surface.natToCharsAux._f", ["instBEqOfDecidableEq"]),
       ("Feijoa.Frontend.Surface.findStructFieldPaths.goParents._mutual", ["WellFounded.fix"])] },
   -- The extractor's calls to the kernel's evaluator, with the normalization of types around them
   -- (ADR-30).

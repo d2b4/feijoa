@@ -1,4 +1,5 @@
 import Feijoa.Frontend.Surface.Validate.Levels
+import Feijoa.Frontend.Surface.Validate.Size
 import Feijoa.Frontend.Surface.ElabIR.Ops
 
 /-!
@@ -13,8 +14,8 @@ number of binders between it and its own (a de Bruijn index).
 - **The rules are the tables** `same`, `branches`, `args`, `call`, `selfCall`, `projs`, `ways`,
   `recursion` and `bodyWays`. `ways G c e t` lists the ways in which the core term `t` can say the text
   `e`. A way is a list of smaller comparisons that must all hold.
-- **`Matches` has one rule:** some way holds. `check` tries the ways, so the two share the tables, and
-  the proofs at the end say that they agree. A mistake in a table is a mistake in both. Read the tables.
+- **`Matches` has one rule:** some way holds. `check` (`Validate/Check.lean`) tries the ways, so the two
+  share the tables, and `check_iff` proves that they agree. A mistake in a table is a mistake in both. Read the tables.
 - **Names** are looked up in `Ctx.scope`, a list of what the author's names stand for. A core binder that
   the author did not write only moves the numbers (`Ctx.skip`), so it cannot capture a name.
 -/
@@ -165,6 +166,11 @@ def binOk : SurfaceBinOp → EBinOp → Bool
 /-- The line `A` does not use its dimension. -/
 def dimUnused (A : ETm) : Bool := ((A.dsubst1 0 .zero).dshift 0).beq A
 
+/-- The `let` that core keeps here, as a function applied to its value, is one of size `n` in the text: the
+    elaborator wrote that size in the name `m` of the unused binder. Without it, a `let` could be compared with
+    each kept one of equal value, and with many of them there are exponentially many ways (issue #673). -/
+def letOk (n : Nat) (m : Name) : Bool := nameEq m (letName n)
+
 /-! ## The same form on both sides -/
 
 def given (b : Bool) (gs : List Goal) : Option (List Goal) := if b then some gs else none
@@ -239,8 +245,8 @@ def same (c : Ctx) : SurfaceExpr → ETm → Option (List Goal)
   | .lam x A? b => fun | .lam _ A' b' => some (opt c A? A' ++ [(c.bind x, b, b')]) | _ => none
   | .plam i b => fun | .plam _ b' => some [(c.bindDim i, b, b')] | _ => none
   | .letIn x T? e b => fun
-    | .binOp .app (.lam _ A' b') e' | .binOp .app (.binOp .ann (.lam _ A' b') _) e' =>
-        some (opt c T? A' ++ [(c, e, e'), (c.bind x, b, b')])
+    | .binOp .app (.binOp .ann (.lam _ A' b') (.pi _ m _ _)) e' =>
+        given (letOk (SurfaceExpr.letIn x T? e b).size m) (opt c T? A' ++ [(c, e, e'), (c.bind x, b, b')])
     | _ => none
   | .quotEq a b s r => fun
     | .quotEq a' b' s' r' => given (dimOk c r r') [(c, a, a'), (c, b, b'), (c, s, s')] | _ => none
@@ -551,9 +557,10 @@ def bodyWays (a : At) (e : SurfaceExpr) (t : ETm) : List (List Goal × Option (A
        [([(a.c, p.ty, A')], some (a', e, t))]
    | [], .letIn x T? e b, t =>
        (match t with
-        | .binOp .app (.lam _ A' b') e' | .binOp .app (.binOp .ann (.lam _ A' b') _) e' =>
+        | .binOp .app (.binOp .ann (.lam _ A' b') (.pi _ m _ _)) e' =>
             let a' := { a with c := a.c.bind x, vals := (a.c.vars, e') :: a.vals }
-            [(opt a.c T? A' ++ [(a.c, e, e')], some (a', b, b'))]
+            if letOk (SurfaceExpr.letIn x T? e b).size m then [(opt a.c T? A' ++ [(a.c, e, e')], some (a', b, b'))]
+            else []
         | _ => []) ++
        (if surfaceVarFree x b then [([], some ({ a with c := a.c.add (.val x (letRhsExpr T? e)) }, b, t))] else [])
    | _, _, _ => []) ++
@@ -567,88 +574,6 @@ inductive Body (G : Globals) : At → SurfaceExpr → ETm → Prop where
   | last {a e t gs} : (gs, none) ∈ bodyWays a e t → (∀ g ∈ gs, Matches G g.1 g.2.1 g.2.2) → Body G a e t
   | step {a e t gs a' e' t'} : (gs, some (a', e', t')) ∈ bodyWays a e t →
       (∀ g ∈ gs, Matches G g.1 g.2.1 g.2.2) → Body G a' e' t' → Body G a e t
-
-/-! ## The checker, and its proof -/
-
-/-- Whether `t` says `e`. `fuel` bounds how deep the comparison goes. -/
-def check (G : Globals) : Nat → Ctx → SurfaceExpr → ETm → Bool
-  | 0, _, _, _ => false
-  | fuel + 1, c, e, t => (ways G c e t).any fun gs => gs.all fun g => check G fuel g.1 g.2.1 g.2.2
-
-/-- Whether `t` is the body `e`. -/
-def checkBody (G : Globals) : Nat → At → SurfaceExpr → ETm → Bool
-  | 0, _, _, _ => false
-  | fuel + 1, a, e, t => (bodyWays a e t).any fun w =>
-      w.1.all (fun g => check G fuel g.1 g.2.1 g.2.2) &&
-      match w.2 with | none => true | some (a, e, t) => checkBody G fuel a e t
-
-theorem check_sound {G : Globals} : ∀ fuel c e t, check G fuel c e t = true → Matches G c e t
-  | 0, _, _, _, h => nomatch h
-  | fuel + 1, _, _, _, h =>
-      let ⟨_, hm, ha⟩ := List.any_eq_true.mp h
-      .way hm fun g hg => check_sound fuel _ _ _ (List.all_eq_true.mp ha g hg)
-
-theorem checkBody_sound {G : Globals} : ∀ fuel a e t, checkBody G fuel a e t = true → Body G a e t
-  | 0, _, _, _, h => nomatch h
-  | fuel + 1, a, e, t, h => by
-      let ⟨(gs, r), hm, ha⟩ := List.any_eq_true.mp h
-      have ha := (Bool.and_eq_true _ _).mp ha
-      have hg := fun g hg => check_sound fuel _ _ _ (List.all_eq_true.mp ha.1 g hg)
-      match r, hm, ha.2 with
-      | none, hm, _ => exact .last hm hg
-      | some (_, _, _), hm, h2 => exact .step hm hg (checkBody_sound fuel _ _ _ h2)
-
-/-! The converse: with enough fuel, the checker accepts everything that the relations allow. -/
-
-theorem check_mono {G : Globals} : ∀ n m c e t, n ≤ m → check G n c e t = true → check G m c e t = true
-  | 0, _, _, _, _, _, h => nomatch h
-  | n + 1, 0, _, _, _, hn, _ => absurd hn (Nat.not_succ_le_zero n)
-  | n + 1, m + 1, _, _, _, hn, h =>
-      let ⟨_, hm, ha⟩ := List.any_eq_true.mp h
-      List.any_eq_true.mpr ⟨_, hm, List.all_eq_true.mpr fun g hg =>
-        check_mono n m _ _ _ (Nat.le_of_succ_le_succ hn) (List.all_eq_true.mp ha g hg)⟩
-
-private theorem enough {G : Globals} : ∀ {gs : List Goal},
-    (∀ g ∈ gs, ∃ n, check G n g.1 g.2.1 g.2.2 = true) → ∃ n, gs.all (fun g => check G n g.1 g.2.1 g.2.2) = true
-  | [], _ => ⟨0, rfl⟩
-  | g :: _, h =>
-      let ⟨n, hn⟩ := h g (List.mem_cons_self ..)
-      let ⟨m, hm⟩ := enough fun g hg => h g (List.mem_cons_of_mem _ hg)
-      ⟨max n m, List.all_eq_true.mpr fun _ hg => match List.mem_cons.mp hg with
-        | .inl e => e ▸ check_mono _ _ _ _ _ (Nat.le_max_left ..) hn
-        | .inr hg => check_mono _ _ _ _ _ (Nat.le_max_right ..) (List.all_eq_true.mp hm _ hg)⟩
-
-theorem check_complete {G : Globals} {c e t} (h : Matches G c e t) : ∃ n, check G n c e t = true := by
-  induction h with
-  | way hm _ ih =>
-      obtain ⟨n, hn⟩ := enough ih
-      exact ⟨n + 1, List.any_eq_true.mpr ⟨_, hm, hn⟩⟩
-
-theorem checkBody_mono {G : Globals} : ∀ n m a e t, n ≤ m → checkBody G n a e t = true → checkBody G m a e t = true
-  | 0, _, _, _, _, _, h => nomatch h
-  | n + 1, 0, _, _, _, hn, _ => absurd hn (Nat.not_succ_le_zero n)
-  | n + 1, m + 1, _, _, _, hn, h => by
-      have hn := Nat.le_of_succ_le_succ hn
-      let ⟨(gs, r), hm, ha⟩ := List.any_eq_true.mp h
-      have ⟨h1, h2⟩ := (Bool.and_eq_true _ _).mp ha
-      refine List.any_eq_true.mpr ⟨_, hm, (Bool.and_eq_true _ _).mpr ⟨?_, ?_⟩⟩
-      · exact List.all_eq_true.mpr fun g hg => check_mono n m _ _ _ hn (List.all_eq_true.mp h1 g hg)
-      · match r, h2 with
-        | none, _ => rfl
-        | some _, h2 => exact checkBody_mono n m _ _ _ hn h2
-
-theorem checkBody_complete {G : Globals} {a e t} (h : Body G a e t) : ∃ n, checkBody G n a e t = true := by
-  induction h with
-  | last hm hs =>
-      obtain ⟨n, hn⟩ := enough fun g hg => check_complete (hs g hg)
-      exact ⟨n + 1, List.any_eq_true.mpr ⟨_, hm, (Bool.and_eq_true _ _).mpr ⟨hn, rfl⟩⟩⟩
-  | step hm hs _ ih =>
-      obtain ⟨n, hn⟩ := enough fun g hg => check_complete (hs g hg)
-      obtain ⟨m, hb⟩ := ih
-      refine ⟨max n m + 1, List.any_eq_true.mpr ⟨_, hm, (Bool.and_eq_true _ _).mpr ⟨?_, ?_⟩⟩⟩
-      · exact List.all_eq_true.mpr fun g hg =>
-          check_mono _ _ _ _ _ (Nat.le_max_left ..) (List.all_eq_true.mp hn g hg)
-      · exact checkBody_mono _ _ _ _ _ (Nat.le_max_right ..) hb
 
 /-! ## What a name in the text can mean
 
