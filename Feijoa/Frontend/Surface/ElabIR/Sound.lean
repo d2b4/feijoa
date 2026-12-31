@@ -92,6 +92,12 @@ theorem freshWildName_injective {m n : Nat} (h : freshWildName m = freshWildName
   injection h1 with _ h2
   exact natToChars_injective h2
 
+/-- Kept `let`s of different sizes have different names, so core says which size it means. -/
+theorem letName_injective {m n : Nat} (h : letName m = letName n) : m = n := by
+  injection h with _ h1
+  injection h1 with _ h2
+  exact natToChars_injective h2
+
 theorem freshCofName_ne_wildcard (k : Nat) : freshCofName k ≠ wildcardName := by
   intro h; unfold freshCofName wildcardName at h; injection h with _ h1; cases h1
 

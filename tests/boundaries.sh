@@ -19,7 +19,7 @@
 #          grow with --fuel (32 vs 8192), and still rejects a corrupted higher-path proof
 #   #125   `check --stats --json` allocation counts repeat exactly, leave verdicts unchanged, and grow
 #          by bounded, non-rising ratios over N, 2N and 4N on the workloads of #97, #98, #152, #249,
-#          #258, #301, #493, #623, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
+#          #258, #301, #493, #623, #668, D17, D18 and #409's instance slots, whose cost a slot also has a ceiling;
 #          `extract --stats` counts do the same for #18's arity, a Q sum and #503
 #   #623   the evaluator frees the arguments that it no longer needs: the memory of a loop and of programs
 #          that take lists apart has a ceiling
@@ -2772,7 +2772,7 @@ r_dep_bad = subprocess.run([feijoa, "check", "--json", str(dep_bad)], capture_ou
 assert r_dep_bad.returncode == 1, (r_dep_bad.returncode, r_dep_bad.stderr)
 PY
 
-echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, #623, D17, D18, #409 (with a ceiling a slot), extract --stats ladders for arity, Q and #503"
+echo "  -> [#125] check --stats --json: deterministic allocation counts that leave verdicts unchanged, N/2N/4N ladders for #97, #98, #152, #249, #258, #301, #412, #493, #623, #668, D17, D18, #409 (with a ceiling a slot), extract --stats ladders for arity, Q and #503"
 # Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, subprocess, sys
@@ -2999,6 +2999,58 @@ for name, wl in (("#493p", w493("decodePos", "inl")), ("#493n", w493("decodeNeg"
     base = allocations(name, wl, 0)
     why = ladder_failure(name, [(n, allocations(name, wl, n) - base) for n in (2, 4, 8)], 2)
     assert why is None, why
+
+# #668: a body that is refused under n nested annotations. The matcher compared the same two terms again for
+# each order in which it could skip an annotation of core, so the count doubled with each: 294,305 at n = 8
+# and 4,211,489 at n = 16. Now it asks each question once, and there are about n^2 of them.
+def refused(n):
+    e = "((g : Pi (b : Bool) -> Pi {A : U 0} -> El A -> El A) true b)"  # refused, which is #236
+    for _ in range(n):
+        e = f"({e} : Bool)"
+    out = stats_of(write(f"R668_{n}", f"module R668_{n}\ndef g (b : Bool) {{A : U 0}} (x : El A) : El A := x\n"
+                         f"def f (b : Bool) : Bool := {e}\n"), expect=1)
+    assert out["code"] == "SURFACE_BODY_MISMATCH", out
+    return out["stats"]["allocations"]
+base = refused(0)
+why = ladder_failure("#668", [(n, refused(n) - base) for n in (32, 64, 128)], 2)
+assert why is None, why
+
+# #673: 2 * n `let`s of equal value, half of them kept in core. The matcher tried them all for each kept one:
+# 16 took 1.1 s and 18 took 5.1 s. Now core says which one it keeps.
+def equal_lets(n):
+    body = "zero"
+    for i in range(n):
+        body = f"(add x{i} (add y{i} (add y{i} {body})))"
+    lets = "".join(f"  let x{i} := zero in let y{i} := zero in\n" for i in reversed(range(n)))
+    return f"module E{n}\ndef add (a b : Nat) : Nat := succ b\ndef f : Nat :=\n{lets}  {body}\n", [], 0
+base = allocations("#673", equal_lets, 0)
+why = ladder_failure("#673", [(n, allocations("#673", equal_lets, n) - base) for n in (8, 16, 32)], 2)
+assert why is None, why
+
+# #613: a chain of 700 `let`s needs no larger --fuel. The matcher ran out of it, and called that a mismatch.
+lets = "".join(f"  let y{i + 1} := b y{i} in\n" for i in range(700))
+r = check(write("L613", f"module L613\ndef g (y0 : Nat) (b : Nat -> Nat) : Nat :=\n{lets}  y700\n"))
+assert r.returncode == 0, r.stderr[-500:]
+
+# Three inputs that a table of answers can make slow without allocating more. Each has a limit on its time instead.
+def in_time(name, src):
+    r = check(write(name, f"module {name}\ndef add (a b : Nat) : Nat := a\ndef t : Nat :=\n{src}\n"),
+              "--timeout-ms", "15000", "--fuel", "100000")
+    assert r.returncode == 0, (name, r.stderr[-500:])
+def tree(lo, hi, leaf):
+    if hi - lo == 1: return leaf.format(lo)
+    return f"(add {tree(lo, (lo + hi) // 2, leaf)} {tree((lo + hi) // 2, hi, leaf)})"
+# 16,384 parts of one size, each of which core can say in two ways. Found by their sizes, each answer was compared with
+# all others: 60 s. Now 0.5 s.
+in_time("Wide", tree(0, 16384, "(let y : Nat := {} in y)"))
+# 16,000 annotations inside each other. A key that reads the whole question took 17 s for 8,000. Now 0.2 s.
+in_time("Deep", "(" * 16000 + "0" + " : Nat)" * 16000)
+# 8,192 questions under 50 `let`s with 200 additions each. A key that reads the scope took 42 s. Now 1 s.
+big = lambda k: "(add " * 200 + str(k) + "".join(f" {j})" for j in range(200))
+lets, uses = "".join(f"  let y{i} := {big(i)} in\n" for i in range(50)), "0"
+for i in range(50):
+    uses = f"(add y{i} {uses})"
+in_time("Scope", f"{lets}  add {tree(0, 8192, '({} : Nat)')} {uses}")
 
 # #623: a recursive result, or an argument, that is used twice is computed once. While the evaluator
 # computed it again at each use, every program here took 2^n steps and stopped only at the time limit.
