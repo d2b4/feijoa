@@ -197,6 +197,7 @@ import Programs.OrderedMap
 import Programs.OrderedList
 import Programs.BTreeLevel
 import Programs.BTreeRight
+import Programs.BTreeShape
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean
