@@ -200,3 +200,4 @@ import Analysis.PowLimit
 import Analysis.Series
 import Analysis.GeometricSeries
 import Analysis.AbsoluteSeries
+import Analysis.Derivatives

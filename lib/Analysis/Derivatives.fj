@@ -1,0 +1,316 @@
+-- Ported from Quince: theories/Analysis/Derivatives.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Derivatives of real functions at a point: `derivable_pt_lim f x l` holds when the difference
+-- quotient `(f (x + h) - f x) / h` tends to `l` as `h` tends to 0. The derivative is unique and
+-- respects pointwise equality, and maps equal near the point have the same derivatives there;
+-- constants, the identity, sums, opposites, differences and scalar multiples have their
+-- derivatives; a function with a derivative at `x` is continuous there; products obey Leibniz's
+-- rule. An error bound quadratic in the increment gives the derivative
+-- (`derivable_pt_lim_quadratic`).
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. Every ported declaration but `derivable_pt_lim` is a `Qed` proof or an
+-- `Example` in Quince, so a `theorem` here. Not in Quince: `diff_quot`, a name for the difference
+-- quotient, which only the proofs use; `diff_quot_eq`, its extensionality; and `Rdiv_mult_cancel`,
+-- `(u / d) d = u`.
+
+module Analysis.Derivatives
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Orders
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Hierarchy.RingTactic
+import Hierarchy.Field
+import Hierarchy.FieldTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.MinMax
+import Reals.AbsTriangle
+import Reals.Dist
+import Analysis.LimitAlgebra
+import Analysis.FunctionLimits
+import Analysis.Continuity
+
+-- ============================================================================
+-- 1. Limits that agree off the point, or near it
+-- ============================================================================
+
+theorem limit_ext_off (lem : ExcludedMiddle.{1}) (f g : R -> R) (x0 l : R)
+    (h : Pi (x : R) -> (x = x0 -> Empty) -> f x = g x) : limit_pt lem f x0 l -> limit_pt lem g x0 l :=
+  fun hf eps he =>
+    near_rec.{0, 1} lem x0 (fun x => Rlt (Rdist lem (f x) l) eps) (near.{0} lem x0 (fun x => Rlt (Rdist lem (g x) l) eps))
+      isPropTrunc.{1}
+      (fun d hd H =>
+        inTrunc (d, (hd, fun (x : R) n hx =>
+          Rlt_rewrite_l (ap.{1, 1} (fun (w : R) => Rdist lem w l) (h x n)) (H x n hx))))
+      (hf eps he)
+
+-- Limits up to agreement on a punctured neighbourhood.
+theorem limit_near_ext (lem : ExcludedMiddle.{1}) (f g : R -> R) (x0 l : R)
+    (h : near.{1} lem x0 (fun x => f x = g x)) : limit_pt lem f x0 l -> limit_pt lem g x0 l :=
+  fun hf eps he =>
+    let P : R -> U 1 := fun (x : R) => f x = g x in
+    let Q : R -> U 0 := fun (x : R) => Rlt (Rdist lem (f x) l) eps in
+    near_mono.{1, 0} lem x0 (fun x => P x * Q x) (fun x => Rlt (Rdist lem (g x) l) eps)
+      (fun x H => Rlt_rewrite_l (ap.{1, 1} (fun (w : R) => Rdist lem w l) (fst H)) (snd H))
+      (near_and.{1, 0} lem x0 P Q h (hf eps he))
+
+theorem limit_value (lem : ExcludedMiddle.{1}) (f : R -> R) (x0 l m : R) :
+    l = m -> limit_pt lem f x0 l -> limit_pt lem f x0 m :=
+  fun p => transport.{1, 1} (limit_pt lem f x0) p
+
+-- ============================================================================
+-- 2. `derivable_pt_lim`; extensionality, local agreement and uniqueness
+-- ============================================================================
+
+def derivable_pt_lim (lem : ExcludedMiddle.{1}) (f : R -> R) (x l : R) : U 1 :=
+  limit_pt lem (fun h => Rmult (Rplus (f (Rplus x h)) (Ropp (f x))) (Rinv lem h)) R0 l
+
+def diff_quot (lem : ExcludedMiddle.{1}) (f : R -> R) (x h : R) : R :=
+  Rmult (Rplus (f (Rplus x h)) (Ropp (f x))) (Rinv lem h)
+
+theorem diff_quot_eq (lem : ExcludedMiddle.{1}) (f g : R -> R) (x h : R) (e1 : f (Rplus x h) = g (Rplus x h))
+    (e0 : f x = g x) : diff_quot lem f x h = diff_quot lem g x h :=
+  trans.{1} (ap.{1, 1} (fun (w : R) => Rmult (Rplus w (Ropp (f x))) (Rinv lem h)) e1)
+    (ap.{1, 1} (fun (w : R) => Rmult (Rplus (g (Rplus x h)) (Ropp w)) (Rinv lem h)) e0)
+
+theorem Rdiv_mult_cancel (lem : ExcludedMiddle.{1}) (u d : R) (n : d = R0 -> Empty) :
+    Rmult (Rmult u (Rinv lem d)) d = u :=
+  let inv : R -> R := Rinv lem in
+  let F : @IsDecField.{1} R Rplus Rmult R0 R1 Ropp inv := R_decfield lem in
+  let p : Rmult (Rmult u (inv d)) d = u := by { ring F, n } in
+  p
+
+theorem derivable_pt_lim_ext (lem : ExcludedMiddle.{1}) (f g : R -> R) (x l : R) (h : Pi (y : R) -> f y = g y) :
+    derivable_pt_lim lem f x l -> derivable_pt_lim lem g x l :=
+  limit_ext lem (diff_quot lem f x) (diff_quot lem g x) R0 l
+    (fun (k : R) => diff_quot_eq lem f g x k (h (Rplus x k)) (h x))
+
+theorem uniqueness_limite (lem : ExcludedMiddle.{1}) (f : R -> R) (x l m : R) :
+    derivable_pt_lim lem f x l -> derivable_pt_lim lem f x m -> l = m :=
+  single_limit lem (diff_quot lem f x) R0 l m
+
+-- Moving a punctured neighbourhood of `x` to one of `0`.
+theorem near_shift.{p} (lem : ExcludedMiddle.{1}) (x : R) (P : R -> U p) :
+    near.{p} lem x P -> near.{p} lem R0 (fun k => P (Rplus x k)) :=
+  near_rec.{p, max 1 p} lem x P (near.{p} lem R0 (fun k => P (Rplus x k))) isPropTrunc.{max 1 p}
+    (fun d hd H =>
+      inTrunc (d, (hd, fun (k : R) n hk =>
+        H (Rplus x k)
+          (fun e =>
+            let p : k = Rplus (Rplus x k) (Ropp x) := by { ring R_cring } in
+            n (trans.{1} p (trans.{1} (ap.{1, 1} (fun (w : R) => Rplus w (Ropp x)) e) (Rplus_opp_r x))))
+          (Rlt_rewrite_l (sym.{1} (Rdist_shift lem x k)) hk))))
+
+-- Maps equal near `x`, and at `x`, have the same derivatives there.
+theorem derivable_pt_lim_near (lem : ExcludedMiddle.{1}) (f g : R -> R) (x l : R) (hx : f x = g x)
+    (h : near.{1} lem x (fun y => f y = g y)) : derivable_pt_lim lem f x l -> derivable_pt_lim lem g x l :=
+  limit_near_ext lem (diff_quot lem f x) (diff_quot lem g x) R0 l
+    (near_mono.{1, 1} lem R0 (fun k => f (Rplus x k) = g (Rplus x k)) (fun k => diff_quot lem f x k = diff_quot lem g x k)
+      (fun k e => diff_quot_eq lem f g x k e hx) (near_shift.{1} lem x (fun y => f y = g y) h))
+
+-- A property on a ball around `x` holds near `x`.
+theorem near_of_ball.{p} (lem : ExcludedMiddle.{1}) (x d : R) (pd : Rlt R0 d) (P : R -> U p)
+    (h : Pi (y : R) -> Rlt (Rdist lem y x) d -> P y) : near.{p} lem x P :=
+  inTrunc (d, (pd, fun (y : R) n hy => h y hy))
+
+-- Maps equal on a ball around `x` have the same derivatives there.
+theorem derivable_pt_lim_local (lem : ExcludedMiddle.{1}) (f g : R -> R) (x l d : R) (pd : Rlt R0 d)
+    (h : Pi (y : R) -> Rlt (Rdist lem y x) d -> f y = g y) :
+    derivable_pt_lim lem f x l -> derivable_pt_lim lem g x l :=
+  derivable_pt_lim_near lem f g x l (h x (Rlt_rewrite_l (sym.{1} (Rdist_eq lem x)) pd))
+    (near_of_ball.{1} lem x d pd (fun y => f y = g y) h)
+
+-- ============================================================================
+-- 3. Constants, identity, sums, opposites, differences, scalars
+-- ============================================================================
+
+theorem derivable_pt_lim_const (lem : ExcludedMiddle.{1}) (c x : R) : derivable_pt_lim lem (fun _ => c) x R0 :=
+  limit_ext lem (fun _ => R0) (diff_quot lem (fun _ => c) x) R0 R0
+    (fun (h : R) =>
+      let i : R := Rinv lem h in
+      let p : R0 = Rmult (Rplus c (Ropp c)) i := by { ring R_cring } in
+      p)
+    (limit_const lem R0 R0)
+
+theorem derivable_pt_lim_const_example (lem : ExcludedMiddle.{1}) : derivable_pt_lim lem (fun _ => R1) R0 R0 :=
+  derivable_pt_lim_const lem R1 R0
+
+theorem derivable_pt_lim_id (lem : ExcludedMiddle.{1}) (x : R) : derivable_pt_lim lem (fun y => y) x R1 :=
+  limit_ext_off lem (fun _ => R1) (diff_quot lem (fun y => y) x) R0 R1
+    (fun (h : R) n =>
+      let i : R := Rinv lem h in
+      let p : Rmult h i = Rmult (Rplus (Rplus x h) (Ropp x)) i := by { ring R_cring } in
+      trans.{1} (sym.{1} (Rinv_l lem h n)) p)
+    (limit_const lem R1 R0)
+
+theorem derivable_pt_lim_plus (lem : ExcludedMiddle.{1}) (f g : R -> R) (x l m : R) :
+    derivable_pt_lim lem f x l -> derivable_pt_lim lem g x m ->
+      derivable_pt_lim lem (fun y => Rplus (f y) (g y)) x (Rplus l m) :=
+  fun hf hg =>
+    limit_ext lem (fun h => Rplus (diff_quot lem f x h) (diff_quot lem g x h))
+      (diff_quot lem (fun y => Rplus (f y) (g y)) x) R0 (Rplus l m)
+      (fun (h : R) =>
+        let i : R := Rinv lem h in
+        let a : R := f x in
+        let b : R := g x in
+        let A : R := f (Rplus x h) in
+        let B : R := g (Rplus x h) in
+        let p : Rplus (Rmult (Rplus A (Ropp a)) i) (Rmult (Rplus B (Ropp b)) i)
+            = Rmult (Rplus (Rplus A B) (Ropp (Rplus a b))) i := by { ring R_cring } in
+        p)
+      (limit_plus lem (diff_quot lem f x) (diff_quot lem g x) R0 l m hf hg)
+
+theorem derivable_pt_lim_opp (lem : ExcludedMiddle.{1}) (f : R -> R) (x l : R) :
+    derivable_pt_lim lem f x l -> derivable_pt_lim lem (fun y => Ropp (f y)) x (Ropp l) :=
+  fun hf =>
+    limit_ext lem (fun h => Ropp (diff_quot lem f x h)) (diff_quot lem (fun y => Ropp (f y)) x) R0 (Ropp l)
+      (fun (h : R) =>
+        let i : R := Rinv lem h in
+        let a : R := f x in
+        let A : R := f (Rplus x h) in
+        let p : Ropp (Rmult (Rplus A (Ropp a)) i) = Rmult (Rplus (Ropp A) (Ropp (Ropp a))) i := by { ring R_cring } in
+        p)
+      (limit_opp lem (diff_quot lem f x) R0 l hf)
+
+theorem derivable_pt_lim_minus (lem : ExcludedMiddle.{1}) (f g : R -> R) (x l m : R) :
+    derivable_pt_lim lem f x l -> derivable_pt_lim lem g x m ->
+      derivable_pt_lim lem (fun y => Rplus (f y) (Ropp (g y))) x (Rplus l (Ropp m)) :=
+  fun hf hg =>
+    derivable_pt_lim_plus lem f (fun y => Ropp (g y)) x l (Ropp m) hf (derivable_pt_lim_opp lem g x m hg)
+
+theorem derivable_pt_lim_scal (lem : ExcludedMiddle.{1}) (c : R) (f : R -> R) (x l : R) :
+    derivable_pt_lim lem f x l -> derivable_pt_lim lem (fun y => Rmult c (f y)) x (Rmult c l) :=
+  fun hf =>
+    limit_ext lem (fun h => Rmult c (diff_quot lem f x h)) (diff_quot lem (fun y => Rmult c (f y)) x) R0 (Rmult c l)
+      (fun (h : R) =>
+        let i : R := Rinv lem h in
+        let a : R := f x in
+        let A : R := f (Rplus x h) in
+        let p : Rmult c (Rmult (Rplus A (Ropp a)) i) = Rmult (Rplus (Rmult c A) (Ropp (Rmult c a))) i :=
+          by { ring R_cring } in
+        p)
+      (limit_scal lem c (diff_quot lem f x) R0 l hf)
+
+-- ============================================================================
+-- 4. Continuity and products
+-- ============================================================================
+
+-- `f (x + h)` tends to `f x` as `h` tends to 0.
+theorem derivable_limit_shift (lem : ExcludedMiddle.{1}) (f : R -> R) (x l : R) :
+    derivable_pt_lim lem f x l -> limit_pt lem (fun h => f (Rplus x h)) R0 (f x) :=
+  fun hf =>
+    let a : R := f x in
+    let e : Rplus a (Rmult R0 l) = a := by { ring R_cring } in
+    limit_value lem (fun h => f (Rplus x h)) R0 (Rplus a (Rmult R0 l)) a e
+      (limit_ext_off lem (fun h => Rplus a (Rmult h (diff_quot lem f x h))) (fun h => f (Rplus x h)) R0
+        (Rplus a (Rmult R0 l))
+        (fun (h : R) n =>
+          let i : R := Rinv lem h in
+          let A : R := f (Rplus x h) in
+          let u : R := Rplus A (Ropp a) in
+          let p : Rplus a (Rmult h (Rmult u i)) = Rplus a (Rmult (Rmult u i) h) := by { ring R_cring } in
+          let q : Rplus a (Rplus A (Ropp a)) = A := by { ring R_cring } in
+          trans.{1} p (trans.{1} (ap.{1, 1} (Rplus a) (Rdiv_mult_cancel lem u h n)) q))
+        (limit_plus lem (fun _ => a) (fun h => Rmult h (diff_quot lem f x h)) R0 a (Rmult R0 l)
+          (limit_const lem a R0) (limit_mult lem (fun h => h) (diff_quot lem f x) R0 R0 l (limit_id lem R0) hf)))
+
+-- Moving the point of a limit.
+theorem limit_shift (lem : ExcludedMiddle.{1}) (f : R -> R) (x l : R) :
+    limit_pt lem (fun h => f (Rplus x h)) R0 l -> limit_pt lem f x l :=
+  fun hf eps he =>
+    near_rec.{0, 1} lem R0 (fun h => Rlt (Rdist lem (f (Rplus x h)) l) eps)
+      (near.{0} lem x (fun y => Rlt (Rdist lem (f y) l) eps)) isPropTrunc.{1}
+      (fun d hd H =>
+        inTrunc (d, (hd, fun (y : R) n hy =>
+          let k : R := Rplus y (Ropp x) in
+          let p : Rplus x (Rplus y (Ropp x)) = y := by { ring R_cring } in
+          Rlt_rewrite_l (ap.{1, 1} (fun (w : R) => Rdist lem (f w) l) p)
+            (H k (fun e => n (trans.{1} (sym.{1} p) (trans.{1} (ap.{1, 1} (Rplus x) e) (Rplus_0_r x))))
+              (Rlt_rewrite_l (sym.{1} (Rdist_0_r lem k)) hy)))))
+      (hf eps he)
+
+theorem derivable_continuous_pt (lem : ExcludedMiddle.{1}) (f : R -> R) (x l : R) :
+    derivable_pt_lim lem f x l -> continuity_pt lem f x :=
+  fun hf => limit_shift lem f x (f x) (derivable_limit_shift lem f x l hf)
+
+theorem derivable_pt_lim_mult (lem : ExcludedMiddle.{1}) (f g : R -> R) (x l m : R) :
+    derivable_pt_lim lem f x l -> derivable_pt_lim lem g x m ->
+      derivable_pt_lim lem (fun y => Rmult (f y) (g y)) x (Rplus (Rmult l (g x)) (Rmult (f x) m)) :=
+  fun hf hg =>
+    let a : R := f x in
+    let b : R := g x in
+    let q : R -> R := diff_quot lem f x in
+    let r : R -> R := diff_quot lem g x in
+    limit_ext lem (fun h => Rplus (Rmult (q h) (g (Rplus x h))) (Rmult a (r h)))
+      (diff_quot lem (fun y => Rmult (f y) (g y)) x) R0 (Rplus (Rmult l b) (Rmult a m))
+      (fun (h : R) =>
+        let i : R := Rinv lem h in
+        let A : R := f (Rplus x h) in
+        let B : R := g (Rplus x h) in
+        let p : Rplus (Rmult (Rmult (Rplus A (Ropp a)) i) B) (Rmult a (Rmult (Rplus B (Ropp b)) i))
+            = Rmult (Rplus (Rmult A B) (Ropp (Rmult a b))) i := by { ring R_cring } in
+        p)
+      (limit_plus lem (fun h => Rmult (q h) (g (Rplus x h))) (fun h => Rmult a (r h)) R0 (Rmult l b) (Rmult a m)
+        (limit_mult lem q (fun h => g (Rplus x h)) R0 l b hf (derivable_limit_shift lem g x m hg))
+        (limit_scal lem a r R0 m hg))
+
+-- ============================================================================
+-- 5. Derivatives from a quadratic error bound
+-- ============================================================================
+
+-- `|q - l| |k|` is the error of the linear approximation, for `q` the difference quotient at the
+-- increment `k`.
+theorem quotient_error (lem : ExcludedMiddle.{1}) (f : R -> R) (x l k : R) (n : k = R0 -> Empty) :
+    Rmult (Rabs lem (Rplus (Rmult (Rplus (f (Rplus x k)) (Ropp (f x))) (Rinv lem k)) (Ropp l))) (Rabs lem k)
+      = Rabs lem (Rplus (Rplus (f (Rplus x k)) (Ropp (f x))) (Ropp (Rmult l k))) :=
+  let u : R := Rplus (f (Rplus x k)) (Ropp (f x)) in
+  let q : R := Rmult u (Rinv lem k) in
+  let p : Rmult (Rplus q (Ropp l)) k = Rplus (Rmult q k) (Ropp (Rmult l k)) := by { ring R_cring } in
+  trans.{1} (sym.{1} (Rabs_mult lem (Rplus q (Ropp l)) k))
+    (ap.{1, 1} (Rabs lem)
+      (trans.{1} p (ap.{1, 1} (fun (w : R) => Rplus w (Ropp (Rmult l k))) (Rdiv_mult_cancel lem u k n))))
+
+theorem derivable_pt_lim_quadratic (lem : ExcludedMiddle.{1}) (f : R -> R) (x l r K : R) (hr : Rlt R0 r) (hK : Rle R0 K)
+    (h : Pi (k : R) -> (k = R0 -> Empty) -> Rlt (Rabs lem k) r ->
+      Rle (Rabs lem (Rplus (Rplus (f (Rplus x k)) (Ropp (f x))) (Ropp (Rmult l k)))) (Rmult K (Rmult k k))) :
+    derivable_pt_lim lem f x l :=
+  fun eps he =>
+    let K1 : R := Rplus K R1 in
+    let lt1 : Rlt K K1 := Rlt_plus_pos K R1 Rlt_0_1 in
+    let pos : Rlt R0 K1 := Rle_lt_trans R0 K K1 hK lt1 in
+    let e1 : R := Rmult eps (Rinv lem K1) in
+    let d : R := Rmin lem r e1 in
+    inTrunc (d, (Rmin_pos lem r e1 hr (Rdiv_pos lem eps K1 he pos), fun (k : R) n hk =>
+      let a : R := Rabs lem k in
+      let ha : Rlt a d := Rlt_rewrite_l (Rdist_0_r lem k) hk in
+      let q : R := Rabs lem (Rplus (diff_quot lem f x k) (Ropp l)) in
+      let s : Rmult K (Rmult a a) = Rmult (Rmult K a) a := by { ring R_cring } in
+      let b : Rle q (Rmult K a) :=
+        Rmult_le_reg_r q (Rmult K a) a (Rabs_pos_lt lem k n)
+          (Rle_rewrite_l (sym.{1} (quotient_error lem f x l k n))
+            (Rle_rewrite_r (trans.{1} (ap.{1, 1} (Rmult K) (sym.{1} (Rabs_square lem k))) s)
+              (h k n (Rlt_le_trans a d r ha (Rmin_l lem r e1))))) in
+      Rle_lt_trans q (Rmult K a) eps b
+        (Rmult_bound_lt lem K1 K a eps pos (Rlt_le_incl K K1 lt1) (Rabs_pos lem k)
+          (Rlt_le_trans a d e1 ha (Rmin_r lem r e1)))))
+
+theorem derivable_pt_lim_quadratic_id (lem : ExcludedMiddle.{1}) (x : R) : derivable_pt_lim lem (fun y => y) x R1 :=
+  derivable_pt_lim_quadratic lem (fun y => y) x R1 R1 R0 Rlt_0_1 (Rle_refl R0)
+    (fun (k : R) n hk =>
+      let p : Rplus (Rplus (Rplus x k) (Ropp x)) (Ropp (Rmult R1 k)) = R0 := by { ring R_cring } in
+      let q : R0 = Rmult R0 (Rmult k k) := by { ring R_cring } in
+      Rle_of_eq (Rabs lem (Rplus (Rplus (Rplus x k) (Ropp x)) (Ropp (Rmult R1 k)))) (Rmult R0 (Rmult k k))
+        (trans.{1} (ap.{1, 1} (Rabs lem) p) (trans.{1} (Rabs_R0 lem) q)))
