@@ -99,7 +99,7 @@ Modules: `Feijoa.Frontend.Lexer`, `Feijoa.Frontend.Span`, `Feijoa.Frontend.Surfa
 | --- | --- | --- | --- | --- |
 | Right | Partly | `Frontend.Surface.expandSectionDecl_spec`, `Frontend.Surface.expandStructDecl_names` | `FeijoaTests/Surface/Core.lean` | Accepted: the parser defines the syntax, so there is nothing else to compare it with. What it expands has theorems |
 | Accepts | Tested | – | `FeijoaTests/Surface/Core.lean`, `tests/boundaries.sh` | The [grammar](surface-grammar.md) is a document, not a definition to compare with ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Open | – | `tests/boundaries.sh` | A numeral takes quadratic time ([#629](https://github.com/d2b4/feijoa/issues/629)). No bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Frontend.takeDigits_steps_le` | `tests/boundaries.sh` | The digits of a numeral are read in one pass. The rest has no bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Finding and ordering imports
 
@@ -119,7 +119,7 @@ Modules: `Feijoa.Frontend.Surface.Elab`, `Feijoa.Frontend.Surface.ElabIR`, `Feij
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Frontend.Surface.checkSurfaceCharModules_sound` | `tests/alpha_invariance.py` | Not about the elaborator: the matcher and the kernel check what it returns |
 | Accepts | Tested | – | `FeijoaTests/Surface/Features.lean`, `tests/alpha_invariance.py` | The largest gap ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Partly | `Frontend.Surface.finishLetIn_size_le` | `tests/boundaries.sh` | One bound on the size of a `let`. Long chains of `let` take cubic time ([#603](https://github.com/d2b4/feijoa/issues/603), [#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Frontend.Surface.finishLetIn_size_le` | `tests/boundaries.sh` | One bound on the size of a `let`. The rest has no bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Tactics
 
@@ -129,7 +129,7 @@ Modules: `Feijoa.Frontend.Surface.Tactic`, `Feijoa.Frontend.Surface.RingNorm`, `
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Kernel.checkDecl_sound` | – | Not about the tactics: the kernel checks the proofs that they write |
 | Accepts | Tested | – | `FeijoaTests/Surface/Recent.lean` | No class of goals is stated that a tactic always solves ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Open | – | `tests/boundaries.sh` | `linarith` below many `let`s ([#660](https://github.com/d2b4/feijoa/issues/660)), and `ring` on wide sums ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Open | – | `tests/boundaries.sh` | `ring` on wide sums, and no bound for the others ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Matcher
 
@@ -149,7 +149,7 @@ Modules: `Feijoa.Frontend.AST`, `Feijoa.Frontend.Core`, `Feijoa.Frontend.Resolve
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Frontend.checkCoreModules_sound` | `FeijoaTests/Frontend/Multi.lean` | – |
 | Accepts | Tested | – | `FeijoaTests/Frontend/Basic.lean` | Nothing says that a name that is in scope resolves ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Open | – | – | Quadratic in the number of declarations of a module ([#620](https://github.com/d2b4/feijoa/issues/620)) |
+| Fast | Partly | `Frontend.Trie.get_steps_le`, `Frontend.Trie.insert_steps_le`, `Frontend.Trie.ofList_steps_le`, `Frontend.globalNames_steps_le` | `tests/boundaries.sh` | Finding a declaration by its name or number takes 15 steps in a module of any size, and one for each entry whose hash is the same. The rest has no bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Core terms
 
