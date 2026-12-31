@@ -52,7 +52,7 @@ Line counts leave out blank and comment lines. `Decls` is the gate's count, in w
 | **3** | **The exponential function (8 files)** | **719** | **1062** | **1.48** | **112** | **101** | **6** | |
 | | **Stage (23 files)** | **2,076** | **2,951** | **1.42** | **307** | **278** | **24** | |
 
-No module takes more than 3 s to check over its checked imports. `RatioTest` takes the longest, 2.9 s, of which two uses of `linarith` with a division by 2 take 1.4 s.
+No module takes more than 3 s to check over its checked imports. `RatioTest` takes the longest, 2.7 s, of which two uses of `linarith` with a division by 2 take 1.4 s.
 
 ## 2. Stop conditions
 
@@ -68,9 +68,16 @@ No module takes more than 3 s to check over its checked imports. `RatioTest` tak
 ## 3. What the port showed
 
 - **Estimates cost more lines than algebra, for the same reason as in `M12.6`.** `CauchyProduct` has the highest ratio, 1.97. Its main proof takes three bounds out of three existence statements and combines them. In Quince that is a short script. Here each statement is opened by a `truncRecProp` with its type written out, and the parts became four helpers.
-- **`linarith` should be called in a theorem of its own when the proof around it is long (#660).** In the proof that Cauchy sequences converge, two calls took 10 s. The same two facts as a separate theorem take 0.2 s. Each `let` around a call reads the whole certificate again, and nothing tells the author so. A trial repair, which names each atom of the certificate once, halves the time of those calls and does not make the rest of the library faster. The modules of this stage use the separate theorem.
+- **`linarith` should be called in a theorem of its own when the proof around it is long (#660).** In the proof that Cauchy sequences converge, two calls took about 10 s. A separate theorem that proves the same two facts takes 0.6 s to elaborate. Each `let` around a call reads the whole certificate again, and nothing tells the author so. A trial repair, which names each atom of the certificate once, halves the time of those calls and does not make the rest of the library faster. `Analysis.CauchyComplete` uses the separate theorem.
 - **`ring` needs an inverse with a name (#658).** The inverse of the classical reals is `Rinv lem`, an application. One local name for it is enough.
-- **Checking one edited file can be six times faster than the documented command.** `feijoa check --root lib` checks every import again, about 10 s for a file of this stage. `feijoa elaborate` and `feijoa check-module` over the stored interfaces of the imports take 1.6 s. The third step was written that way. The repository has no script for it yet, and one would help every later port.
+- **Checking one edited file takes one to three seconds instead of more than a minute, if its imports are kept.** `feijoa check --root lib` checks every import again from source. `feijoa elaborate` and `feijoa check-module` read the stored, already checked interfaces of the imports instead. The third step brought this up. The repository has no script for it yet, and one would help every later port. Times on one 4-core machine, one run each:
+
+  | Way to check one file | `Analysis.ExpDerivative` | `Analysis.RatioTest` |
+  | --- | ---: | ---: |
+  | `check --root lib`, from source | 90 s | 79 s |
+  | `elaborate`, then `check --core` with an object file for each import, which checks the imports again but does not elaborate them | 16.8 s | 14.2 s |
+  | `elaborate`, then `check-module`, with stored interfaces | 1.3 s | 3.1 s |
+
 - **The third step needed few corrections.** Two small errors were left when its eight files were first checked as a whole: a recursion on a variable that was not the first, and a missing `end`.
 
 ## 4. Computing the exponential function
