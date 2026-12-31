@@ -3108,7 +3108,7 @@ assert per_slot <= INST_SLOT_CEILING, \
     f"instance slots (#409): {per_slot:.0f} allocations a slot from 16 to 64 slots exceeds {INST_SLOT_CEILING} ({inst})"
 PY
 
-echo "  -> [#697] Looking up failed terms costs little: two searches over finite types, and a long chain of successors"
+echo "  -> [#697] Looking up failed terms costs little: two searches over finite types, a long chain of successors, and nested functions that each need a second attempt (#703)"
 # Reads lib/.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import json, pathlib, resource, subprocess, sys
@@ -3178,6 +3178,27 @@ for name, src in (("XChain", f"def e (x : Nat) : Nat := {chain}\n"),
                                         f"| true => x | false => 0 end) ({chain})\n")):
     checked, extracted = run("check", name, src)[1], extract(name, src)[1]
     assert extracted <= 5 * checked, (name, checked, extracted)
+
+# #703: each function here can be translated, and so can what is in it, except for the call of `S` with an unknown
+# number. So the extractor puts the number in and starts again. A failure inside a part that was translated
+# in the end was forgotten, so each level doubled the work: 0.6 s at 12 levels and 7.5 s at 16. Now the
+# allocations above those for no level grow with the square of the number of levels.
+def levels(k):
+    fs = "".join(f"def c{i + 1} (n z : Nat) : Nat := add (c{i} 2 z) (S n)\n" for i in range(k))
+    return ("""import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+def total (n : Nat) : (Fin n -> Nat) -> Nat :=
+  match n return (k. (Fin k -> Nat) -> Nat) with
+  | zero => fun f => 0
+  | succ m => fun f => add (f (inr tt)) (total m (fun x => f (inl x)))
+  end
+def S (n : Nat) : Nat := total n (fun x => n)
+def c0 (n z : Nat) : Nat := z
+""" + fs + f"def e (z : Nat) : Nat := c{k} 2 z\n")
+base, *above = (extract(f"XLevels{k}", levels(k))[0]["stats"]["allocations"] for k in (0, 20, 40, 80))
+above = [a - base for a in above]
+assert above[1] <= 5 * above[0] and above[2] <= 5 * above[1], ("levels #703", above)
 PY
 
 echo "  -> Object files in the agent server: they spare elaboration if this program made them"

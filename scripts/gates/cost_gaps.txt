@@ -7,7 +7,6 @@ by hand: Feijoa.Extract.Fold.tag.steps
 by hand: Feijoa.Extract.Fold.var.steps
 by hand: Feijoa.Syntax.FastDSub.applyDim.steps
 Feijoa.CLI.CheckModule: Feijoa.CLI.parseCheckModuleArgs
-Feijoa.CLI.Diagnostics: Feijoa.CLI.diagnosticOfExtractErr
 Feijoa.CLI.Diagnostics: Feijoa.CLI.diagnosticOfFrontErr
 Feijoa.CLI.Import.Defs: Feijoa.CLI.dedupOffersByRealPathAux
 Feijoa.CLI.Import.Defs: Feijoa.CLI.dropSeenImportsBy
@@ -570,11 +569,6 @@ Feijoa.Syntax.Term: Feijoa.Syntax.instDecidableEqTm.decEq_1
 Feijoa.Syntax.Term: Feijoa.Syntax.instDecidableEqTm.decEq_2
 Feijoa.Syntax.Term: Feijoa.Syntax.instDecidableEqTy.decEq_1
 Feijoa.Syntax.Term: Feijoa.Syntax.instDecidableEqTy.decEq_2
-Feijoa.Syntax.TermEq: Feijoa.Syntax.Cof.beqFast
-Feijoa.Syntax.TermEq: Feijoa.Syntax.Lvl.beqFast
-Feijoa.Syntax.TermEq: Feijoa.Syntax.Lvl.listBeqFast
-Feijoa.Syntax.TermEq: Feijoa.Syntax.Tm.beqFast
-Feijoa.Syntax.TermEq: Feijoa.Syntax.Ty.beqFast
 Main: parseCheckArgs
 Main: parseExtractArgs
 Main: parseLspArgs

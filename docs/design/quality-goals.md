@@ -125,6 +125,19 @@ The step-count proofs that once covered part of the checker were retired on 2026
 
 Most other forms measured grew about linearly or quadratically.
 
+### Speed of extraction
+
+The goal is that extracting a program takes about as long as checking it. What guards this:
+
+| Mechanism | What it catches | What it cannot see |
+| --- | --- | --- |
+| A proved bound on how many terms the extractor tries to translate, and on looking up one that failed before ([statement](extraction-search.md#what-is-proved), ADR-42) | Work that is repeated at each level of a nested program | Evaluating the program's types and calls, the passes over the translated program, and the size of the result |
+| An end after 1,000 failures on terms that are too large to remember, each over 65,536 nodes (`EXTRACT_GAVE_UP`) | A search that would not end | – |
+| Limits on time for 40 to 160 nested functions and `let`s, extracted or refused (`tests/extraction.sh`, the sections for #661 and for #617 and #632) | Exponential growth in these shapes, and growth beyond the cube of the depth for the chains around a path | Other shapes |
+| Limits on allocations, and on time compared with checking (`tests/boundaries.sh`, `[#697]`) | Slow lookups in a search over `Fin 100`, in a program with shared parts and in a chain of 20,000 successors, and doubling where each level needs a second attempt | Smaller slowdowns |
+
+**Gap.** Four shapes are known to be slow: [#616](https://github.com/d2b4/feijoa/issues/616), [#636](https://github.com/d2b4/feijoa/issues/636), [#664](https://github.com/d2b4/feijoa/issues/664) and [#679](https://github.com/d2b4/feijoa/issues/679). In #636 and #664 the translated program itself doubles with each level.
+
 ### Speed of extracted programs
 
 Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md), and `feijoa extract --run --steps` counts the steps of a run. Proving a bound is not built yet. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the sponsor's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates on time and memory are on nine programs over large numbers, on reading and printing one, on a merge, on four programs over finite maps, on one over maps in order, and on the memory of a search and a count, below. The [step ladders](../testing.md#step-ladders-adr-33) gate the number of steps of fourteen programs. They catch a listed program that takes more steps than before, and see neither other programs, nor the cost of long numbers, nor the time that one step takes.

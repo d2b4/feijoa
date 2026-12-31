@@ -210,31 +210,21 @@ A fold where only the last step has no recursive result (`match t with | nil => 
 
 **The problem.** When the extractor cannot lower `f u` or the body of a `let`, it evaluates and tries again. Each function around that place then tries twice or more, so the work was multiplied by two to seven at each level. A chain of 12 plain functions around a sum over a `Fin 3` took 18 s to extract, and one around a call that is refused took over 20 s. A chain of 7 functions that pass on a path argument took 15 s.
 
-**What the extractor does.** It carries a `Trail` through `lowerTm`: the functions it went into, and what failed.
+**What the extractor does.** It keeps one table of what failed, for the whole search (`Search`). [The search for a translation](extraction-search.md) has the design, the bound on the number of attempts and the measurements. The rules are:
 
-- **A term that failed is not tried again** (`Failed.why?`). What fails does not depend on variables that the term does not use, or on their place in the context. So two terms count as the same if they have the same `Problem`: the term, the type that is asked for, and the types of the variables that these use, with the variables numbered again in order. Without that, a chain that passes `succ n` on failed again in each new context, and its time was still exponential or a high power of the depth. To find such a term, three things are compared, and each only if the one before agrees:
-  1. a number for the function that is called and the kinds of its arguments (`shapeDigit`). It reads at most 64 nodes, on one path of the term, and most lookups end here;
-  2. a hash of the term and the expected type, in which all free variables count as the same (`problemKey`). The failed terms are in a tree (`FailedTerms`) that is searched by it;
-  3. the `Problem` itself, which has a copy of each part that the term shares.
-- **Each error carries all that failed before it** (`ExtractErr.after`), and a second attempt starts with it (`ExtractErr.retry`). Every kind of failure counts (`Reason`). When only those counted that evaluating can repair, a chain of 40 `let`s that ends in an unsupported `emptyRec` still took over 8 s.
-- **A function whose body failed is not tried again** (`Failed.consts`), because its body does not depend on the place of the call.
+- **A term that failed is not tried again** (`Failed.why?`), wherever in the program it failed. What fails does not depend on variables that the term does not use, or on their place in the context. So two terms count as the same if they have the same `Problem`: the term, the type that is asked for, and the types of the variables that these use, with the variables numbered again in order. Without that, a chain that passes `succ n` on failed again in each new context, and its time was still exponential or a high power of the depth.
+- **Every kind of failure counts.** When only those counted that evaluating can repair, a chain of 40 `let`s that ends in an unsupported `emptyRec` still took over 8 s.
+- **A function whose body failed is not tried again** (`Search.consts`), because its body does not depend on the place of the call.
+- **A call whose argument does not have the type that the function takes** is remembered too (`Search.misfits`), because this is found only after both were translated.
+- **A term is not remembered if it has over 65,536 nodes** (`Problem.room`), written out with the types of its variables. After 1,000 failures that could not be remembered (`Search.maxMissed`), extraction ends with `EXTRACT_GAVE_UP`. No program in `lib/` or `examples/` has even one.
 - **A value that is itself unknown is not put in** (`isUnknown`): what is stuck on one variable stays stuck on another. So a `let` with such a value is not tried a second time, unless an error about types could need the value (`isStuckLet`).
 - **The value of a `let` is lowered after the body,** and so is the argument of a call. If the body has to be evaluated with the value, the program does not compute it separately. So a program is accepted also if the value cannot be lowered and the evaluated body does not need it.
 
-There is no limit on the number of attempts, so no program is refused because of a count.
+To find a term in the table, three things are compared, and each only if the one before agrees:
 
-**What it costs.** Most lookups read at most 64 nodes of the term and one binary digit (`Failed.shapes`). Where that digit is set, because a failed term has the same shape or happens to share the digit, the lookup also visits the whole term and the expected type once, for the hash. Neither number depends on how many terms failed before. The search with the hash then follows one path of the tree, and computes the `Problem` once for each term on it that has the same hash.
-
-The extractor looks up every part of a term. So the first step needs a limit that does not depend on the term: when it followed its path to the end, a chain of 20,000 successors took 2.1 s to extract instead of 0.1 s.
-
-The first version of the lookup computed a hash of the whole `Problem` each time, and that made some programs up to ten times slower to extract ([#697](https://github.com/d2b4/feijoa/issues/697)). It read the types of all needed variables, which are hundreds in a search over `Fin 200`. And it visited a part that a term shares once for each way to reach it. Processor time, once each:
-
-| Program | Failed terms not remembered | Hash of the `Problem` | Now |
-| --- | --- | --- | --- |
-| a search over all pairs of `Fin 200` | 3.2 s | 6.2 s | 3.3 s |
-| the first repeated value among 21 in `Fin 20` (`repeated_in 19`) | 5.4 s | 52.5 s | 5.4 s |
-
-The third step still visits shared parts once for each way to reach them, and so does the second, also for each term that fails. So a program can exist whose lookups take exponential time ([#698](https://github.com/d2b4/feijoa/issues/698)). We know none.
+1. a number for the function that is called and the kinds of its arguments (`shapeDigit`). It reads at most 64 nodes, on one path of the term, and most lookups end here. The extractor looks up every part of a term, so this step needs a limit that does not depend on the term. When it followed its path to the end, a chain of 20,000 successors took 2.1 s to extract instead of 0.1 s. A path of 64 nodes holds a call with 63 arguments. A longer one could only tell apart terms that agree that far, and for those the next step does it;
+2. a hash of the term and the expected type, in which all free variables count as the same (`problemKey`). The failed terms are in a tree (`FailedTerms`) that is searched by it;
+3. the `Problem` itself.
 
 How many different terms fail depends on the chain. Where each level passes `succ n` on, a function deep in a chain is tried with `succ n`, with `succ (succ n)` and so on, so the number grows with the square of the depth, and with two such arguments nearly with the cube ([#679](https://github.com/d2b4/feijoa/issues/679)). The times below grow a little faster than that, because the terms get longer too.
 
@@ -242,37 +232,19 @@ How many different terms fail depends on the chain. Where each level passes `suc
 
 | Program | Before | Now, 40 levels | Now, deeper |
 | --- | --- | --- | --- |
-| a chain of `fibstep (P (succ n))` around a path argument, extracted | 14.7 s at 7 levels, over 20 s at 8 | 0.1 s | 0.7 s at 160 |
-| the same, refused | over 20 s at 7 | 0.1 s | 0.7 s at 160, and 1.8 s for its `fst` |
-| a chain of `let`s whose value is a pair, both parts used twice, extracted | over 20 s at 20 | 0.1 s | 0.5 s at 120 |
-| the same, refused | over 20 s at 20 | 0.1 s, and 0.3 s for its `fst` | 0.7 s and 3.7 s at 120 |
-| functions that pass `succ n` on to a sum over `Fin n`, extracted | over 20 s at 12 | 0.6 s | 6.9 s at 80 |
-| functions that pass `succ n` and `succ m` on to it, extracted | over 20 s at 12 | 1.4 s | 27 s and 1.3 GB at 80 |
-| the same around a call that is refused | over 20 s at 12 | 0.8 s | 10 s and 0.8 GB at 80 |
+| a chain of `fibstep (P (succ n))` around a path argument, extracted | 14.7 s at 7 levels, over 20 s at 8 | 0.1 s | 0.6 s at 160 |
+| the same, refused | over 20 s at 7 | 0.1 s | 0.8 s at 160, and 2.2 s for its `fst` |
+| a chain of `let`s whose value is a pair, both parts used twice, extracted | over 20 s at 20 | 0.1 s | 0.4 s at 120 |
+| the same, refused | over 20 s at 20 | 0.1 s, and 0.2 s for its `fst` | 0.4 s and 3.7 s at 120 |
+| functions that pass `succ n` on to a sum over `Fin n`, extracted | over 20 s at 12 | 0.5 s | 6.9 s and 0.75 GB at 80 |
+| functions that pass `succ n` and `succ m` on to it, extracted | over 20 s at 12 | 1.6 s | 18 s and 1.5 GB at 80 |
+| the same around a call that is refused | over 20 s at 12 | 0.7 s | 7.3 s and 0.8 GB at 80 |
 
-Between 160 and 180 levels the first chain reaches the default limit on the depth and is refused with `OUT_OF_FUEL` after 0.1 s. With `--fuel 4096`, 320 levels take 3.2 s.
+Between 160 and 180 levels the first chain reaches the default limit on the depth and is refused with `OUT_OF_FUEL` after 0.1 s. With `--fuel 4096`, 320 levels take 2.9 s.
 
-**What is proved.** `lowerTmWith_sound` keeps its statement. What is remembered can only turn an attempt into an error, and the theorems speak about successful extraction, so it needs no proof. That the two numbers never hide a failed term is proved: after a term failed, every term with the same `Problem` is found (`Failed.why?_inTerm`), and it is still found after others failed (`Failed.why?_inTerm_of_isSome`). A body that is lowered with the value in place of the variable is a case that the theorem had before, and it says nothing about lowering the value. That not too much is refused is tested: `tests/extraction.sh` has 40 levels of each of these shapes, refused and accepted, with a limit on the time. For the chains around a path argument it also compares 40 levels with 120 or 160: the time may grow at most with the cube of the depth.
+**What is proved.** `lowerTm_sound` holds for every table. What is remembered can only turn an attempt into an error, and the theorems speak about successful extraction. A body that is lowered with the value in place of the variable is a case that the theorem had before, and it says nothing about lowering the value. [The note on the search](extraction-search.md#what-is-proved) lists what is proved about the table: it finds exactly the terms that are in it, no term is in it twice, the number of attempts is bounded by the parts of the result and the different failures, and a lookup has a bound that does not depend on the size of the term. That not too much is refused is tested: `tests/extraction.sh` has 40 levels of each of these shapes, refused and accepted, with a limit on the time. For the chains around a path argument it also compares 40 levels with 120 or 160: the time may grow at most with the cube of the depth.
 
-The cost of each function that a lookup runs is proved in `Feijoa/Cost/FailedTerms.lean`. The size of a term counts a shared part once for each place where it is used. With `n` variables in scope:
-
-- **Computing the number for the shape** takes at most 194 steps for every term (`Tm.shape_steps_le`: three for each node that it may read, and two).
-- **Hashing** takes at most five steps for each node of the term and of the expected type.
-- **Searching** takes three steps and one comparison of hashes for each level of the tree.
-
-When two hashes agree, both sides are numbered again and compared:
-
-- **Finding the variables that the term needs** takes at most five steps for each node of the term and of the expected type, and then at most `n * (3 * w + n + 3) + 1` steps to add those in the types of these variables. Here `w` is what the largest type in scope costs to shift, at most four times its nodes and three times those of its cofibrations. So this part can grow with the square of `n`, however small the term is.
-- **Numbering the variables again** takes at most `m + 4` steps for each node of the term, of the expected type and of the types of the `m` needed variables.
-- **Comparing the two** has no bound yet.
-
-A set of variables is one number with a binary digit for each variable in scope. An operation on it counts as one step, though it takes the machine one word for every 64 variables.
-
-How often a term is tried is only tested. The theorem that would rule out repeated attempts is [#690](https://github.com/d2b4/feijoa/issues/690).
-
-**What others do.** Keeping a table from each subgoal to its answers is called tabling. Lean finds typeclass instances that way, for the same reason ([Selsam, Ullrich and de Moura 2020](../bibliography.md#selsam-ullrich-and-de-moura-2020)). Feijoa keeps only the failures, because these are what such chains repeat.
-
-**Alternatives.** *After 1,000 failures, start again with a second way to search, which first puts in the values of all `let`s.* An earlier version of this change did this, because it compared terms with their whole context, and so did not find most of them again when an argument changes at each level. The second way does not keep a value shared inside the search, and at 40 levels some of these chains still took over 8 s. With the variables numbered again none of them does, and one way is simpler than two. *Search the failed terms by the first levels of the term instead of a hash.* The version before this one did. All calls of a chain begin alike, so each lookup compared a term with many others: the first chain took 0.2 s at 40 levels and 18 to 25 s at 160. The shape is now only a first test, before the hash. *Store a hash in each term when it is built,* as [Lean does](../bibliography.md#lean-4-expressions). Then no lookup would visit a term. But Feijoa's kernel, model and proofs share the type of terms, and all would carry the hash. And a stored hash would have to leave out which variables a term uses, because two terms count as the same under other variables. *Put all arguments of a failed function in at once,* to have fewer terms with two arguments. A trial saved a third of the time at 80 levels, not enough for a second rule. *Store with a term that ran out of depth how much was left, and try it again where more is left.* A trial of this accepted a little more. But each shorter way to a term has a little more depth left, so the terms were tried again and again: at 320 levels the chain of `let`s took over 60 s, where it is now refused after 0.1 s with a message that names `--fuel`. The [proposal](finite-types-in-programs.md#the-alternatives) weighs a limit on attempts, recording in each error which values could help, and lowering a `let` with its value at hand.
+**Alternatives.** *After 1,000 failures, start again with a second way to search, which first puts in the values of all `let`s.* An earlier version of this change did this, because it compared terms with their whole context, and so did not find most of them again when an argument changes at each level. The second way does not keep a value shared inside the search, and at 40 levels some of these chains still took over 8 s. With the variables numbered again none of them does, and one way is simpler than two. *Search the failed terms by the first levels of the term instead of a hash.* The version before this one did. All calls of a chain begin alike, so each lookup compared a term with many others: the first chain took 0.2 s at 40 levels and 18 to 25 s at 160. The shape is now only a first test, before the hash. *Put all arguments of a failed function in at once,* to have fewer terms with two arguments. A trial saved a third of the time at 80 levels, not enough for a second rule. *Store with a term that ran out of depth how much was left, and try it again where more is left.* A trial of this accepted a little more. But each shorter way to a term has a little more depth left, so the terms were tried again and again: at 320 levels the chain of `let`s took over 60 s, where it is now refused after 0.1 s with a message that names `--fuel`. The [proposal](finite-types-in-programs.md#the-alternatives) weighs a limit on attempts, recording in each error which values could help, and lowering a `let` with its value at hand. More are in [the note on the search](extraction-search.md#the-alternatives).
 
 **What it does not do.** Where a value has to be put in and is used twice, the evaluated term has two copies of it, and a chain of such levels doubles the time with each one ([#636](https://github.com/d2b4/feijoa/issues/636)). These shapes do this:
 

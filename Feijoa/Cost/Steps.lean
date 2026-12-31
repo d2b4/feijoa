@@ -15,6 +15,9 @@ shift at every binder, makes a proof here fail:
   where looking up a dimension in a general `DSub` counts as one step.
 -/
 
+-- Counted here once, because two files that both count it cannot be imported together.
+count_steps List.map
+
 namespace Feijoa.Syntax
 
 /-- Cases on every operator of a goal about one node, then `t` on each. -/
