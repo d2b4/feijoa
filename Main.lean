@@ -40,7 +40,8 @@ Exit codes:
 - `0`: success
 - `1`: lex / parse / import / resolution / kernel / extraction error, `extract --run` arguments that do not decode (or LSP `exit` before `shutdown`)
 - `2`: CLI usage or OS file I/O error
-- `3`: fuel, import-loader or wall-clock budget exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED` / `TIMEOUT`)
+- `3`: fuel, import-loader or wall-clock budget exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED` / `TIMEOUT`), or a
+  full stack under a raised `--fuel` (`STACK_LIMIT`)
 -/
 
 private def usageText : String :=
@@ -872,7 +873,7 @@ private def endAfter (pid : String) : IO Unit := do
     full, and nothing inside that process can report it (#640). So with a raised `--fuel` the command
     runs in a process of its own, and an abort there becomes the diagnostic `STACK_LIMIT`, exit `3`. -/
 private def withStackLimit (args : List String) (run : IO UInt32) : IO UInt32 := do
-  if let some pid ← IO.getEnv stackLimitVar then
+  if let some pid := (← IO.getEnv stackLimitVar).filter (·.isNat) then
     if ← System.FilePath.pathExists "/proc/self" then
       let _ ← IO.asTask (prio := .dedicated) (endAfter pid)
     IO.Process.exit (← run).toUInt8

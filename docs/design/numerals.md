@@ -11,12 +11,12 @@ that `D10` also asks for stays open.
 `Nat` has only `zero` and `succ`, so `1024` is written as 1024 nested `succ`s (14.5 kB of
 source for one equation). Kernel conversion compares two `succ` chains one level per
 recursive call, and every call costs one unit of fuel (`convTmCanonCore`,
-`Feijoa/Kernel/Conv/Core.lean`). Fuel bounds depth, so the default at that time, `--fuel 1024`, could not
+`Feijoa/Kernel/Conv/Core.lean`). Fuel bounds depth, so the default `--fuel 1024` cannot
 compare numbers above about a thousand, however simple the computation.
 
 Measured on `main` at the start of `M10.0n` (one run each, the development container):
 
-| File | `--fuel 1024` (default then) | `--fuel 4096` |
+| File | `--fuel 1024` (default) | `--fuel 4096` |
 | --- | --- | --- |
 | `nat_pow 2 10 = 1024`, unary numerals, `lib/Foundations/Naturals` | `OUT_OF_FUEL` (whnf), 1.6 s | accepted, 6.0 s |
 | `nat_pow 2 9 = 512`, unary | accepted, 1.7 s | — |
@@ -251,8 +251,9 @@ The name plays no part, and a definition that differs in any place is unrolled
   limit above, or that `litArith` cannot find in its 16,384 steps, is unrolled, a level of fuel for each
   unit. A factorial takes about 14 steps for each unit, so `sub (fact 1000) 5` is computed and
   `sub (fact 1200) 5` is not. `nat_gcd` counts its first argument down, so
-  `nat_gcd (nat_pow 2 300) 12` runs out of fuel, while `nat_gcd 12 (nat_pow 2 10000)` is computed. A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
-  into a type, a sum or a function and still takes a level of fuel for each unit
+  `nat_gcd (nat_pow 2 300) 12` runs out of the default fuel ([#775](https://github.com/d2b4/feijoa/issues/775)),
+  while `nat_gcd 12 (nat_pow 2 10000)` is computed. A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
+  into a type, a sum or a function and still takes up to two levels of fuel for each unit
   ([#595](https://github.com/d2b4/feijoa/issues/595)). So does the elaborator, which has its own
   evaluator. A proof of a large inequality goes through a difference, which is computed at once:
   `leq_of_sub_zero 998244353 1000000007 (<i> 0)`, or `lt_of_sub_zero` for the strict order.
@@ -304,8 +305,8 @@ or an annotation, an argument of an application, or the base case or scrutinee o
 `natRec`). Both sides are evaluated as given, with `budget = litBudget fuel := fuel × 1024`.
 They are not put in weak-head normal form first, since `whnfTm` would unroll a `natRec` over
 a literal lazily before the evaluator could compute it. Here `fuel` is the conversion fuel
-left at that comparison: about `1024 × --fuel` for a top-level equation (`16383 × 1024` at a
-path endpoint under the default `--fuel 16384`), and less when the comparison sits inside
+left at that comparison: about `1024 × --fuel` for a top-level equation (`1023 × 1024` at a
+path endpoint under the default `--fuel 1024`), and less when the comparison sits inside
 conversion at other types (η for `Σ` and `Π`, path endpoints, the canonical `succ` case). Two
 values decide the comparison (equal numbers give `true`, different numbers `false`); `.ok none`
 on either side falls back to the existing lazy path, which the hook receives as a thunk so that

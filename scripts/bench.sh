@@ -362,7 +362,7 @@ def bench_cmd(cmd):
     return statistics.median(times), min(times), max(times), last_out
 
 print("\n==> 5. Adversarial cost workloads (single runs; depth-bounded fuel does not bound work)")
-print("  blow n := andb (blow (n-1)) (blow (n-1)), check `blow n = true` at default --fuel 1024")
+print("  blow n := andb (blow (n-1)) (blow (n-1)), check `blow n = true` at the default --fuel")
 for n in (14, 16, 18, 20):
     path = f"{scratch}/Blow{n}.fj"
     open(path, "w").write(f"""module Blow{n}

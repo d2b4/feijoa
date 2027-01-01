@@ -14,7 +14,7 @@ Build the compiled `feijoa` CLI binary once with the pinned Lean `4.36.0` toolch
 bash scripts/bazel.sh build //:feijoa   # the program is .bazel/bin/bin/feijoa
 ```
 
-`feijoa check` and `feijoa extract` accept `--root DIR`, repeatable (import roots: every root is asked, and the checked file's directory only for modules no root offers), `--fuel N` (how deep a check may recurse, default `16384`), `--max-imports N` (import deduplication budget, default `4096`), and `--json` (RFC 8259 structured stdout/stderr):
+`feijoa check` and `feijoa extract` accept `--root DIR`, repeatable (import roots: every root is asked, and the checked file's directory only for modules no root offers), `--fuel N` (how deep a check may recurse, default `1024`), `--max-imports N` (import deduplication budget, default `4096`), and `--json` (RFC 8259 structured stdout/stderr):
 
 `feijoa check` and `feijoa extract` also accept `--timeout-ms N`. `--fuel` bounds how *deep* the kernel recurses, not how long it runs: a function that uses its recursive result twice does exponential work inside a small depth. When you check a file you did not write, give a time budget; on expiry the command reports `TIMEOUT` and exits `3`. (`feijoa lsp` takes `--root`, `--fuel` and `--max-imports` only, and has no `--json`.)
 
@@ -377,5 +377,5 @@ See [docs/design/extraction.md](design/extraction.md) for the exact proof covera
 | `TYPE_MISMATCH` | An expression has another type than its context expects; the error is at the expression and shows both types. For an implicit argument it shows what was found for it | Correct the expression, or pass the implicit argument or universe level that is wrong explicitly |
 | `PATH_BOUNDARY_MISMATCH` | An end of a path, or of a branch for `loop`, `glueP` or `squash`, is not the declared one. For a path `<i> t` the error shows the end that `t` has and the expected one | Compare the two at the end that the error names, or read the goal with `feijoa check --goals` |
 | `LIVE_CUBICAL_OP` | Runtime-dependent `coe`/`com`/`hcom`/`s1Rec`/`truncRec`/`idRec` reached extraction | Keep HIT/cubical operations static, or pass `--lift-bool` for finite `Bool`-indexed type paths |
-| `OUT_OF_FUEL` (exit `3`) | The elaborator, the kernel, or the comparison of the text with its core reached the depth that `--fuel` allows | Raise `--fuel N` (default `16384`), or simplify deeply nested unfolding |
+| `OUT_OF_FUEL` (exit `3`) | The elaborator, the kernel, or the comparison of the text with its core reached the depth that `--fuel` allows | Raise `--fuel N` (default `1024`), or simplify deeply nested unfolding |
 | `EXTRACT_GAVE_UP` (exit `3`) | 1,000 attempts to translate a term failed and could not be remembered, so extraction could take very long. An attempt is not remembered if its term has 65,536 nodes or more, or if the same term already failed inside that attempt | Look for a part that cannot run, such as a path, inside a deeply nested program, and extract the inner functions first. Please report the program: none is known |

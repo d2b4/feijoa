@@ -216,7 +216,7 @@ class FeijoaLspSession:
         self,
         root_dir: str | Path,
         feijoa_bin: Optional[str] = None,
-        fuel: int = 1024,
+        fuel: Optional[int] = None,
         max_imports: int = 4096,
         extra_roots: Sequence[str | Path] = (),
         fallback_dir: Optional[str | Path] = None,
@@ -233,7 +233,7 @@ class FeijoaLspSession:
         self.extra_roots: List[Path] = [Path(r).resolve() for r in extra_roots
                                         if Path(r).resolve() != self.root_dir]
         self.feijoa_bin = find_feijoa_binary(feijoa_bin)
-        self.fuel = int(fuel)
+        self.fuel = fuel
         self.max_imports = int(max_imports)
         self._lock = threading.RLock()
         self._proc: Optional[subprocess.Popen[bytes]] = None
@@ -259,8 +259,7 @@ class FeijoaLspSession:
             for extra in self.extra_roots:
                 cmd += ["--root", str(extra)]
             cmd += [
-                "--fuel",
-                str(self.fuel),
+                *(["--fuel", str(self.fuel)] if self.fuel is not None else []),
                 "--max-imports",
                 str(self.max_imports),
             ]

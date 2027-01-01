@@ -9,7 +9,7 @@
 
 Feijoa currently enforces two distinct resource bounds on batch checking:
 
-1. **Kernel recursion-depth `fuel : Nat` (`--fuel`, default `16384`, and `1024` when this was written):** threaded explicitly through every total kernel function (`whnfTy`, `whnfTm`, `convTy`, `convTm`, `checkTyWf`, `inferType`, `checkType`, `checkDecl`, `checkSig`). Returning `.outOfFuel` preserves soundness trivially and keeps all kernel definitions structurally recursive in Lean 4.
+1. **Kernel recursion-depth `fuel : Nat` (`--fuel`, default `1024`):** threaded explicitly through every total kernel function (`whnfTy`, `whnfTm`, `convTy`, `convTm`, `checkTyWf`, `inferType`, `checkType`, `checkDecl`, `checkSig`). Returning `.outOfFuel` preserves soundness trivially and keeps all kernel definitions structurally recursive in Lean 4.
 2. **External wall-clock `--timeout-ms N` (`Main.lean` `runWithTimeout`):** runs checking in a dedicated Lean task raced against `IO.sleep`, returning `TIMEOUT` (exit `3`) on expiry.
 
 The 2026-11-26 full-repository review (`D10`) observed a structural gap between the two:

@@ -6,9 +6,9 @@
 -- which is a constant and how many times each unknown occurs, and a proof that this is its value. So the check compares
 -- closed numbers, and the terms of the inequality can be in any order.
 --
--- The constants must stay small. With the usual fuel the check works when they add up to 8,150 on each side, and stops
--- with OUT_OF_FUEL from about 8,300, because comparing two numbers takes fuel for each unit (#595). For larger ones run
--- `feijoa check` with more fuel: `--fuel 50000` is enough for 20,000.
+-- The constants must stay small. With the usual fuel (1,024) the check works when they add up to 500 on each side, and
+-- stops with OUT_OF_FUEL from about 510, because comparing two numbers takes fuel for each unit (#595) and these come
+-- from a recursion (#635). For larger ones run `feijoa check` with more fuel: `--fuel 10000` is enough for 3,830.
 --
 -- No argument is implicit. When this was written, the elaborator took exponential time on chains of `let`s that leave out
 -- `env` (#721).

@@ -639,9 +639,9 @@ set -e
 [[ "$rc_typo" -eq 1 ]] || fail "a digit run followed by a letter must be rejected with exit 1, got $rc_typo"
 grep -q '"code":"UNEXPECTED_CHAR"' "$lit/typo.err" || fail "unexpected diagnostic for 2n: $(cat "$lit/typo.err")"
 # The literal evaluator's budget is litBudget fuel = fuel * 1024 iterations, for the conversion
-# fuel left at that comparison: about 1023 * 1024 = 1,047,552 at a top-level path endpoint under
-# --fuel 1024, less under nested conversion. inspect's step inspects its recursive result,
-# so neither shortcut applies and it is iterated once per unit: 1,500,000 units exceed that
+# fuel left at that comparison: about 1023 * 1024 = 1,047,552 at a top-level path endpoint under the
+# default --fuel 1024, less under nested conversion. inspect's step inspects its recursive result,
+# so neither shortcut applies and it is iterated once per unit: 1,500,000 units exceed the default
 # budget and fit at --fuel 2048. The verdict is OUT_OF_FUEL, deterministic, never a different answer.
 cat > "$lit/Budget.fj" <<'FJ'
 module Budget
@@ -656,7 +656,7 @@ def inspect (n : Nat) : Nat :=
 theorem far : inspect 1500000 = 1500000 := <i> 1500000
 FJ
 set +e
-"$feijoa_bin" check --json --fuel 1024 --root lib "$lit/Budget.fj" > /dev/null 2> "$lit/budget.err"
+"$feijoa_bin" check --json --root lib "$lit/Budget.fj" > /dev/null 2> "$lit/budget.err"
 rc_budget=$?
 set -e
 [[ "$rc_budget" -eq 3 ]] || fail "a computation past the literal budget must stop with exit 3, got $rc_budget"
@@ -824,8 +824,8 @@ theorem chain (n : Nat) (p : leq n 998244353) : leq n 1000000007 :=
   leq_trans n 998244353 1000000007 p big
 FJ
 timeout 20 "$feijoa_bin" check --root lib "$lit/Order.fj" > /dev/null || fail "a large inequality must need no fuel per unit (#595)"
-# A comparison that is evaluated takes up to two levels of fuel for each unit. The default allows for numbers in the
-# thousands, in well under a second (0.1 s here).
+# A comparison that is evaluated takes up to two levels of fuel for each unit, so these numbers need more than the
+# default (#595). Then it takes 0.1 s.
 cat > "$lit/Compare.fj" <<'FJ'
 module Compare
 
@@ -834,7 +834,7 @@ import Foundations.Naturals
 theorem below : leq 5000 6000 := tt
 theorem least : nat_min 5000 6000 = 5000 := <i> 5000
 FJ
-timeout 20 "$feijoa_bin" check --root lib "$lit/Compare.fj" > /dev/null || fail "the default fuel must allow comparing 5000 with 6000 (#595)"
+timeout 20 "$feijoa_bin" check --fuel 16384 --root lib "$lit/Compare.fj" > /dev/null || fail "--fuel 16384 must allow comparing 5000 with 6000 (#595)"
 # The false inequality has no such proof.
 printf 'module Wrong\n\nimport Foundations.Naturals\n\ntheorem t : leq 1000000007 998244353 := leq_of_sub_zero 1000000007 998244353 (<i> 0)\n' > "$lit/Wrong.fj"
 set +e
@@ -1262,7 +1262,7 @@ def write_alias_chain(path: pathlib.Path, mod_name: str, depth: int):
 p14 = out_dir / "P14.fj"
 write_alias_chain(p14, "P14", 14)
 
-# 1. The default fuel succeeds on P14 (previously failed at fixed eWhnf 16 with EXPECTED_PI).
+# 1. Default fuel (1024) succeeds on P14 (previously failed at fixed eWhnf 16 with EXPECTED_PI).
 r_def = subprocess.run([feijoa, "check", "--json", str(p14)], capture_output=True, text=True)
 assert r_def.returncode == 0, ("P14 default fuel", r_def.returncode, r_def.stderr)
 
