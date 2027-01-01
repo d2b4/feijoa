@@ -17,7 +17,7 @@
 
 The proved guarantee stops at `CoreIR`: `CLI.extractSurfaceFromFiles_sound` relates the source entry to `prog.ir` and pins `out.leanSource` to `emitLeanModuleWith`. Past that point the trusted base for one program is:
 
-- the printers: `emitIRExpr` and `emitTyRef` for `exported`, and the wrapper text;
+- the printers: `emitIRExpr` and `emitTyRef` for `exported`, `emitTypeDefsAcc` for the names of its larger types, and the wrapper text;
 - Lean's front end, which must elaborate that text into the terms the printer intended;
 - the Lean compiler and runtime (`lean.h`, arbitrary-precision `Nat`, `IO`) for this program, `leanc` and the C library;
 - the operating system and hardware.

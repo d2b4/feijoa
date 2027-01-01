@@ -11,7 +11,7 @@ what to write for it, and looks up the name of each variable:
 - `emitIRExprASTAcc_steps_le`: the program as a term, for `--verify`;
 - `ExtractedProg.print_steps_le`, `ExtractedProg.printAST_steps_le`: the same for the printers that run, which find the name of
   each type in the table;
-- `emitTypeDefsAcc_steps_le`: the definitions of the types that have a name.
+- `ExtractedProg.defs_steps_le`: the definitions of the types that have a name.
 
 Joining the pieces takes time in the length of the text, which `Feijoa/Cost/EmittedText.lean` bounds.
 -/
@@ -152,9 +152,9 @@ theorem emitTyRefAST_steps_le (r : TyRef) : emitTyRefAST.steps r ≤ 6 * r.nodes
   have h : nameLimit = 8 := rfl
   induction r <;> unfold_steps <;> dsimp only [TyRef.nodes] <;> use_bounds [append_steps, repr_steps] <;> omega
 
-/-- A name for a type has at most eight nodes (`nameTypes_sound`), so each definition takes a fixed number of steps. -/
+/-- `defs_steps_le` below says that the definitions of the table that runs are this small. -/
 theorem emitTypeDefsAcc_steps_le (ast : Bool) : ∀ (n : Nat) (rs : List TyRef) (k : List String),
-    (∀ r ∈ rs, r.nodes ≤ nameLimit) → emitTypeDefsAcc.steps ast n rs k ≤ rs.length * 120 + 1
+    (∀ r ∈ rs, r.nodes ≤ 2 * nameLimit + 1) → emitTypeDefsAcc.steps ast n rs k ≤ rs.length * 228 + 1
   | 0, _, _, _ => by unfold_steps; omega
   | _ + 1, [], _, _ => by unfold_steps; omega
   | n + 1, r :: rs, k, h => by
@@ -194,6 +194,18 @@ private theorem print_le {n As} {Bs : List IRTy} {f : IRTy → Nat} {C : IRTy} (
     TyTable.total As * (6 * Nat.log2 (4 * TyTable.total As + 15) + 174) := by
       rw [Nat.mul_left_comm, Nat.mul_add, ← Nat.mul_assoc]
   omega
+
+/-- **The definitions that `emitExported` prints first.** Each takes at most 228 steps, because what a name stands for is written
+    with at most 17 nodes (`nameTypes_sound`). -/
+theorem ExtractedProg.defs_steps_le (ast : Bool) (prog : ExtractedProg) (k : List String) :
+    let t := TyTable.addAll (prog.types ast) {}
+    emitTypeDefsAcc.steps ast t.named t.defs k ≤ t.named * 228 + 1 := by
+  obtain ⟨_, _, _, h3, h4, h5, _⟩ := nameTypes_sound (prog.types ast)
+  intro t
+  rw [show t.named = t.defs.length from h3.trans h4.symm]
+  refine emitTypeDefsAcc_steps_le ast _ _ k fun r hr => ?_
+  obtain ⟨n, hn⟩ := List.getElem?_of_mem (List.mem_reverse.2 hr)
+  exact (h5 n r hn).2
 
 /-- **The printer that `emitExported` calls.** For each node of the program ten steps and one for each level, and for each node of a
     type that the program has at most six searches in the table and 174 steps. The second part is as much as naming the types takes. -/

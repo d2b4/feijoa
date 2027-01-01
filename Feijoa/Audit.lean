@@ -4666,6 +4666,11 @@ example : ∀ prog : Feijoa.Extract.ExtractedProg,
           (6 * Nat.log2 (4 * Feijoa.Extract.TyTable.total (prog.types true) + 15) + 174) :=
   @Feijoa.Extract.ExtractedProg.printAST_steps_le
 
+example : ∀ (ast : Bool) (prog : Feijoa.Extract.ExtractedProg) (k : List String),
+    let t := Feijoa.Extract.TyTable.addAll (prog.types ast) {}
+    Feijoa.Extract.emitTypeDefsAcc.steps ast t.named t.defs k ≤ t.named * 228 + 1 :=
+  @Feijoa.Extract.ExtractedProg.defs_steps_le
+
 #print axioms Feijoa.Extract.lookupVarName_ne_fresh_ge
 #print axioms Feijoa.Extract.lookupVarName_idx_injective
 #print axioms Feijoa.Extract.emitIRExpr_allSubenvsFresh
@@ -4679,6 +4684,7 @@ example : ∀ prog : Feijoa.Extract.ExtractedProg,
 #print axioms Feijoa.Extract.TyTable.ref_steps_le
 #print axioms Feijoa.Extract.ExtractedProg.print_steps_le
 #print axioms Feijoa.Extract.ExtractedProg.printAST_steps_le
+#print axioms Feijoa.Extract.ExtractedProg.defs_steps_le
 
 /-! ## Incremental LSP Prefix-Checking & Accepting-Snapshot Soundness (Issue #138) -/
 
