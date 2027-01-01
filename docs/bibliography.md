@@ -566,13 +566,13 @@ Moves a `let` inwards to the branch that uses it, and never into a function, in 
 
 ### Shao, League and Monnier 1998
 
-Zhong Shao, Christopher League and Stefan Monnier. *Implementing Typed Intermediate Languages.* ICFP 1998, pp. 313–323, 1998. [doi:10.1145/289423.289460](https://doi.org/10.1145/289423.289460). Read: the abstract.
+Zhong Shao, Christopher League and Stefan Monnier. *Implementing Typed Intermediate Languages.* ICFP 1998, pp. 313–323, 1998. [doi:10.1145/289423.289460](https://doi.org/10.1145/289423.289460). Read: the abstract, and the introduction's sentence on their techniques as a search engine quotes it.
 
-A compiler that keeps types in its intermediate language can spend most of its time and memory on them. The authors' compiler for ML represents equal types once, with hash-consing. Feijoa's printer does this for the types that it writes ([design](design/extraction.md#names-for-types-726)).
+A compiler that keeps types in its intermediate language can spend most of its time and memory on them. The authors' compiler for ML combines hash-consing, which represents equal types once, with memoization and other ways to represent types. Feijoa's printer does this for the types that it writes ([design](design/extraction.md#names-for-types-726)).
 
 ### Filliâtre and Conchon 2006
 
-Jean-Christophe Filliâtre and Sylvain Conchon. *Type-Safe Modular Hash-Consing.* ML Workshop 2006, pp. 12–19, 2006. [Author copy](https://usr.lmf.cnrs.fr/~jcf/ftp/publis/hash-consing2.pdf). Read: the abstract.
+Jean-Christophe Filliâtre and Sylvain Conchon. *Type-Safe Modular Hash-Consing.* ML Workshop 2006, pp. 12–19, 2006. [doi:10.1145/1159876.1159880](https://doi.org/10.1145/1159876.1159880). [Author copy](https://usr.lmf.cnrs.fr/~jcf/ftp/publis/hash-consing2.pdf). Read: the abstract.
 
 Hash-consing as a library: equal values get one representation and one number, so that they compare in constant time. The [names for types](design/extraction.md#names-for-types-726) use the numbers, with a binary tree in place of the hash table.
 

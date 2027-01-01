@@ -9,11 +9,11 @@
 
 [extraction.md](extraction.md) owns the current trusted base; this section summarizes it as of `80a210b` so the routes can be compared.
 
-`feijoa extract` without `--verify` writes one standalone `.lean` file, and `lean -c` then `leanc` compile it (`tests/extraction.sh:94`). The file has three parts (`Feijoa/Extract/EmitLean.lean`, `emitLeanModuleWith`):
+`feijoa extract` without `--verify` writes one standalone `.lean` file, and `lean -c` then `leanc` compile it (`tests/extraction.sh:94`). The file has three parts (`Feijoa/Extract/EmitLean/Defs.lean`, `emitLeanModuleWith`):
 
 1. `Feijoa/Extract/Runtime.lean` embedded verbatim. `CoreIR.lean` and `Codec.lean` prove the fold and JSON codec theorems about these exact definitions (extraction.md, Stage 3).
-2. `def exported`, printed from the extracted `prog.ir` by `emitIRExpr` (`EmitLean.lean:119`). Since #726, `abbrev`s for its larger types come before it ([what they stand for is proved](extraction.md#names-for-types-726)).
-3. `def exportSig`, printed per program, and `def main`, fixed text (`EmitLean.lean:250–274`). `main` reads the arguments or standard input, decodes them, calls `evalArgs`, encodes the result and sets the exit code.
+2. `def exported`, printed from the extracted `prog.ir` by `emitIRExpr` (`Feijoa/Extract/EmitLean/Defs.lean`). Since #726, `abbrev`s for its larger types come before it ([what they stand for is proved](extraction.md#names-for-types-726)).
+3. `def exportSig`, printed per program, and `def main`, fixed text (`emitLeanModuleWith` in the same file). `main` reads the arguments or standard input, decodes them, calls `evalArgs`, encodes the result and sets the exit code.
 
 The proved guarantee stops at `CoreIR`: `CLI.extractSurfaceFromFiles_sound` relates the source entry to `prog.ir` and pins `out.leanSource` to `emitLeanModuleWith`. Past that point the trusted base for one program is:
 
