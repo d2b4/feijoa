@@ -97,6 +97,12 @@ lean_binary(
     main = ":FjJoin",
 )
 
+# Lists hypotheses that an `include` brings in and nothing uses.
+lean_binary(
+    name = "unused-includes",
+    main = ":UnusedIncludes",
+)
+
 # Compares `check --goals` with `check` on them, a module at a time.
 lean_binary(
     name = "fj-goals",
@@ -195,6 +201,7 @@ env_audit_gate(
         "fj-join",
         "fj-goals",
         "old-types",
+        "unused-includes",
         "wind_pos3",
     ],
     script = "scripts/gates/env_audit.sh",
@@ -393,6 +400,18 @@ lean_env(
         ),
     ]
 ]
+
+# Declarations of the library that take a hypothesis from an `include` and do not use it.
+gate_test(
+    name = "unused_includes_test",
+    size = "small",
+    data = [
+        "scripts/gates/unused_includes.txt",
+        ":unused-includes",
+    ],
+    fj_object_files = ["//lib:" + m for m in FJ_MODULES["lib"]],
+    script = "scripts/gates/unused_includes.sh",
+)
 
 # How the steps of extracted programs grow, and what `feijoa extract --run --steps` prints.
 gate_test(

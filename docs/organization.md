@@ -101,6 +101,7 @@ feijoa/
 │   ├── FjJoin.lean            # `feijoa join` that rejects unlisted assumptions, for the Bazel build
 │   ├── FjGoals.lean           # The goal pass agrees with elaboration on one module, for the Bazel build (#414)
 │   ├── OldTypes.lean          # The kernel compares the statements of two builds of the library and the examples (docs/testing.md)
+│   ├── UnusedIncludes.lean    # Lists the declarations of lib/ that take a hypothesis from an `include` and do not use it (#708)
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
 │   ├── feijoa-lsp-ctl.py      # Persistent Unix-socket CLI daemon for warm sub-10 ms agent shell calls
 │   └── feijoa-mcp.py          # Zero-dependency MCP stdio server (3 tools over `feijoa lsp`)
@@ -208,7 +209,7 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 | `[6/7]` | `//:extraction_test`, `//:extraction_library_test`, `//:boundaries_test`, `//:boundaries_library_test`, `//:steps_test`, `//:counted_test`, `//:queue_counted_test` | `tests/extraction.sh`, `tests/boundaries.sh`, `tests/steps.py`, `tests/counted.py`, `fj_counted_test` in `bazel/feijoa.bzl` |
 | `[7/7]` | `//:documents_test`, `//:syntax_test`, `//:library_gate_self_test` | `scripts/gates/documents.py`, `scripts/gates/syntax.sh`, `scripts/verify-lib.sh` |
 
-`bazel test //...` also runs the library gate (`//:library_gate_test`, a full check of `lib/`), checks every `.fj` module of `lib/` and `examples/` once and joins the checks, and runs the tests of the build itself.
+`bazel test //...` also runs the library gate (`//:library_gate_test`, a full check of `lib/`), checks every `.fj` module of `lib/` and `examples/` once and joins the checks, and runs the tests of the build itself. `//:unused_includes_test` compares the declarations of `lib/` that take a hypothesis from an `include` and do not use it with `scripts/gates/unused_includes.txt` (#708).
 
 1. **Toolchain check (`[1/7]`):** Confirm that the `lean` of the build is the one named in [lean-toolchain](../lean-toolchain).
 2. **Warning-free mainline build (`[2/7]`):** Bazel compiles every Lean module with every compiler warning an error. The gate checks that no compilation lacks that option.

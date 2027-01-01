@@ -53,6 +53,10 @@ end LatticeOrder
 section LatticeOrderProperties
   universe u
   variable {A : U u} {meet : Meet.{u} A} {join : Join.{u} A} [L : IsLattice.{u} meet join]
+
+  -- Quince has it before `meet_le_eq_r`. It needs no law, so it is before the `include`.
+  theorem meet_le_eq_l (x y : A) : lattice_le.{u} meet x y -> meet x y = x := fun H => H
+
   include L
 
   theorem meet_le_l (x y : A) : lattice_le.{u} meet (meet x y) x :=
@@ -74,8 +78,6 @@ section LatticeOrderProperties
 
   -- 4. Equivalent characterisations of the order. Quince has them after `join_le_case`, which uses
   -- `join_le_eq_r` here.
-
-  theorem meet_le_eq_l (x y : A) : lattice_le.{u} meet x y -> meet x y = x := fun H => H
 
   theorem meet_le_eq_r (x y : A) : lattice_le.{u} meet y x -> meet x y = y :=
     fun H => trans (meet_comm x y) H
