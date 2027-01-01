@@ -10,6 +10,17 @@ loops f2d92a8e Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.evalIndex | 
 loops 48d7b358 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callHead | #736. It only passes on the new parameter `fin`
 loops 2d311060 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callTy | #736. It only passes on the new parameter `fin`
 loops 038a8ac0 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.headStep | #736. It only passes on the new parameter `fin`
+written 5c319628 Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.counter? | #736. `IRExpr.counter?_steps_le` bounds its steps in the nodes of the program, and the printer writes the program out node by node
+written f01a691a Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.direct | #736. `IRExpr.direct_steps_le` bounds its steps in the nodes of the program, and the printer writes the program out node by node
+written 24efd19c Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.fits | #736. `IRExpr.fits_steps_lt` bounds its steps by its limit, which is 8. The gate reads `IRExpr.fits_steps_le`
+written 1fdd3150 Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.isValue | #736. `IRExpr.isValue_steps_le` bounds its steps in the nodes of the program, and the printer writes the program out node by node
+written c2b3f5c0 Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.optIndex | #736. `IRExpr.optIndex_steps_le` bounds its steps in the nodes of the program, and the printer writes the program out node by node
+written eca2bd32 Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.passOn | #736. `IRExpr.passOn_steps_le` bounds its steps in the nodes of the program, and the printer writes the program out node by node
+written 16cf9cca Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.settles | #736. `IRExpr.settles_steps_le` bounds its steps in the nodes of the program, and the printer writes the program out node by node
+written 533ab86b Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.simp | #736. `IRExpr.simp_steps_le` bounds its steps in the nodes of the program, and the printer writes the program out node by node
+written e515690e Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.subst | #736. `IRExpr.subst_steps_le` bounds its steps in the nodes of the program, and the printer writes the program out node by node
+written a0c81a30 Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.uses | #736. `IRExpr.uses_steps_le` bounds its steps in the nodes of the program, and the printer writes the program out node by node
+written c403829f Feijoa.Extract.CoreIR.Loops: Feijoa.Extract.IRExpr.waits | #736. `IRExpr.waits_steps_le` bounds its steps in the nodes of the program, and the printer writes the program out node by node
 written 896344ed Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isFixedLine | #736. It visits each part of a type once, and now asks at each whether it is `Fin i`, in at most 8 steps
 written 1e44d230 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isNormTy | #736. It visits each part of a type once, and asks at each whether it is `Fin i`, in at most 8 steps
 written 79b26c7e Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isShaped | #736. It visits each part of a type once, and now asks at each whether it is `Fin i`, in at most 8 steps
