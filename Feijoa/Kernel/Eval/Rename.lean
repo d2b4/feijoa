@@ -294,36 +294,36 @@ private theorem joinData_tren (ρ : TRen m n) (φ1 φ2 : Cof d) (t u : Tm d n) (
       | binOp op a b => cases op <;> first | rfl | (cases u with | binOp op _ _ => cases op <;> rfl | _ => rfl)
       | _ => rfl
 
-private theorem faceUnsticks_tren (ρ : TRen m n) : ∀ {d : Nat} (Φ Ψ : FaceCtx d) (t : Tm d n),
-    faceUnsticks Φ Ψ (t.tren ρ) = faceUnsticks Φ Ψ t
-  | _, Φ, Ψ, .split φ t ψ u => by
-      simp only [Tm.tren, faceUnsticks, faceUnsticks_tren ρ Φ Ψ t, faceUnsticks_tren ρ Φ Ψ u]
-  | _, Φ, Ψ, .papp p _ => by simp only [Tm.tren, faceUnsticks, faceUnsticks_tren ρ Φ Ψ p]
-  | _, Φ, Ψ, .fhcom _ _ _ _ u b | _, Φ, Ψ, .com _ _ _ _ u b => by
-      simp only [Tm.tren, faceUnsticks, faceUnsticks_tren ρ Φ Ψ b, faceUnsticks_tren ρ Φ.dshiftFast Ψ.dshiftFast u]
-  | _, Φ, Ψ, .app t _ | _, Φ, Ψ, .fst t | _, Φ, Ψ, .snd t
-  | _, Φ, Ψ, .emptyRec _ t | _, Φ, Ψ, .boolRec _ t _ _ | _, Φ, Ψ, .natRec _ _ _ t | _, Φ, Ψ, .sumRec _ _ _ t
-  | _, Φ, Ψ, .listRec _ _ _ t | _, Φ, Ψ, .s1Rec _ _ _ t | _, Φ, Ψ, .truncRec _ _ _ t | _, Φ, Ψ, .idRec _ _ _ _ t
-  | _, Φ, Ψ, .quotRec _ _ _ _ t | _, Φ, Ψ, .pushoutRec _ _ _ _ t | _, Φ, Ψ, .unglue _ _ _ t => by
-      simp only [Tm.tren, faceUnsticks, faceUnsticks_tren ρ Φ Ψ t]
-  | _, _, _, .var _ | _, _, _, .const _ _ | _, _, _, .coeHit _ _ _ _ | _, _, _, .ann _ _
-  | _, _, _, .cEmpty _ | _, _, _, .cUnit _ | _, _, _, .cBool _ | _, _, _, .cNat _ | _, _, _, .cS1 _ | _, _, _, .cU _ _
-  | _, _, _, .glueTm _ _ _ _ _ _
-  | _, _, _, .tt | _, _, _, .true | _, _, _, .false | _, _, _, .zero | _, _, _, .natLit _ | _, _, _, .succ _
-  | _, _, _, .inl _ | _, _, _, .inr _ | _, _, _, .lam _ _ | _, _, _, .pair _ _ | _, _, _, .plam _ | _, _, _, .abort
-  | _, _, _, .cSum _ _ | _, _, _, .cPi _ _ | _, _, _, .cSigma _ _ | _, _, _, .cPathP _ _ _ | _, _, _, .cGlue _ _ _ _
-  | _, _, _, .lift _ | _, _, _, .nil | _, _, _, .cons _ _ | _, _, _, .cList _ | _, _, _, .base | _, _, _, .loop _
-  | _, _, _, .inTrunc _ | _, _, _, .squash _ _ _ | _, _, _, .cTrunc _ | _, _, _, .idIn _ _ | _, _, _, .cId _ _ _
-  | _, _, _, .quotIn _ | _, _, _, .quotEq _ _ _ _ | _, _, _, .quotTrunc _ _ _ _ _ _ | _, _, _, .cQuot _ _
-  | _, _, _, .inlP _ | _, _, _, .inrP _ | _, _, _, .glueP _ _ _ _ | _, _, _, .cPushout _ _ _ _ _ => rfl
+private theorem faceUnsticks_tren (ρ : TRen m n) (all : Bool) : ∀ {d : Nat} (t : Tm d n) (raw elim : Bool) (Φ Ψ : FaceCtx d),
+    faceUnsticks all raw elim Φ Ψ (t.tren ρ) = faceUnsticks all raw elim Φ Ψ t
+  | _, .split φ t ψ u => fun _ _ _ _ => by
+      simp only [Tm.tren, faceUnsticks, faceUnsticks_tren ρ all t, faceUnsticks_tren ρ all u]
+  | _, .papp p _ => fun _ _ _ _ => by simp only [Tm.tren, faceUnsticks, faceUnsticks_tren ρ all p]
+  | _, .fhcom _ _ _ _ u b | _, .com _ _ _ _ u b => fun _ _ _ _ => by
+      simp only [Tm.tren, faceUnsticks, faceUnsticks_tren ρ all b, faceUnsticks_tren ρ all u]
+  | _, .app t _ | _, .fst t | _, .snd t
+  | _, .emptyRec _ t | _, .boolRec _ t _ _ | _, .natRec _ _ _ t | _, .sumRec _ _ _ t
+  | _, .listRec _ _ _ t | _, .s1Rec _ _ _ t | _, .truncRec _ _ _ t | _, .idRec _ _ _ _ t
+  | _, .quotRec _ _ _ _ t | _, .pushoutRec _ _ _ _ t | _, .unglue _ _ _ t => fun _ _ _ _ => by
+      simp only [Tm.tren, faceUnsticks, faceUnsticks_tren ρ all t]
+  | _, .var _ | _, .const _ _ | _, .coeHit _ _ _ _ | _, .ann _ _
+  | _, .cEmpty _ | _, .cUnit _ | _, .cBool _ | _, .cNat _ | _, .cS1 _ | _, .cU _ _
+  | _, .glueTm _ _ _ _ _ _
+  | _, .tt | _, .true | _, .false | _, .zero | _, .natLit _ | _, .succ _
+  | _, .inl _ | _, .inr _ | _, .lam _ _ | _, .pair _ _ | _, .plam _ | _, .abort
+  | _, .cSum _ _ | _, .cPi _ _ | _, .cSigma _ _ | _, .cPathP _ _ _ | _, .cGlue _ _ _ _
+  | _, .lift _ | _, .nil | _, .cons _ _ | _, .cList _ | _, .base | _, .loop _
+  | _, .inTrunc _ | _, .squash _ _ _ | _, .cTrunc _ | _, .idIn _ _ | _, .cId _ _ _
+  | _, .quotIn _ | _, .quotEq _ _ _ _ | _, .quotTrunc _ _ _ _ _ _ | _, .cQuot _ _
+  | _, .inlP _ | _, .inrP _ | _, .glueP _ _ _ _ | _, .cPushout _ _ _ _ _ => fun _ _ _ _ => rfl
 
 private theorem whnfFacesWith_tren {w : FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
     {w' : FaceCtx d → Tm d m → CheckOutcome (Tm d m)} (hw : ∀ Φ t, w' Φ (t.tren ρ) = (w Φ t).map (Tm.tren ρ))
-    (k : DataKind) (Φ₀ Φ : FaceCtx d) (u u' : Tm d n) : ∀ φ : Cof d,
-    whnfFacesWith w' k Φ₀ Φ (u.tren ρ) (u'.tren ρ) φ = (whnfFacesWith w k Φ₀ Φ u u' φ).map (Option.map (Tm.tren ρ))
+    (all : Bool) (k : DataKind) (Φ₀ Φ : FaceCtx d) (u u' : Tm d n) : ∀ φ : Cof d,
+    whnfFacesWith w' all k Φ₀ Φ (u.tren ρ) (u'.tren ρ) φ = (whnfFacesWith w all k Φ₀ Φ u u' φ).map (Option.map (Tm.tren ρ))
   | .cor φ1 φ2 => by
-      have h1 := whnfFacesWith_tren hw k Φ₀ Φ u u' φ1
-      have h2 := whnfFacesWith_tren hw k Φ₀ Φ u u' φ2
+      have h1 := whnfFacesWith_tren hw all k Φ₀ Φ u u' φ1
+      have h2 := whnfFacesWith_tren hw all k Φ₀ Φ u u' φ2
       simp only [whnfFacesWith]
       split
       · exact h2
@@ -341,19 +341,18 @@ private theorem whnfFacesWith_tren {w : FaceCtx d → Tm d n → CheckOutcome (T
         rw [isDataIntro_tren]; split <;> rfl
       · rfl
 
-private theorem whnfSideWith_tren {w : FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
+private theorem whnfSideWith_tren [GlueCmp] {w : FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
     {w' : FaceCtx d → Tm d m → CheckOutcome (Tm d m)} (hw : ∀ Φ t, w' Φ (t.tren ρ) = (w Φ t).map (Tm.tren ρ))
     (k : DataKind) (Φ : FaceCtx d) (u : Tm d n) (φ : Cof d) :
     whnfSideWith w' k Φ (u.tren ρ) φ = (whnfSideWith w k Φ u φ).map (Tm.tren ρ) := by
   refine CheckOutcome.bind_tren (hw _ _) fun u' => ?_
-  cases φ with
-  | cor φ1 φ2 =>
-      simp only [isDataIntro_tren]
-      split
-      · rfl
-      · refine CheckOutcome.bind_tren (whnfFacesWith_tren hw k _ Φ u u' _) fun v => ?_
-        cases v <;> rfl
-  | _ => rfl
+  split
+  · simp only [isDataIntro_tren]
+    split
+    · rfl
+    · refine CheckOutcome.bind_tren (whnfFacesWith_tren hw _ k _ Φ u u' _) fun v => ?_
+      cases v <;> rfl
+  · rfl
 
 private theorem liveTube_tren (ρ : TRen m n) (Φ : FaceCtx d) (φ : Cof d) (u : Tm (d + 1) n) :
     liveTube Φ φ (u.tren ρ) = (liveTube Φ φ u).tren ρ := by
@@ -615,7 +614,7 @@ private theorem elimTm_tren (hTy : TyOk wTy) (hTm : ∀ u, TmOk (wTm u)) (h : Re
   | _ => rfl
 
 /-- A composition at `List` in a line of types, where `F` says what happens if there is no constructor to go on with. -/
-private theorem comList_tren (hTm : ∀ u, TmOk (wTm u)) (h : Renames ρ Δ Γ) (Φ : FaceCtx d) (u : Bool)
+private theorem comList_tren [GlueCmp] (hTm : ∀ u, TmOk (wTm u)) (h : Renames ρ Δ Γ) (Φ : FaceCtx d) (u : Bool)
     (A : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n)
     {F : Tm (d + 1) n → Tm d n → CheckOutcome (Tm d n)} {F' : Tm (d + 1) m → Tm d m → CheckOutcome (Tm d m)}
     (hF : ∀ v c, F' (v.tren ρ) (c.tren ρ) = (F v c).map (Tm.tren ρ)) :
@@ -687,7 +686,7 @@ private theorem comList_tren (hTm : ∀ u, TmOk (wTm u)) (h : Renames ρ Δ Γ) 
   | _ => exact h0
 
 /-- The same at `Sum`. -/
-private theorem comSum_tren (hTm : ∀ u, TmOk (wTm u)) (h : Renames ρ Δ Γ) (Φ : FaceCtx d) (u : Bool)
+private theorem comSum_tren [GlueCmp] (hTm : ∀ u, TmOk (wTm u)) (h : Renames ρ Δ Γ) (Φ : FaceCtx d) (u : Bool)
     (A B : Ty (d + 1) n) (r r' : Dim d) (φ : Cof d) (t : Tm (d + 1) n) (b : Tm d n)
     {F : Tm (d + 1) n → Tm d n → CheckOutcome (Tm d n)} {F' : Tm (d + 1) m → Tm d m → CheckOutcome (Tm d m)}
     (hF : ∀ v c, F' (v.tren ρ) (c.tren ρ) = (F v c).map (Tm.tren ρ)) :

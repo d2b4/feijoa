@@ -16,6 +16,9 @@ walks f972c930 Feijoa.Syntax.Term: Feijoa.Syntax.instDecidableEqCtx.decEq | the 
 written cab91ef6 Feijoa.Syntax.Hash: Feijoa.Syntax.Ctx.hash | Accepted: only what Question.trim left is hashed, and that has fewer nodes than the limit k of the table, so the hash takes at most 7 k + 12 steps (Question.hash_steps_of_trim)
 written 2da7c85f Feijoa.Syntax.Hash: Feijoa.Syntax.Tm.hash | Accepted: as Ctx.hash
 written bea27c3b Feijoa.Syntax.Hash: Feijoa.Syntax.Ty.hash | Accepted: as Ctx.hash
+walks 1f12ce53 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvl | #730: only the name of the new way of `checkDecl` was added to one of its cases. It visits each part of a code once, and what it asks the evaluator has no bound yet.
+walks e0acdf14 Feijoa.Kernel.Eval.Base: Feijoa.Kernel.faceUnsticks | #730: it visits each node on the spine, in the caps and in the sides once, and asks at most five times at a node whether one face implies another. Deciding that has no bound yet, and can take exponential time in the number of disjunctions.
+walks 6f0e140a Feijoa.Kernel.Eval.Base: Feijoa.Kernel.whnfFacesWith | #730: it evaluates the side at most once for each disjunct of the face. That evaluation, and deciding whether a disjunct can hold, have no bound yet.
 walks 18315859 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.scanVarUsage | It visits each part once, and evaluates at most one type for each. What that costs has no bound (#743).
 branches c11c67ab Feijoa.Extract.Reduce.Defs: Feijoa.Extract.extNormTyAux | #736. It evaluates each part of the type once, as before, and for a type given by an application also the function (`exposeFin`)
 branches f2e4a2c1 Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.lowerTm | #736. The number of terms that it is asked to translate keeps its bound (`lowerTm_asked_le`). The case split on `Fin n` is new

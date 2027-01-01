@@ -231,6 +231,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Surface.Numbered.Placed.same_self",
     "Feijoa.Syntax.Ty.used_steps_le",
     "Feijoa.Syntax.Tm.used_steps_le",
+    "Feijoa.Kernel.cofNf_cofCases",
+    "Feijoa.Kernel.cofCases_steps_le",
     "Feijoa.Kernel.Shared.Env.get_steps_le",
     "Feijoa.Kernel.Shared.Tree.find_steps_le",
     "Feijoa.Kernel.Shared.Tree.insert_steps_le",

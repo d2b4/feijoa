@@ -256,7 +256,7 @@ private theorem inferCodeLvl_ev {f₁ : Nat} {f₂ : Nat → Nat} (hle : MoreFue
             simp only [hle.glue]
             cases w₂.glue with
             | asWritten | evaluated => exact .refl _
-            | bodyLevels => exact inferBodyLvl_ev hle S 0 Φ Γ f
+            | bodyLevels | everyFace => exact inferBodyLvl_ev hle S 0 Φ Γ f
   | _, _, Φ, Γ, .var _ | _, _, Φ, Γ, .const _ _ | _, _, Φ, Γ, .emptyRec _ _
   | _, _, Φ, Γ, .tt | _, _, Φ, Γ, .true | _, _, Φ, Γ, .false | _, _, Φ, Γ, .boolRec _ _ _ _
   | _, _, Φ, Γ, .zero | _, _, Φ, Γ, .natLit _ | _, _, Φ, Γ, .succ _ | _, _, Φ, Γ, .natRec _ _ _ _
@@ -858,7 +858,7 @@ private theorem convNeutStep_ev {f₁ : Nat} {f₂ : Nat → Nat} (L : Lifts (M 
     · rw [hle.glue]
       cases w₂.glue with
       | asWritten => exact Lifts.ite (L.bind (hNeut Φ Γ _ _) fun _ => by same) (L.refl _)
-      | evaluated | bodyLevels =>
+      | evaluated | bodyLevels | everyFace =>
         refine L.bind (L.and
           (L.give (sameEquivWith_ev (fun Φ t => hle.headTm true S Φ Γ t) Φ _ _ _ _))
           (Lifts.ite (L.refl _) (hTy Φ Γ _ _))) fun _ => ?_

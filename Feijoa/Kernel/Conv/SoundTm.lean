@@ -1036,13 +1036,13 @@ private theorem EndsInU.app {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx
     (hT.sym.trans (hBB.tsubst1 hu.ctxWf hu)) k⟩
 
 omit cmp in
-/-- Only the way `bodyLevels` reads a level from a body. -/
+/-- Only the ways `bodyLevels` and `everyFace` read a level from a body. -/
 private theorem of_bodyLevels {g : GlueWay} {o : CheckOutcome (Option Lvl)} {l : Lvl}
     (h : (match g with
       | .asWritten | .evaluated => CheckOutcome.ok none
-      | .bodyLevels => o) = .ok (some l)) : o = .ok (some l) := by
+      | .bodyLevels | .everyFace => o) = .ok (some l)) : o = .ok (some l) := by
   cases g with
-  | bodyLevels => exact h
+  | bodyLevels | everyFace => exact h
   | asWritten | evaluated => cases h
 
 mutual

@@ -188,13 +188,13 @@ theorem whnfFacesWith_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ₀ Φ : F
     {w : FaceCtx d → Tm d n → CheckOutcome (Tm d n)} {T : Ty d n}
     (hw : ∀ {Ψ : FaceCtx d} {t t' : Tm d n}, HasType S Ψ Γ t T → w Ψ t = .ok t' →
       TmEq S Ψ Γ t t' T ∧ HasType S Ψ Γ t' T)
-    {k : DataKind} (hT : k.Fits T) {u u' : Tm d n} :
+    {all : Bool} {k : DataKind} (hT : k.Fits T) {u u' : Tm d n} :
     ∀ {φ : Cof d} {v : Tm d n}, HasType S (φ :: Φ) Γ u T →
-      whnfFacesWith w k Φ₀ Φ u u' φ = .ok (some v) → TmEq S (φ :: Φ) Γ u v T
+      whnfFacesWith w all k Φ₀ Φ u u' φ = .ok (some v) → TmEq S (φ :: Φ) Γ u v T
   | .cor φ1 φ2, v, hu, h => by
-      have ih1 := fun {v} => whnfFacesWith_sound hSig hw hT (Φ₀ := Φ₀) (u' := u') (v := v)
+      have ih1 := fun {v} => whnfFacesWith_sound hSig hw hT (all := all) (Φ₀ := Φ₀) (u' := u') (v := v)
         (hu.faceCut (faceEntails_left Φ φ1 φ2))
-      have ih2 := fun {v} => whnfFacesWith_sound hSig hw hT (Φ₀ := Φ₀) (u' := u') (v := v)
+      have ih2 := fun {v} => whnfFacesWith_sound hSig hw hT (all := all) (Φ₀ := Φ₀) (u' := u') (v := v)
         (hu.faceCut (faceEntails_right Φ φ1 φ2))
       simp only [whnfFacesWith] at h
       split at h
@@ -220,8 +220,35 @@ theorem whnfFacesWith_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ₀ Φ : F
         exact (hw hu hv).1
       · cases h
 
+theorem cofNf_mapCases_call {d : Nat} (φ : Cof (d + 1)) :
+    cofNf (mapCases .call φ) = keepDown0 (cofNf φ) := by
+  match φ with
+  | .cor φ1 φ2 =>
+      rw [mapCases, cofNf_cor, cofNf_cor, cofNf_mapCases_call φ1, cofNf_mapCases_call φ2]
+      simp only [keepDown0_eq, List.filter_append, List.map_append]
+  | .ceq _ _ | .cand _ _ | .call _ => rfl
+
+/-- `cofCases φ` holds on the same faces as `φ`: the two have the same normal form. -/
+theorem cofNf_cofCases {d : Nat} : ∀ φ : Cof d, cofNf (cofCases φ) = cofNf φ
+  | .cor φ1 φ2 => by rw [cofCases, cofNf_cor, cofNf_cor, cofNf_cofCases φ1, cofNf_cofCases φ2]
+  | .call φ => by rw [cofCases, cofNf_mapCases_call, cofNf_cofCases φ, cofNf_call, keepDown0_eq]
+  | .ceq _ _ | .cand _ _ => rfl
+
+theorem cofCases_entails {d : Nat} (φ : Cof d) (Φ : FaceCtx d) :
+    FaceEntails (φ :: Φ) (cofCases φ :: Φ) ∧ FaceEntails (cofCases φ :: Φ) (φ :: Φ) := by
+  constructor
+  · intro ψ h
+    cases h with
+    | head => exact (cofNf_equiv _ _).2 (cofNf_cofCases φ ▸ (cofNf_equiv φ _).1 (.hyp (.head _)))
+    | tail _ h => exact .hyp (.tail _ h)
+  · intro ψ h
+    cases h with
+    | head =>
+        exact (cofNf_equiv _ _).2 (cofNf_cofCases φ ▸ (cofNf_equiv (cofCases φ) _).1 (.hyp (.head _)))
+    | tail _ h => exact .hyp (.tail _ h)
+
 /-- Normalizing a side face by face gives a judgmentally equal side. -/
-theorem whnfSideWith_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+theorem whnfSideWith_sound [cmp : GlueCmp] {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
     {w : FaceCtx d → Tm d n → CheckOutcome (Tm d n)} {T : Ty d n}
     (hw : ∀ {Ψ : FaceCtx d} {t t' : Tm d n}, HasType S Ψ Γ t T → w Ψ t = .ok t' →
       TmEq S Ψ Γ t t' T ∧ HasType S Ψ Γ t' T)
@@ -231,6 +258,12 @@ theorem whnfSideWith_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx 
   unfold whnfSideWith at h
   obtain ⟨v, hv, h⟩ := CheckOutcome.bind_ok h
   have hv' := hw hu hv
+  have hc : FaceEntails (φ :: Φ) ((if cmp.glue.triesAll then cofCases φ else φ) :: Φ) ∧
+      FaceEntails ((if cmp.glue.triesAll then cofCases φ else φ) :: Φ) (φ :: Φ) := by
+    split
+    · exact cofCases_entails φ Φ
+    · exact ⟨fun _ h => .hyp h, fun _ h => .hyp h⟩
+  generalize (if cmp.glue.triesAll then cofCases φ else φ) = ψ at h hc
   split at h
   · split at h
     · cases h; exact hv'
@@ -239,7 +272,7 @@ theorem whnfSideWith_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx 
       cases o with
       | none => exact hv'
       | some t =>
-          have ht := whnfFacesWith_sound hSig hw hT hu ho
+          have ht := (whnfFacesWith_sound hSig hw hT (hu.faceCut hc.2) ho).faceCut hc.1
           exact ⟨ht, (ht.hasTypes hSig).2⟩
   · cases h; exact hv'
 

@@ -205,10 +205,7 @@ private theorem inferCodeLvl_same (hc : cmp.head = .terms) (fuel : Nat) (S : Sig
       | none =>
           have b := inferBodyLvl_same hc fuel S h 0 Φ f
           simp only []
-          split
-          · rfl
-          · rfl
-          · exact b
+          split <;> first | rfl | exact b
   | _, _, _, _, _, _, h, Φ, .var a => (inferCodeLvlExact_tren hc S fuel).same h Φ (t := .var a) rfl
   | _, _, _, _, _, _, h, Φ, .const a b => (inferCodeLvlExact_tren hc S fuel).same h Φ (t := .const a b) rfl
   | _, _, _, _, _, _, h, Φ, .tt => (inferCodeLvlExact_tren hc S fuel).same h Φ (t := .tt) rfl

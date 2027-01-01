@@ -1050,6 +1050,14 @@ example : ∀ {d n : Nat} (A : Ty d n) (l k : Nat), Ty.used.steps l k A ≤ A.si
 example : ∀ {d n : Nat} (l k : Nat) (t : Tm d n), Tm.used.steps l k t ≤ t.size :=
   @Feijoa.Syntax.Tm.used_steps_le
 
+-- Issue #517: a face and its form with the disjunctions in front have the same normal form.
+example : ∀ {d : Nat} (φ : Feijoa.Syntax.Cof d),
+    Feijoa.Rules.cofNf (Feijoa.Kernel.cofCases φ) = Feijoa.Rules.cofNf φ :=
+  @Feijoa.Kernel.cofNf_cofCases
+
+example : ∀ {d : Nat} (φ : Feijoa.Syntax.Cof d), Feijoa.Kernel.cofCases.steps φ ≤ φ.size * φ.size :=
+  @Feijoa.Kernel.cofCases_steps_le
+
 open Feijoa.Kernel.Shared in
 example : ∀ {d n k : Nat} (ρ : Env d n k) (x : Nat) (h : x < k), Env.get.steps ρ x h ≤ x + 1 :=
   @Feijoa.Kernel.Shared.Env.get_steps_le
@@ -1680,6 +1688,8 @@ example :
 #print axioms Feijoa.Syntax.Cof.dsubstFastAt_steps_le
 #print axioms Feijoa.Syntax.Ty.used_steps_le
 #print axioms Feijoa.Syntax.Tm.used_steps_le
+#print axioms Feijoa.Kernel.cofNf_cofCases
+#print axioms Feijoa.Kernel.cofCases_steps_le
 #print axioms Feijoa.Kernel.Shared.Env.get_steps_le
 #print axioms Feijoa.Kernel.Shared.Tree.find_steps_le
 #print axioms Feijoa.Kernel.Shared.Tree.insert_steps_le

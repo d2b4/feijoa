@@ -330,17 +330,17 @@ private def stuckNest (n : Nat) : (k d : Nat) → Dim d → Tm d 1
       let i : Dim d := if h : n - k - 1 + k < d then .var ⟨n - k - 1 + k, h⟩ else .zero
       .fhcom .nat .zero r (ends i) (stuckNest n k (d + 1) (.var 0)) (.natLit 1)
 
-#guard
+#guard [GlueCmp.evaluated, .everyFace].all fun way =>
     let t := stuckNest 40 40 40 .one
-    headTm 100 true .nil [] (.snoc .nil (.pathP .nat (.natLit 1) (.natLit 1))) t = .ok t
+    headTm (cmp := way) 100 true .nil [] (.snoc .nil (.pathP .nat (.natLit 1) (.natLit 1))) t = .ok t
 
 -- A face is worth trying when it decides a `split` that was undecided, and not when the `split` was
 -- decided before: that one is followed into its branch.
-#guard faceUnsticks (d := 2) (n := 2) [ends (.var 0)] [.ceq (.var 0) .zero]
+#guard faceUnsticks (all := false) (raw := false) (elim := false) (d := 2) (n := 2) [ends (.var 0)] [.ceq (.var 0) .zero]
     (atEnds (.var 0) (.var 0) (.var 1)) = true
-#guard faceUnsticks (d := 2) (n := 2) [.ceq (.var 0) .zero] [.ceq (.var 1) .zero, .ceq (.var 0) .zero]
+#guard faceUnsticks (all := false) (raw := false) (elim := false) (d := 2) (n := 2) [.ceq (.var 0) .zero] [.ceq (.var 1) .zero, .ceq (.var 0) .zero]
     (atEnds (.var 0) (.var 0) (.var 1)) = false
-#guard faceUnsticks (d := 2) (n := 2) [.ceq (.var 0) .zero] [.ceq (.var 1) .zero, .ceq (.var 0) .zero]
+#guard faceUnsticks (all := false) (raw := false) (elim := false) (d := 2) (n := 2) [.ceq (.var 0) .zero] [.ceq (.var 1) .zero, .ceq (.var 0) .zero]
     (atEnds (.var 0) (atEnds (.var 1) (.var 0) (.var 1)) (.var 1)) = true
 
 -- The same for a path put at an endpoint, a composition and `unglue`: here `i = 0` is the face that
@@ -350,8 +350,17 @@ private def stuckNest (n : Nat) : (k d : Nat) → Dim d → Tm d 1
     let new : FaceCtx 2 := .ceq (.var 1) .zero :: old
     let on (φ : Cof 2) : List (Tm 2 1) :=
       [.fhcom .nat .zero .one φ (.var 0) (.var 0), .unglue φ (.var 0) .nat (.var 0)]
-    (.papp (.var 0) (.var 1) :: on (.ceq (.var 1) .zero)).all (faceUnsticks old new) &&
-      !(.papp (.var 0) (.var 0) :: on (.ceq (.var 0) .zero)).any (faceUnsticks old new)
+    (.papp (.var 0) (.var 1) :: on (.ceq (.var 1) .zero)).all (faceUnsticks false false false old new) &&
+      !(.papp (.var 0) (.var 0) :: on (.ceq (.var 0) .zero)).any (faceUnsticks false false false old new)
+
+-- The cap of a nested composition need not be in normal form. At the projection from a pair the walk cannot tell
+-- whether the face helps, so the last way to check tries it (issue #517).
+#guard
+    let t : Tm 1 0 := .fhcom .nat .zero .one (.ceq .zero .one) .abort (.app (.fst (.pair (.lam .nat (.var 0)) .tt)) .zero)
+    faceUnsticks true false false [ends (.var 0)] [.ceq (.var 0) .zero] t && !faceUnsticks false false false [ends (.var 0)] [.ceq (.var 0) .zero] t
+
+-- `∀ j. (i = 0 ∨ i = 1)` is tried as `(∀ j. i = 0) ∨ (∀ j. i = 1)`.
+#guard cofCases (d := 1) (.call (ends (.var 1))) = .cor (.call (.ceq (.var 1) .zero)) (.call (.ceq (.var 1) .one))
 
 /-! ## `unglue` on a `glueTm` whose annotations are written differently (issue #544) -/
 

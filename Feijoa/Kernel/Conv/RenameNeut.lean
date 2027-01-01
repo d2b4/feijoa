@@ -242,7 +242,7 @@ theorem convNeutStep_tren (hc : cmp.head = .terms) (hC : CallsOk cty ctm cneut) 
             · exact last
             · rfl
         | evaluated => exact then_tren checks rest
-        | bodyLevels => exact then_tren checks rest
+        | bodyLevels | everyFace => exact then_tren checks rest
     | _ => rfl
   | _ => rfl
 

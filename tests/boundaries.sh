@@ -3852,6 +3852,26 @@ theorem stuck : Pi (p : Path Nat 1 1) ->
 FJ
 expect_code 1 PATH_BOUNDARY_MISMATCH "#494 a side that is a constructor on one face only" -- check --json --root lib "$c494/Stuck.fj"
 
+echo "  -> [#517] A composition in nested Glue types computes when its side does on each face, and stays stuck when it is claimed to be another value"
+# Reads lib/.
+c517="$scratch/c517"; mkdir -p "$c517"
+live517() {  # going round the circle $1 times is claimed to be `inl $2` at every k, and not only where the side holds
+  { cat examples/surface/LoopSpace.fj; cat <<FJ
+theorem live : Path (Path (Sum Nat Nat) (inl $2) (inl $2))
+  (<k> com (i. helix ((decodePos $1) @ i)) 0 1
+         [k = 0 -> i. coe (m. helix ((decodePos $1) @ m)) 0 i int0] int0)
+  (<k> inl $2) := <_> <k> inl $2
+FJ
+  } > "$c517/LoopSpace.fj"
+}
+# Two loops did not end within 250 s in the version before #700, and were refused after 4 s in the one after it.
+for n in 1 2; do
+  live517 "$n" "$n"
+  expect_code 0 "" "#517 $n loops" -- check --json --timeout-ms 30000 --root lib "$c517/LoopSpace.fj"
+done
+live517 1 2
+expect_code 1 PATH_BOUNDARY_MISMATCH "#517 one loop is not two" -- check --json --timeout-ms 30000 --root lib "$c517/LoopSpace.fj"
+
 echo "  -> [#544] unglue computes on a glue term whose annotations are written differently, and stays stuck when they are different"
 # Reads lib/.
 c544="$scratch/c544"; mkdir -p "$c544"
