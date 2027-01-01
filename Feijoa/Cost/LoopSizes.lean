@@ -130,7 +130,7 @@ theorem IRExpr.runs_sumS_le {Γ : List IRTy} {A B C : IRTy} (u : IRExpr (A :: Γ
     (s : IRExpr Γ (.sum A B)) : (sumS u v s).runs ≤ max u.runs (max v.runs s.runs) := by
   unfold sumS; split
   · split
-    · rename_i h; obtain ⟨h1, h2⟩ := h; subst h1; subst h2
+    · rename_i h1 h2 _ _; subst h1; subst h2
       split
       · show s.runs ≤ _; omega
       · exact Nat.le_refl _
@@ -140,7 +140,9 @@ theorem IRExpr.runs_sumS_le {Γ : List IRTy} {A B C : IRTy} (u : IRExpr (A :: Γ
 theorem IRExpr.runs_natS_le {Γ : List IRTy} {C : IRTy} (z : IRExpr Γ C) (s : IRExpr (.nat :: Γ) C)
     (n : IRExpr Γ .nat) : (natS z s n).runs ≤ max z.runs (max s.runs n.runs) := by
   unfold natS; split
-  · rename_i h; obtain ⟨h, _⟩ := h; subst h; show n.runs ≤ _; omega
+  · rename_i h _; subst h; split
+    · show n.runs ≤ _; omega
+    · exact Nat.le_refl _
   · exact Nat.le_refl _
 
 theorem IRExpr.runs_appS_le {Γ : List IRTy} {A B : IRTy} (f : IRExpr Γ (.arr A B)) (a : IRExpr Γ A) :

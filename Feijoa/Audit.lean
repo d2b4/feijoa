@@ -7,7 +7,7 @@ import Feijoa.Cost.ExtractSearch
 import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Recast
 import Feijoa.Cost.Loops
-import Feijoa.Cost.LoopSizes
+import Feijoa.Cost.LoopPassSteps
 import Feijoa.Cost.Stored
 import Feijoa.Cost.Steps
 import Feijoa.Cost.Search
@@ -1280,6 +1280,20 @@ example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Fei
     e.optIndex.nodes ≤ 267 * e.nodes * (e.nodes + 7) :=
   @Feijoa.Extract.IRExpr.optIndex_nodes_le
 
+-- The steps of the two passes. `typeSize` counts the types of functions, sums and recursions to functions.
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A),
+    Feijoa.Extract.IRExpr.simp.steps e ≤
+      e.nodes * (28 * (e.nodes * (e.nodes + 1) * ((4 * e.nodes + 2) * (4 * e.nodes + 2))) +
+        2 * (Γ.length + e.depth) + 15) + e.typeSize :=
+  @Feijoa.Extract.IRExpr.simp_steps_le
+
+example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A),
+    let m := 267 * e.nodes + 4
+    Feijoa.Extract.IRExpr.optIndex.steps e ≤
+      e.nodes * (18 * (m * (m + 1) * (Γ.length + e.depth + 4 * m + 6)) + 3050 * (m * (m + 1)) +
+        2 * (m * (m + 1) * e.typeSize) + 1) :=
+  @Feijoa.Extract.IRExpr.optIndex_steps_le
+
 -- The walks of the loop pass (ADR-35). `K`, `L`, `C`, `J` and `H` bound the work at one node.
 example : ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (m : Feijoa.Extract.IRMem Γ A) (i : Nat),
     Feijoa.Extract.IRMem.isAt.steps m i ≤ i + 1 :=
@@ -1738,6 +1752,8 @@ example :
 #print axioms Feijoa.Extract.IRExpr.optIndex_weight_le
 #print axioms Feijoa.Extract.IRExpr.simp_nodes_le
 #print axioms Feijoa.Extract.IRExpr.optIndex_nodes_le
+#print axioms Feijoa.Extract.IRExpr.simp_steps_le
+#print axioms Feijoa.Extract.IRExpr.optIndex_steps_le
 #print axioms Feijoa.Extract.IRMem.isAt_steps_le
 #print axioms Feijoa.Extract.IRExpr.uses_steps_le
 #print axioms Feijoa.Extract.IRExpr.direct_steps_le

@@ -100,7 +100,7 @@ theorem IRExpr.eval_eta1 {Γ : List IRTy} {A B : IRTy} {b : IRExpr (A :: Γ) B} 
   split at h
   · rename_i A' m a
     split at h
-    · rename_i hA; subst hA
+    · rename_i hA _; subst hA
       split at h
       · rename_i ha
         obtain ⟨_, rfl⟩ := isVar_zero a ha
@@ -117,7 +117,7 @@ theorem IRExpr.eval_eta2 {Γ : List IRTy} {A B C : IRTy} {e : IRExpr (B :: A :: 
   split at h
   · rename_i B' A' m a b
     split at h
-    · rename_i hA; obtain ⟨h1, h2⟩ := hA; subst h1; subst h2
+    · rename_i h1 h2 _ _; subst h1; subst h2
       split at h
       · rename_i hab
         rw [Bool.and_eq_true] at hab
@@ -180,8 +180,7 @@ theorem IRExpr.eval_back {Δ : List IRTy} {X Y : IRTy} {x : IRExpr (X :: Δ) Y} 
   rcases h with h | h
   · obtain ⟨_, rfl⟩ := isVar_zero x h; rfl
   · rw [Bool.and_eq_true] at h
-    have hX := of_decide_eq_true h.1
-    subst hX; rfl
+    cases X <;> first | rfl | exact absurd h.1 Bool.false_ne_true
 
 theorem IRExpr.eval_same_left {Γ : List IRTy} {A B : IRTy} {u : IRExpr (A :: Γ) (.sum A B)}
     (h : sumS.same u true = true) (a : A.denote) (ρ : EnvIR Γ) : u.eval (a, ρ) = Sum.inl a := by
@@ -200,7 +199,7 @@ theorem IRExpr.eval_sumS {Γ : List IRTy} {A B C : IRTy} (u : IRExpr (A :: Γ) C
   unfold sumS
   split
   · split
-    · rename_i h; obtain ⟨h1, h2⟩ := h; subst h1; subst h2
+    · rename_i h1 h2 _ _; subst h1; subst h2
       split
       · rename_i huv
         rw [Bool.and_eq_true] at huv
@@ -216,13 +215,16 @@ theorem IRExpr.eval_natS {Γ : List IRTy} {C : IRTy} (z : IRExpr Γ C) (s : IREx
     (n : IRExpr Γ .nat) (ρ : EnvIR Γ) : (natS z s n).eval ρ = (IRExpr.natCase z s n).eval ρ := by
   unfold natS
   split
-  · rename_i h; obtain ⟨h1, h⟩ := h; subst h1
-    unfold isNatBack at h
-    split at h
-    · obtain ⟨_, rfl⟩ := isVar_zero _ h
-      simp only [eval]
-      cases n.eval ρ <;> rfl
-    · cases h
+  · rename_i h1 _; subst h1
+    split
+    · rename_i h
+      unfold isNatBack at h
+      split at h
+      · obtain ⟨_, rfl⟩ := isVar_zero _ h
+        simp only [eval]
+        cases n.eval ρ <;> rfl
+      · cases h
+    · rfl
   · rfl
 
 theorem IRExpr.eval_simp {Γ : List IRTy} {A : IRTy} :

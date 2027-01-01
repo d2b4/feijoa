@@ -127,22 +127,32 @@ def IRExpr.goesIn {Γ Δ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr
 def IRExpr.letS {Γ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr (X :: Γ) A) : IRExpr Γ A :=
   if e.goesIn b 0 then b.subst (IRSub.one e) else .letIn e b
 
+/-- The proof that two types are the same, if they are. -/
+def IRTy.same : (A B : IRTy) → Option (PLift (A = B))
+  | .unit, .unit | .bool, .bool | .nat, .nat => some ⟨rfl⟩
+  | .list A, .list A' =>
+      match A.same A' with
+      | some ⟨h⟩ => some ⟨congrArg _ h⟩
+      | none => none
+  | .pair A B, .pair A' B' | .sum A B, .sum A' B' | .arr A B, .arr A' B' =>
+      match A.same A', B.same B' with
+      | some ⟨h⟩, some ⟨h'⟩ => some ⟨h ▸ h' ▸ rfl⟩
+      | _, _ => none
+  | _, _ => none
+
 /-- `f` when the body is `f x`, for a variable `f` and the argument `x`. -/
 def IRExpr.eta1 {Γ : List IRTy} {A B : IRTy} : IRExpr (A :: Γ) B → Option (IRExpr Γ (.arr A B))
-  | .app (A := A') (.var m) a =>
-      if h : A' = A then
-        if a.isVar 0 then optMap .var (IRPRen.drop0 (h ▸ m)) else none
-      else none
+  | .app (A := A') (.var m) a => match A'.same A with
+      | some ⟨h⟩ => if a.isVar 0 then optMap .var (IRPRen.drop0 (h ▸ m)) else none
+      | none => none
   | _ => none
 
 /-- `f` when the body is `f x y`, for a variable `f` and the arguments `x` and `y`. -/
 def IRExpr.eta2 {Γ : List IRTy} {A B C : IRTy} : IRExpr (B :: A :: Γ) C → Option (IRExpr Γ (.arr A (.arr B C)))
   | .app (A := B') (.app (A := A') (.var m) a) b =>
-      if h : A' = A ∧ B' = B then
-        if a.isVar 1 && b.isVar 0 then
-          optMap .var (IRPRen.drop01 (by obtain ⟨h1, h2⟩ := h; subst h1; subst h2; exact m))
-        else none
-      else none
+      match A'.same A, B'.same B with
+      | some ⟨h⟩, some ⟨h'⟩ => if a.isVar 1 && b.isVar 0 then optMap .var (IRPRen.drop01 (h ▸ h' ▸ m)) else none
+      | _, _ => none
   | _ => none
 
 /-- `fun x => m x` for a variable `m`, and `fun x y => m x y`, are `m`. -/
@@ -179,9 +189,9 @@ def IRExpr.app2S {Γ : List IRTy} {A B C : IRTy} (f : IRExpr Γ (.arr A (.arr B 
 def IRExpr.sumS {Γ : List IRTy} {A B : IRTy} : {C : IRTy} →
     IRExpr (A :: Γ) C → IRExpr (B :: Γ) C → IRExpr Γ (.sum A B) → IRExpr Γ C
   | .sum A' B', u, v, s =>
-      if h : A = A' ∧ B = B' then
-        if same (h.1 ▸ u) true && same (h.2 ▸ v) false then h.1 ▸ h.2 ▸ s else .sumCase u v s
-      else .sumCase u v s
+      match A.same A', B.same B' with
+      | some ⟨h⟩, some ⟨h'⟩ => if same (h ▸ u) true && same (h' ▸ v) false then h ▸ h' ▸ s else .sumCase u v s
+      | _, _ => .sumCase u v s
   | _, u, v, s => .sumCase u v s
 where
   same {Δ : List IRTy} {X C : IRTy} (e : IRExpr (X :: Δ) C) (l : Bool) : Bool :=
@@ -190,7 +200,7 @@ where
     | .inr x => !l && back x
     | _ => false
   back {Δ : List IRTy} {X Y : IRTy} (x : IRExpr (X :: Δ) Y) : Bool :=
-    x.isVar 0 || (X = .unit && (x matches .unitLit))
+    x.isVar 0 || ((X matches .unit) && (x matches .unitLit))
 
 /-- Whether a case split on a number puts it together again, from its two branches. -/
 def IRExpr.isNatBack {Γ : List IRTy} {C : IRTy} : IRExpr Γ C → IRExpr (.nat :: Γ) C → Bool
@@ -200,7 +210,9 @@ def IRExpr.isNatBack {Γ : List IRTy} {C : IRTy} : IRExpr Γ C → IRExpr (.nat 
 /-- `n`, for a case split that puts the number `n` together again. -/
 def IRExpr.natS {Γ : List IRTy} {C : IRTy} (z : IRExpr Γ C) (s : IRExpr (.nat :: Γ) C) (n : IRExpr Γ .nat) :
     IRExpr Γ C :=
-  if h : IRTy.nat = C ∧ z.isNatBack s = true then h.1 ▸ n else .natCase z s n
+  match IRTy.nat.same C with
+  | some ⟨h⟩ => if z.isNatBack s then h ▸ n else .natCase z s n
+  | none => .natCase z s n
 
 def IRExpr.simp {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
   | .var m => .var m
@@ -242,19 +254,6 @@ def IRExpr.isCall1 {Γ : List IRTy} {A : IRTy} (d : Nat) : IRExpr Γ A → Bool
 def IRExpr.isCall2 {Γ : List IRTy} {A : IRTy} (d : Nat) : IRExpr Γ A → Bool
   | .app (.app f a) b => f.isVar (d + 2) && a.isVar (d + 1) && b.isVar d
   | _ => false
-
-/-- The proof that two types are the same, if they are. -/
-def IRTy.same : (A B : IRTy) → Option (PLift (A = B))
-  | .unit, .unit | .bool, .bool | .nat, .nat => some ⟨rfl⟩
-  | .list A, .list A' =>
-      match A.same A' with
-      | some ⟨h⟩ => some ⟨congrArg _ h⟩
-      | none => none
-  | .pair A B, .pair A' B' | .sum A B, .sum A' B' | .arr A B, .arr A' B' =>
-      match A.same A', B.same B' with
-      | some ⟨h⟩, some ⟨h'⟩ => some ⟨h ▸ h' ▸ rfl⟩
-      | _, _ => none
-  | _, _ => none
 
 /-- In the step of a fold to functions, put the variable `q` for each recursive call with the arguments of the
     step itself, which `hit` finds. `none` if the recursive result is used in another way, or inside a function

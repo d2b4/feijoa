@@ -126,7 +126,7 @@ theorem IRExpr.weight_sumS_le {Γ : List IRTy} {A B C : IRTy} (u : IRExpr (A :: 
     (s : IRExpr Γ (.sum A B)) : (sumS u v s).weight ≤ u.weight + v.weight + s.weight + 1 := by
   unfold sumS; split
   · split
-    · rename_i h; obtain ⟨h1, h2⟩ := h; subst h1; subst h2
+    · rename_i h1 h2 _ _; subst h1; subst h2
       split
       · show s.weight ≤ _; omega
       · exact Nat.le_refl _
@@ -136,7 +136,9 @@ theorem IRExpr.weight_sumS_le {Γ : List IRTy} {A B C : IRTy} (u : IRExpr (A :: 
 theorem IRExpr.weight_natS_le {Γ : List IRTy} {C : IRTy} (z : IRExpr Γ C) (s : IRExpr (.nat :: Γ) C)
     (n : IRExpr Γ .nat) : (natS z s n).weight ≤ z.weight + s.weight + n.weight + 1 := by
   unfold natS; split
-  · rename_i h; obtain ⟨h, _⟩ := h; subst h; show n.weight ≤ _; omega
+  · rename_i h _; subst h; split
+    · show n.weight ≤ _; omega
+    · exact Nat.le_refl _
   · exact Nat.le_refl _
 
 theorem IRExpr.weight_appS_le {Γ : List IRTy} {A B : IRTy} (f : IRExpr Γ (.arr A B)) (a : IRExpr Γ A) :
