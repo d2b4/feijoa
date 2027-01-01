@@ -283,3 +283,4 @@ import Topology.CompactInterval
 import Topology.MetricClosed
 import Topology.CompleteMetric
 import Analysis.PowerSeriesTerms
+import Analysis.DerivativeBound
