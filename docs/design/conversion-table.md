@@ -60,6 +60,7 @@ The limit starts at 2,048. Whenever the steps reach the square of the limit, div
 
 **Not proved:**
 
+- **How many steps come before a question that was too large.** The limit doubles as soon as the steps reach its square divided by 256. So that term of the bound is at least as large as all steps up to the last question that was too large to keep, and the theorem says something only of the steps after it. Repeated questions of that size are what [#752](https://github.com/d2b4/feijoa/issues/752) is about.
 - **That a program leads to few different questions, or to small ones.** Seven families are tested in `tests/boundaries.sh`.
 - **The time of one step.** A step evaluates terms, and it can compare two terms for being written the same, which reads them to the first difference.
 - **The depth of the tree.** A look-up passes the questions on its path, and compares those with the same hash. The hash is a number below 2⁶⁴ that reads every node, and no theorem says that different questions have different ones. A file written to make them collide would be checked slowly, and its answer would be right.
@@ -68,7 +69,7 @@ The limit starts at 2,048. Whenever the steps reach the square of the limit, div
 
 The modules of the library with the longest comparisons are checked faster than before, and with as much memory. `Analysis.CauchyProduct` went from 1.83 s to 0.51 s. Most modules take the same time. With the table alone, without leaving out variables, that module took 1.4 times as long as before and 210 MB in place of 75, because few of its questions came back in the same form. The [log](../research-log/2026-12-31-conversion-table.md) has the figures.
 
-**Slower than before.** A long comparison whose questions all differ takes two to four times as long, and keeps them in memory: 65,536 leaves take 7 s in place of 1.7 s, and 97 MB. The look-up also takes longer with more variables in scope: 4,096 leaves under 1,000 variables take 0.7 s in place of 0.1 s. Reading the variables one at a time took 6.3 s.
+**Slower than before.** A long comparison whose questions all differ takes two to four times as long, and keeps them in memory: 65,536 leaves take 7 s in place of 1.7 s, and 97 MB. If each question also holds a large term, the memory counts more: 65,536 leaves with 300 uses of a variable in each took 29 s and 265 MB in the review, in place of 7.7 s and 18 MB. The look-up also takes longer with more variables in scope: 4,096 leaves under 1,000 variables take 0.7 s in place of 0.1 s, and the factor grows with their number. For 8,192 leaves the review measured 7 times the time under 1,000 variables and 22 times under 4,000. Reading the variables one at a time took 6.3 s.
 
 ## What is still asked again
 

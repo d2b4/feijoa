@@ -6,7 +6,7 @@
 branches ae75b2d2 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convNeutWith | Accepted: it is the specification of the comparison, which runs the user's program. It is one of three, with convTmWith and convTyWith
 branches 8477a92a Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTmWith | Accepted: as convNeutWith
 branches e43783b1 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTyWith | Accepted: as convNeutWith
-branches 3e0696af Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.convNeutStored | Accepted: it runs the user's program. Question.stored_steps_le bounds its steps by the different questions and their written-out sizes. Questions above the limit are asked again, up to the square of their size divided by 256. That can be exponential in what is stored (#752). What a step costs is #730
+branches 3e0696af Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.convNeutStored | Accepted: it runs the user's program. Question.stored_steps_le bounds its steps by the different questions and their written-out sizes, and by the answers that the table already had when it was time to keep them (T.again). Questions above the limit are asked again, up to the square of their size divided by 256. That can be exponential in what is stored (#752). What a step costs is #730
 branches 75531ff2 Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.convTmStored | Accepted: as convNeutStored
 branches 02413108 Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.convTyStored | Accepted: as convNeutStored
 branches a4187c46 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convBranches | Accepted: it asks one question for each face, and Question.stored_steps_le counts them
