@@ -1,0 +1,169 @@
+-- Origin: written for Feijoa. Formulas of propositional logic, as lists of clauses.
+--
+-- This is the form in which SAT solvers take a question (the DIMACS format). A literal says which value a
+-- variable has, a clause says that one of its literals holds, and a formula that all its clauses hold.
+module Programs.Clauses
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+
+-- `(b, v)` says that the variable `v` has the value `b`.
+def Literal : U 0 := Bool * Nat
+def Clause : U 0 := List Literal
+def Formula : U 0 := List Clause
+
+-- An assignment gives each variable a value.
+def holds (a : Nat -> Bool) (l : Literal) : Bool := bool_eqb (fst l) (a (snd l))
+
+def clause_true (a : Nat -> Bool) (c : Clause) : Bool :=
+  match c with | nil => false | cons l t => orb (holds a l) (clause_true a t) end
+
+def formula_true (a : Nat -> Bool) (f : Formula) : Bool :=
+  match f with | nil => true | cons c t => andb (clause_true a c) (formula_true a t) end
+
+def Satisfiable (f : Formula) : U 0 := Sigma (a : Nat -> Bool) * (formula_true a f = true)
+def Unsatisfiable (f : Formula) : U 0 := Pi (a : Nat -> Bool) -> formula_true a f = false
+
+-- The literal that holds exactly when `l` does not
+def opposite (l : Literal) : Literal := (notBool (fst l), snd l)
+
+-- Every literal of a list holds. A clause is false exactly when the opposites of its literals all hold.
+def all_hold (a : Nat -> Bool) (c : List Literal) : Bool :=
+  match c with | nil => true | cons l t => andb (holds a l) (all_hold a t) end
+
+theorem holds_opposite (a : Nat -> Bool) (l : Literal) : holds a (opposite l) = notBool (holds a l) :=
+  match fst l return (b. bool_eqb (notBool b) (a (snd l)) = notBool (bool_eqb b (a (snd l)))) with
+  | true => <i> notBool (a (snd l))
+  | false => sym (notInvol (a (snd l)))
+  end
+
+theorem opposites_hold (a : Nat -> Bool) (c : Clause) :
+    all_hold a (list_map opposite c) = notBool (clause_true a c) :=
+  match c with
+  | nil => <i> true
+  | cons l t => trans (<i> andb ((holds_opposite a l) @ i) ((opposites_hold a t) @ i))
+      (match holds a l return (b. andb (notBool b) (notBool (clause_true a t)) = notBool (orb b (clause_true a t))) with
+       | true => <i> false
+       | false => <i> notBool (clause_true a t)
+       end)
+  end
+
+-- 2. The first clause that is false
+
+-- The place of the first clause that is false
+def first_false (a : Nat -> Bool) (f : Formula) : Nat :=
+  match f with
+  | nil => 0
+  | cons c t => match clause_true a c with | true => succ (first_false a t) | false => 0 end
+  end
+
+-- The first false clause is there, and false.
+theorem first_false_right (a : Nat -> Bool) (f : Formula) : formula_true a f = false ->
+    Sigma (c : Clause) * ((nth f (first_false a f) = some c) * (clause_true a c = false)) :=
+  match f with
+  | nil => fun e => emptyRec _ (true_ne_false e)
+  | cons c t => fun e =>
+      (match clause_true a c return (b. clause_true a c = b -> andb b (formula_true a t) = false ->
+          Sigma (d : Clause) * ((nth (cons c t) (match b with | true => succ (first_false a t) | false => 0 end) = some d) * (clause_true a d = false))) with
+       | true => fun _ h => first_false_right a t h
+       | false => fun h _ => (c, (<i> some c, h))
+       end) (<i> clause_true a c) e
+  end
+
+-- 3. Which variables a formula has
+
+-- A number above all variables
+def clause_bound (c : Clause) : Nat := match c with | nil => 0 | cons l t => nat_max (succ (snd l)) (clause_bound t) end
+def var_bound (f : Formula) : Nat := match f with | nil => 0 | cons c t => nat_max (clause_bound c) (var_bound t) end
+
+-- All variables of a clause are below `n`.
+def below (n : Nat) (c : Clause) : U 0 := for_all (fun (l : Literal) => lt (snd l) n) c
+
+theorem clause_below (c : Clause) : Pi (n : Nat) -> leq (clause_bound c) n -> below n c :=
+  match c with
+  | nil => fun _ _ => tt
+  | cons l t => fun n h =>
+      (leq_trans (succ (snd l)) (clause_bound (cons l t)) n (leq_nat_max_l (succ (snd l)) (clause_bound t)) h,
+       clause_below t n (leq_trans (clause_bound t) (clause_bound (cons l t)) n (leq_nat_max_r (succ (snd l)) (clause_bound t)) h))
+  end
+
+theorem formula_below (f : Formula) : Pi (n i : Nat) -> Pi (c : Clause) -> leq (var_bound f) n -> nth f i = some c -> below n c :=
+  match f with
+  | nil => fun _ _ _ _ e => emptyRec _ (some_ne_none (sym e))
+  | cons d t => fun n i c h =>
+      let h1 : leq (clause_bound d) n := leq_trans (clause_bound d) (var_bound (cons d t)) n (leq_nat_max_l (clause_bound d) (var_bound t)) h in
+      let h2 : leq (var_bound t) n := leq_trans (var_bound t) (var_bound (cons d t)) n (leq_nat_max_r (clause_bound d) (var_bound t)) h in
+      match i return (i0. nth (cons d t) i0 = some c -> below n c) with
+      | zero => fun e => transport (below n) (isinj_some e) (clause_below d n h1)
+      | succ j => fun e => formula_below t n j c h2 e
+      end
+  end
+
+-- Only the values of the variables that occur matter.
+theorem clause_agrees (a b : Nat -> Bool) (n : Nat) (h : Pi (v : Nat) -> lt v n -> a v = b v) (c : Clause) :
+    below n c -> clause_true a c = clause_true b c :=
+  match c with
+  | nil => fun _ => <i> false
+  | cons l t => fun k => <i> orb (bool_eqb (fst l) ((h (snd l) (fst k)) @ i)) ((clause_agrees a b n h t (snd k)) @ i)
+  end
+
+theorem formula_agrees (a b : Nat -> Bool) (n : Nat) (h : Pi (v : Nat) -> lt v n -> a v = b v) (f : Formula) :
+    leq (var_bound f) n -> formula_true a f = formula_true b f :=
+  match f with
+  | nil => fun _ => <i> true
+  | cons c t => fun k =>
+      let k1 : leq (clause_bound c) n := leq_trans (clause_bound c) (var_bound (cons c t)) n (leq_nat_max_l (clause_bound c) (var_bound t)) k in
+      let k2 : leq (var_bound t) n := leq_trans (var_bound t) (var_bound (cons c t)) n (leq_nat_max_r (clause_bound c) (var_bound t)) k in
+      <i> andb ((clause_agrees a b n h c (clause_below c n k1)) @ i) ((formula_agrees a b n h t k2) @ i)
+  end
+
+-- 4. For proofs about a question that is written as a formula
+
+theorem orb_true_r (a b : Bool) (e : b = true) : orb a b = true :=
+  match a return (x. orb x b = true) with | true => <i> true | false => e end
+
+theorem clause_true_by (a : Nat -> Bool) (l : Literal) (h : holds a l = true) (c : Clause) : InList l c -> clause_true a c = true :=
+  match c with
+  | nil => fun i => emptyRec _ i
+  | cons k t => fun i =>
+      match i with
+      | inl p =>
+          let q : holds a k = true := trans (<j> holds a (p @ j)) h in
+          <j> orb (q @ j) (clause_true a t)
+      | inr q => orb_true_r (holds a k) (clause_true a t) (clause_true_by a l h t q)
+      end
+  end
+
+theorem clause_true_at (a : Nat -> Bool) (c : Clause) : clause_true a c = true -> Sigma (l : Literal) * (InList l c * (holds a l = true)) :=
+  match c with
+  | nil => fun e => emptyRec _ (false_ne_true e)
+  | cons k t =>
+      (match holds a k return (b. holds a k = b -> orb b (clause_true a t) = true ->
+          Sigma (l : Literal) * (InList l (cons k t) * (holds a l = true))) with
+       | true => fun h _ => (k, (inl (<i> k), h))
+       | false => fun _ e => let r := clause_true_at a t e in (fst r, (inr (fst (snd r)), snd (snd r)))
+       end) (<i> holds a k)
+  end
+
+theorem formula_true_app (a : Nat -> Bool) (f g : Formula) : formula_true a (app f g) = andb (formula_true a f) (formula_true a g) :=
+  match f with
+  | nil => <i> formula_true a g
+  | cons c t => trans (<i> andb (clause_true a c) ((formula_true_app a t g) @ i))
+      (match clause_true a c return (b. andb b (andb (formula_true a t) (formula_true a g)) = andb (andb b (formula_true a t)) (formula_true a g)) with
+       | true => <i> andb (formula_true a t) (formula_true a g)
+       | false => <i> false
+       end)
+  end
+
+-- A formula is unsatisfiable if no assignment makes it true.
+theorem unsatisfiable_by (f : Formula) (h : Satisfiable f -> Empty) : Unsatisfiable f :=
+  fun a => false_of_not (fun e => h (a, e))
+
+theorem not_satisfiable (f : Formula) (h : Unsatisfiable f) (s : Satisfiable f) : Empty :=
+  true_ne_false (trans (sym (snd s)) (h (fst s)))
