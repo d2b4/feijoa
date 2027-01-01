@@ -1,0 +1,222 @@
+-- Origin: written for Feijoa. Checkers of answers that another program found.
+--
+-- A search can be hard to prove right when its answer is easy to check. Then only the check needs a proof: the
+-- other program gives its answer with a reason, called a witness, and a `Checker` tests the witness. The other
+-- program may be written in any language, and nothing is assumed about it. Programs that give such witnesses are
+-- called certifying algorithms (McConnell, Mehlhorn, Näher and Schweitzer, "Certifying algorithms", 2011).
+--
+-- `Right x` is what is claimed about `x`. If `x` is a question alone, such as a formula, the claim can be that it
+-- has no solution. If `x` is a question with an answer, such as a graph with a list of distances, the claim is
+-- that the answer is right.
+--
+-- A checker also serves inside a proof. `K.sound x w (<i> none)` proves `Right x` if Feijoa can compute that the
+-- test accepts `w`. If the test uses a finite map, take `list_map_of` for that: the checker can compute with a list,
+-- and runs out of fuel on `hash_map`.
+module Programs.Checker
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Foundations.Sums
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.AssocList
+
+-- `sound` says that the test accepts no witness for a false claim, and `complete` that every true claim has a witness
+-- that it accepts. Without `complete`, a test that refuses everything would do. `complete` computes a witness from a
+-- proof of the claim. It may be a slow one, and no program needs it.
+structure Checker {X : U 0} (Right : X -> U 0) : U 1 where
+  Witness : U 0;
+  Fault : U 0;                                            -- what the test says when it refuses a witness
+  test : X -> Witness -> Option Fault;                    -- `none` if it accepts
+  sound : Pi (x : X) -> Pi (w : Witness) -> test x w = none -> Right x;
+  complete : Pi (x : X) -> Right x -> Sigma (w : Witness) * (test x w = none)
+end
+
+-- The test as a Boolean
+def accepts {X : U 0} {Right : X -> U 0} (K : Checker Right) (x : X) (w : K.Witness) : Bool :=
+  match K.test x w with | inl _ => false | inr _ => true end
+
+theorem accepts_right {X : U 0} {Right : X -> U 0} (K : Checker Right) (x : X) (w : K.Witness) (e : accepts K x w = true) : Right x :=
+  by_option (K.test x w)
+    (fun f p => emptyRec _ (false_ne_true (trans (<i> match (sym p) @ i with | inl _ => false | inr _ => true end) e)))
+    (fun p => K.sound x w p)
+
+theorem functor_none {A B : U 0} (f : A -> B) (r : Option A) : functor_option f r = none -> r = none :=
+  match r return (r0. functor_option f r0 = none -> r0 = none) with
+  | inl a => fun e => emptyRec _ (some_ne_none e)
+  | inr _ => fun _ => <i> none
+  end
+
+-- 1. Parts of a test, and what it means that they find no fault
+
+-- The fault `f` if `b` is false
+def unless {F : U 0} (b : Bool) (f : F) : Option F := match b with | true => none | false => some f end
+
+theorem unless_none {F : U 0} (b : Bool) (f : F) : unless b f = none -> b = true :=
+  match b return (b0. unless b0 f = none -> b0 = true) with
+  | true => fun _ => <i> true
+  | false => fun e => emptyRec _ (some_ne_none e)
+  end
+
+theorem unless_true {F : U 0} {b : Bool} (f : F) (e : b = true) : unless b f = none := <i> unless (e @ i) f
+
+-- The first element that fails a test
+def first_failing {A : U 0} (ok : A -> Bool) (l : List A) : Option A :=
+  match l with
+  | nil => none
+  | cons x t => match ok x with | true => first_failing ok t | false => some x end
+  end
+
+theorem first_failing_none {A : U 0} (ok : A -> Bool) (l : List A) :
+    first_failing ok l = none -> Pi (x : A) -> InList x l -> ok x = true :=
+  match l with
+  | nil => fun _ _ i => emptyRec _ i
+  | cons h t =>
+      (match ok h return (b. ok h = b -> cond b (first_failing ok t) (some h) = none ->
+          Pi (x : A) -> InList x (cons h t) -> ok x = true) with
+       | true => fun p e x i =>
+           match i with
+           | inl q => trans (<i> ok ((sym q) @ i)) p
+           | inr j => first_failing_none ok t e x j
+           end
+       | false => fun _ e => emptyRec _ (some_ne_none e)
+       end) (<i> ok h)
+  end
+
+theorem first_failing_some {A : U 0} (ok : A -> Bool) (l : List A) (x : A) :
+    first_failing ok l = some x -> InList x l * (ok x = false) :=
+  match l with
+  | nil => fun e => emptyRec _ (some_ne_none (sym e))
+  | cons h t =>
+      (match ok h return (b. ok h = b -> cond b (first_failing ok t) (some h) = some x ->
+          InList x (cons h t) * (ok x = false)) with
+       | true => fun _ e => let r := first_failing_some ok t x e in (inr (fst r), snd r)
+       | false => fun p e =>
+           let q : h = x := isinj_some e in
+           (inl q, trans (<i> ok ((sym q) @ i)) p)
+       end) (<i> ok h)
+  end
+
+theorem first_failing_all {A : U 0} (ok : A -> Bool) (l : List A) (h : Pi (x : A) -> InList x l -> ok x = true) :
+    first_failing ok l = none :=
+  by_option (first_failing ok l)
+    (fun x e => let r := first_failing_some ok l x e in emptyRec _ (true_ne_false (trans (sym (h x (fst r))) (snd r))))
+    (fun e => e)
+
+-- Two tests. The first fault counts. The tests may use one witness together.
+def on_left {F G : U 0} (f : F) : Sum F G := inl f
+def on_right {F G : U 0} (g : G) : Sum F G := inr g
+
+def first_fault {F G : U 0} (r : Option F) (s : Option G) : Option (Sum F G) :=
+  match r with
+  | inl f => some (on_left f)
+  | inr _ => match s with | inl g => some (on_right g) | inr _ => none end
+  end
+
+theorem no_fault {F G : U 0} (r : Option F) (s : Option G) : first_fault r s = none -> (r = none) * (s = none) :=
+  match r return (r0. @first_fault F G r0 s = none -> (r0 = none) * (s = none)) with
+  | inl f => fun e => let z : some (@on_left F G f) = none := e in emptyRec _ (some_ne_none z)
+  | inr u =>
+      match s return (s0. @first_fault F G (inr u) s0 = none -> (Path (Option F) (inr u) none) * (s0 = none)) with
+      | inl g => fun e => let z : some (@on_right F G g) = none := e in emptyRec _ (some_ne_none z)
+      | inr v => fun _ => (<i> none, <i> none)
+      end
+  end
+
+-- 2. A claim that a program can test without help
+
+def of_test {X : U 0} {Right : X -> U 0} (t : X -> Bool) (yes : Pi (x : X) -> t x = true -> Right x)
+    (no : Pi (x : X) -> Right x -> t x = true) : Checker Right := Checker_mk
+  Unit Unit
+  (fun x _ => unless (t x) tt)
+  (fun x _ e => yes x (unless_none (t x) tt e))
+  (fun x r => (tt, unless_true tt (no x r)))
+
+-- 3. Another question with the same answer
+--
+-- `f` turns a question of one kind into one of another, for which there is a checker. Many programs ask a solver
+-- in this way. Whoever finds the witness gets `f y` and may be given a wrong copy of it: then the test refuses
+-- what they find.
+
+def through {X Y : U 0} {Right : X -> U 0} {Right_Y : Y -> U 0} (f : Y -> X) (back : Pi (y : Y) -> Right (f y) -> Right_Y y)
+    (forth : Pi (y : Y) -> Right_Y y -> Right (f y)) (K : Checker Right) : Checker Right_Y := Checker_mk
+  K.Witness K.Fault
+  (fun y w => K.test (f y) w)
+  (fun y w e => back y (K.sound (f y) w e))
+  (fun y r => K.complete (f y) (forth y r))
+
+-- The same question with its claim put in other words
+def restated {X : U 0} {Right Other : X -> U 0} (back : Pi (x : X) -> Right x -> Other x) (forth : Pi (x : X) -> Other x -> Right x)
+    (K : Checker Right) : Checker Other := through (fun x => x) back forth K
+
+-- 4. Two claims about one question
+
+-- Says `b` if there is no fault.
+def as_answer {F : U 0} (b : Bool) (r : Option F) : Sum F Bool := match r with | inl f => inl f | inr _ => inr b end
+
+theorem as_answer_none {F : U 0} (b c : Bool) (r : Option F) : as_answer b r = inr c -> (r = none) * (b = c) :=
+  match r return (r0. as_answer b r0 = inr c -> (r0 = none) * (b = c)) with
+  | inl f => fun e => emptyRec _ (inl_ne_inr f c e)
+  | inr _ => fun e => (<i> none, <i> match e @ i with | inl _ => b | inr d => d end)
+  end
+
+-- The claim that goes with the answer `b`
+def Answer {X : U 0} (P Q : X -> U 0) (x : X) (b : Bool) : U 0 := match b return (_. U 0) with | true => P x | false => Q x end
+
+section Two
+variable {X : U 0} {P Q : X -> U 0} (K : Checker P) (L : Checker Q)
+include K L
+
+-- Each claim has its own witness. For tests that use one witness together, see `no_fault`.
+def both : Checker (fun (x : X) => P x * Q x) := Checker_mk
+  (K.Witness * L.Witness) (Sum K.Fault L.Fault)
+  (fun x w => first_fault (K.test x (fst w)) (L.test x (snd w)))
+  (fun x w e =>
+    let p := no_fault (K.test x (fst w)) (L.test x (snd w)) e in
+    (K.sound x (fst w) (fst p), L.sound x (snd w) (snd p)))
+  (fun x r =>
+    let u := K.complete x (fst r) in
+    let v := L.complete x (snd r) in
+    ((fst u, fst v), <i> first_fault ((snd u) @ i) ((snd v) @ i)))
+
+-- A question with two answers, and a checker for each. The side that the witness is on says which answer it is for.
+def either : Checker (fun (x : X) => Sum (P x) (Q x)) := Checker_mk
+  (Sum K.Witness L.Witness) (Sum K.Fault L.Fault)
+  (fun x w => match w with | inl u => functor_option on_left (K.test x u) | inr v => functor_option on_right (L.test x v) end)
+  (fun x w => match w with
+     | inl u => fun e => inl (K.sound x u (functor_none on_left (K.test x u) e))
+     | inr v => fun e => inr (L.sound x v (functor_none on_right (L.test x v) e))
+     end)
+  (fun x r => match r with
+     | inl p => let u := K.complete x p in (inl (fst u), <i> functor_option on_left ((snd u) @ i))
+     | inr q => let v := L.complete x q in (inr (fst v), <i> functor_option on_right ((snd v) @ i))
+     end)
+
+-- The same test, as a program that says which answer is right, or why it refuses the witness
+def decide_by (x : X) (w : Sum K.Witness L.Witness) : Sum (Sum K.Fault L.Fault) Bool :=
+  match w with
+  | inl u => as_answer true (functor_option on_left (K.test x u))
+  | inr v => as_answer false (functor_option on_right (L.test x v))
+  end
+
+theorem decide_by_right (x : X) (b : Bool) (w : Sum K.Witness L.Witness) : decide_by K L x w = inr b -> Answer P Q x b :=
+  match w return (w0. decide_by K L x w0 = inr b -> Answer P Q x b) with
+  | inl u => fun e =>
+      let p := as_answer_none true b (functor_option (@on_left K.Fault L.Fault) (K.test x u)) e in
+      transport (Answer P Q x) (snd p) (K.sound x u (functor_none (@on_left K.Fault L.Fault) (K.test x u) (fst p)))
+  | inr v => fun e =>
+      let p := as_answer_none false b (functor_option (@on_right K.Fault L.Fault) (L.test x v)) e in
+      transport (Answer P Q x) (snd p) (L.sound x v (functor_none (@on_right K.Fault L.Fault) (L.test x v) (fst p)))
+  end
+
+theorem decide_by_complete (x : X) (b : Bool) : Answer P Q x b -> Sigma (w : Sum K.Witness L.Witness) * (decide_by K L x w = inr b) :=
+  match b return (b0. Answer P Q x b0 -> Sigma (w : Sum K.Witness L.Witness) * (decide_by K L x w = inr b0)) with
+  | true => fun p =>
+      let u := K.complete x p in
+      (inl (fst u), <i> as_answer true (functor_option (@on_left K.Fault L.Fault) ((snd u) @ i)))
+  | false => fun q =>
+      let v := L.complete x q in
+      (inr (fst v), <i> as_answer false (functor_option (@on_right K.Fault L.Fault) ((snd v) @ i)))
+  end
+end Two

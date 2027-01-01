@@ -16,15 +16,17 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from growth import ladder_failure
+import checkers
 
 FEIJOA = sys.argv[1]
 COUNTS, LISTS, NUMBERS, SHARING = (f"examples/surface/{f}.fj" for f in
                                    ("StepCounts", "ListRecursion", "Primes", "LetSharing"))
 MATRICES = "examples/matrices/Product.fj"
 SERVICES = "examples/services/Runs.fj"
+CHECKERS = "examples/checkers/Runs.fj"
 
 def feijoa(file, entry, args, *flags):
-    return subprocess.run([FEIJOA, "extract", "--root", "lib", "--root", "examples/services", file, "--entry", entry, *flags, "--run", "-"],
+    return subprocess.run([FEIJOA, "extract", "--root", "lib", "--root", "examples/services", "--root", "examples/checkers", file, "--entry", entry, *flags, "--run", "-"],
                           input=json.dumps(args), capture_output=True, text=True, timeout=120)
 
 def counted(file, entry, args, *flags):
@@ -74,6 +76,10 @@ CASES = [
     # power.
     (SERVICES, "ServiceExamples.Runs.day_tree", lambda n: [n], 25, 1, 19500),
     (SERVICES, "ServiceExamples.Runs.ticks_tree", lambda n: [n, n, n], 50, 1, 3000),
+    # Checkers of answers (#767). A proof with n small steps and one of length n, and a graph with n vertices and 3n
+    # edges. A test that went through the whole list of clauses or edges for each hint would take the second power.
+    (CHECKERS, "CheckerExamples.Runs.sat", checkers.chain, 50, 1, 18000),
+    (CHECKERS, "CheckerExamples.Runs.shortest", checkers.journey, 50, 1, 11500),
     # Each would take far more steps if a value named with `let` were computed again at each use (#593).
     (SHARING, "Surface.LetSharing.halve_often", lambda n: [n], 50, 1, 105),
     (SHARING, "Surface.LetSharing.count_from_zero", lambda n: [n], 50, 1, 15),

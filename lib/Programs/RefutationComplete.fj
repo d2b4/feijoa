@@ -1,0 +1,313 @@
+-- Origin: written for Feijoa. Every formula that cannot be satisfied has a proof that `refute` accepts.
+--
+-- The proof tries all values of the variables. For each choice of values for all of them, some clause is false, so
+-- the clause that rules the choice out follows from it. Two clauses that differ only in the value of one variable
+-- give the clause without that variable, down to the empty clause. This is the usual argument that resolution is
+-- complete. The proof has more than 2^n steps for n variables. It is here to show that the checker accepts enough,
+-- and solvers find shorter ones.
+module Programs.RefutationComplete
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListNth
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.Clauses
+import Programs.Refutation
+
+-- 1. The proof that is found by trying every assignment
+
+-- The values of the variables `n`, `n + 1`, ... as literals
+def path (bs : List Bool) : Nat -> List Literal :=
+  match bs with | nil => fun _ => nil | cons b t => fun n => cons (b, n) (path t (succ n)) end
+
+-- The clause that rules these values out
+def blocked (bs : List Bool) (n : Nat) : Clause := list_map opposite (path bs n)
+
+def value_at (bs : List Bool) (v : Nat) : Bool := value_or false (nth bs v)
+
+-- `bs` has values for all variables from `n` on. The proof derives that they don't fit, and `rest` goes on
+-- from the number of the clause that says so.
+def try_all (f : Formula) (n : Nat) : List Bool -> Nat -> (Nat -> List Step) -> List Step :=
+  match n with
+  | zero => fun bs id rest =>
+      cons (inl (id, (blocked bs 0, cons (succ (first_false (value_at bs) f)) nil))) (rest id)
+  | succ k => fun bs id rest =>
+      try_all f k (cons true bs) id (fun l =>
+        try_all f k (cons false bs) (succ l) (fun r =>
+          cons (inl (succ r, (blocked bs (succ k), cons l (cons r nil)))) (rest (succ r))))
+  end
+
+def exhaustive (f : Formula) : List Step := try_all f (var_bound f) nil (succ (length f)) (fun _ => nil)
+
+-- 2. Lists and numbers
+
+theorem lt_apart {i k : Nat} (h : lt i k) (p : i = k) : Empty := lt_irrefl i (transport (fun (z : Nat) => lt i z) (sym p) h)
+
+theorem opposite_twice (c : List Literal) : list_map opposite (list_map opposite c) = c :=
+  match c with
+  | nil => <i> nil
+  | cons l t => <i> cons ((notInvol (fst l)) @ i, snd l) ((opposite_twice t) @ i)
+  end
+
+theorem orb_false_l (a b : Bool) : orb a b = false -> a = false :=
+  match a return (x. orb x b = false -> x = false) with | true => fun e => e | false => fun _ => <i> false end
+
+theorem orb_false_r (a b : Bool) : orb a b = false -> b = false :=
+  match a return (x. orb x b = false -> b = false) with | true => fun e => emptyRec _ (true_ne_false e) | false => fun e => e end
+
+theorem cons_ne_nil {A : U 0} {x : A} {l : List A} (p : cons x l = nil) : Empty :=
+  false_ne_true (<i> match p @ i with | nil => true | cons _ _ => false end)
+
+theorem blocked_nil (bs : List Bool) (n : Nat) : (blocked bs n = nil -> Empty) -> bs = nil -> Empty :=
+  fun h p => h (<i> blocked (p @ i) n)
+
+theorem nth_length {A : U 0} (l : List A) : Pi (i : Nat) -> Pi (x : A) -> nth l i = some x -> lt i (length l) :=
+  match l with
+  | nil => fun _ _ e => emptyRec _ (some_ne_none (sym e))
+  | cons y t => fun i x =>
+      match i return (i0. nth (cons y t) i0 = some x -> lt i0 (length (cons y t))) with
+      | zero => fun _ => tt
+      | succ j => fun e => nth_length t j x e
+      end
+  end
+
+section Complete
+variable (D : FiniteMap nat_keys)
+include D
+
+-- 3. Marks
+
+-- The marks have the values `bs` of the variables from `n` on.
+def Knows (m : D.Map Bool) (bs : List Bool) (n : Nat) : U 0 :=
+  Pi (j : Nat) -> Pi (b : Bool) -> nth bs j = some b -> D.find Bool (add n j) m = some b
+
+theorem mark_before (bs : List Bool) : Pi (n : Nat) -> Pi (m : D.Map Bool) -> Pi (v : Nat) -> lt v n ->
+    D.find Bool v (mark D (path bs n) m) = D.find Bool v m :=
+  match bs with
+  | nil => fun _ m v _ => <i> D.find Bool v m
+  | cons b t => fun n m v h =>
+      trans (mark_before D t (succ n) (put D n b m) v (leq_succ_r (succ v) n h)) (find_put_other D v n b m (lt_apart h))
+  end
+
+theorem mark_knows (bs : List Bool) : Pi (n : Nat) -> Pi (m : D.Map Bool) -> Knows D (mark D (path bs n) m) bs n :=
+  match bs with
+  | nil => fun _ _ _ _ e => emptyRec _ (some_ne_none (sym e))
+  | cons b t => fun n m j x =>
+      let w : D.Map Bool := mark D (path t (succ n)) (put D n b m) in
+      match j return (j0. nth (cons b t) j0 = some x -> D.find Bool (add n j0) w = some x) with
+      | zero => fun e =>
+          trans (<i> D.find Bool ((nat_add_zero_r n) @ i) w)
+            (trans (mark_before D t (succ n) (put D n b m) n (leq_refl n)) (trans (find_put_same D n b m) e))
+      | succ k => fun e =>
+          trans (<i> D.find Bool ((nat_add_succ_r n k) @ i) w) (mark_knows D t (succ n) (put D n b m) k x e)
+      end
+  end
+
+theorem knows_put (m : D.Map Bool) (bs : List Bool) (k : Nat) (x : Bool) (h : Knows D m bs (succ k)) :
+    Knows D (put D k x m) bs (succ k) :=
+  fun j b e => trans (find_put_other D (add (succ k) j) k x m (fun p => lt_apart (leq_add_r k j) (sym p))) (h j b e)
+
+theorem is_false_found (m : D.Map Bool) (l : Literal) (b : Bool) (e : D.find Bool (snd l) m = some b)
+    (h : bool_eqb (fst l) b = false) : is_false D m l = true :=
+  let q : is_false D m l = notBool (bool_eqb (fst l) b) :=
+    <i> match e @ i with | inl b0 => notBool (bool_eqb (fst l) b0) | inr _ => false end in
+  trans q (<i> notBool (h @ i))
+
+def AllFalse (m : D.Map Bool) (c : Clause) : U 0 := for_all (fun (l : Literal) => is_false D m l = true) c
+
+theorem open_after_false (m : D.Map Bool) (c : Clause) : Pi (s : Open) -> AllFalse D m c -> open_after D m c s = s :=
+  match c with
+  | nil => fun s _ => <i> s
+  | cons l t => fun s h =>
+      let q : open_after D m (cons l t) s = open_after D m t s := <i> turn (open_after D m t) l s ((fst h) @ i) in
+      trans q (open_after_false D m t s (snd h))
+  end
+
+theorem blocked_false (m : D.Map Bool) (bs : List Bool) : Pi (n : Nat) -> Knows D m bs n -> AllFalse D m (blocked bs n) :=
+  match bs with
+  | nil => fun _ _ => tt
+  | cons b t => fun n h =>
+      (is_false_found D m (notBool b, n) b (trans (<i> D.find Bool ((sym (nat_add_zero_r n)) @ i) m) (h 0 b (<i> some b)))
+         (match b return (x. bool_eqb (notBool x) x = false) with | true => <i> false | false => <i> false end),
+       blocked_false D m t (succ n) (fun j x e => trans (<i> D.find Bool ((sym (nat_add_succ_r n j)) @ i) m) (h (succ j) x e)))
+  end
+
+theorem clause_false (m : D.Map Bool) (bs : List Bool) (h : Knows D m bs 0) (c : Clause) :
+    below (length bs) c -> clause_true (value_at bs) c = false -> AllFalse D m c :=
+  match c with
+  | nil => fun _ _ => tt
+  | cons l t => fun b e =>
+      let x := nth_lt bs (snd l) (fst b) in
+      let v : value_at bs (snd l) = fst x := <i> value_or false ((snd x) @ i) in
+      let hd : holds (value_at bs) l = false := orb_false_l (holds (value_at bs) l) (clause_true (value_at bs) t) e in
+      (is_false_found D m l (fst x) (h (snd l) (fst x) (snd x)) (trans (<i> bool_eqb (fst l) ((sym v) @ i)) hd),
+       clause_false D m bs h t (snd b) (orb_false_r (holds (value_at bs) l) (clause_true (value_at bs) t) e))
+  end
+-- 4. The two kinds of step
+
+def Has (db : D.Map Clause) (i : Nat) (c : Clause) : U 0 := D.find Clause i db = some c
+
+theorem conflict_step (db : D.Map Clause) (h : Nat) (t : List Nat) (new : List Literal) (m0 : D.Map Bool) (c : Clause) (s : Open)
+    (e : Has D db h c) (o : open_after D (mark D new m0) c no_open = s) :
+    conflict D db (cons h t) new m0 = after (fun (x : List Literal) => conflict D db t x (mark D new m0)) s :=
+  let m : D.Map Bool := mark D new m0 in
+  let q : conflict D db (cons h t) new m0 = after (fun (x : List Literal) => conflict D db t x m) (open_after D m c no_open) :=
+    <i> match e @ i with | inl c0 => after (fun (x : List Literal) => conflict D db t x m) (open_after D m c0 no_open) | inr _ => false end in
+  trans q (<i> after (fun (x : List Literal) => conflict D db t x m) (o @ i))
+
+-- The marks for a clause that rules out `bs` are `bs`.
+theorem conflict_blocked (db : D.Map Clause) (hints : List Nat) (bs : List Bool) (n : Nat)
+    (e : conflict D db hints (path bs n) (D.empty Bool) = true) :
+    conflict D db hints (list_map opposite (blocked bs n)) (D.empty Bool) = true :=
+  trans (<i> conflict D db hints ((opposite_twice (path bs n)) @ i) (D.empty Bool)) e
+
+theorem leaf_conflict (db : D.Map Clause) (i : Nat) (c : Clause) (bs : List Bool) (e : Has D db i c)
+    (b : below (length bs) c) (h : clause_true (value_at bs) c = false) :
+    conflict D db (cons i nil) (list_map opposite (blocked bs 0)) (D.empty Bool) = true :=
+  let m : D.Map Bool := mark D (path bs 0) (D.empty Bool) in
+  conflict_blocked D db (cons i nil) bs 0
+    (conflict_step D db i nil (path bs 0) (D.empty Bool) c no_open e
+      (open_after_false D m c no_open (clause_false D m bs (mark_knows D bs 0 (D.empty Bool)) c b h)))
+
+theorem node_conflict (db : D.Map Clause) (l r : Nat) (bs : List Bool) (k : Nat) (el : Has D db l (blocked (cons true bs) k))
+    (er : Has D db r (blocked (cons false bs) k)) :
+    conflict D db (cons l (cons r nil)) (list_map opposite (blocked bs (succ k))) (D.empty Bool) = true :=
+  let new : List Literal := path bs (succ k) in
+  let m : D.Map Bool := mark D new (D.empty Bool) in
+  let m1 : D.Map Bool := put D k false m in
+  let c : Clause := blocked bs (succ k) in
+  let u : Knows D m bs (succ k) := mark_knows D bs (succ k) (D.empty Bool) in
+  let no_mark : D.find Bool k m = none := trans (mark_before D bs (succ k) (D.empty Bool) k (leq_refl k)) (D.find_empty Bool k) in
+  let first_open : is_false D m (false, k) = false :=
+    <i> match no_mark @ i with | inl b0 => notBool (bool_eqb false b0) | inr _ => false end in
+  let one : open_after D m (cons (false, k) c) no_open = one_open (false, k) :=
+    let q : open_after D m (cons (false, k) c) no_open = open_after D m c (one_open (false, k)) :=
+      <i> turn (open_after D m c) (false, k) no_open (first_open @ i) in
+    trans q (open_after_false D m c (one_open (false, k)) (blocked_false D m bs (succ k) u)) in
+  let none_left : open_after D m1 (cons (true, k) c) no_open = no_open :=
+    open_after_false D m1 (cons (true, k) c) no_open
+      (is_false_found D m1 (true, k) false (find_put_same D k false m) (<i> false),
+       blocked_false D m1 bs (succ k) (knows_put D m bs k false u)) in
+  conflict_blocked D db (cons l (cons r nil)) bs (succ k)
+    (trans (conflict_step D db l (cons r nil) new (D.empty Bool) (cons (false, k) c) (one_open (false, k)) el one)
+      (conflict_step D db r nil (cons (false, k) nil) m (cons (true, k) c) no_open er none_left))
+
+theorem run_now (p : List Step) (n : Nat) (new : List (Nat * Option Clause)) (db : D.Map Clause) :
+    run D p n new db = run D p n nil (write D new db) :=
+  match p with | nil => <i> some n | cons s t => <i> run D (cons s t) n new db end
+
+-- A clause that leads to a conflict is accepted, and the proof goes on unless it is the empty clause.
+theorem add_step (db : D.Map Clause) (id : Nat) (c : Clause) (hints : List Nat) (t : List Step) (n : Nat)
+    (e : conflict D db hints (list_map opposite c) (D.empty Bool) = true) :
+    ((c = nil -> Empty) -> run D t (succ n) nil (D.alter Clause id (fun _ => some c) db) = none) ->
+    run D (cons (inl (id, (c, hints))) t) n nil db = none :=
+  let next : Option Clause -> Option Nat := fun o => run D t (succ n) (cons (id, o) nil) db in
+  let q : run D (cons (inl (id, (c, hints))) t) n nil db = added next n c true := <i> added next n c (e @ i) in
+  fun go => trans q
+    ((match c return (d. ((d = nil -> Empty) -> run D t (succ n) nil (D.alter Clause id (fun _ => some d) db) = none) ->
+        added next n d true = none) with
+     | nil => fun _ => <i> none
+     | cons l k => fun g => trans (run_now D t (succ n) (cons (id, some (cons l k)) nil) db) (g (fun p => cons_ne_nil p))
+     end) go)
+
+-- 5. The whole proof is accepted
+
+-- The clauses with numbers below `id` are still there.
+def Keeps (db new_db : D.Map Clause) (id : Nat) : U 0 :=
+  Pi (i : Nat) -> Pi (c : Clause) -> lt i id -> Has D db i c -> Has D new_db i c
+
+theorem keeps_write (db : D.Map Clause) (id : Nat) (c : Clause) : Keeps D db (D.alter Clause id (fun _ => some c) db) id :=
+  fun i d h e => trans (find_alter_other D i id (fun _ => some c) db (lt_apart h)) e
+
+def Given (f : Formula) (db : D.Map Clause) : U 0 :=
+  Pi (i : Nat) -> Pi (c : Clause) -> nth f i = some c -> Has D db (succ i) c
+
+theorem given_keeps (f : Formula) (db new_db : D.Map Clause) (id : Nat) (h : lt (length f) id) (g : Given D f db)
+    (k : Keeps D db new_db id) : Given D f new_db :=
+  fun i c e => k (succ i) c (leq_trans (succ (succ i)) (succ (length f)) id (nth_length f i c e) h) (g i c e)
+
+-- What the rest of a proof may use: it is accepted from every state that has the clause for `bs`, and keeps the
+-- clauses before `id`.
+def Goes_on (db : D.Map Clause) (bs : List Bool) (n id : Nat) (rest : Nat -> List Step) : U 0 :=
+  Pi (l m : Nat) -> Pi (new_db : D.Map Clause) -> leq id l -> Keeps D db new_db id -> Has D new_db l (blocked bs n) ->
+    (bs = nil -> Empty) -> run D (rest l) m nil new_db = none
+
+theorem try_all_right (f : Formula) (no : Unsatisfiable f) (n : Nat) : Pi (bs : List Bool) -> Pi (id : Nat) ->
+    Pi (rest : Nat -> List Step) -> Pi (m : Nat) -> Pi (db : D.Map Clause) ->
+    leq (var_bound f) (add n (length bs)) -> lt (length f) id -> Given D f db -> Goes_on D db bs n id rest ->
+    run D (try_all f n bs id rest) m nil db = none :=
+  match n with
+  | zero => fun bs id rest m db b h g go =>
+      let a : Nat -> Bool := value_at bs in
+      let i : Nat := first_false a f in
+      let x := first_false_right a f (no a) in
+      let c : Clause := fst x in
+      add_step D db id (blocked bs 0) (cons (succ i) nil) (rest id) m
+        (leaf_conflict D db (succ i) c bs (g i c (fst (snd x))) (formula_below f (length bs) i c b (fst (snd x))) (snd (snd x)))
+        (fun ne => go id (succ m) (D.alter Clause id (fun _ => some (blocked bs 0)) db) (leq_refl id)
+          (keeps_write D db id (blocked bs 0)) (find_alter_same D id (fun _ => some (blocked bs 0)) db) (blocked_nil bs 0 ne))
+  | succ k => fun bs id rest m db b h g go =>
+      let size : add k (succ (length bs)) = succ (add k (length bs)) := nat_add_succ_r k (length bs) in
+      let b1 : leq (var_bound f) (add k (succ (length bs))) := transport (leq (var_bound f)) (sym size) b in
+      let node : Nat -> Nat -> List Step := fun l r =>
+        cons (inl (succ r, (blocked bs (succ k), cons l (cons r nil)))) (rest (succ r)) in
+      let right : Nat -> List Step := fun l => try_all f k (cons false bs) (succ l) (node l) in
+      try_all_right D f no k (cons true bs) id right m db b1 h g
+        (fun l m1 db1 h1 k1 e1 _ =>
+          try_all_right D f no k (cons false bs) (succ l) (node l) m1 db1 b1
+            (leq_trans (succ (length f)) id (succ l) h (leq_succ_r id l h1)) (given_keeps D f db db1 id h g k1)
+            (fun r m2 db2 h2 k2 e2 _ =>
+              let c : Clause := blocked bs (succ k) in
+              let above : leq id (succ r) := leq_trans id (succ l) (succ r) (leq_succ_r id l h1) (leq_succ_r (succ l) r h2) in
+              add_step D db2 (succ r) c (cons l (cons r nil)) (rest (succ r)) m2
+                (node_conflict D db2 l r bs k (k2 l (blocked (cons true bs) k) (leq_refl l) e1) e2)
+                (fun ne => go (succ r) (succ m2) (D.alter Clause (succ r) (fun _ => some c) db2) above
+                  (fun i d z y => keeps_write D db2 (succ r) c i d (leq_trans (succ i) id (succ r) z above)
+                    (k2 i d (leq_trans (succ i) id (succ l) z (leq_succ_r id l h1)) (k1 i d z y)))
+                  (find_alter_same D (succ r) (fun _ => some c) db2) (blocked_nil bs (succ k) ne))))
+  end
+
+theorem write_before (f : Formula) : Pi (n : Nat) -> Pi (db : D.Map Clause) -> Pi (i : Nat) -> lt i n ->
+    D.find Clause i (write D (numbered f n) db) = D.find Clause i db :=
+  match f with
+  | nil => fun _ db i _ => <i0> D.find Clause i db
+  | cons c t => fun n db i h =>
+      trans (write_before D t (succ n) (D.alter Clause n (fun _ => some c) db) i (leq_succ_r (succ i) n h))
+        (find_alter_other D i n (fun _ => some c) db (lt_apart h))
+  end
+
+theorem write_given (f : Formula) : Pi (n : Nat) -> Pi (db : D.Map Clause) -> Pi (i : Nat) -> Pi (c : Clause) ->
+    nth f i = some c -> Has D (write D (numbered f n) db) (add n i) c :=
+  match f with
+  | nil => fun _ _ _ _ e => emptyRec _ (some_ne_none (sym e))
+  | cons d t => fun n db i c =>
+      let w : D.Map Clause := write D (numbered t (succ n)) (D.alter Clause n (fun _ => some d) db) in
+      match i return (i0. nth (cons d t) i0 = some c -> D.find Clause (add n i0) w = some c) with
+      | zero => fun e =>
+          trans (<i0> D.find Clause ((nat_add_zero_r n) @ i0) w)
+            (trans (write_before D t (succ n) (D.alter Clause n (fun _ => some d) db) n (leq_refl n))
+              (trans (find_alter_same D n (fun _ => some d) db) e))
+      | succ j => fun e =>
+          trans (<i0> D.find Clause ((nat_add_succ_r n j) @ i0) w)
+            (write_given D t (succ n) (D.alter Clause n (fun _ => some d) db) j c e)
+      end
+  end
+
+theorem exhaustive_right (f : Formula) (no : Unsatisfiable f) : refute D f (exhaustive f) = none :=
+  let db : D.Map Clause := write D (numbered f 1) (D.empty Clause) in
+  let go : run D (exhaustive f) 0 (numbered f 1) (D.empty Clause) = none :=
+    trans (run_now D (exhaustive f) 0 (numbered f 1) (D.empty Clause))
+      (try_all_right D f no (var_bound f) nil (succ (length f)) (fun _ => nil) 0 db
+        (leq_add_r (var_bound f) 0) (leq_refl (length f)) (write_given D f 1 (D.empty Clause))
+        (fun _ _ _ _ _ _ ne => emptyRec _ (ne (<i> nil)))) in
+  let after_test : Bool -> Option Nat := fun b =>
+    match b with | true => none | false => run D (exhaustive f) 0 (numbered f 1) (D.empty Clause) end in
+  match has_empty f return (b. after_test b = none) with | true => <i> none | false => go end
+end Complete

@@ -1,0 +1,41 @@
+module CheckerExamples.Runs
+-- The checkers of this folder on a fast map, for tests and timing. The map is a tree because the reasons come from
+-- programs that nobody trusts: a map by a hash would be slow for reasons whose numbers share a hash.
+import Foundations.Prelude
+import Foundations.Option
+import Hierarchy.Lists
+import Programs.KeyEq
+import Programs.KeyOrder
+import Programs.FiniteMap
+import Programs.OrderedMap
+import Programs.BTree
+import Programs.Checker
+import Programs.Clauses
+import Programs.Refutation
+import Programs.SatChecker
+import CheckerExamples.Colouring
+import CheckerExamples.ShortestPaths
+
+def fast : FiniteMap nat_keys := for_keys (b_tree nat_order).toFiniteMap nat_keys
+
+-- For a formula and the answer of a SAT solver: `inr true` if the formula can be satisfied, `inr false` if it cannot,
+-- and otherwise the place of the clause (`inl (inl i)`) or of the step (`inl (inr i)`) that is wrong.
+def sat : Formula -> Sum (List Literal) (List Step) -> Sum (Sum Nat Nat) Bool := solved fast
+
+-- The same for a number of colours, a graph, and the answer of a SAT solver to the formula that `formula` writes.
+def formula : CheckerExamples.Colouring.Question -> Formula := as_formula
+def colours : CheckerExamples.Colouring.Question -> Reason -> Sum (Sum Nat Nat) Bool := decide_colours fast
+
+-- For a graph with weights, a start, a goal, an answer, the numbers of the edges of a walk, and a table of distances:
+-- `none` if the answer is right, and otherwise what is wrong.
+def shortest (g : List (Nat * (Nat * Nat))) (s t : Nat) (a : Option Nat) (ns : List Nat) (l : List (Nat * Nat)) :
+    Option (Sum WalkFault TableFault) := (shortest_paths fast).test (g, (s, (t, a))) (ns, l)
+
+-- Many questions in one run, for tests/checkers.py
+def sats (l : List (Formula * Sum (List Literal) (List Step))) : List (Sum (Sum Nat Nat) Bool) :=
+  list_map (fun (x : Formula * Sum (List Literal) (List Step)) => sat (fst x) (snd x)) l
+
+def Journey : U 0 := CheckerExamples.ShortestPaths.Question * (List Nat * List (Nat * Nat))
+
+def shortests (l : List Journey) : List (Option (Sum WalkFault TableFault)) :=
+  list_map (fun (x : Journey) => (shortest_paths fast).test (fst x) (snd x)) l

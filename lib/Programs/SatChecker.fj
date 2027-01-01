@@ -1,0 +1,89 @@
+-- Origin: written for Feijoa. Checkers for the answers of SAT solvers.
+--
+-- A solver says that a formula can be satisfied and gives the values of the variables, or that it cannot and gives a
+-- proof. `models D` checks the first, `refutations D` the second, and `sat_answers D` either. `D` is the finite map
+-- that they run on. `solved D` is the program that says which answer was shown.
+--
+-- A program that turns its own question into a formula gets a checker for its question from `through`, in
+-- `Programs.Checker`. The literals, the clauses and the solver are then details of the witness.
+module Programs.SatChecker
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.Checker
+import Programs.Clauses
+import Programs.Refutation
+import Programs.RefutationComplete
+
+-- The values of `a` at `k`, `k + 1`, ..., as many as `n`
+def table (a : Nat -> Bool) (n : Nat) : Nat -> List Bool :=
+  match n with | zero => fun _ => nil | succ m => fun k => cons (a k) (table a m (succ k)) end
+
+theorem nth_table (a : Nat -> Bool) (n : Nat) : Pi (k j : Nat) -> lt j n -> nth (table a n k) j = some (a (add k j)) :=
+  match n with
+  | zero => fun _ _ h => emptyRec _ h
+  | succ m => fun k j =>
+      match j return (j0. lt j0 (succ m) -> nth (table a (succ m) k) j0 = some (a (add k j0))) with
+      | zero => fun _ => <i> some (a ((sym (nat_add_zero_r k)) @ i))
+      | succ j0 => fun h => trans (nth_table a m (succ k) j0 h) (<i> some (a ((sym (nat_add_succ_r k j0)) @ i)))
+      end
+  end
+
+def model_of (f : Formula) (a : Nat -> Bool) : List Literal := path (table a (var_bound f) 0) 0
+
+section Sat
+variable (D : FiniteMap nat_keys)
+include D
+
+-- 1. A formula that can be satisfied
+
+-- The place of the first clause that the assignment makes false
+def check_model (f : Formula) (w : List Literal) : Option Nat :=
+  let m : D.Map Bool := mark D w (D.empty Bool) in
+  match formula_true (fun v => find_or D false v m) f with
+  | true => none
+  | false => some (first_false (fun v => find_or D false v m) f)
+  end
+
+def assignment (w : List Literal) (v : Nat) : Bool := find_or D false v (mark D w (D.empty Bool))
+
+theorem check_model_right (f : Formula) (w : List Literal) (e : check_model D f w = none) : formula_true (assignment D w) f = true :=
+  by_test (formula_true (assignment D w) f) (fun p => p)
+    (fun p =>
+      let q : check_model D f w = some (first_false (assignment D w) f) :=
+        <i> match p @ i with | true => none | false => some (first_false (assignment D w) f) end in
+      emptyRec _ (some_ne_none (trans (sym q) e)))
+
+theorem check_model_complete (f : Formula) (a : Nat -> Bool) (h : formula_true a f = true) : check_model D f (model_of f a) = none :=
+  let bs : List Bool := table a (var_bound f) 0 in
+  let b : Nat -> Bool := assignment D (model_of f a) in
+  let same : Pi (v : Nat) -> lt v (var_bound f) -> b v = a v := fun v k =>
+    <i> value_or false ((mark_knows D bs 0 (D.empty Bool) v (a v) (nth_table a (var_bound f) 0 v k)) @ i) in
+  let g : formula_true b f = true := trans (formula_agrees b a (var_bound f) same f (leq_refl (var_bound f))) h in
+  <i> match g @ i with | true => none | false => some (first_false b f) end
+
+def models : Checker Satisfiable := Checker_mk
+  (List Literal) Nat (check_model D)
+  (fun f w e => (assignment D w, check_model_right D f w e))
+  (fun f s => (model_of f (fst s), check_model_complete D f (fst s) (snd s)))
+
+-- 2. A formula that cannot
+
+def refutations : Checker Unsatisfiable := Checker_mk
+  (List Step) Nat (refute D) (refute_right D) (fun f no => (exhaustive f, exhaustive_right D f no))
+
+-- 3. Either
+
+def sat_answers : Checker (fun (f : Formula) => Sum (Satisfiable f) (Unsatisfiable f)) := either (models D) (refutations D)
+
+-- `inr true` if the formula can be satisfied, `inr false` if it cannot, and otherwise which step or clause is wrong
+def solved (f : Formula) (w : Sum (List Literal) (List Step)) : Sum (Sum Nat Nat) Bool := decide_by (models D) (refutations D) f w
+end Sat

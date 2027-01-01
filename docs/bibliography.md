@@ -468,6 +468,12 @@ Xavier Leroy. *A formally verified compiler back-end.* Journal of Automated Reas
 
 Describes the verified back end of CompCert, from Cminor to PowerPC assembly. Its §2.2 defines and compares verified compilers, verified validators and certifying compilers, the distinctions behind Feijoa's use of [verified validator](terminology.md#translation-validation-with-a-verified-validator). Read: §§1–2, in arXiv v3.
 
+### McConnell et al. 2011
+
+Ross M. McConnell, Kurt Mehlhorn, Stefan Näher and Pascal Schweitzer. *Certifying Algorithms.* Computer Science Review 5(2), pp. 119–161, 2011. [doi:10.1016/j.cosrev.2010.09.009](https://doi.org/10.1016/j.cosrev.2010.09.009)
+
+Surveys algorithms that give a witness with each answer, so that a simple checker can test the answer. `Programs.Checker` has this form, and its `through` is their reduction (section 8.1). Section 2.4 has the witness for shortest paths that `examples/checkers/ShortestPaths.fj` varies. Read: sections 1, 2.4 and 6, the start of 7, and 8.1 up to its first example, in the authors' version of 2010. Stored copy (SHA-256): `847e8cb6ff8d0cb9b80503a67da15de93a04e1e65a6af235432e806e60b412c3`.
+
 ### Tan et al. 2016
 
 Yong Kiam Tan, Magnus O. Myreen, Ramana Kumar, Anthony Fox, Scott Owens and Michael Norrish. *A new verified compiler backend for CakeML.* ICFP 2016, pp. 60–73, 2016. [doi:10.1145/2951913.2951924](https://doi.org/10.1145/2951913.2951924)
@@ -479,6 +485,18 @@ CakeML's verified compiler backend; route C of the [native trusted base note](de
 Anthony Fox, Magnus O. Myreen, Yong Kiam Tan and Ramana Kumar. *Verified compilation of CakeML to multiple machine-code targets.* CPP 2017, pp. 125–137, 2017. [doi:10.1145/3018610.3018621](https://doi.org/10.1145/3018610.3018621)
 
 CakeML's machine-code targets, also cited for route C of the [native trusted base note](design/native-tcb.md#route-c-emit-code-for-a-verified-compiler-cakeml).
+
+### Cruz-Filipe et al. 2017
+
+Luís Cruz-Filipe, Marijn J. H. Heule, Warren A. Hunt Jr., Matt Kaufmann and Peter Schneider-Kamp. *Efficient Certified RAT Verification.* CADE 2017, LNCS 10395, pp. 220–236, 2017. [doi:10.1007/978-3-319-63046-5_14](https://doi.org/10.1007/978-3-319-63046-5_14) · [arXiv:1612.02353](https://arxiv.org/abs/1612.02353)
+
+Introduces LRAT, a format for proofs that a formula cannot be satisfied, in which each step names the clauses that it needs, and two checkers proved right, in Coq and ACL2. `Programs.Refutation` checks this format without its RAT steps. Read: the arXiv version 2 of 2016, whole except the code in section 4. Stored copy (SHA-256): `0ea584040fb4468cd1ae8112b2711aff2f6ba5e9c9fc11132afea3ac8d045787`.
+
+### Tan, Heule and Myreen 2021
+
+Yong Kiam Tan, Marijn J. H. Heule and Magnus O. Myreen. *cake_lpr: Verified Propagation Redundancy Checking in CakeML.* TACAS 2021, LNCS 12652, pp. 223–241, 2021. [doi:10.1007/978-3-030-72013-1_12](https://doi.org/10.1007/978-3-030-72013-1_12)
+
+A checker for LRAT and a stronger format, proved right down to its machine code. It compares the speed of the checkers in ACL2, Coq, Isabelle/HOL and CakeML, and finds the one that was extracted from Coq much slower than the others. Read: abstract, section 1, and sections 5 to 7. Stored copy (SHA-256): `0db8f296d8e371562f4d85e383302f2030e4a41381ea4516719cfe65a05ba6ef`.
 
 ### Abel, Danielsson and Vezzosi 2021
 
@@ -689,6 +707,18 @@ A kernel for Martin-Löf type theory verified in Rocq with normalization by eval
 Constantine Theocharis and Edwin Brady. *Custom Representations of Inductive Families.* TFP 2025, LNCS 15652, pp. 302–328, 2025. [arXiv:2505.21225](https://arxiv.org/abs/2505.21225)
 
 A language in which the author of a type declares how its values are represented, and proves that the representation fits. An alternative in [programs over finite types](design/finite-types-in-programs.md#the-alternatives). Read: the introduction, the examples and the passage on `Fin`, in arXiv v2. Stored copy: `sha256:fb9afd192c422c329ba8888eaa520bcfdd7dee6afdbce02c5bd27b1bce7e1c7b`.
+
+### Pollitt et al. 2023
+
+Florian Pollitt, Mathias Fleury and Armin Biere. *Faster LRAT Checking Than Solving with CaDiCaL.* SAT 2023, LIPIcs 271, 21:1–21:12, 2023. [doi:10.4230/LIPIcs.SAT.2023.21](https://doi.org/10.4230/LIPIcs.SAT.2023.21)
+
+Has the SAT solver CaDiCaL write LRAT proofs itself, and says that neither it nor the best solvers of the two years before use RAT steps. That is why `Programs.Refutation` does without them. Read: abstract, section 1 and the results in section 5. Stored copy (SHA-256): `a79cdd66ad15dde27faec9e2dd9a0b25be33f795c6ef2ab3209e755432b531a8`.
+
+### Philipp 2026
+
+Tobias Philipp. *Zero-Trust Formal Methods: AI Agents Build Verified Checkers for Untrusted Solvers.* Preprint, 2026. [arXiv:2611.28704](https://arxiv.org/abs/2611.28704)
+
+Agents build checkers for the answers of SAT, SMT and answer-set solvers, each proved right in Isabelle/HOL and again in Verus. It reports errors in three checkers and five solvers that accepted something wrong. Its checkers need not accept every right certificate, where `Programs.Checker` asks for a proof that each true claim has a witness. Read: abstract, sections 1 to 4, the start of 5, the speed of the checkers in section 8, the end of 9, and the first part of 10. Stored copy (SHA-256): `abfda46e9c6333e503bc0a31c894ecf9b92f98c88d83d745cf20edccfd5bb170`.
 
 ### Khan et al. 2026
 

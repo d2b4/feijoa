@@ -1,0 +1,215 @@
+-- A client of `Programs.SatChecker`: can a graph be coloured with `k` colours?
+--
+-- A program in any language writes the question as a formula, asks a SAT solver, and passes on the solver's answer.
+-- `decide_colours` tests the answer and says yes or no. It is proved that neither can be wrong. The formula that is
+-- tested is the one that `as_formula` computes here. So if the program outside writes the question wrongly, the
+-- solver's proof is about another formula, and the test refuses it unless it fits this one too.
+--
+-- Read section 1 for what is claimed, and `decide_colours_right` at the end for the theorem.
+module CheckerExamples.Colouring
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Combinatorics.NatDivMod
+import Combinatorics.NatDivModLaws
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.Checker
+import Programs.Clauses
+import Programs.Refutation
+import Programs.SatChecker
+
+-- 1. What is claimed
+
+-- Vertices and colours are numbers, and a graph is a list of edges.
+def Graph : U 0 := List (Nat * Nat)
+
+-- The two ends of each edge have different colours, out of the first `k`.
+def Proper (k : Nat) (c : Nat -> Nat) (g : Graph) : U 0 :=
+  for_all (fun (e : Nat * Nat) => (lt (c (fst e)) k * lt (c (snd e)) k) * (c (fst e) = c (snd e) -> Empty)) g
+
+-- A number of colours and a graph
+def Question : U 0 := Nat * Graph
+
+def Colourable (x : Question) : U 0 := Sigma (c : Nat -> Nat) * Proper (fst x) c (snd x)
+def NotColourable (x : Question) : U 0 := Colourable x -> Empty
+
+-- 2. The program
+
+-- The variable `u * k + i` says that `u` has the colour `i`. This is the clause that `u` has one of the first `n`.
+def some_colour (v n : Nat) : Clause := match n with | zero => nil | succ i => cons (true, add v i) (some_colour v i) end
+
+-- Two vertices do not both have the colour `i`, for each of the first `n`.
+def apart (v1 v2 n : Nat) : Formula :=
+  match n with | zero => nil | succ i => cons (cons (false, add v1 i) (cons (false, add v2 i) nil)) (apart v1 v2 i) end
+
+def as_clauses (k : Nat) (g : Graph) : Formula :=
+  match g with
+  | nil => nil
+  | cons e t =>
+      cons (some_colour (mul (fst e) k) k) (cons (some_colour (mul (snd e) k) k)
+        (app (apart (mul (fst e) k) (mul (snd e) k) k) (as_clauses k t)))
+  end
+
+def as_formula (x : Question) : Formula := as_clauses (fst x) (snd x)
+
+-- 3. From a colouring to an assignment
+
+theorem same_colour (u k i : Nat) (h : lt i k) : (nat_div (add (mul u k) i) k = u) * (nat_mod (add (mul u k) i) k = i) :=
+  let p : add (mul k u) i = add (mul u k) i := <j> add ((nat_mul_comm k u) @ j) i in
+  (nat_div_unique (add (mul u k) i) k u i h p, nat_mod_unique (add (mul u k) i) k u i h p)
+
+def colours_as (k : Nat) (c : Nat -> Nat) (v : Nat) : Bool := nat_eqb (c (nat_div v k)) (nat_mod v k)
+
+section Forth
+variable (k : Nat) (c : Nat -> Nat)
+include k c
+
+theorem colours_at (u i : Nat) (h : lt i k) : colours_as k c (add (mul u k) i) = nat_eqb (c u) i :=
+  let p := same_colour u k i h in <j> nat_eqb (c ((fst p) @ j)) ((snd p) @ j)
+
+theorem some_colour_true (u : Nat) (h : lt (c u) k) (n : Nat) : leq n k -> lt (c u) n ->
+    clause_true (colours_as k c) (some_colour (mul u k) n) = true :=
+  match n with
+  | zero => fun _ l => emptyRec _ l
+  | succ i => fun m l =>
+      let rest : Bool := clause_true (colours_as k c) (some_colour (mul u k) i) in
+      let q : clause_true (colours_as k c) (some_colour (mul u k) (succ i)) = orb (nat_eqb (c u) i) rest :=
+        <j> orb ((colours_at k c u i m) @ j) rest in
+      trans q (by_test (nat_eqb (c u) i) (fun e => <j> orb (e @ j) rest)
+        (fun e => orb_true_r (nat_eqb (c u) i) rest (some_colour_true k c u h i (leq_succ_l i k m)
+          (match leq_lt_or_eq (c u) i l with | inl g => g | inr p => emptyRec _ (eqb_false nat_keys e p) end))))
+  end
+
+theorem apart_true (u w : Nat) (d : c u = c w -> Empty) (n : Nat) : leq n k ->
+    formula_true (colours_as k c) (apart (mul u k) (mul w k) n) = true :=
+  match n with
+  | zero => fun _ => <i> true
+  | succ i => fun m =>
+      let x : Bool := nat_eqb (c u) i in
+      let y : Bool := nat_eqb (c w) i in
+      let not_both : orb (notBool x) (orb (notBool y) false) = true :=
+        by_test x
+          (fun e => by_test y
+            (fun f => emptyRec _ (d (trans (nat_eqb_path (c u) i e) (sym (nat_eqb_path (c w) i f)))))
+            (fun f => orb_true_r (notBool x) (orb (notBool y) false) (<j> orb (notBool (f @ j)) false)))
+          (fun e => <j> orb (notBool (e @ j)) (orb (notBool y) false)) in
+      let a : Nat -> Bool := colours_as k c in
+      let clause : Bool := orb (notBool (a (add (mul u k) i))) (orb (notBool (a (add (mul w k) i))) false) in
+      andb_intro clause (formula_true a (apart (mul u k) (mul w k) i))
+        (trans (<j> orb (notBool ((colours_at k c u i m) @ j)) (orb (notBool ((colours_at k c w i m) @ j)) false)) not_both)
+        (apart_true k c u w d i (leq_succ_l i k m))
+  end
+
+theorem proper_true (g : Graph) : Proper k c g -> formula_true (colours_as k c) (as_clauses k g) = true :=
+  match g with
+  | nil => fun _ => <i> true
+  | cons e t => fun h =>
+      let a : Nat -> Bool := colours_as k c in
+      let c1 : Clause := some_colour (mul (fst e) k) k in
+      let c2 : Clause := some_colour (mul (snd e) k) k in
+      let f : Formula := apart (mul (fst e) k) (mul (snd e) k) k in
+      let l1 : lt (c (fst e)) k := fst (fst (fst h)) in
+      let l2 : lt (c (snd e)) k := snd (fst (fst h)) in
+      let rest : Bool := formula_true a (app f (as_clauses k t)) in
+      andb_intro (clause_true a c1) (andb (clause_true a c2) rest) (some_colour_true k c (fst e) l1 k (leq_refl k) l1)
+        (andb_intro (clause_true a c2) rest (some_colour_true k c (snd e) l2 k (leq_refl k) l2)
+          (trans (formula_true_app a f (as_clauses k t))
+            (andb_intro (formula_true a f) (formula_true a (as_clauses k t)) (apart_true k c (fst e) (snd e) (snd (fst h)) k (leq_refl k)) (proper_true k c t (snd h)))))
+  end
+end Forth
+
+-- 4. From an assignment to a colouring
+
+-- The largest `i` below `n` for which `p` holds, or 0
+def last_where (p : Nat -> Bool) (n : Nat) : Nat :=
+  match n with | zero => 0 | succ i => match p i with | true => i | false => last_where p i end end
+
+def colour_in (k : Nat) (a : Nat -> Bool) (u : Nat) : Nat := last_where (fun i => a (add (mul u k) i)) k
+
+theorem some_colour_found (a : Nat -> Bool) (v n : Nat) : clause_true a (some_colour v n) = true ->
+    lt (last_where (fun i => a (add v i)) n) n * (a (add v (last_where (fun i => a (add v i)) n)) = true) :=
+  match n with
+  | zero => fun e => emptyRec _ (false_ne_true e)
+  | succ i =>
+      (match a (add v i) return (b. a (add v i) = b -> orb b (clause_true a (some_colour v i)) = true ->
+          lt (cond b i (last_where (fun j => a (add v j)) i)) (succ i)
+            * (a (add v (cond b i (last_where (fun j => a (add v j)) i))) = true)) with
+       | true => fun p _ => (leq_refl i, p)
+       | false => fun _ e => let r := some_colour_found a v i e in (leq_succ_r (succ (last_where (fun j => a (add v j)) i)) i (fst r), snd r)
+       end) (<j> a (add v i))
+  end
+
+theorem apart_found (a : Nat -> Bool) (v w n : Nat) : formula_true a (apart v w n) = true -> Pi (i : Nat) -> lt i n ->
+    a (add v i) = true -> a (add w i) = true -> Empty :=
+  match n with
+  | zero => fun _ _ l _ _ => l
+  | succ m => fun e i l p q =>
+      let x : Bool := orb (notBool (a (add v m))) (orb (notBool (a (add w m))) false) in
+      match leq_lt_or_eq i m l with
+      | inl g => apart_found a v w m (andb_right x (formula_true a (apart v w m)) e) i g p q
+      | inr g =>
+          let both_false : orb (notBool (a (add v i))) (orb (notBool (a (add w i))) false) = true :=
+            trans (<j> orb (notBool (a (add v (g @ j)))) (orb (notBool (a (add w (g @ j)))) false)) (andb_left x (formula_true a (apart v w m)) e) in
+          false_ne_true (trans (<j> orb (notBool ((sym p) @ j)) (orb (notBool ((sym q) @ j)) false)) both_false)
+      end
+  end
+
+theorem true_proper (k : Nat) (a : Nat -> Bool) (g : Graph) : formula_true a (as_clauses k g) = true -> Proper k (colour_in k a) g :=
+  match g with
+  | nil => fun _ => tt
+  | cons e t => fun h =>
+      let c1 : Bool := clause_true a (some_colour (mul (fst e) k) k) in
+      let c2 : Bool := clause_true a (some_colour (mul (snd e) k) k) in
+      let f : Formula := apart (mul (fst e) k) (mul (snd e) k) k in
+      let all : Bool := formula_true a (app f (as_clauses k t)) in
+      let h1 : andb c2 all = true := andb_right c1 (andb c2 all) h in
+      let h2 : andb (formula_true a f) (formula_true a (as_clauses k t)) = true :=
+        trans (sym (formula_true_app a f (as_clauses k t))) (andb_right c2 all h1) in
+      let r1 := some_colour_found a (mul (fst e) k) k (andb_left c1 (andb c2 all) h) in
+      let r2 := some_colour_found a (mul (snd e) k) k (andb_left c2 all h1) in
+      (((fst r1, fst r2), fun p =>
+          apart_found a (mul (fst e) k) (mul (snd e) k) k (andb_left (formula_true a f) (formula_true a (as_clauses k t)) h2) (colour_in k a (fst e)) (fst r1) (snd r1)
+            (trans (<j> a (add (mul (snd e) k) (p @ j))) (snd r2))),
+       true_proper k a t (andb_right (formula_true a f) (formula_true a (as_clauses k t)) h2))
+  end
+
+theorem colourable_formula (x : Question) (c : Colourable x) : Satisfiable (as_formula x) :=
+  (colours_as (fst x) (fst c), proper_true (fst x) (fst c) (snd x) (snd c))
+
+theorem formula_colourable (x : Question) (s : Satisfiable (as_formula x)) : Colourable x :=
+  (colour_in (fst x) (fst s), true_proper (fst x) (fst s) (snd x) (snd s))
+
+-- 5. The checker
+
+-- The values of the variables, or a proof that there are none
+def Reason : U 0 := Sum (List Literal) (List Step)
+
+section Checkers
+variable (D : FiniteMap nat_keys)
+include D
+
+def colourings : Checker Colourable := through as_formula formula_colourable colourable_formula (models D)
+
+def no_colourings : Checker NotColourable := through as_formula
+  (fun x h c => not_satisfiable (as_formula x) h (colourable_formula x c))
+  (fun x h => unsatisfiable_by (as_formula x) (fun s => h (formula_colourable x s)))
+  (refutations D)
+
+-- `inr true` if the graph has a colouring, `inr false` if it has none, and otherwise what is wrong with the reason
+def decide_colours (x : Question) (w : Reason) : Sum (Sum Nat Nat) Bool := decide_by (colourings D) (no_colourings D) x w
+
+theorem decide_colours_right (x : Question) (w : Reason) :
+    (decide_colours D x w = inr true -> Colourable x) * (decide_colours D x w = inr false -> NotColourable x) :=
+  (decide_by_right (colourings D) (no_colourings D) x true w, decide_by_right (colourings D) (no_colourings D) x false w)
+
+theorem decide_colours_complete (x : Question) :
+    (Colourable x -> Sigma (w : Reason) * (decide_colours D x w = inr true))
+      * (NotColourable x -> Sigma (w : Reason) * (decide_colours D x w = inr false)) :=
+  (decide_by_complete (colourings D) (no_colourings D) x true, decide_by_complete (colourings D) (no_colourings D) x false)
+end Checkers

@@ -418,9 +418,14 @@ gate_test(
     name = "steps_test",
     size = "medium",  # extracts two large services four times each
     args = [".bazel/bin/bin/feijoa"],
-    data = ["tests/growth.py"],
+    data = [
+        "tests/checkers.py",
+        "tests/growth.py",
+        "//examples:checkers/sat.py",
+    ],
     feijoa = ":feijoa",
     fj_modules = [
+        "//examples:CheckerExamples.Runs",
         "//examples:MatrixExamples.Product",
         "//examples:ServiceExamples.Runs",
         "//examples:Surface.LetSharing",
@@ -429,6 +434,17 @@ gate_test(
         "//examples:Surface.StepCounts",
     ],
     script = "tests/steps.py",
+)
+
+# The checkers of examples/checkers against checkers in Python, on the answers of a SAT solver and damaged ones.
+gate_test(
+    name = "checkers_test",
+    size = "medium",
+    args = [".bazel/bin/bin/feijoa"],
+    data = ["//examples:checkers/sat.py"],
+    feijoa = ":feijoa",
+    fj_modules = ["//examples:CheckerExamples.Runs"],
+    script = "tests/checkers.py",
 )
 
 # The bound in QueueCost.fj is one on the steps of the extracted program.
