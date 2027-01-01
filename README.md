@@ -1,10 +1,10 @@
 # Feijoa
 
-Feijoa is an ongoing experiment in certified programming. The central question is whether coding agents can build practical applications at scale by reusing and extending a shared library of verified components.
+Feijoa is an ongoing experiment in certified programming. Its [long-term research goal](docs/vision.md) is to understand whether coding agents could make this approach practical across the full range of software development and what tools and libraries they would need.
 
-Feijoa combines a proof assistant for [Cartesian cubical type theory](#the-type-theory), a program extractor, and a library of data structures, algorithms, and mathematical results. The difficulties agents encounter in writing programs and proofs guide the development of both the tools and the library.
+Feijoa combines a proof assistant for [Cartesian cubical type theory](#the-type-theory), a program extractor, and a library of data structures, algorithms, and mathematical results. Coding agents use these tools to build applications and draw on that experience to suggest improvements.
 
-The [ledger example](#an-example) illustrates one kind of reuse. A single proof about account balances applies to any implementation of the library’s finite map interface. How well agents can reuse such proofs as applications grow and specifications change remains an open question.
+Evidence on the broader research question is still limited. In the [ledger example](#an-example), a single proof about account balances applies to any implementation of the library’s finite map interface. How much effort such reuse saves as applications grow and requirements change remains an open question.
 
 Feijoa’s type checker and program extractor are written in Lean 4, with correctness proofs for the implementations themselves. The soundness proofs cover the full language, though the checker and extractor still [reject some valid programs](#limitations). There are no packaged releases.
 
@@ -162,11 +162,12 @@ The [interactive tools](docs/guide.md#2-interactive-proof-authoring-lsp-warm-cli
 
 | Goal | Where to start |
 | --- | --- |
+| Explore the research questions and proposed experiments | [Project vision](docs/vision.md) |
 | Write a program or proof | [Guide](docs/guide.md), [library conventions](lib/README.md) |
 | Evaluate the guarantees | [Specification](docs/design/specification.md), [correctness](docs/design/correctness.md), [model](docs/design/model.md) |
 | Study the theory | [Rule sheet](docs/design/rule-sheet.md), [bibliography](docs/bibliography.md), [terminology](docs/terminology.md) |
 | Understand the implementation | [How Feijoa works](docs/design/how-it-works.md), [design documents](docs/design/README.md) |
-| Check current capabilities and plans | [Capability map](docs/capability-map.md), [plan](PLAN.md), [vision](docs/vision.md) |
+| Check current capabilities and plans | [Capability map](docs/capability-map.md), [plan](PLAN.md) |
 | Trace a design decision | [Decision records](docs/decisions.md), [prototype reports](docs/pocs.md), [research log](docs/research-log.md) |
 | Contribute to Feijoa | [AGENTS.md](AGENTS.md), [testing](docs/testing.md) |
 
