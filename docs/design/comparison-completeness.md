@@ -53,11 +53,13 @@ We gave every rule a switch, and each of the 47 theorems that speak of a rule th
 
 In #777 a part is `fst (Nat -> Nat, 0)`. The repair of #588 reads a level from the body of a function that is applied, and nobody had asked about the other terms that compute. A theorem for every well-typed code would have asked.
 
+The rules that look for a level are those for codes of function types (`cPi`, done in the trial), of sums, pairs, quotients and pushouts (`cSum`, `cSigma`, `cQuot`, `cPushout`), and `lift`, of which the trial has the case where the level is written as a successor.
+
 **Step 3, the theorem itself.** For well-typed `A` and `B` of a stated class, if `TyEq S [] Γ A B` then no run of `convTyWith` answers no. The induction is on fuel: bring both sides to their heads, learn from the rules that the heads are of the same kind and that their parts are equal, and use step 1. That needs three facts about the rules, and one about the evaluator:
 
 - Equal types have equal parts. For most types this is [a rule already](rule-sheet.md#32-predicative-tarski-universes-decoding-and-lifts-adr-10) (`pi_inj_dom` and its companions), which our [model](model.md) satisfies. `Glue` has none, and for path types there is one for the type and none for the ends.
 - Types with different heads, such as `Nat` and a function type, are not equal. We have this only for two universes, closed and in a signature without assumptions.
-- The same two for terms and for stuck terms.
+- The same two for terms in head normal form, at types without an η rule. They may follow from the first two: [Felicissimo et al.](../bibliography.md#felicissimo-et-al-2026) prove that for a smaller theory (Corollary 8.1).
 - Two equal terms of the class reach the same kind of head. For all terms this is false today: some compositions [stay stuck](kernel.md#the-faces-of-a-side-517) that the rules make equal to a value. The faults in #494, #517 and #544 were of this kind.
 
 We know already that our comparison tells some equal types apart (#671), so the class has to leave those out.
@@ -90,7 +92,9 @@ One thing is missing between the rules: that a term is never told apart from its
 
 **Partial completeness.** [Abel and Altenkirch](../bibliography.md#abel-and-altenkirch-2011) study a checker that cannot always end, because its theory has a type of all types. They prove that on a well-typed term in normal form it "does not fail finitely": it may run forever, but it does not report an error. We take over that part. They also show that it runs forever only if evaluating some type does not end (Corollary 5.3), and our claim does not say when fuel runs out. They compare by derivations that may be infinite. With fuel, induction is enough.
 
-**Lennon-Bertrand** splits the correctness of a comparison into three parts: a yes is right, a no is right, and there is an answer. Feijoa has the first, and this proposal is about the second. [The paper](../bibliography.md#lennon-bertrand-2025) relates the program directly to the rules of equality (Proposition 15), as step 3 does. It assumes that the constructors of types and of terms are injective, that different ones are never equal, and a property of stuck terms, but not that evaluation ends. Its theory has no paths, and it warns that a unit type with η, which we have, breaks the comparison of stuck terms. It also warns that a function which never answers meets the first two parts.
+**Lennon-Bertrand** splits the correctness of a comparison into three parts: a yes is right, a no is right, and there is an answer. Feijoa has the first, and this proposal is about the second. [The paper](../bibliography.md#lennon-bertrand-2025) relates the program directly to the rules of equality (Proposition 15), as step 3 does. It assumes that the constructors of types and of terms are injective, that different ones are never equal, and a property of stuck terms, but not that evaluation ends. It also warns that a function which never answers meets the first two parts. Its theory has no paths and no unit type, and it says that a unit type with η, which we have, breaks the comparison of stuck terms.
+
+**Felicissimo et al.** say when that matters. [They](../bibliography.md#felicissimo-et-al-2026) have a unit type with η, and prove three checkers complete on terms with a normal form. The checker that evaluates the type first covers the unit type, because it never looks at the terms there. The one that evaluates the terms first needs more, and the one that ignores types is covered only without a unit type. Ours is of the first kind: `convTmDirectCore` evaluates the type first, and the quick attempts before it, which look at the terms, never answer no. For that kind they also get "a no is right" without normalization, from injectivity and difference of type formers alone (§8). Two things keep us from using the result as it is. Their theory has no paths and compositions. And their key lemma, that a term equal to one in head normal form evaluates to the same head (Lemma A), is what fails for some of our compositions.
 
 **Finding the gap** is mutation testing applied to proofs: [mCoq](../bibliography.md#celik-et-al-2019) does it for Coq, and [FAST](../bibliography.md#ji-2023) also runs the tests on each changed program that still verifies. [Philipp](../bibliography.md#philipp-2026) changed verified checkers and example programs at random. Of 96 changed programs that still verified, 32 only refused more. To put something unknown in place of a part is known from circuits: [Große et al.](../bibliography.md#große-et-al-2007) ask whether the proved properties fix an output that a free input could invert. We found no earlier use of it in proofs that people wrote, and no earlier trial of either kind on the checker of a proof assistant.
 
@@ -104,6 +108,6 @@ One thing is missing between the rules: that a term is never told apart from its
 ## What is open
 
 - Which class of types steps 2 and 3 can have.
-- How to show that types with different heads are not equal, for open types. The [model](model.md) may give it for closed ones.
+- How to show that types with different heads are not equal, for open types. The [model](model.md) may give it for closed ones. [Felicissimo et al.](../bibliography.md#felicissimo-et-al-2026) §2 name a method that needs no normalization, for theories without paths.
 - Whether `checkDecl_complete` should then be restated, so that its rules ask for equality and not for `ConvTyOk`. They also ask `ConvTmOk` and `WhnfTyOk`, so all three would have to go.
 - Each step stands by itself if the next one fails.

@@ -344,6 +344,12 @@ Meven Lennon-Bertrand. *What Does It Take to Certify a Conversion Checker?* FSCD
 
 Splits the correctness of a comparison of terms into three claims: that a yes is right, that a no is right, and that it ends. For a theory with functions, pairs, numbers, identity types and η, proved in Rocq, the first follows from the injectivity of type constructors. The second also needs the injectivity of term constructors and a property of stuck terms, and is proved directly, without the relation that the paper uses for the first (Proposition 15). Only the third needs normalization. It warns that a function which never answers meets the first two. Feijoa has proved the first, and the proposal for [comparison completeness](design/comparison-completeness.md#how-others-do-it) is about the second. Read: abstract, §1, §4.1 and the related work, in arXiv version 3. Stored copy: `sha256:fc69180d18484de6f71a93d1c689d9ee0632797ccaa0310ac06f7c498a46e161`.
 
+### Felicissimo et al. 2026
+
+Thiago Felicissimo, Meven Lennon-Bertrand and Yann Leray. *From Reduction-Free to Algorithmic Normalisation in Dependent Type Theory.* Preprint, 2026. [arXiv:2612.35042](https://arxiv.org/abs/2612.35042)
+
+Assumes that equal type formers have equal parts and that different ones are not equal, in a theory with functions, pairs, numbers, universes and a unit type, with η and without paths. Proves from it that evaluation reaches the head of any term in head normal form that the given term equals, at a type without η (Lemma A), and that three kinds of checker are complete on terms with a normal form (§7). For checkers that use types, "a no is right" then needs no normalization (§8). The proposal for [comparison completeness](design/comparison-completeness.md#how-others-do-it) says what of this Feijoa can use. Read: Hypothesis 1 in §2, the statements in §4, §7 and §8, in arXiv version 1. Stored copy: `sha256:317c72f8cb9e6c0bfcfcd1cd84f69fdbced1f199c91ed40bb7a635047cb64f07`.
+
 ### Slattery and Sterling 2026
 
 Andrew Slattery and Jonathan Sterling. *Bidirectional Elaborators à la Carte.* Preprint, 2026. [arXiv:2607.09564](https://arxiv.org/abs/2607.09564)
