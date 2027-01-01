@@ -349,6 +349,50 @@ def Ctx.dshiftFast {d : Nat} : ∀ {n : Nat}, Ctx d n → Ctx (d + 1) n
   | _ + 1, .snoc Γ A => .snoc Γ.dshiftFast A.dshiftFast
 
 
+/-- Which number the variable `x` has among those with a bit in `b`: how many bits are below its own. -/
+def rank : (b x : Nat) → Nat
+  | _, 0 => 0
+  | b, x + 1 => rank (b / 2) x + b % 2
+
+/-- `acc + rank (w + b * 2 ^ r) x`. A number above `2 ^ 63` is an object of its own, and halving one for each variable
+    made a look-up slow under hundreds of variables. So `w` holds the next `r` bits, and 31 more when they are used up.
+    It is not more because Lean compiles a literal above `2 ^ 32` to a text that is read at each use. -/
+def rankFrom (acc w r b : Nat) : (x : Nat) → Nat
+  | 0 => acc
+  | x + 1 =>
+      match r with
+      | 0 => rankFrom (acc + b % 2147483648 % 2) (b % 2147483648 / 2) 30 (b / 2147483648) x
+      | r + 1 => rankFrom (acc + w % 2) (w / 2) r b x
+
+theorem rankFrom_eq : ∀ (x acc w r b : Nat), w < 2 ^ r → rankFrom acc w r b x = acc + rank (w + b * 2 ^ r) x
+  | 0, _, _, _, _, _ => rfl
+  | x + 1, acc, w, 0, b, h => by
+      unfold rankFrom rank
+      dsimp only
+      rw [rankFrom_eq x _ _ _ _ (by omega)]
+      have h1 : b % 2147483648 / 2 + b / 2147483648 * 2 ^ 30 = (w + b * 2 ^ 0) / 2 := by omega
+      have h2 : b % 2147483648 % 2 = (w + b * 2 ^ 0) % 2 := by omega
+      rw [h1, h2, Nat.add_assoc, Nat.add_comm (_ % 2)]
+  | x + 1, acc, w, r + 1, b, h => by
+      unfold rankFrom rank
+      dsimp only
+      have h0 : b * 2 ^ (r + 1) = 2 * (b * 2 ^ r) := by rw [Nat.pow_succ, ← Nat.mul_assoc, Nat.mul_comm]
+      rw [Nat.pow_succ] at h
+      rw [rankFrom_eq x _ _ _ _ (by omega), h0]
+      have h1 : w / 2 + b * 2 ^ r = (w + 2 * (b * 2 ^ r)) / 2 := by omega
+      have h2 : w % 2 = (w + 2 * (b * 2 ^ r)) % 2 := by omega
+      rw [h1, h2, Nat.add_assoc, Nat.add_comm (_ % 2)]
+
+/-- `rank`, as the program computes it. -/
+def rankFast (b x : Nat) : Nat := rankFrom 0 0 0 b x
+
+theorem rankFast_eq (b x : Nat) : rankFast b x = rank b x := by
+  rw [rankFast, rankFrom_eq _ _ _ _ _ Nat.one_pos, Nat.zero_add, Nat.zero_add, Nat.pow_zero, Nat.mul_one]
+
+/-- Give the variables with a bit in `b` new numbers below `m`, in the same order. For the others there is `tt`. -/
+def TSub.pick {d n : Nat} (b m : Nat) : TSub d m n := fun x =>
+  if h : rank b x < m then .var ⟨rank b x, h⟩ else .tt
+
 /-- Defunctionalized representation of every parallel term substitution used by the kernel. -/
 inductive FastTSub : Nat → Nat → Nat → Type where
   | single {d n : Nat} (u : Tm d n) : FastTSub d n (n + 1)
@@ -365,6 +409,8 @@ inductive FastTSub : Nat → Nat → Nat → Type where
       `TSub.quotEqSub`, `TSub.quotSetP`/`quotSetQ`, `TSub.quotTruncSub` and the renamings
       `TRen.quotEqL`/`quotEqR`/`quotSetX`/`quotSetY` (issue #125). -/
   | head {d n : Nat} (k : Nat) (u : Tm d (n + k + 1)) : FastTSub d (n + k + 1) (n + 1)
+  /-- `TSub.pick`. -/
+  | pick {d m n : Nat} (b : Nat) : FastTSub d m n
   | spine {d m k : Nat} (args : Array (Tm d m)) (hlen : args.size = k) : FastTSub d m (m + k)
 
 
@@ -423,6 +469,9 @@ def FastTSub.applyVar {d0 m0 n0 d n : Nat}
     | .head k u =>
         if h0 : x.val = td then shiftTerm dd td hd u
         else (.var ⟨x.val + k, by omega⟩)
+    | .pick b =>
+        let y := rankFast b (x.val - td)
+        if h : y < m0 then .var ⟨y + td, by omega⟩ else .tt
     | .spine args hlen =>
         let k := args.size
         if hsp : x.val < td + k then

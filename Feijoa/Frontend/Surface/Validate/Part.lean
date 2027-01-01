@@ -3,7 +3,7 @@ import Feijoa.Frontend.Surface.Validate.Size
 /-!
 # Numbers for the parts of core and of the text (`Feijoa.Frontend.Surface.Validate.Part`)
 
-The matcher keeps its answers and has to find them again (`Validate/Check.lean`). Reading a whole question each
+The matcher is memoized and has to find its answers again (`Validate/Check.lean`). Reading a whole question each
 time would make nested text slow, so every part of the text and of core gets a number once, before the search
 (`number`). `number_right` proves that two parts with the same number are the same text or core.
 -/

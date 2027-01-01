@@ -1,7 +1,8 @@
 # The phases of Feijoa: PHASE | THE FUNCTION THAT RUNS IT | THE THEOREM THAT BOUNDS ITS STEPS, or the issue for it.
 # docs/design/checker-cost.md says for each which problem it solves, by which algorithm, and what to prove.
+# The phase of checking also needs a bound for the comparison in the sizes that are stored: #752.
 read | Feijoa.Frontend.Surface.parseSurfaceChars | #737
 elaborate | Feijoa.Frontend.Surface.elabSurfaceModules | #681
 match | Feijoa.Frontend.Surface.checkSurfaceModsMatches | #685
-check | Feijoa.Kernel.checkDecl | #677
+check | Feijoa.Kernel.checkDecl | #730
 extract | Feijoa.Extract.extractToIRWith | #736

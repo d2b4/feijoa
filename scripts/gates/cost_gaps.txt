@@ -58,9 +58,6 @@ branches eab356ab Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unifyLv
 branches 8bd4916d Feijoa.Frontend.Surface.Unify: Feijoa.Frontend.Surface.unifyWith
 branches e8985169 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surface.Numbered.instOk
 branches c7a1aa6f Feijoa.Kernel.Check.Defs: Feijoa.Kernel.checkAll
-branches 0ee1631d Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convNeutWith
-branches 665864f7 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTmWith
-branches 50d8cdf0 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTyWith
 branches d15e13d9 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvlExact
 branches aca50f8b Feijoa.Kernel.Eval.Base: Feijoa.Kernel.normTyWith
 branches 42d64210 Feijoa.Kernel.Eval.Base: Feijoa.Kernel.whnfTm
@@ -529,7 +526,6 @@ walks e7146bf8 Feijoa.Frontend.Surface.Validate.Numbered: Feijoa.Frontend.Surfac
 walks 0e0a3e68 Feijoa.Frontend.Surface.Validate.Place: Feijoa.Frontend.Surface.Numbered.findMark
 walks 8dface37 Feijoa.Kernel.Check.Defs: Feijoa.Kernel.tmDepth
 walks 4f94cb40 Feijoa.Kernel.Check.Defs: Feijoa.Kernel.tyDepth
-walks a7c35b61 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convBranches
 walks d32179a7 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferBodyLvl
 walks 79900414 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvlExactStep
 walks 142cf30e Feijoa.Kernel.Conv.Core: Feijoa.Kernel.sameFastHead

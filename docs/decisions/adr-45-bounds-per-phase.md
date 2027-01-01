@@ -11,7 +11,7 @@
 - **Rationale:** #655 passed the gate of ADR-40 with bounds in the size written out, and with eight functions added to the list of gaps. `Tm.size_not_bounded_by_stored` proves that such a bound allows exponential time in what is stored. Run on that change, the new gate refuses 22 functions, with the slow ones among them. Reading the extractor as a search with a table then showed a defect that no slow program had shown (#703).
 - **Consequences:**
   - A change to a function without a bound now needs the bound or an exception. This makes such changes dearer, and gives the list a reason to shrink.
-  - Five theorems are owed: #737, #681, #685, #677 and #736 name what stands in the way or what is missing for each phase.
+  - Five theorems are owed: #737, #681, #685, #730 and #736 name what stands in the way or what is missing for each phase. Checking also needs a bound for the comparison in the sizes that are stored (#752).
   - A new version of Lean changes the fingerprints. `scripts/gates/cost_coverage.sh --new-lean` then writes the list again, and `cost_list.py` refuses functions that were not on it. A function that changed in the same pull request would go unseen, so such a pull request changes nothing else.
   - The check that the list gets no new line needs git and can't be a Bazel test. `verify.yml` therefore runs `scripts/verify.sh`, and `bazel test //...` alone is no longer every check.
 - **Alternatives:**

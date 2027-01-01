@@ -14,6 +14,8 @@ import Feijoa.Cost.Evaluator
 import Feijoa.Cost.ElabLet
 import Feijoa.Cost.ETmSteps
 import Feijoa.Cost.Tables
+import Feijoa.Cost.StoredConv
+import Feijoa.Cost.Trim
 import Feijoa.Syntax.FastSubst.Shape
 import Lean.Meta.Basic
 
@@ -5079,5 +5081,82 @@ example : ∀ (F : Feijoa.Extract.Fold) (k : Nat),
     ∃ t : Feijoa.Syntax.Tm 0 0, t.StoredIn (k + 1) ∧ 2 ^ k ≤ Feijoa.Syntax.Tm.fold.steps F 0 t :=
   @Feijoa.Syntax.Tm.size_not_bounded_by_stored
 #print axioms Feijoa.Syntax.Tm.size_not_bounded_by_stored
+
+/-! ## The comparison with a table (ADR-44, #677): the same answers, and few steps -/
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
+      (Γ : Feijoa.Syntax.Ctx d n) (A B : Feijoa.Syntax.Ty d n),
+      Feijoa.Kernel.OutcomeLe (Feijoa.Kernel.convTyWith true fuel S Φ Γ A B) (Feijoa.Kernel.convTy fuel S Φ Γ A B) :=
+  @Feijoa.Kernel.convTyWith_le_convTy
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
+      (Γ : Feijoa.Syntax.Ctx d n) (t u : Feijoa.Syntax.Tm d n) (A : Feijoa.Syntax.Ty d n),
+      Feijoa.Kernel.OutcomeLe (Feijoa.Kernel.convTmWith true fuel S Φ Γ t u A)
+        (Feijoa.Kernel.convTm fuel S Φ Γ t u A) :=
+  @Feijoa.Kernel.convTmWith_le_convTm
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
+      (Γ : Feijoa.Syntax.Ctx d n) (A B : Feijoa.Syntax.Ty d n),
+      Feijoa.Kernel.OutcomeEv (Feijoa.Kernel.convTy fuel S Φ Γ A B) fun F =>
+        Feijoa.Kernel.convTyWith true F S Φ Γ A B :=
+  @Feijoa.Kernel.convTy_ev_convTyWith
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
+      (Γ : Feijoa.Syntax.Ctx d n) (t u : Feijoa.Syntax.Tm d n) (A : Feijoa.Syntax.Ty d n),
+      Feijoa.Kernel.OutcomeEv (Feijoa.Kernel.convTm fuel S Φ Γ t u A) fun F =>
+        Feijoa.Kernel.convTmWith true F S Φ Γ t u A :=
+  @Feijoa.Kernel.convTm_ev_convTmWith
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) (S : Feijoa.Syntax.Sig) (q : Feijoa.Kernel.Question),
+      let T := (q.stored fuel S Feijoa.Kernel.Stored.start).2
+      T.answers.questions.Nodup ∧
+        T.limit * T.limit ≤ 4194304 + 1024 * T.steps ∧
+        T.steps ≤ Feijoa.Kernel.Stored.paid T.answers.questions + Feijoa.Kernel.Stored.freeAnswers +
+          T.large * T.large / 256 + T.again + fuel :=
+  @Feijoa.Kernel.Question.stored_steps_le
+
+example : ∀ q : Feijoa.Kernel.Question, Feijoa.Kernel.Question.hash.steps q ≤ 7 * q.nodes + 12 :=
+  @Feijoa.Kernel.Question.hash_steps_le
+
+example : ∀ (k : Nat) (q : Feijoa.Kernel.Question),
+    Feijoa.Kernel.Question.trim.steps k q ≤ (q.vars + 16) * k + 8 * q.vars + 32 :=
+  @Feijoa.Kernel.Question.trim_steps_le
+
+example : ∀ {k : Nat} {q : Feijoa.Kernel.Question}, q.trim k = none → k ≤ q.nodes :=
+  @Feijoa.Kernel.Question.le_nodes_of_trim
+
+example : ∀ {k : Nat} {q q' : Feijoa.Kernel.Question}, q.trim k = some q' →
+    Feijoa.Kernel.Question.hash.steps q' ≤ 7 * k + 12 :=
+  @Feijoa.Kernel.Question.hash_steps_of_trim
+
+example :
+    ∀ [cmp : Feijoa.Kernel.GlueCmp], cmp.head = .terms → ∀ (S : Feijoa.Syntax.Sig) (fuel : Nat) (fast : Bool),
+      Feijoa.Kernel.CallsOk (fun Φ Γ A B => Feijoa.Kernel.convTyWith fast fuel S Φ Γ A B)
+        (fun Φ Γ t u A => Feijoa.Kernel.convTmWith fast fuel S Φ Γ t u A)
+        (fun Φ Γ t u => Feijoa.Kernel.convNeutWith fast fuel S Φ Γ t u) :=
+  @Feijoa.Kernel.conv_tren
+
+example :
+    ∀ [cmp : Feijoa.Kernel.GlueCmp], cmp.head = .terms → ∀ (fuel : Nat) (S : Feijoa.Syntax.Sig)
+      {k : Nat} {q q' : Feijoa.Kernel.Question} (e : q.trim k = some q'),
+      q.direct fuel S = q.trim_answer e ▸ q'.direct fuel S :=
+  @Feijoa.Kernel.Question.trim_direct
+
+#print axioms Feijoa.Kernel.convTyWith_le_convTy
+#print axioms Feijoa.Kernel.convTmWith_le_convTm
+#print axioms Feijoa.Kernel.convTy_ev_convTyWith
+#print axioms Feijoa.Kernel.convTm_ev_convTmWith
+#print axioms Feijoa.Kernel.Question.stored_steps_le
+#print axioms Feijoa.Kernel.Question.hash_steps_le
+#print axioms Feijoa.Kernel.Question.trim_steps_le
+#print axioms Feijoa.Kernel.Question.le_nodes_of_trim
+#print axioms Feijoa.Kernel.Question.hash_steps_of_trim
+#print axioms Feijoa.Kernel.conv_tren
+#print axioms Feijoa.Kernel.Question.trim_direct
 
 end Feijoa.Audit
