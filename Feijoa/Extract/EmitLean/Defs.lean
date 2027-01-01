@@ -564,7 +564,10 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
     else
       "standalone (zero-import; embeds verified Feijoa/Extract/Runtime.lean verbatim; printer, lean -c/leanc, and OS runtime in TCB)"
   -- To see that two types are equal, Lean goes through the chain of names, and then through the type.
-  let limits := if types.named = 0 then "" else "set_option maxRecDepth 100000\nset_option maxHeartbeats 0\n\n"
+  -- The check by the kernel keeps Lean's default limits: where it doesn't stop soon, it takes gigabytes (#739).
+  let (limits, defaults) := if types.named = 0 then ("", "") else
+    ("set_option maxRecDepth 100000\nset_option maxHeartbeats 0\n\n",
+     "  set_option maxRecDepth 512 in\n  set_option maxHeartbeats 200000 in\n")
   let header :=
     preamble ++
     "/-!\n" ++
@@ -582,6 +585,7 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
       emitExportedIR types prog ++ "\n" ++
       "theorem exported_matches_ir :\n" ++
       "    exported = Feijoa.Extract.IRExpr.eval exportedIR () := by\n" ++
+      defaults ++
       "  kernel_rfl\n"
     else
       ""
