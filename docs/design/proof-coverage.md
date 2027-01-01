@@ -22,6 +22,33 @@ The [log entry](../research-log/2026-12-31-proof-coverage.md) names the issues i
 
 So the missing proofs are mostly of two kinds: that a part **accepts** what it should, and that it is **fast**.
 
+### Since the map began
+
+Do the proofs reduce defects? This table has the defects that were filed in the first 24 hours of [the map](#the-map) (2026-12-31 07:00 to 2027-01-01 07:00 UTC, #697 to #773), each with the map's answer for that part and question at the hour when it was filed. Requests, missing proofs and defects of documents are left out.
+
+| Part | Question | The map said | Defects | A change since the map began caused it |
+| --- | --- | --- | --- | --- |
+| Elaborator | Fast | Partly | #721, #724, #727, #748, #755, #760 | The second shape of #755 (#749) |
+| Elaborator | Accepts | Tested | #745, #746, #750, #768 | – |
+| Extraction to `CoreIR` | Fast | Partly | #697, #698, #703 | #697 and #698 (#655) |
+| Extraction to `CoreIR` | Accepts | Tested | #751 | – |
+| Running and printing | Fast | Partly | #726, #765, #769 | – |
+| Running and printing | Accepts | Partly | #739, #763 | – |
+| Type checker, evaluator | Fast | Open | #700, #720, #723, #752 | – |
+| Matcher | Fast | Partly | #754 | #754 (#689) |
+| Matcher | Accepts | Partly | #773 | – |
+| Reading a source file | Fast | Open, then Partly | #707, #766 | – |
+| Reports and messages | Right | Partly | #770 | – |
+| Programs in `lib/`, and programs that Feijoa writes | – | Not on the map | #711, #714, #716, #757, #759 | #757 (#740) |
+
+When #768 was filed, the map had just gained a first theorem on what the elaborator accepts, so it said *Partly*. An empty last column means that the issue names no such change. Nobody ran each case on an older version.
+
+- **No defect was inside something called *Proved*.** For *Right* that says something: 11 of the 17 parts have that answer, and no issue reports that something wrong was accepted or computed. For *Fast* it says nothing, since no part has that answer yet.
+- **A theorem can hold and not help.** The lookup of #697 had a proved bound when it made programs ten times slower. The bound was in the size of a term written out as a tree, and a term that shares its parts is much smaller than that in memory. [ADR-41](checker-cost.md#the-rule) says which size a bound has to use where, and why.
+- **Chains of `let`s keep coming back:** #603, #721, #727, #754 and #755, and #727 and #755 are what the repair of another one left. Each repair removed one shape. What is missing is one bound for the whole elaborator ([#681](https://github.com/d2b4/feijoa/issues/681)).
+- **Repairs for speed cause slowdowns:** five of the 33 defects, and each of the four pull requests behind them was made so that Feijoa repeats less work.
+- **More defects found is not more defects made.** Trying to prove bounds found several of these, such as #707 and #766. So the count of a day does not show whether proofs help. What would show it is the first defect in a part that is *Proved*, and how many defects new changes cause in parts with a bound and in parts without one.
+
 ## How others do it
 
 - **Verified software fails where its theorems stop.** [Fonseca et al.](../bibliography.md#fonseca-et-al-2017) tested three verified distributed systems and found 16 bugs: eleven in the unverified code around the verified part, three in the tools and two in the specifications. None was in a proved protocol. [Yang et al.](../bibliography.md#yang-et-al-2011) tested C compilers with random programs. In the verified CompCert, six bugs were in the unproved front end, and two came from a limit on the size of a number that its model of the processor left out. They found none in its optimizer, where every other compiler had some. So a map of what no theorem covers is worth having.
