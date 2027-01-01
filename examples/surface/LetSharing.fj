@@ -59,3 +59,14 @@ def count_halves (n : Nat) : Nat := fst (and_then (halves n) (fun b => (b, b)))
 -- The other part, `halves n`, is not computed.
 def with_halves (n : Nat) : Nat * (Nat * Nat) := (n, halves n)
 def unused_part (n : Nat) : Nat := fst (with_halves n)
+
+-- The type of `join` goes through a structure with a parameter, which the elaborator has to work out (#711).
+structure Machine (A : U 0) : U 1 where
+  State : U 0;
+  turn : A -> State -> State * State
+end
+def next_state (m : Machine Nat) (join : m.State -> m.State -> m.State) (k : Nat) (s : m.State) : m.State :=
+  let r : m.State * m.State := m.turn k s in join (fst r) (snd r)
+def halver : Machine Nat := Machine_mk Nat (fun (a s : Nat) => halves (add s s))
+-- Each `turn` counts to twice the state. With a copy of `r` for each use, there are twice as many turns.
+def run_halver (n : Nat) : Nat := next_state halver add 0 (next_state halver add 0 n)

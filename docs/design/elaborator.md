@@ -239,9 +239,11 @@ Substituting the value of a `let` saves a redex, but it can repeat work in the e
 - **A pair whose parts are both used.** In `let a := f n in add (fst a) (snd a)`, `scanVarUsage` took every `snd a` for a dependent use, because the type of a second component can mention the first. So `f n` was copied to each use, and a chain of such `let`s took exponential time. The scan now looks at the type of `a`. For `(a, b)` it uses the type expected of the pair, which `finishLetIn` passes down.
 - **One use that runs many times.** In `let h := slow n in fun b => add h b`, the single use is inside a function, so substituting moves `slow n` into it, and the work is done at each call. Now the `let` stays if the use is in the body of a `fun`, or in the step of a recursion over `Nat` or `List` (`ETm.runsAgain`), unless the value is a variable, a constant of the language or a `fun`, which cost nothing (`ETm.isWorkFree`).
 
+The scan reads the types of the variables in scope to tell a dependent use from another. Such a type may hold a metavariable that was open when the variable came into scope and is solved by now, for example the argument `A` of a structure `Machine A` in the type of a function `join : m.State -> m.State -> m.State`. The scan puts the solution in first. `scanVarUsage_var_ty_zonked` proves that no solved metavariable is left in the type, if `zonk` ends within its fuel on it. Before, it took every argument of `join` for a dependent use, and copied the value to each (#711).
+
 The second rule is that of [GHC's inliner](../bibliography.md#peyton-jones-and-marlow-1999). We decide in the elaborator, where the `let` becomes core, because core has no `let`: the redex is the only trace of it that the extractor can see.
 
-A dependent use is still copied, because the kernel has to see the value there.
+A dependent use is still copied ([#680](https://github.com/d2b4/feijoa/issues/680)). That is needed only where the kernel has to see the value. In a proof the copy costs nothing at run time, because extraction leaves proofs out. A function that returns a result with a proof about it, such as `index_of`, can compute the value again.
 
 ### 6.3 Surface `match` & Structural Recursion Compilation
 - Supported scrutinee types (`F1`–`F5`): `Empty`, `Bool`, `Nat`, `Sum A B`, `List A`, `S1`, `Trunc A` (Swan's `Id` uses `idRec` directly or `by { rfl | sym | trans | ap }`; Set Quotients `Quot A R` use `quotRec` directly or `by { cases q; ... }`; Homotopy Pushouts `Pushout A B C f g` use `pushoutRec` directly or `by { cases x; ... }`).

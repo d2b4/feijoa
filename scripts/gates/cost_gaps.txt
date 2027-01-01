@@ -362,7 +362,6 @@ walks 3ea6a0dc Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.isTypeForme
 walks 04d260f5 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.lookupDimIdx
 walks 6a4a8791 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.lookupLocalIdx
 walks ad839689 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.projChainBaseVar?
-walks 7d5d158d Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.scanVarUsage
 walks cc959fa6 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.splitSuffixRecParams.splitAtScrut
 walks 0b035691 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.stripElLift
 walks ea22c418 Feijoa.Frontend.Surface.ElabIR.Emit: Feijoa.Frontend.Surface.ELvl.firstMeta?

@@ -16,6 +16,8 @@ Proved about the production `scanVarUsage` and `finishLetIn` of `Feijoa.Frontend
   occurrence of the bound variable in the zonked body, through `size_tsubst1_le`.
 - `scanVarUsage_count_eq_countVar` (#98): the single-pass `scanVarUsage` variable-usage summary
   counts `.lvar target` identically to `ETm.countVar`.
+- `scanVarUsage_var_ty_zonked` (#711): the type that the scan reads for a variable has no solved
+  term metavariable, when `zonk` succeeds on it.
 - `finishLetIn_zonked_all` (#98): when `finishLetIn` receives `zonk`-produced `(A', eVal', body',
   bodyTy)` (as guaranteed by `elabSurfaceTerm`'s `.letIn` case), its returned term contains no solved
   term metavariable of `st2` on **both** the β-sharing branch and the zeta-expansion branch.
@@ -122,6 +124,35 @@ theorem finishLetIn_size_le (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name
       have h := size_tsubst1_le bZ 0 (.binOp .ann vZ AZ)
       dsimp only [ETm.size] at h
       exact h
+
+theorem occursMeta_of_hasAnyMeta {t : ETm} (h : t.hasAnyMeta = false) (id : Nat) : t.occursMeta id = false := by
+  revert h
+  apply @ETm.rec (motive_1 := fun t => t.hasAnyMeta = false → t.occursMeta id = false) (motive_2 := fun _ => True)
+  all_goals first | exact trivial | (intros; trivial) | skip
+  all_goals
+    intros
+    simp_all [ETm.hasAnyMeta, ETm.occursMeta]
+
+/-- If `zonk` ends within its fuel on the type of a variable, the scan reads that type without the metavariables that are
+    solved by now. A solved metavariable there made the scan take arguments of a function for dependent uses (#711). -/
+theorem scanVarUsage_var_ty_zonked (fuel : Nat) (globals : List GlobalInfo) (st : ElabState)
+    (lctx : List LocalEntry) (target i : Nat) (exp? : Thunk (Option ETm)) (A : ETm)
+    (hz : ∀ e, lctx[i]? = some e → ∃ Z, zonk fuel st e.ty = .ok Z)
+    (hA : (scanVarUsage fuel globals st lctx target (.lvar i) exp?).ty? = some A) :
+    ∀ (id : Nat) (m : MetaEntry) (sol : ETm), lookupMeta st id = some m → m.sol = some sol →
+      A.occursMeta id = false := by
+  intro id m sol hl hs
+  dsimp only [scanVarUsage] at hA
+  cases he : lctx[i]? with
+  | none => rw [he] at hA; cases hA
+  | some e =>
+      rw [he] at hA
+      cases hA
+      rw [occursMeta_tshift]
+      obtain ⟨Z, hZ⟩ := hz e he
+      split
+      · rw [hZ]; exact zonk_ok_zonked fuel st e.ty Z hZ id m sol hl hs
+      · next h => exact occursMeta_of_hasAnyMeta (Bool.eq_false_iff.mpr h) id
 
 /-- Single-pass `scanVarUsage` counts occurrences of `.lvar target` identically to `ETm.countVar`
     across all 52 `ETm` constructors (issue #98). -/

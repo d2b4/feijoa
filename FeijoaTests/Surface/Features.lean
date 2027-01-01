@@ -1359,7 +1359,8 @@ private def letProbeMentions (nm pat : String) : Bool :=
 #guard (letProbeBody? "probeHitBoundary").isSome && !letProbeMentions "probeHitBoundary" "fun (l"
 
 -- 57b. Issue #593: a value is shared too when both parts of a pair are used, inside a pair, and when its one
---      use may run many times. Each shape that is shared has a twin that is not.
+--      use may run many times. Each shape that is shared has a twin that is not. In `openType` (#711) the type of
+--      `f` has a metavariable for `A` when `f` comes into scope.
 private def letOnceSrc : String :=
   "module LetOnce\n\
    def dup (n : Nat) : Nat * Nat := (n, n)\n\
@@ -1373,7 +1374,9 @@ private def letOnceSrc : String :=
    def inStep (n m : Nat) : Nat :=\n\
      let a : Nat := k2 n n in match m with | zero => zero | succ k => k2 (inStep n k) a end\n\
    def inCase (n : Nat) (b : Bool) : Nat :=\n\
-     let a : Nat := k2 n n in match b with | true => k2 n a | false => zero end\n"
+     let a : Nat := k2 n n in match b with | true => k2 n a | false => zero end\n\
+   def Num {A : U 0} (x : A) : U 0 := Nat\n\
+   def openType (f : Num zero -> Num zero -> Nat) (n : Nat) : Nat := let a : Nat := k2 n n in f a a\n"
 
 private def letOnceShares? (nm : String) : Option Bool := do
   let rep ← (checkSurfaceCharModules
@@ -1383,7 +1386,7 @@ private def letOnceShares? (nm : String) : Option Bool := do
   let b ← d.body
   return ((prettyCoreExpr b.named).splitOn "(fun (a :").length > 1
 
-#guard ["bothParts", "swapped", "underLam", "passedOn", "inStep"].all (letOnceShares? · == some true)
+#guard ["bothParts", "swapped", "underLam", "passedOn", "inStep", "openType"].all (letOnceShares? · == some true)
 #guard ["onePart", "inCase"].all (letOnceShares? · == some false)
 
 -- Negative control: wrong endpoint under shared `let` chain must fail typechecking.

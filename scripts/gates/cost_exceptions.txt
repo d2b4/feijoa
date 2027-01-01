@@ -3,6 +3,7 @@
 #   KIND FINGERPRINT MODULE: NAME | REASON
 # as `bash scripts/gates/cost_coverage.sh` prints it. The reason names the issue for the bound, or starts with
 # "Accepted: " and says why there can be none.
+walks 18315859 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.scanVarUsage | It visits each part once, and evaluates at most one type for each. What that costs has no bound (#743).
 branches c11c67ab Feijoa.Extract.Reduce.Defs: Feijoa.Extract.extNormTyAux | #736. It evaluates each part of the type once, as before, and for a type given by an application also the function (`exposeFin`)
 branches f2e4a2c1 Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.lowerTm | #736. The number of terms that it is asked to translate keeps its bound (`lowerTm_asked_le`). The case split on `Fin n` is new
 branches 6a2af0ca Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.isCheap | #736. It only passes on the new parameter `fin`
