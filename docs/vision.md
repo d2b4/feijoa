@@ -1,35 +1,36 @@
 # Vision
 
-Feijoa investigates whether coding agents can build and maintain practical certified programs at scale.
+Could coding agents make certified programming practical across the full range of software development? What tools and libraries would that require?
 
-A coding agent can write a program, attempt to prove that it meets a specification, and use feedback from a proof assistant to revise the implementation or the proof. Once the proof checks, another agent can rely on the theorem without reconstructing the argument. The specification and its assumptions remain open to review.
+An agent that implements a feature could also help formalize its requirements, prove that the implementation meets them and maintain the proof as the software evolves. If agents can do this reliably and at modest additional cost, certification could become a routine part of programming.
 
-In this ongoing experiment, agents develop a shared library of verified components and use it to build applications. The working hypothesis is that the effort invested in one application can reduce the cost of certifying the next. The first examples demonstrate proof reuse on a small scale. Its effect on the cost of development remains an open question.
-
-## How one program can help the next
-
-In the [finite map experiment](experiments/m12-10-finite-maps.md#the-client-written-by-someone-else), an agent wrote a ledger against a map interface developed by another agent. To prove that transfers conserve money, the agent needed to separate one account's balance from the sum of all the others. The argument generalizes to any map key. It now appears in the library as [`map_total_split`](../lib/Programs/FiniteMap.fj).
-
-A library can also capture a recurring pattern of reasoning. In the [Vero benchmark](bibliography.md#vero-2026) (§4.2, Figure 7), coding agents working in Lean failed more often on specifications that called the same operation repeatedly.
-
-Feijoa's [job queue and rate limiter](experiments/m12-14-small-service.md#what-the-proofs-cover) illustrate one way to address this difficulty. Each service has a simple reference model. For each service, the author defines a relation between the two states and proves that it holds initially. The remaining task is to show that each request produces the same reply in both systems and preserves the relation. The library theorem [`same_run`](../lib/Programs/Service.fj) extends that result to every finite sequence of requests.
-
-## What would count as progress?
-
-One experiment would ask independent agents to implement and verify a third service against a common specification. One group would have the library's proofs about sequences. The other would have only the underlying definitions. How often could each group finish within the same time budget? Could agents with access to the theorem find and apply it without a hint?
-
-Maintenance poses a different test. In their study of seL4, [Andronick et al.](bibliography.md#andronick-et-al-2012) (§IV.D) found that changes to interfaces or invariants could require substantially more proof work than local changes to an implementation. Two changes to the ledger illustrate the distinction.
-
-- **Replace the map.** The existing proofs apply to any implementation that satisfies the interface. An agent should be able to change the representation without revisiting the argument about transfers.
-- **Introduce a transfer fee.** The specification must say who receives the fee and when a transfer can proceed. Which proofs still apply, which need revision, and how much of that work can another agent carry out?
-
-These proposed tests would need to extend to larger applications. A useful evaluation would track the human guidance required, the time spent on proof repair and the performance of the resulting programs on realistic workloads.
+Feijoa is an experimental environment for studying this possibility. Agents build applications using a proof assistant, a program extractor and a shared library of verified components. The difficulties they encounter guide the development of all three. The examples so far are small. How far the approach extends to larger systems and other kinds of software remains open.
 
 ## Who writes and who reads
 
-Coding agents write most of the code and proofs. The [incremental server](design/agent-tooling.md) gives an agent rapid feedback as it edits a definition or tries a proof. The checker verifies the resulting terms and reports the axioms each theorem depends on.
+Coding agents write most of Feijoa's code and proofs. The [incremental server](design/agent-tooling.md) lets an agent inspect a proof goal, try a step and check the result after each edit. The checker reports the axioms each theorem depends on.
 
-Human review focuses on whether the definitions, assumptions and theorem statements capture the intended behavior. A ledger that ignores every transfer conserves money. A second [ledger theorem](../examples/finite_maps/README.md), `ledger_balance`, requires the balance of every account to agree with the reference model. The model itself still needs review, especially when the rules for a transfer change.
+The checker can establish that a proof is valid. Judging whether the specification captures the intended behavior requires an understanding of the application. For example, a [ledger](../examples/finite_maps/README.md) that ignores every transfer conserves money. Feijoa's ledger also has a proof that each account balance agrees with a reference model. Human review can then focus on the rules for transfers in that model and the assumptions behind the proof.
+
+## What agents need from the environment
+
+The [Vero benchmark](bibliography.md#vero-2026) (§4.2, Figure 7) found that coding agents working in Lean failed more often on specifications that called the same operation repeatedly.
+
+Feijoa's [job queue and rate limiter](experiments/m12-14-small-service.md#what-the-proofs-cover) illustrate how a library can help. Each service has a simple reference model. The agent relates the state of the implementation to the state of the model and proves that the relation holds initially. It then proves that a single request produces the same reply in both systems and preserves the relation. The library theorem [`same_run`](../lib/Programs/Service.fj) extends that result to every finite sequence of requests.
+
+When an agent repeats a proof like this from first principles, the cause matters. Is a general theorem missing? Could the agent find it? Did the checker's diagnostics explain why an attempt to apply it failed? The answers help distinguish a gap in the library from a problem with the tools.
+
+The [finite map experiment](experiments/m12-10-finite-maps.md#the-client-written-by-someone-else) exposed a gap in the library. An agent writing the ledger needed to separate one account's balance from the sum of all the others. The argument applies to any map key. A fact the agent first proved for the ledger is now available to every client of the map interface as [`map_total_split`](../lib/Programs/FiniteMap.fj).
+
+## What would count as progress?
+
+A useful test is whether agents can extend the range of programs they certify while keeping the cost of development and review manageable. Three comparisons could help distinguish the contributions of the agent, the tools and the library.
+
+- **The cost of certification.** Give agents the same requirements and acceptance tests. Ask one group to deliver a working program and the other to supply a formal specification and proof as well. Compare completion rates, computing costs and human review time. Independent reviewers would assess which requirements the specifications actually cover.
+- **The contribution of the environment.** Ask agents to implement and verify a third service against a common specification. Vary access to the library's proofs about sequences, then hold the library fixed and vary the feedback available from the checker. Which changes help agents finish within a given budget?
+- **The cost of change.** In their study of seL4, [Andronick et al.](bibliography.md#andronick-et-al-2012) (§IV.D) found that changes to interfaces or invariants could require substantially more proof work than local implementation changes. A similar comparison for the ledger could measure the effort to replace the underlying map and the effort to introduce a transfer fee. The latter requires a decision about who receives the fee and when a transfer can proceed.
+
+These proposed comparisons would need to cover a range of tasks, from writing short scripts to maintaining long-lived services. The resulting programs would also need to perform adequately on realistic workloads.
 
 ## The libraries
 
@@ -76,4 +77,4 @@ The project's literature search on 2026-12-27 found no other system combining co
 
 The [project plan](../PLAN.md) describes current work and the [capability map](capability-map.md) records known limitations. The project tests design choices in [small experiments](pocs.md), records the evidence in [decision records](decisions.md) and aims to [minimize assumptions](decisions.md#adr-05-lean-axiom-policy). Protection against [forged local files](decisions.md#adr-23-local-files-are-trusted-security-is-a-non-goal) and [text-editor features](decisions/adr-26-no-editor-features.md) are outside its scope.
 
-An [earlier version](https://github.com/d2b4/feijoa/blob/9863d65/docs/vision.md) set the scope of version 1. The current direction reflects the sponsor's guidance on coding agents as authors (2026-12-25), the experiment and the future of Quince (2026-12-26), and reusable components and efficiency proofs (2026-12-30).
+An [earlier version](https://github.com/d2b4/feijoa/blob/9863d65/docs/vision.md) set the scope of version 1. The sponsor's guidance addressed coding agents as authors (2026-12-25), the experiment and the future of Quince (2026-12-26), and reusable components and efficiency proofs (2026-12-30). On 2027-01-01 the sponsor clarified that the research question concerns the full range of programming and the tools and libraries that could make certification practical.
