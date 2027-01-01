@@ -61,6 +61,7 @@ The limit starts at 2,048. Whenever the steps reach the square of the limit, div
 **Not proved:**
 
 - **How many steps come before a question that was too large.** The limit doubles as soon as the steps reach its square divided by 256. So that term of the bound is at least as large as all steps up to the last question that was too large to keep, and the theorem says something only of the steps after it. Repeated questions of that size are what [#752](https://github.com/d2b4/feijoa/issues/752) is about.
+- **How often a question comes up again inside itself.** Its answer is there already when the outer one is done, so the outer one is not kept. The bound counts these answers (`T.again`), and no theorem bounds their number.
 - **That a program leads to few different questions, or to small ones.** Seven families are tested in `tests/boundaries.sh`.
 - **The time of one step.** A step evaluates terms, and it can compare two terms for being written the same, which reads them to the first difference.
 - **The depth of the tree.** A look-up passes the questions on its path, and compares those with the same hash. The hash is a number below 2⁶⁴ that reads every node, and no theorem says that different questions have different ones. A file written to make them collide would be checked slowly, and its answer would be right.
