@@ -1,0 +1,97 @@
+module CheckerExamples.FourColours
+-- A theorem that a SAT solver found: the Grötzsch graph cannot be coloured with three colours, though no three of its
+-- vertices are all joined. `proof_found` is what the solver said (README.md has the command). Nobody has to trust it:
+-- the last line has Feijoa run the checker, and its proof does the rest.
+import Foundations.Prelude
+import Foundations.Option
+import Programs.KeyEq
+import Programs.FiniteMap
+import Programs.ListMap
+import Programs.Checker
+import Programs.Clauses
+import Programs.Refutation
+import CheckerExamples.Colouring
+
+def groetzsch : Graph :=
+  cons (0, 1) (cons (1, 2) (cons (2, 3) (cons (3, 4) (cons (4, 0) (cons (0, 6) (cons (1, 7) (cons (2, 8) (cons (3, 9)
+  (cons (4, 5) (cons (1, 5) (cons (2, 6) (cons (3, 7) (cons (4, 8) (cons (0, 9) (cons (5, 10) (cons (6, 10) (cons (7,
+  10) (cons (8, 10) (cons (9, 10) (nil))))))))))))))))))))
+
+def proof_found : List Step :=
+  cons (inl (101, (cons (false, 14) (cons (true, 9) (cons (true, 6) (cons (true, 0) (cons (true, 3) (nil))))), cons 18
+  (cons 23 (cons 12 (cons 1 (cons 14 (cons 4 (cons 7 (cons 2 (cons 8 (nil)))))))))))) (cons (inl (102, (cons (false,
+  31) (cons (false, 32) (nil)), cons 88 (cons 83 (cons 78 (cons 79 (cons 84 (cons 89 (cons 47 (cons 27 (cons 32 (cons
+  50 (cons 55 (cons 30 (cons 60 (cons 65 (cons 101 (cons 17 (cons 19 (cons 24 (cons 12 (cons 1 (cons 13 (cons 3 (cons
+  7 (cons 2 (cons 9 (nil)))))))))))))))))))))))))))) (cons (inl (103, (cons (false, 13) (cons (false, 18) (cons
+  (false, 21) (nil))), cons 60 (cons 30 (cons 65 (cons 35 (cons 19 (cons 24 (cons 12 (cons 1 (cons 13 (cons 3 (cons 7
+  (cons 2 (cons 9 (nil)))))))))))))))) (cons (inl (104, (cons (false, 18) (cons (false, 21) (cons (false, 32) (nil))),
+  cons 65 (cons 35 (cons 93 (cons 78 (cons 30 (cons 60 (cons 101 (cons 103 (cons 17 (cons 50 (cons 70 (cons 47 (cons
+  37 (cons 54 (cons 39 (cons 2 (cons 7 (cons 8 (nil))))))))))))))))))))) (cons (inl (105, (cons (false, 8) (cons
+  (true, 14) (cons (false, 21) (cons (true, 17) (nil)))), cons 65 (cons 35 (cons 8 (cons 13 (cons 2 (cons 12 (cons 54
+  (cons 19 (cons 47 (cons 17 (cons 50 (nil)))))))))))))) (cons (inl (106, (cons (false, 12) (cons (true, 1) (cons
+  (true, 3) (cons (true, 17) (nil)))), cons 25 (cons 50 (cons 1 (cons 47 (cons 3 (cons 54 (cons 2 (nil)))))))))) (cons
+  (inl (107, (cons (true, 14) (cons (false, 21) (cons (false, 32) (nil))), cons 78 (cons 35 (cons 83 (cons 104 (cons
+  27 (cons 29 (cons 106 (cons 59 (cons 93 (cons 105 (cons 17 (cons 7 (cons 69 (cons 40 (cons 37 (nil))))))))))))))))))
+  (cons (inl (108, (cons (false, 21) (cons (false, 32) (nil)), cons 98 (cons 83 (cons 65 (cons 104 (cons 27 (cons 29
+  (cons 107 (cons 18 (cons 23 (cons 12 (cons 1 (cons 44 (cons 75 (cons 42 (nil))))))))))))))))) (cons (inr (cons 107
+  (cons 104 (nil)))) (cons (inl (109, (cons (false, 14) (cons (false, 32) (nil)), cons 88 (cons 108 (cons 32 (cons 64
+  (cons 34 (cons 98 (cons 83 (cons 18 (cons 23 (cons 12 (cons 15 (cons 45 (cons 42 (cons 74 (cons 1 (cons 5 (cons 30
+  (cons 2 (cons 27 (cons 8 (cons 59 (cons 7 (nil))))))))))))))))))))))))) (cons (inl (110, (cons (false, 0) (cons
+  (false, 32) (nil)), cons 109 (cons 88 (cons 108 (cons 32 (cons 34 (cons 93 (cons 83 (cons 5 (cons 25 (cons 30 (cons
+  2 (cons 17 (cons 27 (cons 8 (cons 69 (cons 59 (cons 37 (cons 7 (cons 40 (nil)))))))))))))))))))))) (cons (inl (111,
+  (cons (false, 19) (cons (false, 32) (nil)), cons 110 (cons 109 (cons 88 (cons 108 (cons 32 (cons 64 (cons 34 (cons
+  78 (cons 29 (cons 59 (cons 1 (cons 3 (cons 2 (cons 10 (cons 55 (cons 7 (cons 47 (cons 13 (cons 49 (cons 12 (cons 17
+  (cons 20 (nil))))))))))))))))))))))))) (cons (inl (112, (cons (false, 8) (cons (false, 32) (nil)), cons 109 (cons 88
+  (cons 108 (cons 32 (cons 64 (cons 34 (cons 78 (cons 8 (cons 13 (cons 2 (cons 12 (cons 55 (cons 20 (cons 47 (cons 17
+  (cons 49 (nil))))))))))))))))))) (cons (inl (113, (cons (false, 32) (nil), cons 78 (cons 83 (cons 88 (cons 93 (cons
+  108 (cons 32 (cons 34 (cons 109 (cons 110 (cons 111 (cons 27 (cons 60 (cons 112 (cons 7 (cons 39 (cons 37 (cons 70
+  (cons 17 (cons 24 (cons 49 (cons 1 (cons 47 (cons 3 (cons 55 (cons 2 (nil)))))))))))))))))))))))))))) (cons (inl
+  (114, (cons (false, 2) (cons (true, 19) (cons (true, 10) (cons (true, 21) (nil)))), cons 113 (cons 28 (cons 73 (cons
+  27 (cons 85 (cons 77 (cons 89 (cons 99 (cons 32 (cons 42 (cons 63 (cons 45 (cons 12 (nil)))))))))))))))) (cons (inl
+  (115, (cons (false, 3) (cons (true, 8) (cons (true, 14) (nil))), cons 113 (cons 5 (cons 10 (cons 35 (cons 7 (cons 14
+  (cons 59 (cons 114 (cons 1 (cons 24 (cons 74 (cons 17 (cons 20 (cons 12 (cons 43 (cons 63 (cons 42 (cons 32 (cons
+  100 (cons 89 (cons 77 (nil)))))))))))))))))))))))) (cons (inl (116, (cons (false, 11) (cons (true, 18) (cons (true,
+  22) (cons (true, 1) (nil)))), cons 113 (cons 43 (cons 63 (cons 32 (cons 90 (cons 77 (cons 84 (cons 99 (cons 27 (cons
+  42 (cons 28 (cons 75 (cons 1 (nil)))))))))))))))) (cons (inl (117, (cons (false, 4) (cons (true, 8) (cons (true, 14)
+  (nil))), cons 113 (cons 4 (cons 9 (cons 34 (cons 7 (cons 15 (cons 60 (cons 116 (cons 12 (cons 19 (cons 44 (cons 17
+  (cons 25 (cons 1 (cons 28 (cons 73 (cons 27 (cons 42 (cons 84 (cons 100 (cons 77 (nil)))))))))))))))))))))))) (cons
+  (inl (118, (cons (false, 12) (cons (true, 11) (cons (false, 5) (nil))), cons 113 (cons 53 (cons 33 (cons 20 (cons 50
+  (cons 12 (cons 47 (cons 64 (cons 79 (cons 32 (cons 77 (cons 90 (nil))))))))))))))) (cons (inl (119, (cons (true, 11)
+  (cons (false, 5) (cons (true, 14) (nil))), cons 113 (cons 53 (cons 33 (cons 118 (cons 17 (cons 19 (cons 49 (cons 12
+  (cons 47 (cons 65 (cons 80 (cons 32 (cons 77 (cons 89 (nil))))))))))))))))) (cons (inl (120, (cons (false, 31) (cons
+  (false, 5) (cons (true, 14) (nil))), cons 119 (cons 43 (cons 53 (cons 3 (cons 79 (cons 99 (cons 47 (cons 42 (cons 50
+  (cons 75 (cons 17 (cons 1 (cons 24 (nil)))))))))))))))) (cons (inl (121, (cons (true, 8) (cons (true, 14) (nil)),
+  cons 113 (cons 115 (cons 117 (cons 2 (cons 53 (cons 119 (cons 43 (cons 120 (cons 77 (cons 80 (cons 100 (cons 47
+  (cons 42 (cons 49 (cons 74 (cons 17 (cons 106 (nil)))))))))))))))))))) (cons (inr (cons 115 (nil))) (cons (inl (122,
+  (cons (false, 30) (cons (true, 14) (nil)), cons 121 (cons 58 (cons 38 (cons 13 (cons 85 (cons 95 (cons 100 (cons 27
+  (cons 37 (cons 29 (cons 69 (cons 17 (cons 20 (cons 25 (cons 12 (cons 1 (cons 44 (cons 73 (cons 42
+  (nil)))))))))))))))))))))) (cons (inl (123, (cons (true, 14) (nil), cons 113 (cons 121 (cons 38 (cons 58 (cons 122
+  (cons 77 (cons 84 (cons 94 (cons 27 (cons 37 (cons 30 (cons 70 (cons 17 (cons 19 (cons 24 (cons 103 (cons 114 (cons
+  1 (nil))))))))))))))))))))) (cons (inl (124, (cons (false, 11) (nil), cons 123 (cons 18 (nil))))) (cons (inl (125,
+  (cons (false, 2) (nil), cons 123 (cons 23 (nil))))) (cons (inl (126, (cons (false, 17) (nil), cons 123 (cons 48
+  (nil))))) (cons (inl (127, (cons (false, 26) (nil), cons 123 (cons 68 (nil))))) (cons (inl (128, (cons (false, 13)
+  (cons (false, 31) (nil)), cons 126 (cons 127 (cons 124 (cons 125 (cons 94 (cons 37 (cons 40 (cons 79 (cons 47 (cons
+  55 (cons 89 (cons 84 (cons 19 (cons 24 (cons 12 (cons 1 (cons 65 (cons 30 (cons 32 (cons 27 (cons 33 (cons 58 (cons
+  2 (cons 7 (cons 9 (nil)))))))))))))))))))))))))))) (cons (inl (129, (cons (false, 7) (cons (false, 31) (nil)), cons
+  126 (cons 124 (cons 79 (cons 47 (cons 55 (cons 89 (cons 9 (cons 14 (cons 2 (cons 12 (cons 33 (cons 65 (cons 32
+  (nil)))))))))))))))) (cons (inl (130, (cons (false, 31) (nil), cons 126 (cons 127 (cons 125 (cons 79 (cons 84 (cons
+  94 (cons 47 (cons 37 (cons 55 (cons 40 (cons 129 (cons 7 (cons 8 (cons 58 (cons 2 (cons 27 (cons 4 (cons 30 (cons 1
+  (nil)))))))))))))))))))))) (cons (inl (131, (cons (true, 30) (nil), cons 130 (cons 113 (cons 77 (nil)))))) (cons
+  (inl (132, (cons (false, 15) (nil), cons 131 (cons 80 (nil))))) (cons (inl (133, (cons (false, 18) (nil), cons 131
+  (cons 85 (nil))))) (cons (inl (134, (cons (false, 21) (nil), cons 131 (cons 90 (nil))))) (cons (inl (135, (cons
+  (false, 24) (nil), cons 131 (cons 95 (nil))))) (cons (inl (136, (cons (false, 27) (nil), cons 131 (cons 100
+  (nil))))) (cons (inl (137, (cons (true, 16) (nil), cons 132 (cons 126 (cons 47 (nil)))))) (cons (inl (138, (cons
+  (true, 25) (nil), cons 135 (cons 127 (cons 37 (nil)))))) (cons (inl (139, (cons (false, 13) (nil), cons 137 (cons 49
+  (nil))))) (cons (inl (140, (cons (false, 4) (nil), cons 137 (cons 54 (nil))))) (cons (inl (141, (cons (false, 7)
+  (nil), cons 138 (cons 39 (nil))))) (cons (inl (142, (cons (false, 8) (nil), cons 140 (cons 133 (cons 125 (cons 8
+  (cons 58 (cons 2 (cons 27 (cons 5 (cons 29 (cons 1 (nil))))))))))))) (cons (inl (143, (cons (true, 6) (nil), cons
+  142 (cons 141 (cons 7 (nil)))))) (cons (inl (144, (cons (false, 3) (nil), cons 143 (cons 10 (nil))))) (cons (inl
+  (145, (cons (false, 9) (nil), cons 143 (cons 15 (nil))))) (cons (inl (146, (cons (true, 5) (nil), cons 144 (cons 140
+  (cons 2 (nil)))))) (cons (inl (147, (cons (true, 10) (nil), cons 145 (cons 124 (cons 12 (nil)))))) (cons (inl (148,
+  (cons (false, 23) (nil), cons 146 (cons 33 (nil))))) (cons (inl (149, (cons (false, 12) (nil), cons 146 (cons 124
+  (cons 118 (nil)))))) (cons (inl (150, (cons (false, 28) (nil), cons 147 (cons 44 (nil))))) (cons (inl (151, (cons
+  (false, 22) (nil), cons 147 (cons 64 (nil))))) (cons (inl (152, (nil, cons 148 (cons 151 (cons 134 (cons 32
+  (nil))))))) (nil))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+theorem needs_four_colours : NotColourable (3, groetzsch) :=
+  (no_colourings (list_map_of nat_keys)).sound (3, groetzsch) proof_found (<i> none)
