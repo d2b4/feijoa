@@ -36,8 +36,9 @@
 ## The theorems for each rule
 
 - **Change:** none to the program. [`NeverApart.lean`](../experiments/comparison-gaps/NeverApart.lean) proves, for 51 rules, that if the parts are never told apart, neither is the whole.
-- **Proofs:** 54 theorems about the comparison, and some lemmas. `#print axioms` gives no more than `propext` and `Quot.sound` for any of them.
+- **Proofs:** 54 theorems about the comparison, two that carry them to the program, and some lemmas. `#print axioms` gives no more than `propext` and `Quot.sound` for any of them.
 - **Do they notice?** Yes. Compiled against a comparison with a switch in the definition of each of the 84 rules, each of the 47 theorems that speak of a rule fails (one of them covers five rules). Six of the other seven say how the rules fit together, and `TmNeverApart.succ_noLit` is a special case.
+- **After [#742](https://github.com/d2b4/feijoa/pull/742),** which wrote every rule in a new form, the file had 69 errors. Now it compiles at the merge of `0850bad` into this work. No statement changed. `switches.py` finds the same 84 rules in the new form, and the same 47 theorems fail. Two theorems are new, `TyNeverApart.convTy_ne` and `TmNeverApart.convTm_ne`. They carry the result over to the comparison with a table of answers. Everything else in this entry was measured at `1f5676e` and not again.
 - **Who wrote them:** one agent proved 45 rules. Another, who had not seen them before, added six by the same pattern. Five took no new idea. The sixth, `succ`, needed the assumption that evaluating literals gives equal numbers.
 
 ## What this leaves out
@@ -65,4 +66,4 @@ FEIJOA_GATE=26 .bazel/bin/bin/feijoa-unproved check --root lib examples/surface/
 python3 docs/experiments/comparison-gaps/run_switches.py .bazel/bin/bin/feijoa-unproved $(find examples -name '*.fj')
 ```
 
-`NeverApart.lean` needs a finished build and the `lean` of its toolchain: `LEAN_PATH=.bazel/bin lean docs/experiments/comparison-gaps/NeverApart.lean`. To see which theorems depend on a rule, change a copy with `switches.py . --in-definitions`, compile `Gate.lean` and `Conv/Core.lean` there, and check the file against those.
+`NeverApart.lean` needs a finished build and the `lean` of its toolchain: `LEAN_PATH=.bazel/bin lean docs/experiments/comparison-gaps/NeverApart.lean`. To see which theorems depend on a rule, change a copy of this commit, not of `1f5676e`, with `switches.py . --in-definitions`, and compile `Gate.lean` and `Conv/Core.lean` there. Then check the file against those, without its two theorems about `convTy` and `convTm` and the import that they need.

@@ -184,13 +184,13 @@ Modules: `Feijoa.Kernel.Eval`, `Feijoa.Kernel.Outcome`
 
 ### Type checker
 
-Modules: `Feijoa.Kernel.Check`, `Feijoa.Kernel.Conv`
+Modules: `Feijoa.Kernel.Check`, `Feijoa.Kernel.Conv`, `Feijoa.Kernel.Question`
 
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Kernel.checkDecl_sound`, `Kernel.checkSig_sound`, `Kernel.convTy_sound`, `Kernel.convTm_sound` | `FeijoaTests/Negative.lean` | – |
-| Accepts | Partly | `Kernel.checkDecl_complete`, `Kernel.canonSig_complete`, `Kernel.convTm_closed` | `FeijoaTests/F3.lean` | Complete for annotated terms, given the answers of the comparison of types. No theorem says when it must answer yes, except for some codes of function types and, in one step of it, closed numbers. It misses some equal types ([#671](https://github.com/d2b4/feijoa/issues/671)). Each rule that we know to matter has a test, 13 of them in [`Conversion.fj`](../../examples/surface/Conversion.fj). [What to prove](comparison-completeness.md) |
-| Fast | Open | – | `tests/boundaries.sh` | It evaluates types, so the same limit holds as for the evaluator. The walk around the evaluator can be bounded ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Accepts | Partly | `Kernel.checkDecl_complete`, `Kernel.canonSig_complete`, `Kernel.convTm_closed`, `Kernel.convTyWith_le_convTy`, `Kernel.convTmWith_le_convTm` | `FeijoaTests/F3.lean` | Complete for annotated terms, given the answers of the comparison of types. No theorem says when it must answer yes, except for some codes of function types and, in one step of it, closed numbers. It misses some equal types ([#671](https://github.com/d2b4/feijoa/issues/671)). Each rule that we know to matter has a test, 13 of them in [`Conversion.fj`](../../examples/surface/Conversion.fj). [What to prove](comparison-completeness.md) |
+| Fast | Partly | `Kernel.Question.stored_steps_le`, `Kernel.Question.hash_steps_of_trim`, `Kernel.Question.trim_steps_le` | `tests/boundaries.sh` | It evaluates types, so the same limit holds as for the evaluator. All steps of a comparison together are bounded by the different questions and their written-out sizes, with further terms for questions that were too large and for answers that the table already had, and the work for one look-up by a limit that grows with the steps ([design](conversion-table.md#what-is-proved)). Written-out sizes can be exponential ([#752](https://github.com/d2b4/feijoa/issues/752)). Variables that a question does not use don't make it another question. The walk of `checkDecl` around it can be bounded ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Checking modules apart
 

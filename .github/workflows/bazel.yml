@@ -1,5 +1,6 @@
-# Runs every check, `bazel test //...` (bazel/README.md), on main after a merge
-# and once a week.
+# Runs `bazel test //...` (bazel/README.md) on main after a merge and once a week. That is
+# every check but the two that compare with other commits (scripts/verify.sh), which find
+# nothing on main.
 #
 # A run reuses what main built from the shared cache (bazel/README.md), and a run
 # on main adds to it. So the run after a merge is what lets verify.yml reuse the

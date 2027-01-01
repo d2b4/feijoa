@@ -1,4 +1,5 @@
 import Feijoa.Kernel.Conv.Core
+import Feijoa.Kernel.Conv.Mono
 import Feijoa.Kernel.Eval.HeadSound
 import Feijoa.Kernel.Eval.MoreFuel
 
@@ -12,6 +13,9 @@ to use them, and the log entry `docs/research-log/2027-01-01-comparison-gaps.md`
 anything it likes. The theorems here speak about the comparison itself. Two types, terms or stuck terms are *never told
 apart* if no run, with any fuel, answers no. Running out of fuel is allowed, so nothing here needs evaluation to end.
 Each theorem that speaks of a rule fails if that rule is taken out of `Feijoa/Kernel/Conv/Core.lean`.
+
+The comparison here is the one without a table of answers. `TyNeverApart.convTy_ne` and `TmNeverApart.convTm_ne` carry
+the result to the one that the checker calls.
 -/
 
 set_option maxHeartbeats 1000000
@@ -22,6 +26,8 @@ namespace Feijoa.Kernel
 open Feijoa.Syntax
 variable [cmp : GlueCmp]
 
+attribute [local simp] Steps.give_outcome Steps.bind_outcome Steps.after_outcome Steps.done_outcome
+
 /-! ### What is claimed -/
 
 /-- No run of the comparison says that the two types differ, whatever fuel it gets. -/
@@ -31,6 +37,24 @@ def TyNeverApart (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A B : Ty
 /-- The same for two terms at a type. -/
 def TmNeverApart (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : Prop :=
   ∀ w fuel, convTmWith w fuel S Φ Γ t u A ≠ .ok false
+
+/-- What holds of the comparison without a table holds of `convTy`, which the checker calls. -/
+theorem TyNeverApart.convTy_ne {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n}
+    (h : TyNeverApart S Φ Γ A B) (fuel : Nat) : convTy fuel S Φ Γ A B ≠ .ok false := by
+  obtain ⟨F, hF⟩ := convTy_ev_convTyWith fuel S Φ Γ A B
+  intro e
+  have hle := hF F (Nat.le_refl F)
+  rw [e] at hle
+  exact h true F hle
+
+/-- `TyNeverApart.convTy_ne` for terms. -/
+theorem TmNeverApart.convTm_ne {S : Sig} {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n}
+    (h : TmNeverApart S Φ Γ t u A) (fuel : Nat) : convTm fuel S Φ Γ t u A ≠ .ok false := by
+  obtain ⟨F, hF⟩ := convTm_ev_convTmWith fuel S Φ Γ t u A
+  intro e
+  have hle := hF F (Nat.le_refl F)
+  rw [e] at hle
+  exact h true F hle
 
 /-- `A` is its own head normal form. -/
 def IsHead (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A : Ty d n) : Prop :=
@@ -118,7 +142,7 @@ theorem isHead_value {Φ : FaceCtx d} {A : Ty d n} (h : Ty.isValue A = true) : I
 /-- Closes a case: both sides are in head normal form, and every part is never told apart. -/
 macro "never_apart" : tactic => `(tactic| (
   refine TyNeverApart.ofCore (fun _ => nofun) (isHead_value rfl) (isHead_value rfl) fun w f ha hb hne => ?_
-  simp only [convTyDirectCore, ha, hb, CheckOutcome.bind, hne, ite_false]
+  simp only [convTyDirectCore, ha, hb, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome, hne, ite_false]
   try unfold TyNeverApart at *
   try unfold TmNeverApart at *
   repeat' first | refine convAnd_ne ?_ ?_ | solve_by_elim))
@@ -162,7 +186,8 @@ theorem TyNeverApart.glue {φ1 φ2 : Cof d} {T1 T2 B1 B2 : Ty d n} {e1 e2 : Tm d
     (he : TmNeverApart S [φ1] Γ e1 e2 (equivTyFast T1 B1)) :
     TyNeverApart S [] Γ (.glue φ1 T1 e1 B1) (.glue φ2 T2 e2 B2) := by
   refine TyNeverApart.ofCore (fun _ => nofun) h1 h2 fun w f ha hb hne => ?_
-  simp only [convTyDirectCore, ha, hb, CheckOutcome.bind, hne, ite_false, hφ, ite_true]
+  simp only [convTyDirectCore, ha, hb, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome, hne, ite_false, hφ,
+    ite_true]
   exact convAnd_ne (hT w f) (convAnd_ne (hB w f) (he w f))
 
 /-! ### Terms -/
@@ -225,6 +250,7 @@ theorem TmNeverApart.ofCanon {t u : Tm d n} {A : Ty d n} (ht : Tm.isPlain t) (hu
     rename_i hne
     simp only [convTmDirect, ht.1, hu, hne, ite_false, ht.2.1, ht.2.2, Bool.and_false, Bool.false_eq_true]
     unfold convTmDirectCore
+    dsimp only [Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome]
     cases ha : headTy f S [] Γ A with
     | error e => simp [CheckOutcome.bind]
     | outOfFuel s => simp [CheckOutcome.bind]
@@ -232,17 +258,18 @@ theorem TmNeverApart.ofCanon {t u : Tm d n} {A : Ty d n} (ht : Tm.isPlain t) (hu
       obtain rfl := hA f X ha
       have hl : convTmDirectCore f S (convTmWith w f S) (convNeutWith w f S) [] Γ t u X =
           convTmLazy f S (convTmWith w f S) (convNeutWith w f S) [] Γ t u X := by
-        simp only [convTmDirectCore, ha, CheckOutcome.bind]
+        simp only [convTmDirectCore, ha, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome]
         cases X with
         | leaf k => cases k <;> first | rfl | (simp [Ty.hasEta] at hη; done)
         | unOp k => cases k <;> first | rfl | (simp [Ty.hasEta] at hη; done)
         | binder k => cases k <;> first | rfl | (simp [Ty.hasEta] at hη; done)
         | _ => first | rfl | (simp [Ty.hasEta] at hη; done)
       have hl' := hl
-      simp only [convTmDirectCore, ha, CheckOutcome.bind] at hl'
+      simp only [convTmDirectCore, ha, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome] at hl'
       simp only [CheckOutcome.bind]
       rw [hl']
       unfold convTmLazy
+      dsimp only [Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome]
       cases h1 : headTm f false S [] Γ t with
       | error e => simp [CheckOutcome.bind]
       | outOfFuel s => simp [CheckOutcome.bind]
@@ -350,7 +377,8 @@ theorem TmNeverApart.ofDirect {t u : Tm d n} {A A' : Ty d n} (ht : Tm.isStripped
     · cases hc : convNeutBool (convNeutWith w f S) [] Γ t u with
       | error e => simp [CheckOutcome.bind]
       | outOfFuel s => simp [CheckOutcome.bind]
-      | ok b => cases b <;> simp only [CheckOutcome.bind, ite_true, Bool.false_eq_true, ite_false]
+      | ok b => cases b <;> simp only [CheckOutcome.bind, Steps.bind_outcome, Steps.done_outcome, ite_true,
+                  Bool.false_eq_true, ite_false]
                 · exact key false
                 · nofun
     · exact key w
@@ -363,25 +391,27 @@ theorem TmNeverApart.pi {t u : Tm d n} {A D : Ty d n} {C : Ty d (n + 1)} (ht : T
     (hA : HeadsTo S [] Γ A (.pi D C))
     (h : TmNeverApart S [] (.snoc Γ D) (.app t.tshiftFast (.var 0)) (.app u.tshiftFast (.var 0)) C) :
     TmNeverApart S [] Γ t u A :=
-  .ofDirect ht hu hA fun w f ha => by simpa only [convTmDirectCore, ha, CheckOutcome.bind] using h w f
+  .ofDirect ht hu hA fun w f ha => by
+    simpa only [convTmDirectCore, ha, CheckOutcome.bind, Steps.after_outcome] using h w f
 
 theorem TmNeverApart.sigma {t u : Tm d n} {A D : Ty d n} {C : Ty d (n + 1)} (ht : Tm.isStripped S t) (hu : Tm.isStripped S u)
     (hA : HeadsTo S [] Γ A (.sigma D C)) (h1 : TmNeverApart S [] Γ (.fst t) (.fst u) D)
     (h2 : TmNeverApart S [] Γ (.snd t) (.snd u) (C.tsubst1Fast (.fst t))) : TmNeverApart S [] Γ t u A :=
   .ofDirect ht hu hA fun w f ha => by
-    simpa only [convTmDirectCore, ha, CheckOutcome.bind] using convAnd_ne (h1 w f) (h2 w f)
+    simpa only [convTmDirectCore, ha, CheckOutcome.bind, Steps.after_outcome] using convAnd_ne (h1 w f) (h2 w f)
 
 theorem TmNeverApart.pathP {t u a b : Tm d n} {A : Ty d n} {B : Ty (d + 1) n} (ht : Tm.isStripped S t) (hu : Tm.isStripped S u)
     (hA : HeadsTo S [] Γ A (.pathP B a b))
     (h : TmNeverApart S (FaceCtx.dshiftFast []) Γ.dshiftFast (.papp t.dshiftFast (.var 0)) (.papp u.dshiftFast (.var 0)) B) :
     TmNeverApart S [] Γ t u A :=
-  .ofDirect ht hu hA fun w f ha => by simpa only [convTmDirectCore, ha, CheckOutcome.bind] using h w f
+  .ofDirect ht hu hA fun w f ha => by
+    simpa only [convTmDirectCore, ha, CheckOutcome.bind, Steps.after_outcome] using h w f
 
 theorem TmNeverApart.glue {φ : Cof d} {t u e : Tm d n} {A T B : Ty d n} (ht : Tm.isStripped S t) (hu : Tm.isStripped S u)
     (hA : HeadsTo S [] Γ A (.glue φ T e B)) (h1 : TmNeverApart S [φ] Γ t u T)
     (h2 : TmNeverApart S [] Γ (.unglue φ e B t) (.unglue φ e B u) B) : TmNeverApart S [] Γ t u A :=
   .ofDirect ht hu hA fun w f ha => by
-    simpa only [convTmDirectCore, ha, CheckOutcome.bind] using convAnd_ne (h1 w f) (h2 w f)
+    simpa only [convTmDirectCore, ha, CheckOutcome.bind, Steps.after_outcome] using convAnd_ne (h1 w f) (h2 w f)
 
 /-! ### Stuck terms -/
 
@@ -504,8 +534,8 @@ theorem TyNeverApart.step {A B A' B' : Ty d n} (hA : HeadsTo S [] Γ A A') (hB :
         convTyDirectCore (g + 1) S (convTyWith w (g + 1) S) (convTmWith w (g + 1) S) (convNeutWith w (g + 1) S) [] Γ X Y := by
       cases X <;> first | rfl | simp [Ty.isValue] at vA
     have hd' := hd
-    simp only [convTyDirectCore, a', b', CheckOutcome.bind, e, ite_false] at hd'
-    simp only [convTyDirectCore, ha, hb, CheckOutcome.bind, e, ite_false]
+    simp only [convTyDirectCore, a', b', CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome, e, ite_false] at hd'
+    simp only [convTyDirectCore, ha, hb, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome, e, ite_false]
     rw [← hd']; exact this
   intro w fuel
   cases fuel with
@@ -515,9 +545,9 @@ theorem TyNeverApart.step {A B A' B' : Ty d n} (hA : HeadsTo S [] Γ A A') (hB :
     split
     · nofun
     unfold convTyDirect
+    dsimp only [Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome]
     split
-    · simp only
-      split
+    · split
       · nofun
       split
       · rename_i a1 a2 _ _ _
@@ -652,6 +682,7 @@ theorem canonCore_elim {Φ : FaceCtx d} (f : Nat) (ctm : ConvTmFn) (cneut : Conv
     (hA : Ty.hasEta A = false) (ht : Tm.isElim t = true) :
     convTmCanonCore f S ctm cneut Φ Γ t u A = convNeutBool cneut Φ Γ t u := by
   unfold convTmCanonCore
+  dsimp only [Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome]
   split
   case h_2 => simp [Ty.hasEta] at hA
   all_goals first | rfl | (split <;> first | rfl | (simp [Tm.isElim] at ht; done))
@@ -663,10 +694,11 @@ theorem TmNeverApart.ofNe {t u : Tm d n} {A A' T : Ty d n} (ht : Tm.isStripped S
   .ofDirect ht hu hA fun w f ha => by
     have hl : convTmDirectCore f S (convTmWith w f S) (convNeutWith w f S) [] Γ t u A =
         convTmLazy f S (convTmWith w f S) (convNeutWith w f S) [] Γ t u A' := by
-      simp only [convTmDirectCore, ha, CheckOutcome.bind]
+      simp only [convTmDirectCore, ha, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome]
       split <;> first | rfl | (simp [Ty.hasEta] at hη; done)
     rw [hl]
     unfold convTmLazy
+    dsimp only [Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome]
     cases h1 : headTm f false S [] Γ t with
     | error e => simp [CheckOutcome.bind]
     | outOfFuel s => simp [CheckOutcome.bind]
@@ -694,6 +726,7 @@ theorem TmNeverApart.ofNe {t u : Tm d n} {A A' T : Ty d n} (ht : Tm.isStripped S
     have hc : convTmCanon f S (convTmWith w f S) (convNeutWith w f S) [] Γ t2 u2 A' =
         convNeutBool (convNeutWith w f S) [] Γ t2 u2 := by
       unfold convTmCanon
+      dsimp only [Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome]
       simp only [hne, ite_false]
       split
       · simp [Tm.isElim] at et
@@ -711,7 +744,8 @@ theorem TmNeverApart.ofNe {t u : Tm d n} {A A' T : Ty d n} (ht : Tm.isStripped S
 /-- Universes at two ways of writing one level. -/
 theorem TyNeverApart.u {l1 l2 : Lvl} (h : Lvl.eqDec l1 l2 = true) : TyNeverApart S [] Γ (.u l1) (.u l2) := by
   refine TyNeverApart.ofCore (fun _ => nofun) (isHead_value rfl) (isHead_value rfl) fun w f ha hb hne => ?_
-  simp only [convTyDirectCore, ha, hb, CheckOutcome.bind, hne, ite_false, h]; nofun
+  simp only [convTyDirectCore, ha, hb, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome, hne, ite_false, h]
+  nofun
 
 /-- A name at two ways of writing its levels. -/
 theorem NeNeverApart.const {Φ : FaceCtx d} {c : DeclId} {ls1 ls2 : List Lvl} {D : Decl} (hc : S.lookup c = some D)
@@ -785,6 +819,7 @@ theorem TmNeverApart.succ {k1 k2 : Tm d n}
   refine .ofDirect ⟨rfl, rfl⟩ ⟨rfl, rfl⟩ (isHead_value rfl) fun w f ha => ?_
   have lazy : convTmLazy f S (convTmWith w f S) (convNeutWith w f S) [] Γ (.succ k1) (.succ k2) .nat ≠ .ok false := by
     unfold convTmLazy
+    dsimp only [Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome]
     cases h1 : headTm f false S [] Γ (.succ k1) with
     | error e => simp [CheckOutcome.bind]
     | outOfFuel s => simp [CheckOutcome.bind]
@@ -811,7 +846,7 @@ theorem TmNeverApart.succ {k1 k2 : Tm d n}
     obtain rfl := isHead_succ _ _ _ _ h4
     simp only [convTmCanon, hne, ite_false, convTmCanonCore, natCanon]
     exact h w f
-  simp only [convTmDirectCore, ha, CheckOutcome.bind, convNatLit]
+  simp only [convTmDirectCore, ha, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome, convNatLit]
   split
   · rename_i hc
     cases e1 : evalNatLit f S [] Γ (.succ k1) with
@@ -863,7 +898,7 @@ theorem TyNotApartAt.pi {f : Nat} {A1 A2 : Ty d n} {B1 B2 : Ty d (n + 1)}
     | ok Y =>
       obtain rfl := isHead_value (S := S) (Γ := Γ) rfl f X ha
       obtain rfl := isHead_value (S := S) (Γ := Γ) rfl f Y hb
-      simp only [CheckOutcome.bind, hne, ite_false]
+      simp only [CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome, hne, ite_false]
       exact convAnd_ne (hA w) (hB w)
 
 example {A1 A2 : Ty d n} {B1 B2 : Ty d (n + 1)}

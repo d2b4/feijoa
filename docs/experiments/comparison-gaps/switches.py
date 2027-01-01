@@ -11,7 +11,8 @@ With FEIJOA_COUNTS=<file> it writes, for each number, whether the run reached th
 The switches are only in what runs: each changed function is a second one that `implemented_by` puts in place of the
 first, so the proofs still pass. With --in-definitions the switches of the rules, without those of the shortcuts and
 controls, go into the definitions themselves. Then no proof about a rule can pass, which is how to see whether a
-theorem in NeverApart.lean depends on its rule.
+theorem in NeverApart.lean depends on its rule. NeverApart.lean follows the rules as #742 writes them, so for that the
+copy is one of 0850bad or of a later commit with the same rules. We have not built the program from such a copy.
 """
 
 import re
@@ -23,6 +24,8 @@ root = sys.argv[1]
 in_definitions = len(sys.argv) == 3
 p = root + "/Feijoa/Kernel/Conv/Core.lean"
 L = open(p).read().split("\n")
+# Since #742 a rule answers with `done`. Before, it was `.ok`
+OK = "done" if any(l.startswith("class Steps ") for l in L) else ".ok"
 
 
 def span(name):
@@ -56,23 +59,23 @@ i, j = span("convTyDirectCore")
 for n in range(i, j):
     m = re.match(r"        \| \.(\w+).*, \.(\w+).*? =>", L[n])
     if m and m.group(1) != "el":
-        gate_line(n, m.end(), "types", m.group(1), ".ok false")
+        gate_line(n, m.end(), "types", m.group(1), OK + " false")
     m = re.match(r"\s+\| \.split .*=>", L[n])
     if m:
-        gate_line(n, m.end(), "types", "split " + ("left" if "φ1" in L[n] else "right"), ".ok false")
+        gate_line(n, m.end(), "types", "split " + ("left" if "φ1" in L[n] else "right"), OK + " false")
     if re.match(r"\s+\| _ => convNeutBool cneut Φ Γ a1 a2", L[n]):
-        gate_line(n, L[n].index("=>") + 2, "types", "el of a stuck code", ".ok false")
+        gate_line(n, L[n].index("=>") + 2, "types", "el of a stuck code", OK + " false")
 # 2. stuck terms
 i, j = span("convNeutStep")
 for n in range(i + 3, j):
     m = re.match(r"      \| \.(\w+) .*? =>", L[n])
     if m:
-        gate_line(n, m.end(), "stuck terms", m.group(1), ".ok none")
+        gate_line(n, m.end(), "stuck terms", m.group(1), OK + " none")
 i, j = span("convNeutCoeHitStep")
 for n in range(i, j):
     m = re.match(r"    \| \.(\w+) .*?, \.\w+ .*? =>", L[n])
     if m:
-        gate_line(n, m.end(), "stuck terms", "coeHit " + m.group(1), ".ok none")
+        gate_line(n, m.end(), "stuck terms", "coeHit " + m.group(1), OK + " none")
 # 3. values
 i, j = span("convTmCanonCore")
 ty = None
@@ -85,17 +88,17 @@ for n in range(i, j):
     ms = list(re.finditer(r"match (?:u|natCanon u) with \| \.(\w+)[^|]*?=>", L[n]))
     if ms:
         assert len(ms) == 1
-        gate_line(n, ms[0].end(), "values", ty + ": " + ms[0].group(1), ".ok false")
+        gate_line(n, ms[0].end(), "values", ty + ": " + ms[0].group(1), OK + " false")
         continue
     if L[n - 1].rstrip().endswith("match u with") or L[n - 1].rstrip().endswith("match natCanon u with"):
         m = re.match(r"\s+\| \.(\w+).*? =>", L[n])
         assert m, L[n]
-        gate_line(n, m.end(), "values", ty + ": " + m.group(1), ".ok false")
+        gate_line(n, m.end(), "values", ty + ": " + m.group(1), OK + " false")
 i, j = span("convTmCanon")
 for n in range(i, j):
     m = re.match(r"\s+\| \.split .*=>", L[n])
     if m:
-        gate_line(n, m.end(), "values", "split " + ("left" if "φ1" in L[n] else "right"), ".ok false")
+        gate_line(n, m.end(), "values", "split " + ("left" if "φ1" in L[n] else "right"), OK + " false")
 # 4. eta rules: fall back to comparing the two terms without the rule
 i, j = span("convTmDirectCore")
 for n in range(i, j):
@@ -110,6 +113,7 @@ s = "\n".join(out)
 
 def rep(a, b, fn, label):
     global s
+    a, b = a.replace("OK ", OK + " "), b.replace("OK ", OK + " ")
     assert s.count(a) == 1, (s.count(a), a)
     k = add(fn, label, -1)
     if fn == "faces" or not in_definitions:
@@ -135,8 +139,8 @@ def beside(old, new):
 
 # 5. ways of finding a comparison
 rep(
-    "  let t0 := stripLazyHead Φ t\n  let u0 := stripLazyHead Φ u\n  if t0 = u0 then .ok true",
-    "  let t0 := stripLazyHead Φ t\n  let u0 := stripLazyHead Φ u\n  if t0 = u0 && !GATE then .ok true",
+    "  let t0 := stripLazyHead Φ t\n  let u0 := stripLazyHead Φ u\n  if t0 = u0 then OK true",
+    "  let t0 := stripLazyHead Φ t\n  let u0 := stripLazyHead Φ u\n  if t0 = u0 && !GATE then OK true",
     "shortcuts",
     "same after a first step (terms)",
 )
@@ -153,8 +157,8 @@ rep(
     "same head first (types)",
 )
 rep(
-    "      if a1' = a2' then .ok true",
-    "      if a1' = a2' && !GATE then .ok true",
+    "      if a1' = a2' then OK true",
+    "      if a1' = a2' && !GATE then OK true",
     "shortcuts",
     "same after a first step (types)",
 )
@@ -172,26 +176,26 @@ rep(
 )
 rep(
     "    convBranches (faceSubsts d Φ) fun θ =>\n      cty []",
-    "    if GATE then .ok false else convBranches (faceSubsts d Φ) fun θ =>\n      cty []",
+    "    if GATE then OK false else convBranches (faceSubsts d Φ) fun θ =>\n      cty []",
     "faces",
     "types on a face",
 )
 rep(
     "    convBranches (faceSubsts d Φ) fun θ =>\n      ctm []",
-    "    if GATE then .ok false else convBranches (faceSubsts d Φ) fun θ =>\n      ctm []",
+    "    if GATE then OK false else convBranches (faceSubsts d Φ) fun θ =>\n      ctm []",
     "faces",
     "terms on a face",
 )
 # negative control: everything that is not the same text is refused
 rep(
-    "  if A = B then .ok true\n",
-    "  if A = B then .ok true\n  else if GATE then .ok false\n",
+    "  if A = B then OK true\n",
+    "  if A = B then OK true\n  else if GATE then OK false\n",
     "control",
     "refuse every two types that differ",
 )
 rep(
-    "  if t = u then .ok true\n  else if Φ.isEmpty",
-    "  if t = u then .ok true\n  else if GATE then .ok false\n  else if Φ.isEmpty",
+    "  if t = u then OK true\n  else if Φ.isEmpty",
+    "  if t = u then OK true\n  else if GATE then OK false\n  else if Φ.isEmpty",
     "control",
     "refuse every two terms that differ",
 )

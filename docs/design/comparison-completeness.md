@@ -16,7 +16,7 @@ Beside them goes a test that replaces a part of a term by an equal one and asks 
 
 **`checkDecl_complete` does not say what it seems to.** It says that the checker accepts every declaration that the bidirectional rules derive. But where those rules need two types to be equal, they ask `ConvTyOk`, which means "the comparison answers yes with some fuel". So if the comparison refuses more, the rules derive less, and the theorem still holds. This was noticed [in #27 and #4](https://github.com/d2b4/feijoa/issues/27) in 2026: the rules mirror the algorithm, so the theorem can't show a rule that the algorithm lacks.
 
-**We measured how far this goes.** On a copy, the comparison asked three functions about which nothing is known whether to refuse two types, terms or stuck terms that are not the same text. 513 of the 515 pinned theorems kept their proofs, after one new case, "it refused", in six places. The other two are `convTm_cPi_codeRed_complete` and its twin for types, which are about codes of function types. One comparison that the 513 allow refuses every two types that are not the same text. It accepts 4 of the 63 example files that we had at `1f5676e`.
+**We measured how far this goes.** On a copy, the comparison asked three functions about which nothing is known whether to refuse two types, terms or stuck terms that are not the same text. 513 of the 515 theorems that were pinned at `1f5676e` kept their proofs, after one new case, "it refused", in six places. The other two are `convTm_cPi_codeRed_complete` and its twin for types, which are about codes of function types. One comparison that the 513 allow refuses every two types that are not the same text. It accepts 4 of the 63 example files that we had then.
 
 **Tests cover most of the rest.** We switched off each of 84 rules in turn. Examples, tests or the library noticed 62. Nine can't matter, as far as we can argue. Nothing noticed the other 13, and small correct programs need each of them. [`Conversion.fj`](../../examples/surface/Conversion.fj) now has those programs. A test holds for its own terms, though. The [log entry](../research-log/2027-01-01-comparison-gaps.md) has the method and the counts.
 
@@ -66,7 +66,7 @@ We know already that our comparison tells some equal types apart (#671), so the 
 
 **What it does not promise.** A comparison that always runs out of fuel tells nothing apart, so these theorems hold for it. The tests have to show that it answers. They say nothing about speed. And the checker can refuse a correct term without asking the comparison, when the evaluator stops before it reaches, say, a function type (`WhnfTyOk` in the bidirectional rules). That needs its own theorem, and #671 asks for it too.
 
-**What the trial covers.** [`NeverApart.lean`](../experiments/comparison-gaps/NeverApart.lean) has 54 theorems on 51 rules: eleven type formers, fourteen values and codes that are compared by their parts, seven codes that are compared by level or under `lift` (`lift` only at a level that is written as a successor), the five η rules, twelve kinds of stuck term, and comparison on faces for types and for terms. They include the 13 rules that nothing noticed. They use `propext` and `Quot.sound`, and the file takes half a minute to check.
+**What the trial covers.** [`NeverApart.lean`](../experiments/comparison-gaps/NeverApart.lean) has 54 theorems on 51 rules: eleven type formers, fourteen values and codes that are compared by their parts, seven codes that are compared by level or under `lift` (`lift` only at a level that is written as a successor), the five η rules, twelve kinds of stuck term, and comparison on faces for types and for terms. They include the 13 rules that nothing noticed. Two more carry what the trial shows from the comparison without a table of answers, `convTyWith` and `convTmWith`, to `convTy` and `convTm`, which the checker calls. They use `propext` and `Quot.sound`, and the file takes half a minute to check.
 
 **What is left of step 1** is 24 rules: one for types, twelve for stuck terms, six for values, with literals among them, and five for codes. Most should follow the pattern. We know two that do not:
 
@@ -100,10 +100,10 @@ One thing is missing between the rules: that a term is never told apart from its
 
 ## Costs
 
-- **Proofs:** the trial is about 870 lines for 51 rules. We expect up to 500 more for the rest of step 1. Steps 2 and 3 have no estimate that we trust.
+- **Proofs:** the trial is about 900 lines for 51 rules. We expect up to 500 more for the rest of step 1. Steps 2 and 3 have no estimate that we trust.
 - **Upkeep:** each rule is written a second time, as a statement. A change to a rule changes its theorem, which is the point.
 - **Build:** about a minute more for the whole of step 1.
-- **[#742](https://github.com/d2b4/feijoa/pull/742)** remembers answers of the comparison, and keeps the comparison without memory as the specification. The theorems are about `convTyWith`, which stays. To say the same of the program they then need its theorem that both give the same answers.
+- **When the rules are written in another way,** the proofs follow. We have one case. [#742](https://github.com/d2b4/feijoa/pull/742) gave the comparison [a table of answers](conversion-table.md) while this page was in review, and wrote every rule in a form that runs with and without the table. The file then had 69 errors. None of its statements had to change. About 30 lines of its proofs did, nearly all to unfold the new names, and two new theorems cover the table.
 
 ## What is open
 
