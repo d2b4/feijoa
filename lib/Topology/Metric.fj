@@ -1,0 +1,190 @@
+-- Ported from Quince: theories/Topology/Metric.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Metric spaces. A metric on `X` is a real-valued distance `d` that vanishes exactly on the diagonal, is
+-- symmetric and satisfies the triangle inequality. The open ball `ball d x e` holds of the points within
+-- `e` of `x`, the closed ball `closed_ball d x r` of those within at most `r`. The balls form a base, and
+-- `open_metric d` is the topology that they generate. A subset is open in it exactly when each of its
+-- points is the centre of a ball inside it. A subset that is a neighbourhood of each of its points is
+-- open. A metric space is Hausdorff.
+--
+-- The subsets of a metric space have their values in `HProp.{1}`, because `Rle` has its values in `U 1`,
+-- and Feijoa cannot raise a proposition to a level that is a variable. The space itself is in any `U u`.
+-- Excluded middle is an explicit argument where Quince assumes it. `x / 2` is `x` times the inverse of
+-- `R1 + R1`. Quince's subset `U` is `G` here, because `U` is the universe in Feijoa. `Univalence` is
+-- dropped (Feijoa proves it).
+
+module Topology.Metric
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.RingTactic
+import Hierarchy.Subsets
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.MinMax
+import Analysis.Sequences
+import Topology.Space
+import Topology.Base
+import Topology.FilterLimit
+
+-- 1. Metrics and balls
+
+structure IsMetric.{u} {X : U u} (d : X -> X -> R) : U (max u 1) where
+  dist_self : Pi (x : X) -> d x x = R0;
+  dist_eq : Pi (x y : X) -> d x y = R0 -> x = y;
+  dist_sym : Pi (x y : X) -> d x y = d y x;
+  dist_tri : Pi (x y z : X) -> Rle (d x z) (Rplus (d x y) (d y z))
+end
+
+def ball.{u} {X : U u} (d : X -> X -> R) (x : X) (e : R) : X -> HProp.{1} :=
+  fun y => (Rlt (d x y) e, Rlt_ishprop (d x y) e)
+
+theorem ball_at.{u} {X : U u} (d : X -> X -> R) (x y : X) (e : R) :
+    ball d x e y =[HProp.{1}] (Rlt (d x y) e, Rlt_ishprop (d x y) e) :=
+  <i> ball d x e y
+
+def closed_ball.{u} {X : U u} (d : X -> X -> R) (x : X) (r : R) : X -> HProp.{1} :=
+  fun y => (Rle (d x y) r, Rle_ishprop (d x y) r)
+
+theorem closed_ball_at.{u} {X : U u} (d : X -> X -> R) (x y : X) (r : R) :
+    closed_ball d x r y =[HProp.{1}] (Rle (d x y) r, Rle_ishprop (d x y) r) :=
+  <i> closed_ball d x r y
+
+section Metric
+  universe u
+  variable {X : U u} (d : X -> X -> R)
+  include d
+
+  theorem dist_nonneg (lem : ExcludedMiddle.{1}) [M : IsMetric d] (x y : X) : Rle R0 (d x y) :=
+    let h : Rle R0 (Rplus (d x y) (d x y)) :=
+      Rle_rewrite_l (M.dist_self x)
+        (Rle_rewrite_r (ap (fun (t : R) => Rplus (d x y) t) (M.dist_sym y x)) (M.dist_tri x y x)) in
+    match Rlt_trichotomy lem (d x y) R0 with
+    | inl s => match s with
+        | inl l => emptyRec _ (Rlt_irrefl R0 (Rle_lt_trans R0 (Rplus (d x y) (d x y)) R0 h
+            (Rlt_rewrite_r (Rplus_0_l R0) (Rplus_lt_compat (d x y) R0 (d x y) R0 l l))))
+        | inr e => inr (sym e)
+        end
+    | inr g => inl g
+    end
+
+  theorem dist_pos (lem : ExcludedMiddle.{1}) [M : IsMetric d] (x y : X) (ne : x = y -> Empty) : Rlt R0 (d x y) :=
+    match dist_nonneg d lem x y with
+    | inl l => l
+    | inr e => emptyRec _ (ne (M.dist_eq x y (sym e)))
+    end
+
+  def ball_center [M : IsMetric d] (x : X) (e : R) (p : Rlt R0 e) : fst (ball d x e x) :=
+    Rlt_rewrite_l (sym (M.dist_self x)) p
+
+  -- A point `y` of `ball d x e` is the centre of a ball inside it.
+
+  def ball_inside_pos (x y : X) (e : R) (b : fst (ball d x e y)) : Rlt R0 (Rplus e (Ropp (d x y))) :=
+    Rlt_minus_pos (d x y) e b
+
+  theorem ball_inside [M : IsMetric d] (x y : X) (e : R) :
+      subset (ball d y (Rplus e (Ropp (d x y)))) (ball d x e) :=
+    fun z c =>
+      let p : Rplus (Rplus e (Ropp (d x y))) (d x y) = e := by { ring R_cring } in
+      Rle_lt_trans (d x z) (Rplus (d x y) (d y z)) e (M.dist_tri x y z)
+        (Rlt_rewrite_l (Rplus_comm (d y z) (d x y))
+          (Rlt_rewrite_r p (Rplus_lt_compat_r (d y z) (Rplus e (Ropp (d x y))) (d x y) c)))
+
+  def ball_sub (x : X) (e e_prime : R) (p : Rle e e_prime) : subset (ball d x e) (ball d x e_prime) :=
+    fun y b => Rlt_le_trans (d x y) e e_prime b p
+
+  def closed_ball_ball (x : X) (r s : R) (h : Rlt r s) : subset (closed_ball d x r) (ball d x s) :=
+    fun y b => Rle_lt_trans (d x y) r s b h
+
+  def closed_ball_center [M : IsMetric d] (x : X) (r : R) (h : Rle R0 r) : fst (closed_ball d x r x) :=
+    Rle_rewrite_l (sym (M.dist_self x)) h
+
+  -- 2. The metric topology
+
+  def balls (j : X * R) : X -> HProp.{1} := ball d (fst j) (snd j)
+
+  theorem balls_at (x : X) (e : R) : balls d (x, e) = ball d x e := <i> ball d x e
+
+  def isbase_balls (lem : ExcludedMiddle.{1}) [M : IsMetric d] : IsBase.{u, max u 1, 1} (balls d) :=
+    IsBase_mk (fun x => inTrunc ((x, R1), ball_center d x R1 Rlt_0_1))
+      (fun j k x v w =>
+        let r : R := Rplus (snd j) (Ropp (d (fst j) x)) in
+        let s : R := Rplus (snd k) (Ropp (d (fst k) x)) in
+        inTrunc ((x, Rmin lem r s),
+          (ball_center d x (Rmin lem r s)
+            (Rmin_pos lem r s (ball_inside_pos d (fst j) x (snd j) v) (ball_inside_pos d (fst k) x (snd k) w)),
+           fun z t =>
+             (ball_inside d (fst j) x (snd j) z (ball_sub d x (Rmin lem r s) r (Rmin_l lem r s) z t),
+              ball_inside d (fst k) x (snd k) z (ball_sub d x (Rmin lem r s) s (Rmin_r lem r s) z t)))))
+
+  def open_metric : Open.{u, 1, max u 1} X := open_base.{u, max u 1, 1} (balls d)
+
+  theorem open_metric_at (G : X -> HProp.{1}) :
+      open_metric d G =[U (max u 1)] (Pi (x : X) -> fst (G x) ->
+        Trunc (Sigma (j : X * R) * (fst (balls d j x) * subset (balls d j) G))) :=
+    <i> open_metric d G
+
+  def istopology_metric (lem : ExcludedMiddle.{1}) [M : IsMetric d] : IsTopology.{u, 1, max u 1} (open_metric d) :=
+    istopology_base (balls d) {{isbase_balls d lem}}
+
+  -- A subset is open exactly when each of its points is the centre of a ball inside it.
+  theorem open_metric_iff [M : IsMetric d] (G : X -> HProp.{1}) :
+      (open_metric d G -> Pi (x : X) -> fst (G x) -> Trunc (Sigma (e : R) * (Rlt R0 e * subset (ball d x e) G))) *
+        ((Pi (x : X) -> fst (G x) -> Trunc (Sigma (e : R) * (Rlt R0 e * subset (ball d x e) G))) ->
+          open_metric d G) :=
+    (fun oG x g =>
+        truncRecProp isPropTrunc
+          (fun (b : Sigma (j : X * R) * (fst (balls d j x) * subset (balls d j) G)) =>
+            let a : X := fst (fst b) in
+            let e : R := snd (fst b) in
+            inTrunc (Rplus e (Ropp (d a x)), (ball_inside_pos d a x e (fst (snd b)),
+              fun z w => snd (snd b) z (ball_inside d a x e z w))))
+          (oG x g),
+     fun h x g =>
+        truncRecProp isPropTrunc
+          (fun (b : Sigma (e : R) * (Rlt R0 e * subset (ball d x e) G)) =>
+            inTrunc ((x, fst b), (ball_center d x (fst b) (fst (snd b)), snd (snd b))))
+          (h x g))
+
+  def open_ball (x : X) (e : R) : open_metric d (ball d x e) := open_base_member (balls d) (x, e)
+
+  -- 3. Neighbourhoods
+
+  theorem locally_metric_iff [M : IsMetric d] (x : X) (P : X -> HProp.{1}) :
+      (fst (locally (open_metric d) x P) -> Trunc (Sigma (e : R) * (Rlt R0 e * subset (ball d x e) P))) *
+        (Trunc (Sigma (e : R) * (Rlt R0 e * subset (ball d x e) P)) -> fst (locally (open_metric d) x P)) :=
+    (truncRecProp isPropTrunc
+        (fun (n : Sigma (G : X -> HProp.{1}) * ((open_metric d G * fst (G x)) * subset G P)) =>
+          truncRecProp isPropTrunc
+            (fun (b : Sigma (e : R) * (Rlt R0 e * subset (ball d x e) (fst n))) =>
+              inTrunc (fst b, (fst (snd b), subset_trans (ball d x (fst b)) (fst n) P (snd (snd b)) (snd (snd n)))))
+            (fst (open_metric_iff d (fst n)) (fst (fst (snd n))) x (snd (fst (snd n))))),
+     truncRecProp (snd (locally (open_metric d) x P))
+        (fun (b : Sigma (e : R) * (Rlt R0 e * subset (ball d x e) P)) =>
+          inTrunc (ball d x (fst b), ((open_ball d x (fst b), ball_center d x (fst b) (fst (snd b))), snd (snd b)))))
+
+  -- Unlike a general topology, a metric topology needs no resizing to see that a subset which is a
+  -- neighbourhood of each of its points is open: the balls are indexed by `X * R`.
+  theorem open_of_locally [M : IsMetric d] (P : X -> HProp.{1})
+      (h : Pi (x : X) -> fst (P x) -> fst (locally (open_metric d) x P)) : open_metric d P :=
+    snd (open_metric_iff d P) (fun x p => fst (locally_metric_iff d x P) (h x p))
+
+  -- 4. Metric spaces are Hausdorff
+
+  theorem ishausdorff_metric (lem : ExcludedMiddle.{1}) [M : IsMetric d] : IsHausdorff (open_metric d) :=
+    fun x y ne =>
+      let r : R := Rmult (d x y) (Rinv lem (Rplus R1 R1)) in
+      let hr : Rlt R0 r := Rhalf_pos lem (d x y) (dist_pos d lem x y ne) in
+      inTrunc (ball d x r, (ball d y r,
+        ((((open_ball d x r, open_ball d y r), ball_center d x r hr), ball_center d y r hr),
+         fun z v w =>
+           Rlt_irrefl (d x y) (Rle_lt_trans (d x y) (Rplus (d x z) (d z y)) (d x y) (M.dist_tri x z y)
+             (Rlt_rewrite_r (Rhalf_sum lem (d x y))
+               (Rplus_lt_compat (d x z) r (d z y) r v (Rlt_rewrite_l (M.dist_sym y z) w)))))))
+end Metric

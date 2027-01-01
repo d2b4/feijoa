@@ -263,3 +263,9 @@ import Hierarchy.Subsets
 import Topology.Space
 import Topology.Base
 import Topology.Compact
+import Topology.Filter
+import Topology.FilterConstructions
+import Topology.FilterLimit
+import Topology.Metric
+import Topology.MetricLimit
+import Topology.RealMetric
