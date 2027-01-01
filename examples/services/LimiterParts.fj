@@ -13,6 +13,7 @@ import Hierarchy.Lists
 import Programs.Steps
 import Programs.QueueCost
 import Programs.AssocListCost
+import Programs.ListMapCost
 import Programs.ServiceCost
 import ServiceExamples.RateLimiter
 import ServiceExamples.Runs
@@ -25,23 +26,18 @@ def State : U 0 := Nat * List (Nat * Entry)
 
 -- 1. The parts of a step, in the order in which the program calls them
 
--- Tests of numbers: `a <= b`, `n = 0` and `j = k`.
+-- The test whether `a <= b`. The one for equal numbers is `nat_eq_c` of `Programs.ListMapCost`.
 def leq_c (a b : Nat) : Nat * Bool :=
   tick 8 (match sub a b with
     | zero => tick 6 (bnd (1, fun (n : Nat) => (1, true)) (fun (t : Nat -> Nat * Bool) => t (sub b a)))
     | succ _ => (1, false)
     end)
 
-def zero_c (n : Nat) : Nat * Bool := tick 2 (match n with | zero => (1, true) | succ _ => (1, false) end)
-
-def eq_c (j : Nat) : Nat * (Nat -> Nat * Bool) :=
-  tick 4 (1, fun k => tick 4 (match sub j k with | zero => tick 5 (zero_c (sub k j)) | succ _ => (1, false) end))
-
 def later_c (clock t : Nat) : Nat * Nat :=
   tick 3 (tick 3 (bnd (leq_c clock t) (fun (b : Bool) => tick 2 (match b with | true => (3, t) | false => (3, clock) end))))
 
 def find_c (c : Nat) (m : List (Nat * Entry)) : Nat * Entry :=
-  tick 3 (tick 3 (bnd (tick 5 (bnd (1, eq_c) (fun (e : Nat -> Nat * (Nat -> Nat * Bool)) => tick 6 (look_c e c m))))
+  tick 3 (tick 3 (bnd (tick 5 (bnd (1, nat_eq_c) (fun (e : Nat -> Nat * (Nat -> Nat * Bool)) => tick 6 (look_c e c m))))
     (fun (o : Option Entry) => tick 2 (match o with | inl x => (1, x) | inr _ => tick 6 (3, (0, (nil, nil))) end))))
 
 section Window
@@ -61,7 +57,7 @@ def add_time_c (now : Nat) (x : Entry) : Nat * Entry :=
   tick 8 (bnd (tick 3 (tick 3 (tick 5 (tick 2 (settle_c (fst (snd x)) (cons now (snd (snd x)))))))) (fun (q : Waiting) => (0, (succ (fst x), q))))
 
 def put_c (c : Nat) (x : Entry) (m : List (Nat * Entry)) : Nat * List (Nat * Entry) :=
-  tick 3 (tick 4 (tick 5 (bnd (1, eq_c) (fun (e : Nat -> Nat * (Nat -> Nat * Bool)) =>
+  tick 3 (tick 4 (tick 5 (bnd (1, nat_eq_c) (fun (e : Nat -> Nat * (Nat -> Nat * Bool)) =>
     tick 8 (alter_c e (fun (_ : Option Entry) => (4, some x)) c m)))))
 
 def step_c (limit window : Nat) (r : Request) : Nat * (State -> Nat * (State * Reply)) := (1, fun s =>

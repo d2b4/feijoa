@@ -226,6 +226,7 @@ Two services in [`examples/services/`](../../examples/services/README.md) take a
 - **A value of the interface is a whole program, and not a part of one.** So the table of [parts of an entry](#an-entry) reads differently: the implementations are checkers for different questions, and the simple one is `of_test`, for a claim that a program can test without help.
 - **Questions are put in terms of other questions.** `through` takes a function that writes a question as a formula, and a proof that the formula means the same. The checker computes the formula itself, so whoever searches may have a wrong copy of it and is then refused.
 - **A test serves in a proof too.** The theorem is `K.sound x w (<i> none)`, and Feijoa runs the test when it checks it. Take `list_map_of` there, because the hash map runs out of fuel.
+- **A bound on the steps is proved once for all maps.** `CountedMap D` says what a look-up and a change in the map `D` cost, and `refute_cost` bounds the checker for SAT proofs by what it has to read times that cost. The list has its `CountedMap` in [`Programs.ListMapCost`](../../lib/Programs/ListMapCost.fj). The tree has none yet (#734).
 - **One look-up in the source is one copy of the map's code.** The checker for SAT proofs reads and writes each of its two maps at one place. To get there, the changes that a step asks for wait in a list until the next step begins.
 
 ## Matrices are lists of rows

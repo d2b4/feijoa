@@ -8,6 +8,7 @@ import Programs.KeyEq
 import Programs.KeyOrder
 import Programs.FiniteMap
 import Programs.OrderedMap
+import Programs.ListMap
 import Programs.BTree
 import Programs.Checker
 import Programs.Clauses
@@ -39,3 +40,6 @@ def Journey : U 0 := CheckerExamples.ShortestPaths.Question * (List Nat * List (
 
 def shortests (l : List Journey) : List (Option (Sum WalkFault TableFault)) :=
   list_map (fun (x : Journey) => (shortest_paths fast).test (fst x) (snd x)) l
+
+-- The checker for proofs over a map that is a list. `RefutationBound.fj` proves how many steps it takes.
+def refute_list (f : Formula) (p : List Step) : Option Nat := refute (list_map_of nat_keys) f p
