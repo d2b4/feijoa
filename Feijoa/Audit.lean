@@ -3373,6 +3373,13 @@ example :
       Feijoa.Frontend.Surface.Numbered.IsFree G c (Feijoa.Frontend.Surface.collectSurfaceApp e).1 →
       Feijoa.Frontend.Surface.Numbered.FreeMeans G c e t :=
   @Feijoa.Frontend.Surface.Numbered.free_only_its_declaration
+-- The rule for the text `El a` and core without `El`: only core that says `(t : U l)`.
+example : ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
+    {a : Feijoa.Frontend.Surface.SurfaceExpr} {t : Feijoa.Frontend.Surface.ETm}
+    {gs : List Feijoa.Frontend.Surface.Numbered.Goal},
+    gs ∈ Feijoa.Frontend.Surface.Numbered.other G c (.unOp .el a) t →
+      ∃ t' l, t = .binOp .ann t' (.leaf (.u l)) ∧ gs = [(c, a, t')] :=
+  @Feijoa.Frontend.Surface.Numbered.other_el
 -- A recursive call: only the induction hypothesis of the nearest `match`, with the arguments it is for.
 example :
     ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
@@ -3571,6 +3578,7 @@ example :
 #print axioms Feijoa.Frontend.Surface.Numbered.bound_applied
 #print axioms Feijoa.Frontend.Surface.Numbered.dim_only_binder
 #print axioms Feijoa.Frontend.Surface.Numbered.free_only_its_declaration
+#print axioms Feijoa.Frontend.Surface.Numbered.other_el
 #print axioms Feijoa.Frontend.Surface.Numbered.self_only_hypothesis
 #print axioms Feijoa.Frontend.Surface.Numbered.instOk_sound
 #print axioms Feijoa.Frontend.Surface.prettyCoreModuleChecked_named

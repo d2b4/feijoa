@@ -406,6 +406,9 @@ structure ElabEnv where
   explicitParams : List Name := []
   allParams : List Name := []
   atBodyRoot : Bool := false
+  /-- `elabSurfaceType` elaborates a type that is then written as a code. For `El a` it writes `El (a : U l)`, so that
+      the code is `(a : U l)` and shows to the matcher what `a` is. Like `atBodyRoot`, `elabSurfaceTerm` clears it. -/
+  asCode : Bool := false
   /-- Set only on the head of an application whose argument is `{{e}}` (issue #408): when that
       head is itself an application, its trailing insertion stops at the instance binder `e`
       fills. Like `atBodyRoot`, `elabSurfaceTerm` clears it before elaborating any subterm. -/
@@ -988,8 +991,11 @@ mutual
             let l ← elabSLvl env sl
             .ok (st, .leaf (.u l))
         | .unOp .el a => do
-            let (st1, a', _) ← elabSurfaceTerm fuel env dctx Φ lctx st a none
-            .ok (st1, .unOp .el a')
+            let (st1, a', aTy) ← elabSurfaceTerm fuel env dctx Φ lctx st a none
+            if env.asCode then do
+              let (st2, l) ← env.whnfNeed st1 lctx aTy
+              .ok (st2, .unOp .el (match l with | .leaf (.u _) => .binOp .ann a' l | _ => a'))
+            else .ok (st1, .unOp .el a')
         | .unOp .list A => do
             let (st1, A') ← elabSurfaceType fuel env dctx Φ lctx st A
             .ok (st1, .unOp .list A')
@@ -1100,8 +1106,8 @@ mutual
       (lctx : List LocalEntry) (st : ElabState) (e : SurfaceExpr) (expected? : Option ETm) :
       Except SurfaceElabErr (ElabState × ETm × ETm) :=
     let env :=
-      if env0.atBodyRoot || env0.instArgHead || env0.appExpected?.isSome then
-        { env0 with atBodyRoot := false, instArgHead := false, appExpected? := none }
+      if env0.atBodyRoot || env0.asCode || env0.instArgHead || env0.appExpected?.isSome then
+        { env0 with atBodyRoot := false, asCode := false, instArgHead := false, appExpected? := none }
       else env0
     match fuel with
     | 0 => .error (.outOfFuel env.mod env.decl env.span)
@@ -1195,7 +1201,7 @@ mutual
                 let (st, tyW) ← whnfNeed st exp
                 match tyW with
                 | .leaf (.u l) => do
-                    let (st1, ty') ← elabSurfaceType fuel env dctx Φ lctx st e
+                    let (st1, ty') ← elabSurfaceType fuel { env with asCode := true } dctx Φ lctx st e
                     match ← (reifyType env.fuel env.levelParams env.globals env.mod env.impMods st1 lctx l ty').toExcept
                         env.mod env.decl env.span with
                     | some (st2, code) =>

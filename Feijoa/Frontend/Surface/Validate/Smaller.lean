@@ -288,7 +288,8 @@ theorem ways_smaller {G : Globals} {c e t} : ∀ gs ∈ ways G c e t, Smaller (t
       refine .inl ⟨h2, forall_cons ?_ forall_nil⟩
       simp only [textSize, SurfaceExpr.size]; omega
     · cases List.mem_singleton.mp h
-      refine .inr ⟨_, rfl, Nat.le_refl _, ?_⟩
+      refine .inr ⟨_, rfl, ?_, ?_⟩
+      · simp only [ETm.size]; omega
       simp only [textSize, SurfaceExpr.size]; omega
     · have h := mem_if h
       subst h

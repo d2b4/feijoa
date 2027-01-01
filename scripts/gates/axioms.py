@@ -440,6 +440,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Surface.Numbered.bound_applied",
     "Feijoa.Frontend.Surface.Numbered.dim_only_binder",
     "Feijoa.Frontend.Surface.Numbered.free_only_its_declaration",
+    "Feijoa.Frontend.Surface.Numbered.other_el",
     "Feijoa.Frontend.Surface.Numbered.self_only_hypothesis",
     "Feijoa.Frontend.Surface.Numbered.instOk_sound",
     "Feijoa.Frontend.Surface.prettyCoreModuleChecked_named",

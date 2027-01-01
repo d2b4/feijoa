@@ -567,8 +567,8 @@ def other (G : Globals) (c : Ctx) (e : SurfaceExpr) (t : ETm) : List (List Goal)
             | [(_, _, s)], some n => Nat.beq (projNames (projStep G) len s []).length n
             | _, _ => false
           [((gs :: more).find? fits).getD gs]
-  -- `El a` where core has the code `a` itself, as it does wherever the text has a type in the place of a code
-  | .unOp .el a, t => [[(c, a, t)]]
+  -- `El a` in the place of a code. The elaborator writes `(a : U l)` there, which the kernel checks, so `a` is a code.
+  | .unOp .el a, .binOp .ann t (.leaf (.u _)) => [[(c, a, t)]]
   -- A `let` that core replaced by its value
   | .letIn x T? e b, t =>
       if surfaceVarFree x b && !keeps (letMark c x T? e b) t then [[(c.add (.val x (letRhsExpr T? e)), b, t)]] else []
@@ -900,6 +900,16 @@ private theorem unbound_of_head {c : Ctx} {e : SurfaceExpr} (h : Unbound c (coll
   cases e with
   | app => trivial
   | _ => exact h
+
+/-- `El a` in the text stands for core without `El` only where core says `(t : U l)`, and then `t` is compared with `a`.
+    The kernel checks that annotation, so `t` is a code. -/
+theorem other_el {G : Globals} {c : Ctx} {a : SurfaceExpr} {t : ETm} {gs : List Goal}
+    (h : gs ∈ other G c (.unOp .el a) t) :
+    ∃ t' l, t = .binOp .ann t' (.leaf (.u l)) ∧ gs = [(c, a, t')] := by
+  unfold other at h
+  split at h
+  case h_4 heq => cases heq; exact ⟨_, _, rfl, List.mem_singleton.mp h⟩
+  all_goals first | contradiction | (cases h; done)
 
 /-- Core matches such a text as a call, as the induction hypothesis, part by part, or under a wrapper. -/
 private theorem ways_unbound {G : Globals} {c : Ctx} {e : SurfaceExpr} {t : ETm} {gs : List Goal}

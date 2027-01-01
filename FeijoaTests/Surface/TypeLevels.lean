@@ -54,12 +54,22 @@ private def coded (decl : String) : Bool :=
 #guard coded "def t (A : U 0) : Nat := size (El A)" -- was refused
 #guard coded "def t (A : U 0) : Path Nat (size (El A)) (size A) := <i> size A"
 
--- `El a` still says `a` and nothing else: here `a` is variable 1 of two, and variable 0 is another one.
-private def elA (n : Nat) : Bool :=
+-- `El a` says the code `a`, where the annotation in core shows that a code is expected, and nothing else. Here `a` is
+-- variable 1 of two, and variable 0 is another one.
+private def says (e : SurfaceExpr) (t : ETm) : Bool :=
   Numbered.check { self := [], lvls := [], mod := [], specs := [], env := [] }
-    { scope := [.var ['b'] 1, .var ['a'] 0], vars := 2 } (.unOp .el (.var ['a'])) (.lvar n)
+    { scope := [.var ['b'] 1, .var ['a'] 0], vars := 2 } e t
 
-#guard elA 1
-#guard !elA 0
+private def elA : SurfaceExpr := .unOp .el (.var ['a'])
+
+#guard says elA (.binOp .ann (.lvar 1) (.leaf (.u 0)))
+#guard says elA (.unOp .lift (.binOp .ann (.lvar 1) (.leaf (.u 0))))
+#guard !says elA (.binOp .ann (.lvar 0) (.leaf (.u 0)))
+#guard !says elA (.lvar 1)
+#guard !says elA (.binOp .ann (.lvar 1) (.leaf .nat))
+-- `El zero` does not say `zero`.
+#guard !says (.unOp .el (.leaf .zero)) (.leaf .zero)
+#guard !says (.unOp .el (.leaf .zero)) (.binOp .ann (.leaf .zero) (.leaf .nat))
+#guard !coded "def t : Nat := El zero"
 
 end Feijoa.Surface.Tests
