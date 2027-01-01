@@ -1,0 +1,75 @@
+-- Origin: written for Feijoa. What a run of a service costs, from the cost of one step.
+
+module Programs.ServiceCost
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.ListReverse
+import Programs.Steps
+import Programs.Credits
+import Programs.Sums
+import Programs.QueueCost
+
+section Counted
+variable {A B S : U 0} (step : A -> Nat * (S -> Nat * (S * B)))
+include step
+
+-- The loop `run_with` of `Programs.Service`. It hands over the state first, and then the replies so far.
+def run_c (l : List A) : S -> Nat * (List B -> Nat * List B) :=
+  match l with
+  | nil => fun s => (1, fun done => tick 4 (tick 9 (turn_c done nil)))
+  | cons a t => fun s => (2, fun done =>
+      tick 6 (bnd (step a) (fun (g : S -> Nat * (S * B)) => bnd (g s) (fun (r : S * B) =>
+        tick 9 (bnd (run_c step t (fst r)) (fun (h : List B -> Nat * List B) => h (cons (snd r) done)))))))
+  end
+end Counted
+
+-- One turn of the loop. The step takes `a` and then `y` steps and leaves `f1` credits of `add w f`.
+theorem one_turn (a y f1 w f m n rest : Nat) (h : leq (add a (add y f1)) (add w f)) (g : leq rest (add m (add f1 (add 6 n)))) :
+    leq (add 8 (add a (add y (add 9 rest)))) (add (add (add 23 w) m) (add f n)) :=
+  let env : List Nat := cons a (cons y (cons f1 (cons w (cons f (cons m (cons n (cons rest nil))))))) in
+  let A : Term := at 0 in let Y : Term := at 1 in let F1 : Term := at 2 in let W : Term := at 3 in
+  let F : Term := at 4 in let M : Term := at 5 in let N : Term := at 6 in let R : Term := at 7 in
+  let k1 : Fact env := fact env (plus A (plus Y F1)) (plus W F) h in
+  let k2 : Fact env := both env k1 (fact env R (plus M (plus F1 (plus (lit 6) N))) g) in
+  sums env k2 (plus (lit 8) (plus A (plus Y (plus (lit 9) R)))) (plus (plus (plus (lit 23) W) M) (plus F N)) (<i> true)
+
+-- What a step takes and leaves, once it has the request. `F` says how many credits a state holds.
+def pays {B S : U 0} (F : S -> Nat) (s : S) (g : S -> Nat * (S * B)) : Nat := add (fst (g s)) (F (fst (snd (g s))))
+
+section Bound
+variable {A B S : U 0} (step : A -> Nat * (S -> Nat * (S * B))) (Good : A -> U 0) (Inv : S -> U 0) (F : S -> Nat) (w : Nat)
+include step Good Inv F w
+
+-- In a state with `Inv`, a step for a request that is `Good` costs at most `w` credits and what the state holds.
+-- What is left is enough for what the new state holds.
+def StepCosts : U 0 :=
+  Pi (a : A) -> Good a -> Pi (s : S) -> Inv s ->
+    Costs (step a) (add w (F s)) (pays F s) * Inv (fst (snd (snd (step a) s)))
+
+variable (each : StepCosts step Good Inv F w)
+include each
+
+theorem run_costs (l : List A) : for_all Good l -> Pi (s : S) -> Inv s -> Pi (done : List B) ->
+    leq (fst (bnd (run_c step l s) (fun (h : List B -> Nat * List B) => h done)))
+      (add (mul (length l) (add 23 w)) (add (F s) (add 15 (mul (length done) 6)))) :=
+  match l with
+  | nil => fun _ s _ done =>
+      let D : Nat := mul (length done) 6 in
+      let p : add (add 1 (add D 0)) 0 = add 1 D := trans (nat_add_zero_r (add 1 (add D 0))) (ap (fun (z : Nat) => add 1 z) (nat_add_zero_r D)) in
+      let q : leq (fst (turn_c done nil)) (add 1 D) :=
+        transport (fun (z : Nat) => leq (fst (turn_c done nil)) (add 1 z)) (nat_add_zero_r D)
+          (steps_leq (turn_c done nil) (add 1 (add D 0)) (fun r => mul (length r) 0) (turn_costs 0 done nil)) in
+      leq_trans (add 14 (fst (turn_c done nil))) (add 15 D) (add (F s) (add 15 D)) q (leq_add_l (F s) (add 15 D))
+  | cons a t => fun h s i done =>
+      let g : S -> Nat * (S * B) := snd (step a) in
+      let r : S * B := snd (g s) in
+      let e := each a (fst h) s i in
+      let m : Nat := mul (length t) (add 23 w) in
+      one_turn (fst (step a)) (fst (g s)) (F (fst r)) w (F s) m (add 15 (mul (length done) 6))
+        (fst (bnd (run_c step t (fst r)) (fun (k : List B -> Nat * List B) => k (cons (snd r) done))))
+        (fst e) (run_costs step Good Inv F w each t (snd h) (fst r) (snd e) (cons (snd r) done))
+  end
+end Bound

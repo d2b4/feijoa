@@ -21,7 +21,15 @@ import Combinatorics.ListSum
 section Permute
   universe u
   variable {A : U u} (plus : Plus.{u} A) (z : Zero.{u} A) [M : IsCommutativeMonoid.{u} plus z]
-  include plus z M
+  include plus z
+
+  -- It needs no law, so it is before the `include` of `M`.
+  theorem sum_fin_plus_1 (n : Nat) (e : Fin n -> Fin n) (f : Fin (succ n) -> A)
+      (he : Pi (g : Fin n -> A) -> sum_fin plus z n (fun x => g (e x)) = sum_fin plus z n g) :
+      sum_fin plus z (succ n) (fun x => f (functor_sum e (fun (u : Unit) => u) x)) = sum_fin plus z (succ n) f :=
+    ap (fun w => plus w (f (inr tt))) (he (fun k => f (inl k)))
+
+  include M
 
   -- 1. Swapping the last two places
 
@@ -32,11 +40,6 @@ section Permute
     trans (sym (M.sg_assoc s (f (inr tt)) (f (inl (inr tt)))))
       (trans (ap (plus s) (M.commonoid_comm (f (inr tt)) (f (inl (inr tt)))))
         (M.sg_assoc s (f (inl (inr tt))) (f (inr tt))))
-
-  theorem sum_fin_plus_1 (n : Nat) (e : Fin n -> Fin n) (f : Fin (succ n) -> A)
-      (he : Pi (g : Fin n -> A) -> sum_fin plus z n (fun x => g (e x)) = sum_fin plus z n g) :
-      sum_fin plus z (succ n) (fun x => f (functor_sum e (fun (u : Unit) => u) x)) = sum_fin plus z (succ n) f :=
-    ap (fun w => plus w (f (inr tt))) (he (fun k => f (inl k)))
 
   -- 2. Transpositions with the last place
 

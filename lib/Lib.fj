@@ -208,6 +208,11 @@ import Programs.Service
 import Programs.Wire
 import Programs.Steps
 import Programs.StepBounds
+import Programs.Sums
+import Programs.Credits
+import Programs.QueueCost
+import Programs.AssocListCost
+import Programs.ServiceCost
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean

@@ -34,6 +34,13 @@ section KernelClasses
 
   theorem ishprop_transitive : isProp.{max u v} (Transitive.{u, v} R) :=
     fun t1 t2 => <i> fun x y z p q => (hR x z (t1 x y z p q) (t2 x y z p q)) @ i
+end KernelClasses
+
+-- These two hold also if `R` is no family of propositions.
+section AnyRelation
+  universe u v
+  variable {A : U u} (R : A -> A -> U v)
+  include R
 
   theorem ishprop_irreflexive : isProp.{max u v} (Irreflexive.{u, v} R) :=
     fun i1 i2 => <i> fun x p => (isPropEmpty (i1 x p) (i2 x p)) @ i
@@ -41,7 +48,7 @@ section KernelClasses
   theorem ishprop_antisymmetric (hA : isSet.{u} A) :
       isProp.{max u v} (AntiSymmetric.{u, v} R) :=
     fun a1 a2 => <i> fun x y p q => (hA x y (a1 x y p q) (a2 x y p q)) @ i
-end KernelClasses
+end AnyRelation
 
 -- ============================================================================
 -- 2. Equivalence relations
@@ -116,7 +123,7 @@ theorem ishprop_ispartialorder.{u, v} {A : U u} (le : A -> A -> U v) :
   fun p q =>
     let hA : isSet.{u} A := ishset_ispartialorder.{u, v} p in
     <i> ((ishprop_ispreorder.{u, v} le (fst p) (fst q)) @ i,
-         (ishprop_antisymmetric.{u, v} le p.preorder_mere hA p.partial_order_antisymmetric q.partial_order_antisymmetric) @ i)
+         (ishprop_antisymmetric.{u, v} le hA p.partial_order_antisymmetric q.partial_order_antisymmetric) @ i)
 
 -- Partial order from kernel `PreOrder`, mereness, and antisymmetry (`Defined` in Quince).
 def ispartialorder_of_laws.{u, v} {A : U u} (R : A -> A -> U v)
@@ -157,7 +164,7 @@ theorem ishprop_isstrictorder.{u, v} {A : U u} (lt : A -> A -> U v) :
     isProp.{max u v} (IsStrictOrder.{u, v} lt) :=
   fun p q =>
     <i> (fun x y => (isPropIsProp.{v} (p.strict_order_mere x y) (q.strict_order_mere x y)) @ i,
-         ((ishprop_irreflexive.{u, v} lt p.strict_order_mere p.strict_order_irreflexive q.strict_order_irreflexive) @ i,
+         ((ishprop_irreflexive.{u, v} lt p.strict_order_irreflexive q.strict_order_irreflexive) @ i,
           (ishprop_transitive.{u, v} lt p.strict_order_mere p.strict_order_transitive q.strict_order_transitive) @ i))
 
 theorem asymmetric_isstrictorder.{u, v} {A : U u} {lt : A -> A -> U v}

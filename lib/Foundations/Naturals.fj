@@ -197,6 +197,9 @@ theorem leq_add_mono_r (a : Nat) : Pi (b c : Nat) -> leq a b -> leq (add a c) (a
       end
   end
 
+theorem leq_add_cancel (k a b : Nat) : leq (add k a) (add k b) -> leq a b :=
+  match k with | zero => fun h => h | succ m => fun h => leq_add_cancel m a b h end
+
 theorem leq_add_mono (a b c d : Nat) (h1 : leq a b) (h2 : leq c d) : leq (add a c) (add b d) :=
   leq_trans (add a c) (add b c) (add b d) (leq_add_mono_r a b c h1) (leq_add_mono_l b c d h2)
 
