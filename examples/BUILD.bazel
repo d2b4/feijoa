@@ -6,6 +6,9 @@ load("//bazel:feijoa.bzl", "fj_modules")
 
 package_files()
 
+# For tests/checkers.py
+exports_files(["checkers/sat.py"])
+
 fj_modules(
     name = "modules",
     modules = MODULES,

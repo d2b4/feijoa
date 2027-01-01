@@ -82,7 +82,7 @@ feijoa/
 │   └── Audit.lean             # Authoritative headline theorem signature pins & #print axioms audit
 ├── FeijoaTests.lean           # Thin test barrel importing all modular FeijoaTests/* suites
 ├── FeijoaTests/               # Modular positive (Core, SharedEval, StuckCompositions, Frontend, Extract, Kan, F3, F4, F5, F6, Link, Surface/{Base,Core,Hints,Hygiene,Features,Recent}, LSP, Sha256, QuestionHash) & Negative.lean suites, the test-only core reader (CoreText), and the audit fixtures (AuditFixtures)
-├── examples/                  # Checked .fj modules: fully explicit ones (NatAdd..Circle) & surface/ (modules over lib/Foundations: NatList, Hedberg, LoopSpace, Hopf, Suspension, Truncation, UniversePoly, Identity; checked with --root lib) & review_protocol/ (a model of the review protocol, with proofs that it does not get stuck) & finite_maps/ (clients of the maps in lib/Programs) & matrices/ (the product of two matrices as a program) & services/ (two programs that answer requests, on bytes) & program_cost/ (a queue whose cost is proved)
+├── examples/                  # Checked .fj modules: fully explicit ones (NatAdd..Circle) & surface/ (modules over lib/Foundations: NatList, Hedberg, LoopSpace, Hopf, Suspension, Truncation, UniversePoly, Identity; checked with --root lib) & review_protocol/ (a model of the review protocol, with proofs that it does not get stuck) & finite_maps/ (clients of the maps in lib/Programs) & matrices/ (the product of two matrices as a program) & services/ (two programs that answer requests, on bytes) & checkers/ (programs that test the answers of a SAT solver and of a search for shortest paths) & program_cost/ (a queue whose cost is proved)
 ├── lib/                       # Library (Phase 12): Foundations/ (Prelude, Equiv), ports from Quince, modules written for Feijoa such as Temporal/ and Programs/ (data structures for certified programs), Lib.fj root module, LEDGER.md, README.md; never imported by Feijoa/
 ├── scripts/
 │   ├── verify.sh              # Every check: git diff --check, cost_list.py, then bazel test //...
@@ -109,6 +109,7 @@ feijoa/
 │   ├── extraction.sh          # End-to-end CLI, LSP/MCP, --verify, prelude parity, and native C tests
 │   ├── boundaries.sh          # Boundary and parity tests (renaming invariance, verdict parity, roots, LSP framing)
 │   ├── steps.py               # What `extract --run --steps` prints, and how the steps of extracted programs grow
+│   ├── checkers.py            # The checkers of examples/checkers against others in Python, on right and damaged answers
 │   ├── growth.py              # The rule for growth that steps.py and boundaries.sh share
 │   ├── alpha_invariance.py    # Renaming invariance of the default pipeline
 │   ├── goal_parity.py         # `check` and `check --goals` agree on the examples; negative controls for it and for tools/FjGoals.lean
@@ -206,7 +207,7 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 | `[3/7]` | `//:unit_tests` | |
 | `[4/7]` | `//:axioms_test` | `scripts/gates/axioms.py` |
 | `[5/7]` | `//:source_scan_test`, `//:env_audit_test`, `//:proof_dependency_test`, `//:cbv_probe_test`, `//:verify_gates_test`, `//:cost_coverage_test`, `//:proof_coverage_test` | `scripts/gates/source_scan.py`, `scripts/gates/env_audit.sh` with `audit_coverage.py`, `scripts/gates/cost_coverage.sh`, `scripts/gates/coverage.py`, `lean_proof_dependency_test` in `bazel/lean/defs.bzl`, `scripts/test-verify-gates.sh` |
-| `[6/7]` | `//:extraction_test`, `//:extraction_library_test`, `//:boundaries_test`, `//:boundaries_library_test`, `//:steps_test`, `//:counted_test`, `//:queue_counted_test` | `tests/extraction.sh`, `tests/boundaries.sh`, `tests/steps.py`, `tests/counted.py`, `fj_counted_test` in `bazel/feijoa.bzl` |
+| `[6/7]` | `//:extraction_test`, `//:extraction_library_test`, `//:boundaries_test`, `//:boundaries_library_test`, `//:steps_test`, `//:checkers_test`, `//:counted_test`, `//:queue_counted_test` | `tests/extraction.sh`, `tests/boundaries.sh`, `tests/steps.py`, `tests/checkers.py`, `tests/counted.py`, `fj_counted_test` in `bazel/feijoa.bzl` |
 | `[7/7]` | `//:documents_test`, `//:syntax_test`, `//:library_gate_self_test` | `scripts/gates/documents.py`, `scripts/gates/syntax.sh`, `scripts/verify-lib.sh` |
 
 `bazel test //...` also runs the library gate (`//:library_gate_test`, a full check of `lib/`), checks every `.fj` module of `lib/` and `examples/` once and joins the checks, and runs the tests of the build itself. `//:unused_includes_test` compares the declarations of `lib/` that take a hypothesis from an `include` and do not use it with `scripts/gates/unused_includes.txt` (#708).
