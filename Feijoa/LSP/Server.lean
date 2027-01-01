@@ -122,7 +122,7 @@ structure ServerState where
   shuttingDown : Bool := false
   exited : Bool := false
   exitCode : UInt32 := 0
-  fuel : Nat := 1024
+  fuel : Nat := Kernel.defaultFuel
   openDocs : List OpenDoc := []
   docSnapshots : List DocSnapshot := []
   lastGood : List GoodModSnapshot := []
@@ -141,7 +141,7 @@ structure ServerState where
       serve imports directly. -/
   useDiskResolution : Bool := false
 
-def initServerState (fuel : Nat := 1024) : ServerState :=
+def initServerState (fuel : Nat := Kernel.defaultFuel) : ServerState :=
   { fuel := fuel }
 
 /-- The state in which `feijoa lsp` starts, with the elaborations read from object files. -/

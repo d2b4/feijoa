@@ -210,6 +210,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Syntax.FastTSub.applyVar_steps_le",
     "Feijoa.Syntax.Ty.tsubstFastAt_steps_le",
     "Feijoa.Syntax.Tm.tsubstFastAt_steps_le",
+    "Feijoa.Kernel.arithIter_steps_le",
     "Feijoa.Frontend.Trie.get_steps_le",
     "Feijoa.Frontend.Trie.insert_steps_le",
     "Feijoa.Frontend.Trie.ofList_steps_le",

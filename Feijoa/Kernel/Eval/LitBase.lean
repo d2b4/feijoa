@@ -260,32 +260,62 @@ def LitOp.arithCost (op : LitOp) (a cnt r : Nat) : Nat := op.digits a cnt r / 65
 
 /-- Go on with a number and the steps left. -/
 def arithThen (o : Option (Nat × Nat)) (k : Nat → Nat → Option (Nat × Nat)) : Option (Nat × Nat) :=
-  o.bind fun p => k p.1 p.2
+  match o with
+  | some (r, b) => k r b
+  | none => none
 
 /-- `v`, if its cost `c` is at most the steps left. -/
 def arithPay (v c b : Nat) : Option (Nat × Nat) := if c ≤ b then some (v, b - c) else none
 
-/-- A recursion into `Nat` over the value `cnt` of its scrutinee `m`. No product or power in it may
-    have more than about `w` binary digits. -/
-def litArithRec (S : Sig) {d n : Nat} (ev : Nat → Tm d n → Option (Nat × Nat)) (z : Tm d n)
-    (s : Tm d (n + 2)) (m : Tm d n) (w cnt b : Nat) : Option (Nat × Nat) :=
+/-- The numbers that variables stand for, where they are known. -/
+abbrev NatEnv (n : Nat) := Fin n → Option Nat
+
+/-- No variable has a known value. -/
+def NatEnv.unknown {n : Nat} : NatEnv n := fun _ => none
+
+/-- One more variable, with the value `k`. -/
+def NatEnv.push {n : Nat} (ρ : NatEnv n) (k : Nat) : NatEnv (n + 1)
+  | ⟨0, _⟩ => some k
+  | ⟨i + 1, h⟩ => ρ ⟨i, Nat.lt_of_succ_lt_succ h⟩
+
+/-- An evaluator for the terms of any context: the largest size of a number, the steps left, the values
+    of the variables, and the term. -/
+abbrev ArithEval (d : Nat) := Nat → Nat → {n : Nat} → NatEnv n → Tm d n → Option (Nat × Nat)
+
+/-- `t` when `s` is `t` under one more variable that it does not use. -/
+def unshift1? {d n : Nat} (s : Tm d (n + 1)) : Option (Tm d n) :=
+  let t := s.tsubst1Fast .zero
+  if t.tshiftFast.beqFast s then some t else none
+
+/-- `cnt` steps of a recursion from the value `r` at `i`. -/
+def arithIter (step : Nat → Nat → Nat → Option (Nat × Nat)) : Nat → Nat → Nat → Nat → Option (Nat × Nat)
+  | 0, _, r, b => some (r, b)
+  | k + 1, i, r, b => arithThen (step i r b) fun r b => arithIter step k (i + 1) r b
+
+/-- A recursion into `Nat` over the value `cnt` of its scrutinee. No product or power in it may
+    have more than about `w` binary digits. A step that needs the recursive result is evaluated for each
+    number below `cnt`, with that number and the result so far as the values of its two variables. -/
+def litArithRec (S : Sig) {d n : Nat} (ev : ArithEval d) (ρ : NatEnv n) (z : Tm d n)
+    (s : Tm d (n + 2)) (w cnt b : Nat) : Option (Nat × Nat) :=
   match cnt with
-  | 0 => ev b z
+  | 0 => ev w b ρ z
   | k + 1 =>
       if s = .succ (.var 0) then
-        arithThen (ev b z) fun r b => arithPay (r + (k + 1)) (LitOp.arithCost .add 1 (k + 1) r) b
+        arithThen (ev w b ρ z) fun r b => arithPay (r + (k + 1)) (LitOp.arithCost .add 1 (k + 1) r) b
       else
         match litStepOp? S s with
         | some (op, a) =>
-            arithThen (ev b z) fun r b => arithThen (ev b a) fun av b =>
+            arithThen (ev w b ρ z) fun r b => arithThen (ev w b ρ a) fun av b =>
               if op.digits av (k + 1) r ≤ w ∧ op.arithCost av (k + 1) r ≤ b then
                 some (op.iter av (k + 1) r, b - op.arithCost av (k + 1) r)
               else none
         | none =>
-            -- A case distinction on a numeral, such as the one on the divisor in `nat_div`.
-            let body0 := s.tsubst2Fast (.natLit k) (.natLit 0)
-            if m = .natLit (k + 1) ∧ s.tsubst2Fast (.natLit k) (.natRec .nat z s (.natLit k)) = body0
-            then ev b body0 else none
+            match unshift1? s with
+            -- A case distinction, such as the one on the divisor in `nat_div`.
+            | some t => ev w b (ρ.push k) t
+            | none =>
+                arithThen (ev w b ρ z) fun r b =>
+                  arithIter (fun i r b => ev w b ((ρ.push i).push r) s) (k + 1) 0 r b
 
 /-- How many more binary digits than the dividend a number may have that a quotient only counts down. -/
 def arithSlack : Nat := 4096
@@ -298,65 +328,74 @@ def arithIf {d n : Nat} (c : Prop) [Decidable c] (ev : Nat → Tm d n → Option
 /-- The quotient (`fst`) or the rest of a division with remainder. For a quotient the definition drops
     the rest `u` if the dividend is `0`. It uses the divisor `y` only after the first round, and for a
     quotient only if there is a step left then. The accumulator `q` is not used for the rest. -/
-def litArithDivMod (S : Sig) {d n : Nat} (ev : Nat → Nat → Tm d n → Option (Nat × Nat)) (p : Tm d n)
+def litArithDivMod (S : Sig) {d n : Nat} (ev : ArithEval d) (ρ : NatEnv n) (p : Tm d n)
     (fst : Bool) (w b : Nat) : Option (Nat × Nat) :=
   match divModArgs? S p with
   | some (x, y, q, u) =>
-      arithThen (ev w b x) fun xv b =>
+      arithThen (ev w b ρ x) fun xv b =>
         let w' := if fst then min w (xv.log2 + arithSlack) else w
-        arithIf (xv ≠ 0 ∨ fst = false) (ev w') u b fun uv b =>
-          arithIf (uv < xv ∧ (uv + 1 < xv ∨ fst = false)) (ev w') y b fun yv b =>
-            arithIf (fst = true) (ev w) q b fun qv b =>
+        arithIf (xv ≠ 0 ∨ fst = false) (ev w' · ρ) u b fun uv b =>
+          arithIf (uv < xv ∧ (uv + 1 < xv ∨ fst = false)) (ev w' · ρ) y b fun yv b =>
+            arithIf (fst = true) (ev w · ρ) q b fun qv b =>
               some (if fst then divModQuot xv yv qv uv else divModRest xv yv uv, b)
   | none => none
 
 /-- One level of `litArith`, given the level below. -/
-def litArithStep (S : Sig) {d n : Nat} (ev : Nat → Nat → Tm d n → Option (Nat × Nat)) (w b : Nat) :
+def litArithStep (S : Sig) {d n : Nat} (ev : ArithEval d) (w b : Nat) (ρ : NatEnv n) :
     Tm d n → Option (Nat × Nat)
+  | .var x => (ρ x).bind fun k => arithPay k (k.log2 / 65536) b
   | .natLit k => arithPay k (k.log2 / 65536) b
   | .zero => some (0, b)
-  | .succ t => arithThen (ev w b t) fun v b => some (v + 1, b)
-  | .ann e _ => ev w b e
+  | .succ t => arithThen (ev w b ρ t) fun v b => some (v + 1, b)
+  | .ann e _ => ev w b ρ e
   | .const c ls =>
       match constBody? S c ls with
-      | some body => ev w b body.closedShiftFast
+      | some body => ev w b ρ body.closedShiftFast
       | none => none
-  | .natRec .nat z s m => arithThen (ev w b m) fun cnt b => litArithRec S (ev w) z s m w cnt b
+  | .natRec .nat z s m => arithThen (ev w b ρ m) fun cnt b => litArithRec S ev ρ z s w cnt b
   | .app f y =>
       match subArg? S f with
       | some x =>
-          arithThen (ev w b x) fun xv b =>
-            if xv = 0 then some (0, b) else arithThen (ev w b y) fun yv b => some (xv - yv, b)
+          arithThen (ev w b ρ x) fun xv b =>
+            if xv = 0 then some (0, b) else arithThen (ev w b ρ y) fun yv b => some (xv - yv, b)
       | none =>
           match f with
+          | .const c ls =>
+              match constBody? S c ls with
+              | some body =>
+                  match (body.closedShiftFast : Tm d n) with
+                  | .lam .nat t => ev w b ρ (t.tsubst1Fast y)
+                  | _ => none
+              | none => none
           | .app (.const c ls) x =>
               match constBody? S c ls with
               | some body =>
                   match (body.closedShiftFast : Tm d n) with
-                  | .lam .nat (.lam .nat t) => ev w b (t.tsubst2Fast x y)
+                  | .lam .nat (.lam .nat t) => ev w b ρ (t.tsubst2Fast x y)
                   | _ => none
               | none => none
           | _ => none
-  | .fst p => litArithDivMod S ev p true w b
-  | .snd p => litArithDivMod S ev p false w b
+  | .fst p => litArithDivMod S ev ρ p true w b
+  | .snd p => litArithDivMod S ev ρ p false w b
   | _ => none
 
 /-- The value of a term built from numerals, `succ`, sums, products, powers, truncated differences,
-    quotients and remainders, with the steps left: at most `g` calls deep, in at most `b` steps, and
-    with no product or power of more than about `w` binary digits. Definitions with two numbers as
-    arguments are unfolded. `none` says nothing about the term. -/
-def litArith (S : Sig) {d n : Nat} : Nat → Nat → Nat → Tm d n → Option (Nat × Nat)
-  | 0 => fun _ _ _ => none
-  | g + 1 => fun w b t => match b with
+    quotients, remainders and other recursions into `Nat`, with the steps left: at most `g` calls deep, in
+    at most `b` steps, and with no product or power of more than about `w` binary digits. Definitions with
+    one or two numbers as arguments are unfolded. `ρ` holds the values of variables. `none` says nothing
+    about the term. -/
+def litArith (S : Sig) {d : Nat} : Nat → ArithEval d
+  | 0 => fun _ _ {_} _ _ => none
+  | g + 1 => fun w b {_} ρ t => match b with
       | 0 => none
-      | b + 1 => litArithStep S (litArith S g) w b t
+      | b + 1 => litArithStep S (litArith S g) w b ρ t
 
 /-- How deep `litArith` looks into the arguments of one call. -/
 def arithDepth : Nat := 1024
 
 /-- How many steps `litArith` takes for one call. They do not depend on `--fuel`, so that more fuel
     never changes which way computes a call. -/
-def arithSteps : Nat := 4096
+def arithSteps : Nat := 16384
 
 /-- Whether `t` is a call of truncated subtraction, or a component of a division with remainder. -/
 def isArithCall (S : Sig) {d n : Nat} : Tm d n → Bool
@@ -369,7 +408,7 @@ def isArithCall (S : Sig) {d n : Nat} : Tm d n → Bool
 def litCall? (S : Sig) {d n : Nat} (t : Tm d n) : Option Nat :=
   match cmp.lit with
   | .unrolled => none
-  | .closed => if isArithCall S t then (litArith S arithDepth litDigits arithSteps t).map Prod.fst else none
+  | .closed => if isArithCall S t then (litArith S arithDepth litDigits arithSteps .unknown t).map Prod.fst else none
 
 /-- The evaluator on a term with no leading `succ`, given the evaluator `ev` one fuel level down.
     A constant, an annotation, or an application whose head reduces to a λ takes one head step and

@@ -14,6 +14,11 @@ namespace Feijoa.Kernel
 
 open Feijoa.Syntax
 
+/-- How deep the elaborator, the kernel and the extractor recurse if `--fuel` is not given. More fuel
+    never changes an answer (`checkSig_mono`), so this only says how much memory a run may take before
+    it ends with `OUT_OF_FUEL` (`docs/design/kernel.md`, "The default fuel"). -/
+def defaultFuel : Nat := 16384
+
 /-- Kernel stage where a caller-supplied fuel budget was exhausted. -/
 inductive FuelStage where
   | whnf

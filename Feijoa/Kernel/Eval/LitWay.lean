@@ -246,14 +246,48 @@ theorem litRec_op {ev : Nat → Tm d n → LitResult} (hlit : cmp.lit = .unrolle
       exact this
 
 omit cmp in
-private theorem succIter_arith : ∀ {i : Nat} {t : Tm d n} {v : Nat}, Arith S (succIter i t) v →
-    ∃ w, v = w + i ∧ Arith S t w
+private theorem succIter_arith {ρ : NatEnv n} : ∀ {i : Nat} {t : Tm d n} {v : Nat},
+    ArithE S ρ (succIter i t) v → ∃ w, v = w + i ∧ ArithE S ρ t w
   | 0, _, v, h => ⟨v, rfl, h⟩
   | i + 1, t, v, h => by
       cases h with
       | succ h =>
           obtain ⟨w, rfl, hw⟩ := succIter_arith h
           exact ⟨w, by omega, hw⟩
+
+omit cmp in
+/-- A step that is iterated goes through the values of the recursion. -/
+private theorem litIter_values {ev : Nat → Tm d n → LitResult} (hev : LitArithOk S ev)
+    {s : Tm d (n + 2)} {g : Nat → Nat} : ∀ (k i b : Nat),
+      (∀ j, j < i + k → Arith S (s.tsubst2 (.natLit j) (.natLit (g j))) (g (j + 1))) →
+      LitIs (g (i + k)) b 0 (litIter ev s k i (g i) b)
+  | 0, _, b, _ => ⟨b, rfl, Nat.le_refl b⟩
+  | _ + 1, _, 0, _ => trivial
+  | k + 1, i, b + 1, hs => by
+      have h1 := hev b (hs i (by omega))
+      simp only [litIter, Tm.tsubst2Fast_eq]
+      revert h1
+      cases ev b (s.tsubst2 (.natLit i) (.natLit (g i))) with
+      | outOfFuel _ => exact fun _ => trivial
+      | error _ => exact False.elim
+      | ok o =>
+          rintro ⟨b', rfl, hb⟩
+          have h2 := litIter_values hev k (i + 1) b' fun j hj => hs j (by omega)
+          rw [show i + 1 + k = i + (k + 1) by omega] at h2
+          exact h2.weaken (by omega) (Nat.zero_le _)
+
+omit cmp in
+/-- The values of a recursion whose step adds `c`. -/
+private theorem succIter_values {ρ : NatEnv n} {c k : Nat} {g : Nat → Nat}
+    (hs : ∀ i, i < k → ArithE S ((ρ.push i).push (g i)) (succIter c (.var 0) : Tm d (n + 2)) (g (i + 1))) :
+    ∀ i, i ≤ k → g i = g 0 + c * i
+  | 0, _ => rfl
+  | i + 1, h => by
+      obtain ⟨w, hw, hv⟩ := succIter_arith (hs i h)
+      cases hv with
+      | var hv =>
+          cases hv
+          rw [hw, succIter_values hs i (by omega), Nat.mul_succ, Nat.add_assoc]
 
 /-- One level of the evaluator without closed forms, at an arithmetic term. -/
 theorem litHead_arith (hlit : cmp.lit = .unrolled) (f : Nat) {ev : Nat → Tm d n → LitResult}
@@ -299,45 +333,84 @@ theorem litHead_arith (hlit : cmp.lit = .unrolled) (f : Nat) {ev : Nat → Tm d 
       obtain ⟨A, body, u, hlu, hlen, rfl⟩ := constBody_spec hc
       simp only [litHead, hlu, hlen, ↓reduceIte, Tm.closedShiftFast_eq]
       exact hev b h
+  | var hx => cases hx
+  | call1 hc hb h =>
+      refine happ (headTm_okOr (fun f => ?_) f)
+      cases f with
+      | zero => trivial
+      | succ f =>
+          rw [whnfTm_constBody hc, hb]
+          cases f with
+          | zero => trivial
+          | succ f => exact ⟨_, _, rfl, h⟩
   | call2 hc hb h =>
       refine happ ((headTm_okOr (whnfTm_const2_okOr hc hb _) f).imp fun t ht => ?_)
       subst ht
       exact ⟨_, _, rfl, by rw [tsubst_lift_single]; exact h⟩
-  | @recZero z m s r hm hz =>
+  | @recZero _ _ z m s r hm hz =>
       refine hrec hm fun b => ?_
       unfold litRec
       split
       · rw [Nat.mul_zero]; exact (hev b hz).add 0
       · exact hev b hz
-  | @recSucc z m r k hm hz =>
+  | @recSucc _ _ z m r k hm hz =>
       refine hrec hm fun b => ?_
       unfold litRec
       have hadd : (peelSucc 0 (Tm.succ (.var 0) : Tm d (n + 2))).2 = .var 0 := rfl
       rw [ite_eq_left hadd, show r + k = r + 1 * k by rw [Nat.one_mul]]
       exact (hev b hz).add (1 * k)
-  | @recOp z m a s op r k av hop hm hz ha =>
+  | @recOp _ _ z m a s op r k av hop hm hz ha =>
       refine hrec hm fun b => ?_
       obtain ⟨c, ls, hc, rfl⟩ := litStepOp_spec hop
       exact (litRec_op hlit hev hc hz ha k b).weaken (Nat.le_refl b) (Nat.zero_le _)
-  | @recLit z s k v hc h =>
-      refine hrec (.natLit (k + 1)) fun b => ?_
+  | @recConst _ _ z m t k v hm ht =>
+      refine hrec hm fun b => ?_
+      have hc : ∀ w, t.tshift.tsubst2 (.natLit k) w = t.tsubst1 (.natLit k) := tshift_tsubst2 t _
+      unfold litRec
+      split
+      · rename_i hadd
+        obtain ⟨i, _, hi⟩ := peelSucc_spec 0 t.tshift
+        rw [hadd] at hi
+        exact absurd (by rw [hi, hc, hc]) (succIter_uses (z := z) (s := t.tshift) (u := .natLit k) (w := .natLit k) i)
+      · dsimp only
+        unfold_fast
+        simp only [Tm.tsubst2] at hc
+        rw [hc, hc, ite_eq_left rfl]
+        exact hev b (ht.tsubst1 (.natLit k))
+  | @recIter _ _ z m s k g hm hz hs =>
+      refine hrec hm fun b => ?_
       unfold litRec
       split
       · rename_i hadd
         obtain ⟨i, _, hi⟩ := peelSucc_spec 0 s
         rw [hadd] at hi
         subst hi
-        exact absurd hc (succIter_uses i)
-      · dsimp only
-        unfold_fast
-        rw [Tm.tsubst2, Tm.tsubst2] at hc
-        rw [ite_eq_left hc]
-        exact hev b h
+        rw [succIter_values hs k (Nat.le_refl k), show (peelSucc 0 (succIter i (.var 0) : Tm d (n + 2))).1 = i by omega]
+        exact (hev b hz).add (i * k)
+      · cases k with
+        | zero => exact hev b hz
+        | succ k =>
+            dsimp only
+            unfold_fast
+            split
+            · rename_i hc
+              have h1 := (hs k (Nat.lt_succ_self k)).tsubst2 (.natLit k)
+                (.recIter g (.natLit k) hz fun i hi => hs i (by omega))
+              rw [Tm.tsubst2, hc] at h1
+              exact hev b h1
+            · rw [hlit]
+              have := (hev b hz).bind (e := 0) (k := fun
+                | none => .ok none
+                | some (r0, b1) => litIter ev s (k + 1) 0 r0 b1) (v := g 0) (w := g (0 + (k + 1)))
+                (fun b' _ => litIter_values hev (k + 1) 0 b' fun j hj =>
+                  (hs j (by omega)).tsubst2 (.natLit j) (.natLit (g j)))
+              rw [Nat.zero_add] at this
+              exact this
   | sub hf hx hy => exact happ (headTm_okOr (whnfTm_subArg_lam hf hx hy) f)
   | divModFst hp hx hu hy hq => exact hnf (.divModFst hp hx hu hy hq)
   | divModSnd hp hx hu hy => exact hnf (.divModSnd hp hx hu hy)
   | subRec hx hy => exact happ (headTm_okOr (fun _ => whnfTm_subRec_lam (fun g _ _ _ h => h.whnf g) hx hy) f)
-  | @subMatch x y xv yv hx hy =>
+  | @subMatch _ _ x y xv yv hx hy =>
       refine hrec hy fun b => ?_
       unfold litRec
       have hne : (peelSucc 0 (Tm.app (subRec x).tshift.tshift (.var 1) : Tm d (n + 2))).2 ≠

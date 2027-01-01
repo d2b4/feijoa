@@ -12,6 +12,7 @@ import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
 import Feijoa.Cost.Evaluator
 import Feijoa.Cost.ElabLet
+import Feijoa.Cost.Literals
 import Feijoa.Cost.ETmSteps
 import Feijoa.Cost.Tables
 import Feijoa.Syntax.FastSubst.Shape
@@ -1003,6 +1004,11 @@ example : ∀ {d n d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d
     (hn : n0 + td = n) (t : Tm d n), Tm.tsubstFastAt.steps s dd td hd hn t ≤ (s.weight + 3) * t.size :=
   @Feijoa.Syntax.Tm.tsubstFastAt_steps_le
 
+example : ∀ {step : Nat → Nat → Nat → Option (Nat × Nat)} {step_steps : Nat → Nat → Nat → Nat} {w : Nat},
+    (∀ i r b, step_steps i r b ≤ w) → ∀ cnt i r b : Nat,
+      Feijoa.Kernel.arithIter.steps step step_steps cnt i r b ≤ (w + 2) * cnt + 1 :=
+  @Feijoa.Kernel.arithIter_steps_le
+
 example : ∀ {α : Type} (depth h : Nat) (t : Feijoa.Frontend.Trie α),
     Feijoa.Frontend.Trie.get.steps depth h t ≤ depth + 1 :=
   @Feijoa.Frontend.Trie.get_steps_le
@@ -1674,6 +1680,7 @@ example :
 #print axioms Feijoa.Syntax.FastTSub.applyVar_steps_le
 #print axioms Feijoa.Syntax.Ty.tsubstFastAt_steps_le
 #print axioms Feijoa.Syntax.Tm.tsubstFastAt_steps_le
+#print axioms Feijoa.Kernel.arithIter_steps_le
 #print axioms Feijoa.Frontend.Trie.get_steps_le
 #print axioms Feijoa.Frontend.Trie.insert_steps_le
 #print axioms Feijoa.Frontend.Trie.ofList_steps_le

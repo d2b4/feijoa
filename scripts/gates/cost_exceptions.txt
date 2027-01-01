@@ -3,6 +3,7 @@
 #   KIND FINGERPRINT MODULE: NAME | REASON
 # as `bash scripts/gates/cost_coverage.sh` prints it. The reason names the issue for the bound, or starts with
 # "Accepted: " and says why there can be none.
+loops 728274e4 Feijoa.Kernel.Eval.LitBase: Feijoa.Kernel.litArith | #730: each call takes one of `arithSteps` steps, so there are at most 16,385 calls. A call can unfold a definition and substitute in it, and these have no bound yet in a size that evaluation keeps small. Before this change it was on the list of gaps, among the functions that can double.
 walks 1f12ce53 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvl | #730: only the name of the new way of `checkDecl` was added to one of its cases. It visits each part of a code once, and what it asks the evaluator has no bound yet.
 walks e0acdf14 Feijoa.Kernel.Eval.Base: Feijoa.Kernel.faceUnsticks | #730: it visits each node on the spine, in the caps and in the sides once, and asks at most five times at a node whether one face implies another. Deciding that has no bound yet, and can take exponential time in the number of disjunctions.
 walks 6f0e140a Feijoa.Kernel.Eval.Base: Feijoa.Kernel.whnfFacesWith | #730: it evaluates the side at most once for each disjunct of the face. That evaluation, and deciding whether a disjunct can hold, have no bound yet.

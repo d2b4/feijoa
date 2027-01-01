@@ -395,7 +395,7 @@ structure ActiveRec where
 
 /-- Static elaboration context shared across recursive calls within one declaration. -/
 structure ElabEnv where
-  fuel : Nat := 1024
+  fuel : Nat := Kernel.defaultFuel
   mod : ModName
   impMods : List ModName
   impSpecs : List SurfaceImportSpec := []

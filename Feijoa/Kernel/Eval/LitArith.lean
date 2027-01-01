@@ -32,42 +32,55 @@ abbrev subRec {d n : Nat} (x : Tm d n) : Tm d n :=
 abbrev subMatch {d n : Nat} (x y : Tm d n) : Tm d n :=
   .natRec .nat (.succ x) (.app (subRec x).tshift.tshift (.var 1)) y
 
-/-- `Arith S t v`: the arithmetic term `t` has the value `v`. The first group of rules is what
-    `litArith` follows. The last two are the terms that `sub` goes through when it is unfolded. -/
-inductive Arith (S : Sig) {d n : Nat} : Tm d n → Nat → Prop where
-  | natLit (k : Nat) : Arith S (.natLit k) k
-  | zero : Arith S .zero 0
-  | succ {t : Tm d n} {v : Nat} : Arith S t v → Arith S (.succ t) (v + 1)
-  | ann {e : Tm d n} {A : Ty d n} {v : Nat} : Arith S e v → Arith S (.ann e A) v
-  | const {c : DeclId} {ls : List Lvl} {b : Tm 0 0} {v : Nat} :
-      constBody? S c ls = some b → Arith S b.closedShift v → Arith S (.const c ls) v
-  | call2 {c : DeclId} {ls : List Lvl} {b : Tm 0 0} {t : Tm d (n + 2)} {x y : Tm d n} {v : Nat} :
+/-- `ArithE S ρ t v`: the arithmetic term `t` has the value `v`, if each variable `x` has the value `ρ x`.
+    The first group of rules is what `litArith` follows. The last two are the terms that `sub` goes
+    through when it is unfolded. -/
+inductive ArithE (S : Sig) {d : Nat} : {n : Nat} → NatEnv n → Tm d n → Nat → Prop where
+  | var {n : Nat} {ρ : NatEnv n} {x : Fin n} {v : Nat} : ρ x = some v → ArithE S ρ (.var x) v
+  | natLit {n : Nat} {ρ : NatEnv n} (k : Nat) : ArithE S ρ (.natLit k) k
+  | zero {n : Nat} {ρ : NatEnv n} : ArithE S ρ .zero 0
+  | succ {n : Nat} {ρ : NatEnv n} {t : Tm d n} {v : Nat} : ArithE S ρ t v → ArithE S ρ (.succ t) (v + 1)
+  | ann {n : Nat} {ρ : NatEnv n} {e : Tm d n} {A : Ty d n} {v : Nat} :
+      ArithE S ρ e v → ArithE S ρ (.ann e A) v
+  | const {n : Nat} {ρ : NatEnv n} {c : DeclId} {ls : List Lvl} {b : Tm 0 0} {v : Nat} :
+      constBody? S c ls = some b → ArithE S ρ b.closedShift v → ArithE S ρ (.const c ls) v
+  | call1 {n : Nat} {ρ : NatEnv n} {c : DeclId} {ls : List Lvl} {b : Tm 0 0} {t : Tm d (n + 1)}
+      {x : Tm d n} {v : Nat} :
+      constBody? S c ls = some b → b.closedShift = (.lam .nat t : Tm d n) →
+      ArithE S ρ (t.tsubst1 x) v → ArithE S ρ (.app (.const c ls) x) v
+  | call2 {n : Nat} {ρ : NatEnv n} {c : DeclId} {ls : List Lvl} {b : Tm 0 0} {t : Tm d (n + 2)}
+      {x y : Tm d n} {v : Nat} :
       constBody? S c ls = some b → b.closedShift = (.lam .nat (.lam .nat t) : Tm d n) →
-      Arith S (t.tsubst2 x y) v → Arith S (.app (.app (.const c ls) x) y) v
-  | recZero {z m : Tm d n} {s : Tm d (n + 2)} {r : Nat} :
-      Arith S m 0 → Arith S z r → Arith S (.natRec .nat z s m) r
-  | recSucc {z m : Tm d n} {r k : Nat} :
-      Arith S m k → Arith S z r → Arith S (.natRec .nat z (.succ (.var 0)) m) (r + k)
-  | recOp {z m a : Tm d n} {s : Tm d (n + 2)} {op : LitOp} {r k av : Nat} :
-      litStepOp? S s = some (op, a) → Arith S m k → Arith S z r → Arith S a av →
-      Arith S (.natRec .nat z s m) (op.iter av k r)
-  | recLit {z : Tm d n} {s : Tm d (n + 2)} {k v : Nat} :
-      s.tsubst2 (.natLit k) (.natRec .nat z s (.natLit k)) = s.tsubst2 (.natLit k) (.natLit 0) →
-      Arith S (s.tsubst2 (.natLit k) (.natLit 0)) v →
-      Arith S (.natRec .nat z s (.natLit (k + 1))) v
-  | sub {f x y : Tm d n} {xv yv : Nat} :
-      subArg? S f = some x → Arith S x xv → (xv ≠ 0 → Arith S y yv) →
-      Arith S (.app f y) (xv - yv)
-  | divModFst {p x y q u : Tm d n} {xv yv qv uv : Nat} :
-      divModArgs? S p = some (x, y, q, u) → Arith S x xv → (xv ≠ 0 → Arith S u uv) →
-      (uv + 1 < xv → Arith S y yv) → Arith S q qv → Arith S (.fst p) (divModQuot xv yv qv uv)
-  | divModSnd {p x y q u : Tm d n} {xv yv uv : Nat} :
-      divModArgs? S p = some (x, y, q, u) → Arith S x xv → Arith S u uv →
-      (uv < xv → Arith S y yv) → Arith S (.snd p) (divModRest xv yv uv)
-  | subRec {x y : Tm d n} {xv yv : Nat} :
-      Arith S x xv → (xv ≠ 0 → Arith S y yv) → Arith S (.app (subRec x) y) (xv - yv)
-  | subMatch {x y : Tm d n} {xv yv : Nat} :
-      Arith S x xv → Arith S y yv → Arith S (subMatch x y) (xv + 1 - yv)
+      ArithE S ρ (t.tsubst2 x y) v → ArithE S ρ (.app (.app (.const c ls) x) y) v
+  | recZero {n : Nat} {ρ : NatEnv n} {z m : Tm d n} {s : Tm d (n + 2)} {r : Nat} :
+      ArithE S ρ m 0 → ArithE S ρ z r → ArithE S ρ (.natRec .nat z s m) r
+  | recSucc {n : Nat} {ρ : NatEnv n} {z m : Tm d n} {r k : Nat} :
+      ArithE S ρ m k → ArithE S ρ z r → ArithE S ρ (.natRec .nat z (.succ (.var 0)) m) (r + k)
+  | recOp {n : Nat} {ρ : NatEnv n} {z m a : Tm d n} {s : Tm d (n + 2)} {op : LitOp} {r k av : Nat} :
+      litStepOp? S s = some (op, a) → ArithE S ρ m k → ArithE S ρ z r → ArithE S ρ a av →
+      ArithE S ρ (.natRec .nat z s m) (op.iter av k r)
+  | recConst {n : Nat} {ρ : NatEnv n} {z m : Tm d n} {t : Tm d (n + 1)} {k v : Nat} :
+      ArithE S ρ m (k + 1) → ArithE S (ρ.push k) t v → ArithE S ρ (.natRec .nat z t.tshift m) v
+  | recIter {n : Nat} {ρ : NatEnv n} {z m : Tm d n} {s : Tm d (n + 2)} {k : Nat} (g : Nat → Nat) :
+      ArithE S ρ m k → ArithE S ρ z (g 0) →
+      (∀ i, i < k → ArithE S ((ρ.push i).push (g i)) s (g (i + 1))) →
+      ArithE S ρ (.natRec .nat z s m) (g k)
+  | sub {n : Nat} {ρ : NatEnv n} {f x y : Tm d n} {xv yv : Nat} :
+      subArg? S f = some x → ArithE S ρ x xv → (xv ≠ 0 → ArithE S ρ y yv) →
+      ArithE S ρ (.app f y) (xv - yv)
+  | divModFst {n : Nat} {ρ : NatEnv n} {p x y q u : Tm d n} {xv yv qv uv : Nat} :
+      divModArgs? S p = some (x, y, q, u) → ArithE S ρ x xv → (xv ≠ 0 → ArithE S ρ u uv) →
+      (uv + 1 < xv → ArithE S ρ y yv) → ArithE S ρ q qv → ArithE S ρ (.fst p) (divModQuot xv yv qv uv)
+  | divModSnd {n : Nat} {ρ : NatEnv n} {p x y q u : Tm d n} {xv yv uv : Nat} :
+      divModArgs? S p = some (x, y, q, u) → ArithE S ρ x xv → ArithE S ρ u uv →
+      (uv < xv → ArithE S ρ y yv) → ArithE S ρ (.snd p) (divModRest xv yv uv)
+  | subRec {n : Nat} {ρ : NatEnv n} {x y : Tm d n} {xv yv : Nat} :
+      ArithE S ρ x xv → (xv ≠ 0 → ArithE S ρ y yv) → ArithE S ρ (.app (subRec x) y) (xv - yv)
+  | subMatch {n : Nat} {ρ : NatEnv n} {x y : Tm d n} {xv yv : Nat} :
+      ArithE S ρ x xv → ArithE S ρ y yv → ArithE S ρ (subMatch x y) (xv + 1 - yv)
+
+/-- `Arith S t v`: the arithmetic term `t` has the value `v`, whatever its variables stand for. -/
+abbrev Arith (S : Sig) {d n : Nat} (t : Tm d n) (v : Nat) : Prop := ArithE S .unknown t v
 
 section LitArith
 
@@ -75,13 +88,39 @@ variable {S : Sig} {d n : Nat}
 
 theorem arithThen_some {o : Option (Nat × Nat)} {k : Nat → Nat → Option (Nat × Nat)} {r : Nat × Nat}
     (h : arithThen o k = some r) : ∃ v b, o = some (v, b) ∧ k v b = some r := by
-  obtain ⟨p, ho, h⟩ := Option.bind_eq_some_iff.mp h
-  exact ⟨p.1, p.2, ho, h⟩
+  match o, h with
+  | some (v, b), h => exact ⟨v, b, rfl, h⟩
 
-private theorem litArithRec_arith {ev : Nat → Tm d n → Option (Nat × Nat)}
-    (hev : ∀ {b t r}, ev b t = some r → Arith S t r.1) {z m : Tm d n} {s : Tm d (n + 2)}
-    {w cnt b : Nat} {r : Nat × Nat} (hm : Arith S m cnt)
-    (h : litArithRec S ev z s m w cnt b = some r) : Arith S (.natRec .nat z s m) r.1 := by
+theorem arithIter_some {step : Nat → Nat → Nat → Option (Nat × Nat)} : ∀ {k i r b : Nat} {o : Nat × Nat},
+    arithIter step k i r b = some o → ∃ g : Nat → Nat, g 0 = r ∧ g k = o.1 ∧
+      ∀ j, j < k → ∃ b o, step (i + j) (g j) b = some o ∧ o.1 = g (j + 1)
+  | 0, _, r, _, _, h => by cases h; exact ⟨fun _ => r, rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  | k + 1, i, r, b, o, h => by
+      obtain ⟨v, b1, h1, h⟩ := arithThen_some h
+      obtain ⟨g, h0, hk, hg⟩ := arithIter_some h
+      refine ⟨fun j => j.casesOn r g, rfl, hk, fun j hj => ?_⟩
+      cases j with
+      | zero => exact ⟨b, _, h1, h0.symm⟩
+      | succ j =>
+          obtain ⟨b, o, hb, ho⟩ := hg j (by omega)
+          exact ⟨b, o, by rw [← hb, show i + (j + 1) = i + 1 + j by omega], ho⟩
+
+theorem unshift1_spec {s : Tm d (n + 1)} {t : Tm d n} (h : unshift1? s = some t) : s = t.tshift := by
+  unfold unshift1? at h
+  dsimp only at h
+  split at h
+  · rename_i heq; cases h
+    rw [Tm.tshiftFast_eq] at heq
+    exact (eq_of_beqFast heq).symm
+  · cases h
+
+/-- What `litArith` finds at one level is right. -/
+def EvalArith (S : Sig) {d : Nat} (ev : ArithEval d) : Prop :=
+  ∀ {w b n : Nat} {ρ : NatEnv n} {t : Tm d n} {r : Nat × Nat}, ev w b ρ t = some r → ArithE S ρ t r.1
+
+private theorem litArithRec_arith {ev : ArithEval d} (hev : EvalArith S ev) {ρ : NatEnv n}
+    {z m : Tm d n} {s : Tm d (n + 2)} {w cnt b : Nat} {r : Nat × Nat} (hm : ArithE S ρ m cnt)
+    (h : litArithRec S ev ρ z s w cnt b = some r) : ArithE S ρ (.natRec .nat z s m) r.1 := by
   unfold litArithRec at h
   split at h
   · exact .recZero hm (hev h)
@@ -101,18 +140,22 @@ private theorem litArithRec_arith {ev : Nat → Tm d n → Option (Nat × Nat)}
         split at h
         · cases h; exact .recOp hop hm (hev hz) (hev ha)
         · cases h
-      · dsimp only at h
-        split at h
-        · rename_i hc
-          obtain ⟨rfl, hc⟩ := hc
-          unfold_fast at hc h
-          exact .recLit hc (hev h)
-        · cases h
+      · split at h
+        · rename_i t ht
+          rw [unshift1_spec ht]
+          exact .recConst hm (hev h)
+        · obtain ⟨zv, b1, hz, h⟩ := arithThen_some h
+          obtain ⟨g, h0, hk, hg⟩ := arithIter_some h
+          rw [← hk]
+          refine .recIter g hm (h0 ▸ hev hz) fun i hi => ?_
+          obtain ⟨b, o, hb, ho⟩ := hg i hi
+          rw [Nat.zero_add] at hb
+          exact ho ▸ hev hb
 
-theorem arithIf_some {c : Prop} [Decidable c] {ev : Nat → Tm d n → Option (Nat × Nat)}
-    (hev : ∀ {b t r}, ev b t = some r → Arith S t r.1) {t : Tm d n} {b : Nat}
+theorem arithIf_some {c : Prop} [Decidable c] {ρ : NatEnv n} {ev : Nat → Tm d n → Option (Nat × Nat)}
+    (hev : ∀ {b t r}, ev b t = some r → ArithE S ρ t r.1) {t : Tm d n} {b : Nat}
     {k : Nat → Nat → Option (Nat × Nat)} {r : Nat × Nat} (h : arithIf c ev t b k = some r) :
-    ∃ v b, (c → Arith S t v) ∧ k v b = some r := by
+    ∃ v b, (c → ArithE S ρ t v) ∧ k v b = some r := by
   unfold arithIf at h
   split at h
   · obtain ⟨v, b, ht, h⟩ := arithThen_some h
@@ -120,29 +163,33 @@ theorem arithIf_some {c : Prop} [Decidable c] {ev : Nat → Tm d n → Option (N
   · rename_i hc
     exact ⟨0, b, fun h => absurd h hc, h⟩
 
-private theorem litArithDivMod_arith {ev : Nat → Nat → Tm d n → Option (Nat × Nat)}
-    (hev : ∀ {w b t r}, ev w b t = some r → Arith S t r.1) {p : Tm d n} {fst : Bool} {w b : Nat}
-    {r : Nat × Nat} (h : litArithDivMod S ev p fst w b = some r) :
-    ∃ x y q u xv yv qv uv, divModArgs? S p = some (x, y, q, u) ∧ Arith S x xv ∧
-      (xv ≠ 0 ∨ fst = false → Arith S u uv) ∧
-      (uv < xv ∧ (uv + 1 < xv ∨ fst = false) → Arith S y yv) ∧ (fst = true → Arith S q qv) ∧
+private theorem litArithDivMod_arith {ev : ArithEval d} (hev : EvalArith S ev) {ρ : NatEnv n}
+    {p : Tm d n} {fst : Bool} {w b : Nat} {r : Nat × Nat}
+    (h : litArithDivMod S ev ρ p fst w b = some r) :
+    ∃ x y q u xv yv qv uv, divModArgs? S p = some (x, y, q, u) ∧ ArithE S ρ x xv ∧
+      (xv ≠ 0 ∨ fst = false → ArithE S ρ u uv) ∧
+      (uv < xv ∧ (uv + 1 < xv ∨ fst = false) → ArithE S ρ y yv) ∧ (fst = true → ArithE S ρ q qv) ∧
       r.1 = if fst then divModQuot xv yv qv uv else divModRest xv yv uv := by
   unfold litArithDivMod at h
   split at h
   · rename_i x y q u hp
     obtain ⟨xv, _, hx, h⟩ := arithThen_some h
-    obtain ⟨uv, _, hu, h⟩ := arithIf_some hev h
-    obtain ⟨yv, _, hy, h⟩ := arithIf_some hev h
-    obtain ⟨qv, _, hq, h⟩ := arithIf_some hev h
+    obtain ⟨uv, _, hu, h⟩ := arithIf_some (fun h => hev h) h
+    obtain ⟨yv, _, hy, h⟩ := arithIf_some (fun h => hev h) h
+    obtain ⟨qv, _, hq, h⟩ := arithIf_some (fun h => hev h) h
     cases h
     exact ⟨x, y, q, u, xv, yv, qv, uv, hp, hev hx, hu, hy, hq, rfl⟩
   · cases h
 
-private theorem litArithStep_arith {ev : Nat → Nat → Tm d n → Option (Nat × Nat)}
-    (hev : ∀ {w b t r}, ev w b t = some r → Arith S t r.1) {w b : Nat} {t : Tm d n} {r : Nat × Nat}
-    (h : litArithStep S ev w b t = some r) : Arith S t r.1 := by
+private theorem litArithStep_arith {ev : ArithEval d} (hev : EvalArith S ev) {w b : Nat} {ρ : NatEnv n}
+    {t : Tm d n} {r : Nat × Nat} (h : litArithStep S ev w b ρ t = some r) : ArithE S ρ t r.1 := by
   unfold litArithStep at h
   split at h
+  · obtain ⟨k, hk, h⟩ := Option.bind_eq_some_iff.mp h
+    unfold arithPay at h
+    split at h
+    · cases h; exact .var hk
+    · cases h
   · unfold arithPay at h
     split at h
     · cases h; exact .natLit _
@@ -165,12 +212,21 @@ private theorem litArithStep_arith {ev : Nat → Nat → Tm d n → Option (Nat 
       split at h
       · rename_i h0
         cases h
-        have := Arith.sub (yv := 0) (y := y) hx (hev hxv) (fun hne => absurd h0 hne)
+        have := ArithE.sub (yv := 0) (y := y) hx (hev hxv) (fun hne => absurd h0 hne)
         rwa [h0] at this
       · obtain ⟨yv, _, hyv, h⟩ := arithThen_some h
         cases h
         exact .sub hx (hev hxv) (fun _ => hev hyv)
     · split at h
+      · split at h
+        · rename_i hc
+          split at h
+          · rename_i t hb
+            rw [Tm.closedShiftFast_eq] at hb
+            unfold_fast at h
+            exact .call1 hc hb (hev h)
+          · cases h
+        · cases h
       · split at h
         · rename_i hc
           split at h
@@ -189,11 +245,14 @@ private theorem litArithStep_arith {ev : Nat → Nat → Tm d n → Option (Nat 
     exact .divModSnd hp hx (hu (.inr rfl)) (fun h0 => hy ⟨h0, .inr rfl⟩)
   · cases h
 
-theorem litArith_arith : ∀ {g w b : Nat} {t : Tm d n} {r : Nat × Nat},
-    litArith S g w b t = some r → Arith S t r.1
-  | 0, _, _, _, _, h => by cases h
-  | _ + 1, _, 0, _, _, h => by cases h
-  | _ + 1, _, _ + 1, _, _, h => litArithStep_arith (ev := litArith S _) (fun h => litArith_arith h) h
+theorem litArith_arith : ∀ g : Nat, EvalArith S (litArith S (d := d) g)
+  | 0 => fun h => by cases h
+  | g + 1 => by
+      rename_i w b n ρ t r
+      intro h
+      cases b with
+      | zero => cases h
+      | succ b => exact litArithStep_arith (ev := litArith S g) (litArith_arith g) h
 
 theorem litCall_arith [cmp : GlueCmp] {t : Tm d n} {v : Nat} (h : litCall? S t = some v) :
     Arith S t v := by
@@ -202,7 +261,7 @@ theorem litCall_arith [cmp : GlueCmp] {t : Tm d n} {v : Nat} (h : litCall? S t =
   · cases h
   · split at h
     · obtain ⟨r, hr, rfl⟩ := Option.map_eq_some_iff.mp h
-      exact litArith_arith hr
+      exact litArith_arith _ hr
     · cases h
 
 /-! ## 2. The value is right by the rules -/
@@ -227,72 +286,267 @@ theorem subMatch_step (x u v : Tm d n) :
   change Tm.app ((subRec x).tshift.tshift.tsubst2 _ _) _ = _
   rw [tsubst2_shift2]; rfl
 
-/-- **An arithmetic term equals its value.** -/
-theorem Arith.sound (hSig : SigWf S) {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {v : Nat}
-    (h : Arith S t v) : HasType S Φ Γ t .nat → TmEq S Φ Γ t (.natLit v) .nat := by
+theorem unshift2_tshift2 (a : Tm d n) : unshift2? a.tshift.tshift = some a := by
+  unfold unshift2?
+  dsimp only
+  unfold_fast
+  have h : a.tshift.tshift.tsubst (TSub.pair2 .zero .zero) = a := tsubst2_shift2 a .zero .zero
+  rw [h, Tm.beqFast_eq]
+  simp only [decide_true, ↓reduceIte]
+
+/-! ### Substitution -/
+
+theorem subArg_tsubst {m : Nat} (σ : TSub d m n) {f x : Tm d n} (h : subArg? S f = some x) :
+    subArg? S (f.tsubst σ) = some (x.tsubst σ) := by
+  obtain ⟨c, ls, rfl, hc⟩ := subArg_spec h
+  simp only [Tm.tsubst, subArg?, hc, Tm.beqFast_eq, decide_true, ↓reduceIte]
+
+theorem divModArgs_tsubst {m : Nat} (σ : TSub d m n) {p x y q u : Tm d n}
+    (h : divModArgs? S p = some (x, y, q, u)) :
+    divModArgs? S (p.tsubst σ) = some (x.tsubst σ, y.tsubst σ, q.tsubst σ, u.tsubst σ) := by
+  obtain ⟨c, ls, rfl, hc⟩ := divModArgs_spec h
+  simp only [Tm.tsubst, divModArgs?, hc, Tm.beqFast_eq, decide_true, ↓reduceIte]
+
+theorem litStepOp_tsubst {m : Nat} (σ : TSub d m n) {s : Tm d (n + 2)} {op : LitOp} {a : Tm d n}
+    (h : litStepOp? S s = some (op, a)) :
+    litStepOp? S (s.tsubst (TSub.lift2 σ)) = some (op, a.tsubst σ) := by
+  obtain ⟨c, ls, hc, rfl⟩ := litStepOp_spec h
+  have h0 : (Tm.app (.app (.const c ls) a.tshift.tshift) (.var 0) : Tm d (n + 2)).tsubst (TSub.lift2 σ) =
+      .app (.app (.const c ls) (a.tsubst σ).tshift.tshift) (.var 0) := by
+    simp only [Tm.tsubst, tshift2_tsubst_lift2]; rfl
+  rw [h0]
+  change (match litOp? S c ls with
+    | some op => (unshift2? (a.tsubst σ).tshift.tshift).map (op, ·)
+    | none => none) = _
+  rw [hc, unshift2_tshift2]
+  rfl
+
+theorem subRec_tsubst {m : Nat} (σ : TSub d m n) (x : Tm d n) :
+    (subRec x).tsubst σ = subRec (x.tsubst σ) := rfl
+
+theorem subMatch_tsubst {m : Nat} (σ : TSub d m n) (x y : Tm d n) :
+    (subMatch x y).tsubst σ = subMatch (x.tsubst σ) (y.tsubst σ) := by
+  change Tm.natRec .nat (.succ (x.tsubst σ))
+    (.app ((subRec x).tshift.tshift.tsubst (TSub.lift2 σ)) (.var 1)) (y.tsubst σ) = _
+  rw [tshift2_tsubst_lift2]; rfl
+
+/-- A term keeps its value if its variables are replaced by terms that have the values of the variables.
+    `G` says which replacements are meant. -/
+private theorem ArithE.tsubst_of {G : ∀ {n m : Nat}, NatEnv n → NatEnv m → TSub d m n → Prop}
+    (hvar : ∀ {n m : Nat} {ρ : NatEnv n} {ρ' : NatEnv m} {σ : TSub d m n}, G ρ ρ' σ →
+      ∀ x v, ρ x = some v → ArithE S ρ' (σ x) v)
+    (hlift : ∀ {n m : Nat} {ρ : NatEnv n} {ρ' : NatEnv m} {σ : TSub d m n}, G ρ ρ' σ →
+      ∀ k, G (ρ.push k) (ρ'.push k) (TSub.lift σ))
+    {ρ : NatEnv n} {t : Tm d n} {v : Nat} (h : ArithE S ρ t v) :
+    ∀ {m : Nat} {ρ' : NatEnv m} {σ : TSub d m n}, G ρ ρ' σ → ArithE S ρ' (t.tsubst σ) v := by
   induction h with
-  | natLit k => exact fun ht => .refl ht
-  | zero => exact fun ht => (TmEq.natLit_zero ht.ctxWf).sym
+  | var hx => exact fun hG => hvar hG _ _ hx
+  | natLit k => exact fun _ => .natLit k
+  | zero => exact fun _ => .zero
+  | succ _ ih => exact fun hG => .succ (ih hG)
+  | ann _ ih => exact fun hG => .ann (ih hG)
+  | const hc _ ih =>
+      intro m ρ' σ hG
+      have h := ih hG
+      rw [Tm.closedShift_tsubst] at h
+      exact .const hc h
+  | call1 hc hb _ ih =>
+      intro m ρ' σ hG
+      have h := ih hG
+      rw [Tm.tsubst1_tsubst] at h
+      have hb' := congrArg (Tm.tsubst σ) hb
+      rw [Tm.closedShift_tsubst] at hb'
+      exact .call1 hc hb' h
+  | call2 hc hb _ ih =>
+      intro m ρ' σ hG
+      have h := ih hG
+      rw [Tm.tsubst2_tsubst] at h
+      have hb' := congrArg (Tm.tsubst σ) hb
+      rw [Tm.closedShift_tsubst] at hb'
+      exact .call2 hc hb' h
+  | recZero _ _ ihm ihz => exact fun hG => .recZero (ihm hG) (ihz hG)
+  | recSucc _ _ ihm ihz => exact fun hG => .recSucc (ihm hG) (ihz hG)
+  | recOp hop _ _ _ ihm ihz iha =>
+      exact fun hG => .recOp (litStepOp_tsubst _ hop) (ihm hG) (ihz hG) (iha hG)
+  | @recConst _ _ z _ _ _ _ _ _ ihm iht =>
+      intro m ρ' σ hG
+      have h := ArithE.recConst (S := S) (z := z.tsubst σ) (ihm hG) (iht (hlift hG _))
+      rw [Tm.tshift_tsubst] at h
+      exact h
+  | recIter g _ _ _ ihm ihz ihs =>
+      exact fun hG => .recIter g (ihm hG) (ihz hG) fun i hi => ihs i hi (hlift (hlift hG _) _)
+  | sub hf _ _ ihx ihy => exact fun hG => .sub (subArg_tsubst _ hf) (ihx hG) (fun h0 => ihy h0 hG)
+  | divModFst hp _ _ _ _ ihx ihu ihy ihq =>
+      exact fun hG => .divModFst (divModArgs_tsubst _ hp) (ihx hG) (fun h0 => ihu h0 hG)
+        (fun h0 => ihy h0 hG) (ihq hG)
+  | divModSnd hp _ _ _ ihx ihu ihy =>
+      exact fun hG => .divModSnd (divModArgs_tsubst _ hp) (ihx hG) (ihu hG) (fun h0 => ihy h0 hG)
+  | subRec _ _ ihx ihy => exact fun hG => .subRec (ihx hG) (fun h0 => ihy h0 hG)
+  | subMatch _ _ ihx ihy =>
+      intro m ρ' σ hG
+      rw [subMatch_tsubst]
+      exact .subMatch (ihx hG) (ihy hG)
+
+theorem ArithE.tshift {ρ : NatEnv n} {t : Tm d n} {v : Nat} (h : ArithE S ρ t v) (k : Nat) :
+    ArithE S (ρ.push k) t.tshift v := by
+  have := h.tsubst_of (S := S) (m := n + 1) (ρ' := ρ.push k) (σ := TSub.ofRen TRen.shift)
+    (G := @fun n m ρ ρ' σ => ∀ x v, ρ x = some v → ∃ y, σ x = .var y ∧ ρ' y = some v)
+    (fun hG x v hx => by
+      obtain ⟨y, hy, hv⟩ := hG x v hx
+      rw [hy]; exact .var hv)
+    (fun hG k x => by
+      refine Fin.cases (fun v hv => ⟨0, rfl, hv⟩) (fun x v hv => ?_) x
+      obtain ⟨y, hy, hv⟩ := hG x v hv
+      exact ⟨y.succ, by change (Tm.tren TRen.shift _) = _; rw [hy]; rfl, hv⟩)
+    (fun x v hx => ⟨x.succ, rfl, hx⟩)
+  rwa [Tm.tsubst_ofRen] at this
+
+/-- **A term keeps its value if its variables are replaced by terms with their values.** -/
+theorem ArithE.tsubst {m : Nat} {ρ : NatEnv n} {ρ' : NatEnv m} {σ : TSub d m n} {t : Tm d n} {v : Nat}
+    (h : ArithE S ρ t v) (hσ : ∀ x v, ρ x = some v → ArithE S ρ' (σ x) v) :
+    ArithE S ρ' (t.tsubst σ) v :=
+  h.tsubst_of (G := @fun n m ρ ρ' σ => ∀ x v, ρ x = some v → ArithE S ρ' (σ x) v)
+    (fun hG => hG)
+    (fun hG k x => by
+      refine Fin.cases (fun v hv => ?_) (fun x v hv => (hG x v hv).tshift k) x
+      exact .var hv)
+    hσ
+
+/-- One variable with a value replaced by a term with that value. -/
+theorem ArithE.tsubst1 {ρ : NatEnv n} {t : Tm d (n + 1)} {u : Tm d n} {k v : Nat}
+    (h : ArithE S (ρ.push k) t v) (hu : ArithE S ρ u k) : ArithE S ρ (t.tsubst1 u) v :=
+  h.tsubst fun x => by
+    refine Fin.cases (fun v hv => ?_) (fun x v hv => .var hv) x
+    cases hv; exact hu
+
+/-- The same for the two variables of a step. -/
+theorem ArithE.tsubst2 {ρ : NatEnv n} {t : Tm d (n + 2)} {u w : Tm d n} {k r v : Nat}
+    (h : ArithE S ((ρ.push k).push r) t v) (hu : ArithE S ρ u k) (hw : ArithE S ρ w r) :
+    ArithE S ρ (t.tsubst2 u w) v :=
+  h.tsubst fun x => by
+    refine Fin.cases (fun v hv => ?_) (fun x => Fin.cases (fun v hv => ?_) (fun x v hv => .var hv) x) x
+    · cases hv; exact hw
+    · cases hv; exact hu
+
+/-! ### Soundness -/
+
+theorem tshift_tsubst2 (t : Tm d (n + 1)) (u w : Tm d n) : t.tshift.tsubst2 u w = t.tsubst1 u := by
+  simp only [Tm.tshift, Tm.tsubst2, Tm.tsubst1, Tm.tsubst_tren]; rfl
+
+/-- **An arithmetic term equals its value,** if its variables are replaced by terms equal to theirs. -/
+theorem ArithE.sound (hSig : SigWf S) {ρ : NatEnv n} {t : Tm d n} {v : Nat} (h : ArithE S ρ t v) :
+    ∀ {m : Nat} {Φ : FaceCtx d} {Γ : Ctx d m} {σ : TSub d m n},
+      (∀ x v, ρ x = some v → TmEq S Φ Γ (σ x) (.natLit v) .nat) → HasType S Φ Γ (t.tsubst σ) .nat →
+      TmEq S Φ Γ (t.tsubst σ) (.natLit v) .nat := by
+  induction h with
+  | var hx => exact fun hσ _ => hσ _ _ hx
+  | natLit k => exact fun _ ht => .refl ht
+  | zero => exact fun _ ht => (TmEq.natLit_zero ht.ctxWf).sym
   | succ _ ih =>
-      exact fun ht => (TmEq.succ_cong (ih (ht.inv_succ hSig).1)).trans (TmEq.natLit_succ _ ht.ctxWf).sym
+      exact fun hσ ht =>
+        (TmEq.succ_cong (ih hσ (ht.inv_succ hSig).1)).trans (TmEq.natLit_succ _ ht.ctxWf).sym
   | ann _ ih =>
-      intro ht
+      intro m Φ Γ σ hσ ht
       obtain ⟨hA, he, hTyEq⟩ := ht.inv_ann hSig
       have hstep := TmEq.conv (.ann_beta hA he) hTyEq
-      exact hstep.trans (ih (hstep.hasTypes hSig).2)
+      exact hstep.trans (ih hσ (hstep.hasTypes hSig).2)
   | const hc _ ih =>
-      intro ht
+      intro m Φ Γ σ hσ ht
       have hstep := constBody_delta hSig hc ht
+      have ih := ih hσ
+      rw [Tm.closedShift_tsubst] at ih
       exact hstep.trans (ih (hstep.hasTypes hSig).2)
+  | call1 hc hb _ ih =>
+      intro m Φ Γ σ hσ ht
+      have hb' := congrArg (Tm.tsubst σ) hb
+      rw [Tm.closedShift_tsubst] at hb'
+      have ih := ih hσ
+      rw [Tm.tsubst1_tsubst] at ih
+      have h1 := app_fun_step hSig ht fun hF => constBody_delta hSig hc hF
+      rw [hb'] at h1
+      have h2 := h1.trans (app_lam_step hSig (h1.hasTypes hSig).2).2
+      exact h2.trans (ih (h2.hasTypes hSig).2)
   | call2 hc hb _ ih =>
-      intro ht
-      obtain ⟨_, _, hstep⟩ := const2_step hSig hc hb ht
+      intro m Φ Γ σ hσ ht
+      have hb' := congrArg (Tm.tsubst σ) hb
+      rw [Tm.closedShift_tsubst] at hb'
+      have ih := ih hσ
+      rw [Tm.tsubst2_tsubst] at ih
+      obtain ⟨_, _, hstep⟩ := const2_step hSig hc hb' ht
       exact hstep.trans (ih (hstep.hasTypes hSig).2)
   | recZero _ _ ihm ihz =>
-      intro ht
+      intro m Φ Γ σ hσ ht
       obtain ⟨hC, hz, hs, hm, _⟩ := ht.inv_natRec hSig
-      obtain ⟨_, _, h1⟩ := natRec_scrut hSig ht (ihm hm)
-      exact h1.trans ((natRec_lit_zero hSig (h1.hasTypes hSig).2).trans (ihz hz))
-  | @recSucc z m r k _ _ ihm ihz =>
-      intro ht
+      obtain ⟨_, _, h1⟩ := natRec_scrut hSig ht (ihm hσ hm)
+      exact h1.trans ((natRec_lit_zero hSig (h1.hasTypes hSig).2).trans (ihz hσ hz))
+  | @recSucc _ _ z m r k _ _ ihm ihz =>
+      intro m Φ Γ σ hσ ht
       obtain ⟨hC, hz, hs, hm, _⟩ := ht.inv_natRec hSig
-      obtain ⟨_, _, h1⟩ := natRec_scrut hSig ht (ihm hm)
-      exact h1.trans (natRec_values (g := fun i => r + i) hz hs (ihz hz)
-        (fun i => (TmEq.natLit_succ (r + i) ht.ctxWf).sym) k)
+      obtain ⟨_, _, h1⟩ := natRec_scrut hSig ht (ihm hσ hm)
+      exact h1.trans (natRec_values (g := fun i => r + i) hz hs (ihz hσ hz) k
+        (fun i _ => (TmEq.natLit_succ (r + i) ht.ctxWf).sym))
   | recOp hop _ _ _ ihm ihz iha =>
-      intro ht
+      intro m Φ Γ σ hσ ht
       obtain ⟨hC, hz, hs, hm, _⟩ := ht.inv_natRec hSig
-      obtain ⟨_, _, h1⟩ := natRec_scrut hSig ht (ihm hm)
-      exact h1.trans (natRec_litOp_sound hSig hop hz hs (ihz hz)
-        (iha (litStepOp_hasType hSig hop ht.ctxWf hs)) _)
-  | recLit hc _ ih =>
-      intro ht
-      have hstep := (natRec_lit_succ hSig ht).2
-      rw [hc] at hstep
-      exact hstep.trans (ih (hstep.hasTypes hSig).2)
+      obtain ⟨_, _, h1⟩ := natRec_scrut hSig ht (ihm hσ hm)
+      have hop' := litStepOp_tsubst σ hop
+      exact h1.trans (natRec_litOp_sound hSig hop' hz hs (ihz hσ hz)
+        (iha hσ (litStepOp_hasType hSig hop' ht.ctxWf hs)) _)
+  | @recConst _ _ z m t k v _ _ ihm iht =>
+      intro m' Φ Γ σ hσ ht
+      obtain ⟨hC, hz, hs, hm, _⟩ := ht.inv_natRec hSig
+      obtain ⟨_, _, h1⟩ := natRec_scrut hSig ht (ihm hσ hm)
+      have hstep := h1.trans (natRec_lit_succ hSig (h1.hasTypes hSig).2).2
+      have h2 : t.tshift.tsubst (TSub.lift2 σ) = (t.tsubst (TSub.lift σ)).tshift :=
+        (Tm.tshift_tsubst (TSub.lift σ) t).symm
+      change TmEq S Φ Γ (.natRec .nat (z.tsubst σ) (t.tshift.tsubst (TSub.lift2 σ)) (m.tsubst σ)) _ _
+      rw [h2] at hstep ⊢
+      rw [tshift_tsubst2, Tm.tsubst1, Tm.tsubst_comp] at hstep
+      refine hstep.trans (iht (fun x => ?_) (hstep.hasTypes hSig).2)
+      refine Fin.cases (fun v hv => ?_) (fun x v hv => ?_) x
+      · cases hv; exact .refl (.natLit k ht.ctxWf)
+      · change TmEq S Φ Γ ((σ x).tshift.tsubst1 (.natLit k)) _ _
+        rw [Tm.tsubst1_tshift]; exact hσ x v hv
+  | @recIter _ _ z m s k g _ _ _ ihm ihz ihs =>
+      intro m' Φ Γ σ hσ ht
+      obtain ⟨hC, hz, hs, hm, _⟩ := ht.inv_natRec hSig
+      obtain ⟨_, _, h1⟩ := natRec_scrut hSig ht (ihm hσ hm)
+      refine h1.trans (natRec_values (g := g) hz hs (ihz hσ hz) k (fun i hi => ?_))
+      have hty := HasType.tsubst2 (C := .nat) ht.ctxWf hs (.natLit i ht.ctxWf) (.natLit (g i) ht.ctxWf)
+      rw [Tm.tsubst2, Tm.tsubst_comp] at hty ⊢
+      refine ihs i hi (fun x => ?_) hty
+      refine Fin.cases (fun v hv => ?_) (fun x => Fin.cases (fun v hv => ?_) (fun x v hv => ?_) x) x
+      · cases hv; exact .refl (.natLit _ ht.ctxWf)
+      · cases hv; exact .refl (.natLit _ ht.ctxWf)
+      · change TmEq S Φ Γ ((σ x).tshift.tshift.tsubst2 (.natLit i) (.natLit (g i))) _ _
+        rw [tsubst2_shift2]; exact hσ x v hv
   | sub hf _ _ ihx ihy =>
-      intro ht
-      obtain ⟨hx, hy, hval⟩ := subArg_sound hSig hf ht
-      exact hval (ihx hx) (fun h0 => ihy h0 hy)
+      intro m Φ Γ σ hσ ht
+      obtain ⟨hx, hy, hval⟩ := subArg_sound hSig (subArg_tsubst σ hf) ht
+      exact hval (ihx hσ hx) (fun h0 => ihy h0 hσ hy)
   | divModFst hp _ _ _ _ ihx ihu ihy ihq =>
-      intro ht
+      intro m Φ Γ σ hσ ht
+      have hp := divModArgs_tsubst σ hp
       obtain ⟨_, _, hP, _⟩ := ht.inv_fst hSig
       obtain ⟨hx, hy, hq, hu, _, _⟩ := divModArgs_sound hSig hp hP
-      exact divMod_fst_sound hSig hp ht (ihx hx) (fun h0 => ihu h0 hu) (fun h0 => ihy h0 hy) (ihq hq)
+      exact divMod_fst_sound hSig hp ht (ihx hσ hx) (fun h0 => ihu h0 hσ hu) (fun h0 => ihy h0 hσ hy)
+        (ihq hσ hq)
   | divModSnd hp _ _ _ ihx ihu ihy =>
-      intro ht
+      intro m Φ Γ σ hσ ht
+      have hp := divModArgs_tsubst σ hp
       obtain ⟨_, _, hP, _⟩ := ht.inv_snd hSig
       obtain ⟨hx, hy, hq, hu, _, _⟩ := divModArgs_sound hSig hp hP
-      exact divMod_snd_sound hSig hp ht (ihx hx) (ihu hu) (fun h0 => ihy h0 hy)
+      exact divMod_snd_sound hSig hp ht (ihx hσ hx) (ihu hσ hu) (fun h0 => ihy h0 hσ hy)
   | subRec _ _ ihx ihy =>
-      intro ht
+      intro m Φ Γ σ hσ ht
       obtain ⟨hx, hy⟩ := subRec_args hSig ht
-      exact subRec_sound hSig ht (ihx hx) (fun h0 => ihy h0 hy)
-  | @subMatch x y xv yv _ _ ihx ihy =>
-      intro ht
+      exact subRec_sound hSig ht (ihx hσ hx) (fun h0 => ihy h0 hσ hy)
+  | @subMatch _ _ x y xv yv _ _ ihx ihy =>
+      intro m Φ Γ σ hσ ht
+      rw [subMatch_tsubst] at ht ⊢
       obtain ⟨hC, hz, hs, hy, _⟩ := ht.inv_natRec hSig
-      obtain ⟨_, _, h1⟩ := natRec_scrut hSig ht (ihy hy)
-      have hx := ihx (hz.inv_succ hSig).1
+      obtain ⟨_, _, h1⟩ := natRec_scrut hSig ht (ihy hσ hy)
+      have hx := ihx hσ (hz.inv_succ hSig).1
       refine h1.trans ?_
       cases yv with
       | zero =>
@@ -305,13 +559,11 @@ theorem Arith.sound (hSig : SigWf S) {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n
           exact h2.trans (subRec_sound hSig (h2.hasTypes hSig).2 hx
             (fun _ => .refl (.natLit yv ht.ctxWf)))
 
-theorem unshift2_tshift2 (a : Tm d n) : unshift2? a.tshift.tshift = some a := by
-  unfold unshift2?
-  dsimp only
-  unfold_fast
-  have h : a.tshift.tshift.tsubst (TSub.pair2 .zero .zero) = a := tsubst2_shift2 a .zero .zero
-  rw [h, Tm.beqFast_eq]
-  simp only [decide_true, ↓reduceIte]
+theorem Arith.sound (hSig : SigWf S) {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n} {v : Nat}
+    (h : Arith S t v) (ht : HasType S Φ Γ t .nat) : TmEq S Φ Γ t (.natLit v) .nat := by
+  have := ArithE.sound hSig (σ := TSub.id) h (Φ := Φ) (Γ := Γ) nofun
+  rw [Tm.tsubst_id] at this
+  exact this ht
 
 /-- A recognized operation on two arithmetic terms. -/
 theorem Arith.litOp {c : DeclId} {ls : List Lvl} {op : LitOp} (hc : litOp? S c ls = some op)
@@ -341,7 +593,7 @@ theorem Arith.litOp {c : DeclId} {ls : List Lvl} {op : LitOp} (hc : litOp? S c l
         rfl
       change Arith S (.natRec .nat .zero (.app (.app (.const c' ls') b.tshift.tshift) (.var 0)) a)
         (av * bv)
-      have := Arith.recOp hop ha .zero hb
+      have := ArithE.recOp hop ha .zero hb
       rwa [show LitOp.iter .add bv av 0 = av * bv by
         simp only [LitOp.iter, Nat.zero_add, Nat.mul_comm]] at this
     · cases hc
@@ -620,12 +872,22 @@ theorem whnfTm_arith_all : ∀ f : Nat,
     refine ⟨fun h => ?_, fun hx hy hq hu =>
       whnfTm_divModRec ih (fun g hg => ihd g (by omega)) hx hy hq hu⟩
     cases h with
+    | var hx => cases hx
     | natLit _ => exact .natLit _
     | zero => exact .zero
     | succ h => exact .succ h
     | ann h => simp only [whnfTm, stepTm]; exact ih f (Nat.le_refl f) h
     | const hc h => rw [whnfTm_constBody hc]; exact ih f (Nat.le_refl f) h
-    | @call2 c ls b t x y v hc hb h =>
+    | call1 hc hb h =>
+        refine whnfTm_app_okOr rfl ?_
+        cases f with
+        | zero => trivial
+        | succ f =>
+            rw [whnfTm_constBody hc, hb]
+            cases f with
+            | zero => trivial
+            | succ f => exact ⟨_, _, rfl, ih _ (Nat.le_refl _) h⟩
+    | @call2 _ _ c ls b t x y v hc hb h =>
         have hpeel : peelApps (Tm.app (.const c ls) x) [y] = (.const c ls, [x, y]) := rfl
         simp only [whnfTm, stepTm, hpeel]
         cases f with
@@ -647,30 +909,30 @@ theorem whnfTm_arith_all : ∀ f : Nat,
     | recZero hm hz =>
         exact whnfTm_natRec_okOr (ih f (Nat.le_refl f) hm) (fun _ => ih f (Nat.le_refl f) hz)
           (fun _ _ hw _ => by cases hw)
-    | @recSucc z m r k hm hz =>
+    | @recSucc _ _ z m r k hm hz =>
         refine whnfTm_natRec_okOr (ih f (Nat.le_refl f) hm) (fun h0 => ?_) (fun u w hw hu => ?_)
         · subst h0; exact ih f (Nat.le_refl f) hz
         · subst hw; exact ih f (Nat.le_refl f) (.succ (.recSucc hu hz))
-    | @recOp z m a s op r k av hop hm hz ha =>
+    | @recOp _ _ z m a s op r k av hop hm hz ha =>
         refine whnfTm_natRec_okOr (ih f (Nat.le_refl f) hm) (fun h0 => ?_) (fun u w hw hu => ?_)
         · subst h0; rw [LitOp.iter_zero]; exact ih f (Nat.le_refl f) hz
         · subst hw
-          have hrec := Arith.recOp hop hu hz ha
+          have hrec := ArithE.recOp hop hu hz ha
           obtain ⟨c, ls, hc, rfl⟩ := litStepOp_spec hop
           rw [litStepOp_tsubst2, LitOp.iter_succ]
           exact ih f (Nat.le_refl f) (.litOp hc ha hrec)
-    | @recLit z s k v hc h =>
-        simp only [whnfTm, stepTm]
-        cases f with
-        | zero => trivial
-        | succ f =>
-            have h := ih _ (Nat.le_refl _) h
-            simp only [whnfTm, stepTm, elimTm, CheckOutcome.bind, natCanon] at h ⊢
-            unfold_fast at h ⊢
-            rw [Tm.tsubst2] at hc
-            rw [hc]
-            exact h
-    | @sub fn x y xv yv hf hx hy =>
+    | recConst hm ht =>
+        refine whnfTm_natRec_okOr (ih f (Nat.le_refl f) hm) (fun h0 => by cases h0) (fun u w hw hu => ?_)
+        cases hw
+        rw [tshift_tsubst2]
+        exact ih f (Nat.le_refl f) (ht.tsubst1 hu)
+    | recIter g hm hz hs =>
+        refine whnfTm_natRec_okOr (ih f (Nat.le_refl f) hm) (fun h0 => ?_) (fun u w hw hu => ?_)
+        · subst h0; exact ih f (Nat.le_refl f) hz
+        · subst hw
+          exact ih f (Nat.le_refl f)
+            ((hs w (Nat.lt_succ_self w)).tsubst2 hu (.recIter g hu hz fun i hi => hs i (by omega)))
+    | @sub _ _ fn x y xv yv hf hx hy =>
         obtain ⟨c, ls, rfl, hc⟩ := subArg_spec hf
         have hpeel : peelApps (Tm.app (.const c ls) x) [y] = (.const c ls, [x, y]) := rfl
         simp only [whnfTm, stepTm, hpeel]
@@ -701,7 +963,7 @@ theorem whnfTm_arith_all : ∀ f : Nat,
         cases ht with
         | pair _ hb => exact ih f (Nat.le_refl f) (hb rfl)
     | subRec hx hy => exact whnfTm_subRec ih hx hy
-    | @subMatch x y xv yv hx hy =>
+    | @subMatch _ _ x y xv yv hx hy =>
         refine whnfTm_natRec_okOr (ih f (Nat.le_refl f) hy) (fun h0 => ?_) (fun u w hw hu => ?_)
         · subst h0; exact ih f (Nat.le_refl f) (.succ hx)
         · subst hw

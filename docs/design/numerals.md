@@ -11,12 +11,12 @@ that `D10` also asks for stays open.
 `Nat` has only `zero` and `succ`, so `1024` is written as 1024 nested `succ`s (14.5 kB of
 source for one equation). Kernel conversion compares two `succ` chains one level per
 recursive call, and every call costs one unit of fuel (`convTmCanonCore`,
-`Feijoa/Kernel/Conv/Core.lean`). Fuel bounds depth, so the default `--fuel 1024` cannot
+`Feijoa/Kernel/Conv/Core.lean`). Fuel bounds depth, so the default at that time, `--fuel 1024`, could not
 compare numbers above about a thousand, however simple the computation.
 
 Measured on `main` at the start of `M10.0n` (one run each, the development container):
 
-| File | `--fuel 1024` (default) | `--fuel 4096` |
+| File | `--fuel 1024` (default then) | `--fuel 4096` |
 | --- | --- | --- |
 | `nat_pow 2 10 = 1024`, unary numerals, `lib/Foundations/Naturals` | `OUT_OF_FUEL` (whnf), 1.6 s | accepted, 6.0 s |
 | `nat_pow 2 9 = 512`, unary | accepted, 1.7 s | — |
@@ -212,8 +212,9 @@ The name plays no part, and a definition that differs in any place is unrolled
 - **An argument that the definition skips is not computed.** `sub x y` is `0` as soon as the head of
   `x` is `0`, however long it would take to find `x` in another way. So the closed form of a
   difference or a quotient is used only when `litArith` finds the arguments from numerals, `succ`,
-  sums, products, powers, differences and quotients, with definitions of two numbers unfolded, in at
-  most 4,096 steps and 1,024 calls deep. These limits do not depend on `--fuel`. Any other call goes
+  sums, products, powers, differences, quotients and [other recursions into
+  `Nat`](#an-argument-that-a-recursion-computes-635), with definitions of one or two numbers unfolded, in
+  at most 16,384 steps and 1,024 calls deep. These limits do not depend on `--fuel`. Any other call goes
   on by its definition. `litArith` asks for an argument only where the definition uses it: `y` in
   `sub x y` if `x` is not `0`, and in `nat_div_mod x y q u`
 
@@ -246,15 +247,38 @@ The name plays no part, and a definition that differs in any place is unrolled
   budget than the iterations that it replaces (`litIter_litOp`). The relation `LitEval` and the
   completeness theorems about it did not change.
 - **What stays slow.** A step with the arguments in the other order (`add ih a`, `mul ih a`) is
-  iterated, at one cheap step for each unit. A difference or a quotient of a number that another
-  recursion computes, such as `nat_mod (fact 6) 7`, or of a number that is over the size
-  limit above, is unrolled, a level of fuel for each unit
-  ([#635](https://github.com/d2b4/feijoa/issues/635)). `nat_gcd` counts its first argument down, so
+  iterated, at one cheap step for each unit. A difference or a quotient of a number that is over the size
+  limit above, or that `litArith` cannot find in its 16,384 steps, is unrolled, a level of fuel for each
+  unit. A factorial takes about 14 steps for each unit, so `sub (fact 1000) 5` is computed and
+  `sub (fact 1200) 5` is not. `nat_gcd` counts its first argument down, so
   `nat_gcd (nat_pow 2 300) 12` runs out of fuel, while `nat_gcd 12 (nat_pow 2 10000)` is computed. A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
   into a type, a sum or a function and still takes a level of fuel for each unit
   ([#595](https://github.com/d2b4/feijoa/issues/595)). So does the elaborator, which has its own
   evaluator. A proof of a large inequality goes through a difference, which is computed at once:
   `leq_of_sub_zero 998244353 1000000007 (<i> 0)`, or `lt_of_sub_zero` for the strict order.
+
+#### An argument that a recursion computes (#635)
+
+In `nat_mod (fact 6) 7` the dividend comes from a recursion of the user. `litArith` evaluates it with an
+environment `ρ` that holds the values of variables (`NatEnv`):
+
+- **A step that uses the result so far** is evaluated for `0`, `1`, … up to the number, with the index and
+  the result as the values of its two variables. The terms are not substituted, so a step costs what its
+  term is long.
+- **A step that does not use it** (`unshift1?`), as in a case distinction, is evaluated once, for the last
+  index.
+- **The proof** adds these two rules to the relation `ArithE S ρ t v`, "`t` has the value `v` if its variables
+  have the values in `ρ`". `ArithE.tsubst` says that a term keeps its value if each variable is replaced by
+  a term with the value of that variable. The normalizer replaces the recursive result by the recursive
+  call, and the evaluator without closed forms replaces it by a numeral, so this one theorem gives both
+  `Arith.whnf` and `litAll_arith`. Their statements, and that of every pinned theorem, did not change.
+- **What it costs.** The loop takes at most `(w + 2) * cnt + 1` steps for `cnt` rounds that take `w` each
+  (`arithIter_steps_le`), and `litArith` stops after 16,384 steps in all. It can now take all its steps
+  before it gives up, where it gave up at once before. In a recursion whose step has a difference of a
+  number that needs more steps than that, the checker took 1.3 to 1.4 times as long as before.
+- **Alternative.** To keep numerals in place of the environment, one needs that a term keeps its value if a
+  numeral in it is replaced. A term does not show which of its numerals came from the recursion, so that
+  statement needs a relation between terms with a case for each of about 60 constructors.
 
 **What others do.** [Lean's kernel](../bibliography.md#lean-4-natural-numbers) computes these
 operations with GMP, and finds them by name. [Agda](../bibliography.md#agda-built-in-naturals) binds
@@ -280,8 +304,8 @@ or an annotation, an argument of an application, or the base case or scrutinee o
 `natRec`). Both sides are evaluated as given, with `budget = litBudget fuel := fuel × 1024`.
 They are not put in weak-head normal form first, since `whnfTm` would unroll a `natRec` over
 a literal lazily before the evaluator could compute it. Here `fuel` is the conversion fuel
-left at that comparison: about `1024 × --fuel` for a top-level equation (`1023 × 1024` at a
-path endpoint under the default `--fuel 1024`), and less when the comparison sits inside
+left at that comparison: about `1024 × --fuel` for a top-level equation (`16383 × 1024` at a
+path endpoint under the default `--fuel 16384`), and less when the comparison sits inside
 conversion at other types (η for `Σ` and `Π`, path endpoints, the canonical `succ` case). Two
 values decide the comparison (equal numbers give `true`, different numbers `false`); `.ok none`
 on either side falls back to the existing lazy path, which the hook receives as a thunk so that
@@ -399,6 +423,8 @@ print a literal in decimal and leave `succ` chains as written.
   greatest common divisor of large literals at the default fuel, arguments that the definitions skip,
   also in recursions of 10,000 steps, a number too long to compute, in 4 GB of address space,
   a false value for each kind, and repeated powers past the budget.
+- `tests/boundaries.sh`, block `[#635]`: factorials and other recursions as arguments of a difference or a
+  quotient, a recursion inside a step, one that skips an argument that is unknown, and two false values.
 - `tests/extraction.sh`: certified entries computing `nat_pow 2 n` natively (`1024` at `n = 10`,
   `1` at the boundary `n = 0`), adding a literal above `2^64` (`2^64 + 1`), and returning a
   value of the type family `Tup 2`.
