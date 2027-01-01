@@ -10,7 +10,7 @@ Feijoa is an experimental environment in which coding agents build applications 
 
 Coding agents write most of Feijoa's code and proofs. People can help frame the questions that guide this work. Feijoa also explores whether agents can formulate useful questions independently, both about the programs they write and about their own development practices.
 
-An agent reviewing a specification might ask which incorrect implementations would still satisfy it. A [ledger](../examples/finite_maps/README.md) that ignores every transfer, for example, conserves money. A more informative question is whether every account has the balance prescribed by the transfer rules after any sequence of transactions. Feijoa's ledger proves this property against a reference model.
+An agent reviewing a specification might ask which incorrect implementations would still satisfy it. A [ledger](../examples/finite_maps/README.md) that ignores every transfer, for example, conserves money. A more informative question is whether every account has the balance prescribed by the transfer rules after any sequence of transactions. Feijoa's ledger proves this property against a reference model. The [worked example in the README](../README.md#an-example) shows how to check the proof and run the ledger.
 
 ## How agents might improve their own tools
 
@@ -48,9 +48,9 @@ The [HoTT Book](bibliography.md#hott-book-2013) gives the mathematical backgroun
 
 ## Why build a new system
 
-Feijoa brings together a proof assistant for Cartesian cubical type theory, a program extractor and a shared library. Developing them together makes it possible to follow a problem in an application back to the library interface, the proof tools or the way a program runs after extraction.
+Feijoa brings together a proof assistant for [Cartesian cubical type theory](../README.md#the-type-theory), a program extractor and a shared library. Developing them together makes it possible to follow a problem in an application back to the library interface, the proof tools or the way a program runs after extraction.
 
-Feijoa's [type checker](design/correctness.md) and [extractor](design/extraction.md) have correctness proofs in Lean 4. For definitions the extractor accepts, the extraction proof relates the checked definition to the intermediate program (`CoreIR`) on inputs that meet the source preconditions. The proof stops at `CoreIR`. Compiling a standalone executable also requires trust in the Lean source printer and native toolchain.
+Feijoa's [type checker](design/correctness.md) and [extractor](design/extraction.md) have correctness proofs in Lean 4. For definitions the extractor accepts, the extraction proof relates the checked definition to the intermediate program (`CoreIR`) on inputs that meet the source preconditions. The proof stops at `CoreIR`. Compiling a standalone executable also requires trust in the Lean source printer and native toolchain. The README summarizes [what is proved and what remains trusted](../README.md#what-is-proved).
 
 <details>
 <summary>Comparison with other proof assistants</summary>
