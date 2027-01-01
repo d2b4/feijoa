@@ -292,3 +292,10 @@ import Analysis.Ln
 import Analysis.LnDerivative
 import Analysis.Sqrt
 import Analysis.Rpower
+import Algebra.Convex
+import Analysis.ConvexFunction
+import Analysis.ConvexSet
+import Analysis.ConvexTangent
+import Analysis.RealPower
+import Analysis.PowerContinuity
+import Analysis.Young

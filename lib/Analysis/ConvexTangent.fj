@@ -1,0 +1,205 @@
+-- Ported from Quince: theories/Analysis/ConvexTangent.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The first-order condition for convexity on a subset of the reals. A slope function `g` supports `f`
+-- on `C` when `f x + g x * (y - x) <= f y` for `x` and `y` in `C`: the line through `(x, f x)` of slope
+-- `g x` lies below `f` on `C`. A function supported on a convex subset is convex there, by adding the
+-- two supporting inequalities at `t * x + (1 - t) * y` with weights `t` and `1 - t`. Conversely a
+-- convex function lies above its tangent at each point where it is derivable: the difference quotients
+-- of `f (x + t * (y - x))` on `(0, 1]` are bounded by `f y - f x`, and their limit at `0` is
+-- `f' x * (y - x)`. So a convex function has its minimum over `C` at a stationary point, and its
+-- derivative is monotone on `C`. The statements follow Boyd and Vandenberghe, *Convex Optimization*,
+-- sections 3.1.3 and 4.2.3.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`
+-- where Quince assumes it, and `Univalence` is dropped (Feijoa proves it). `x - y` is
+-- `Rplus x (Ropp y)`, `x / y` is `Rmult x (Rinv lem y)` and `2` is `Rplus R1 R1`. A subset is a
+-- function to `HProp.{p}` for any `p`.
+
+module Analysis.ConvexTangent
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.MinMax
+import Reals.Dist
+import Analysis.Sequences
+import Analysis.FunctionLimits
+import Analysis.Derivatives
+import Analysis.ChainRule
+import Foundations.Equiv
+import Hierarchy.Subsets
+import Hierarchy.OrderedSquares
+import Analysis.ConvexFunction
+import Analysis.ConvexSet
+
+-- ============================================================================
+-- 1. Supporting lines give convexity
+-- ============================================================================
+
+def IsSupportedOn.{p} (C : R -> HProp.{p}) (f g : R -> R) : U (max 1 p) :=
+  Pi (x y : R) -> fst (C x) -> fst (C y) -> Rle (Rplus (f x) (Rmult (g x) (Rplus y (Ropp x)))) (f y)
+
+theorem issupportedon_at.{p} (C : R -> HProp.{p}) (f g : R -> R) :
+    IsSupportedOn.{p} C f g =[U (max 1 p)]
+      (Pi (x y : R) -> fst (C x) -> fst (C y) -> Rle (Rplus (f x) (Rmult (g x) (Rplus y (Ropp x)))) (f y)) :=
+  <i> IsSupportedOn.{p} C f g
+
+theorem convex_of_supported.{p} (C : R -> HProp.{p}) (hC : IsConvexReal.{p} C) (f g : R -> R)
+    (hs : IsSupportedOn.{p} C f g) : IsConvexOn.{p} C f :=
+  fun x y t cx cy p q =>
+    let s : R := Rplus R1 (Ropp t) in
+    let w : R := Rplus (Rmult t x) (Rmult s y) in
+    let cw : fst (C w) := convex_real.{p} hC x y t cx cy p q in
+    let fw : R := f w in
+    let m : R := g w in
+    let e : Rplus (Rmult t (Rplus fw (Rmult m (Rplus x (Ropp (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y)))))))
+          (Rmult (Rplus R1 (Ropp t))
+            (Rplus fw (Rmult m (Rplus y (Ropp (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y)))))))
+        = fw := by { ring R_cring } in
+    let a : R := Rplus fw (Rmult m (Rplus x (Ropp w))) in
+    let b : R := Rplus fw (Rmult m (Rplus y (Ropp w))) in
+    Rle_rewrite_l e
+      (Rplus_le_compat (Rmult t a) (Rmult t (f x)) (Rmult s b) (Rmult s (f y))
+        (Rmult_le_compat_l t a (f x) p (hs w x cw cx))
+        (Rmult_le_compat_l s b (f y) (sub_nonneg_of_le.{1, 1} t R1 q) (hs w y cw cy)))
+
+-- The square is supported by its derivative `2 * x`.
+theorem supported_square.{p} (lem : ExcludedMiddle.{1}) :
+    IsSupportedOn.{p} top_subset.{1, p} (fun x => Rmult x x) (fun x => Rmult (Rplus R1 R1) x) :=
+  fun x y _ _ =>
+    let d : R := Rplus y (Ropp x) in
+    let e : Rplus (Rplus (Rmult x x) (Rmult (Rmult (Rplus R1 R1) x) (Rplus y (Ropp x))))
+          (Rmult (Rplus y (Ropp x)) (Rplus y (Ropp x)))
+        = Rmult y y := by { ring R_cring } in
+    Rle_rewrite_r e
+      (Rle_plus_nonneg (Rplus (Rmult x x) (Rmult (Rmult (Rplus R1 R1) x) d)) (Rmult d d) (Rle_0_sqr lem d))
+
+-- ============================================================================
+-- 2. A one-sided bound on a limit
+-- ============================================================================
+
+-- A limit at `0` of a function bounded above by `M` on `(0, 1]` is at most `M`.
+theorem limit_le_right (lem : ExcludedMiddle.{1}) (h : R -> R) (L M : R) (hL : limit_pt lem h R0 L)
+    (hM : Pi (t : R) -> Rlt R0 t -> Rle t R1 -> Rle (h t) M) : Rle L M :=
+  match Rle_lt_dec lem L M return (_. Rle L M) with
+  | inl le => le
+  | inr lt =>
+      let eps : R := Rplus L (Ropp M) in
+      emptyRec _
+        (truncRecProp.{1, 0} isPropEmpty
+          (fun (w : Sigma (d : R) * (Rlt R0 d * (Pi (x : R) -> (x = R0 -> Empty) -> Rlt (Rdist lem x R0) d ->
+              Rlt (Rdist lem (h x) L) eps))) =>
+            let d : R := fst w in
+            let pd : Rlt R0 d := fst (snd w) in
+            let half : R := Rmult d (Rinv lem (Rplus R1 R1)) in
+            let ph : Rlt R0 half := Rhalf_pos lem d pd in
+            let t : R := Rmin lem R1 half in
+            let pt : Rlt R0 t := Rmin_pos lem R1 half Rlt_0_1 ph in
+            let small : Rlt (Rabs lem t) d :=
+              Rlt_rewrite_l (sym (Rabs_pos_eq lem t (Rlt_le_incl R0 t pt)))
+                (Rle_lt_trans t half d (Rmin_r lem R1 half) (Rhalf_lt_self lem d pd)) in
+            let near : Rlt (Rdist lem (h t) L) eps :=
+              snd (snd w) t (Rlt_neq t pt) (Rlt_rewrite_l (sym (Rdist_0_r lem t)) small) in
+            let e : Rplus L (Ropp (Rplus L (Ropp M))) = M := by { ring R_cring } in
+            Rlt_not_le M (h t) (Rlt_rewrite_l e (fst (Rdist_lt_bounds lem (h t) L eps near)))
+              (hM t pt (Rmin_l lem R1 half)))
+          (hL eps (Rlt_minus_pos M L lt)))
+  end
+
+-- ============================================================================
+-- 3. The tangent inequality
+-- ============================================================================
+
+theorem tangent_of_convex.{p} (lem : ExcludedMiddle.{1}) (C : R -> HProp.{p}) (f : R -> R) (hf : IsConvexOn.{p} C f)
+    (x y l : R) (cx : fst (C x)) (cy : fst (C y)) (hd : derivable_pt_lim lem f x l) :
+    Rle (Rplus (f x) (Rmult l (Rplus y (Ropp x)))) (f y) :=
+  let d : R := Rplus y (Ropp x) in
+  let fx : R := f x in
+  let fy : R := f y in
+  let e0 : Rplus x (Rmult R0 (Rplus y (Ropp x))) = x := by { ring R_cring } in
+  let D : R := Rmult l d in
+  let M : R := Rplus fy (Ropp fx) in
+  let hd0 : derivable_pt_lim lem f (Rplus x (Rmult R0 d)) l :=
+    transport (fun (z : R) => derivable_pt_lim lem f z l) (sym e0) hd in
+  let line : R -> R := fun t => f (Rplus x (Rmult t d)) in
+  let bound : Pi (t : R) -> Rlt R0 t -> Rle t R1 -> Rle (diff_quot lem line R0 t) M :=
+    fun t pt t1 =>
+      let v : R := f (Rplus (Rmult t y) (Rmult (Rplus R1 (Ropp t)) x)) in
+      let i : R := Rinv lem t in
+      let n : t = R0 -> Empty := Rlt_neq t pt in
+      let e1 : Rplus (Rmult t y) (Rmult (Rplus R1 (Ropp t)) x) = Rplus x (Rmult (Rplus R0 t) (Rplus y (Ropp x))) :=
+        by { ring R_cring } in
+      let num : Rplus v (Ropp fx) = Rplus (line (Rplus R0 t)) (Ropp (line R0)) :=
+        ap011 (fun (a b : R) => Rplus a (Ropp b)) (ap f e1) (ap f (sym e0)) in
+      let conv : Rle v (Rplus (Rmult t fy) (Rmult (Rplus R1 (Ropp t)) fx)) :=
+        convex_on_at.{p} hf y x t cy cx (Rlt_le_incl R0 t pt) t1 in
+      let e2 : Rplus (Rplus (Rmult t fy) (Rmult (Rplus R1 (Ropp t)) fx)) (Ropp fx)
+          = Rmult (Rplus fy (Ropp fx)) t := by { ring R_cring } in
+      let step : Rle (Rplus v (Ropp fx)) (Rmult M t) :=
+        Rle_rewrite_r e2
+          (Rplus_le_compat_r v (Rplus (Rmult t fy) (Rmult (Rplus R1 (Ropp t)) fx)) (Ropp fx) conv) in
+      Rmult_le_reg_r (Rmult (Rplus (line (Rplus R0 t)) (Ropp (line R0))) i) M t pt
+        (Rle_rewrite_l (trans num
+          (sym (Rdiv_mult_cancel lem (Rplus (line (Rplus R0 t)) (Ropp (line R0))) t n))) step) in
+  let h : Rle D M :=
+    limit_le_right lem (fun t => diff_quot lem line R0 t) D M (derivable_pt_lim_affine lem f x d R0 l hd0) bound in
+  let goal : Rle (Rplus fx D) fy := by { linarith (R_ordered_field lem) } in
+  goal
+
+theorem supported_of_convex.{p} (lem : ExcludedMiddle.{1}) (C : R -> HProp.{p}) (f g : R -> R)
+    (hf : IsConvexOn.{p} C f) (hd : Pi (x : R) -> fst (C x) -> derivable_pt_lim lem f x (g x)) :
+    IsSupportedOn.{p} C f g :=
+  fun x y cx cy => tangent_of_convex.{p} lem C f hf x y (g x) cx cy (hd x cx)
+
+-- ============================================================================
+-- 4. Stationary points and monotone derivatives
+-- ============================================================================
+
+theorem convex_stationary_min.{p} (lem : ExcludedMiddle.{1}) (C : R -> HProp.{p}) (f : R -> R)
+    (hf : IsConvexOn.{p} C f) (x : R) (cx : fst (C x)) (hd : derivable_pt_lim lem f x R0) :
+    Pi (y : R) -> fst (C y) -> Rle (f x) (f y) :=
+  fun y cy =>
+    let fx : R := f x in
+    let e : Rplus fx (Rmult R0 (Rplus y (Ropp x))) = fx := by { ring R_cring } in
+    Rle_rewrite_l e (tangent_of_convex.{p} lem C f hf x y R0 cx cy hd)
+
+theorem deriv_monotone_of_supported.{p} (C : R -> HProp.{p}) (f g : R -> R) (hs : IsSupportedOn.{p} C f g) :
+    Pi (x y : R) -> fst (C x) -> fst (C y) -> Rle x y -> Rle (g x) (g y) :=
+  fun x y cx cy h =>
+    match h return (_. Rle (g x) (g y)) with
+    | inl lt =>
+        let fx : R := f x in
+        let fy : R := f y in
+        let gx : R := g x in
+        let gy : R := g y in
+        let d : R := Rplus y (Ropp x) in
+        let c : R := Rplus (Rplus (Rmult gy d) (Ropp fx)) (Ropp fy) in
+        let a : R := Rplus fx (Rmult gx d) in
+        let b : R := Rplus fy (Rmult gy (Rplus x (Ropp y))) in
+        let e1 : Rplus (Rplus (Rplus fx (Rmult gx (Rplus y (Ropp x)))) (Rplus fy (Rmult gy (Rplus x (Ropp y)))))
+              (Rplus (Rplus (Rmult gy (Rplus y (Ropp x))) (Ropp fx)) (Ropp fy))
+            = Rmult gx (Rplus y (Ropp x)) := by { ring R_cring } in
+        let e2 : Rplus (Rplus fy fx) (Rplus (Rplus (Rmult gy (Rplus y (Ropp x))) (Ropp fx)) (Ropp fy))
+            = Rmult gy (Rplus y (Ropp x)) := by { ring R_cring } in
+        Rmult_le_reg_r gx gy d (Rlt_minus_pos x y lt)
+          (Rle_rewrite_l e1
+            (Rle_rewrite_r e2
+              (Rplus_le_compat_r (Rplus a b) (Rplus fy fx) c
+                (Rplus_le_compat a fy b fx (hs x y cx cy) (hs y x cy cx)))))
+    | inr e => inr (ap g e)
+    end
+
+theorem deriv_monotone_of_convex.{p} (lem : ExcludedMiddle.{1}) (C : R -> HProp.{p}) (f g : R -> R)
+    (hf : IsConvexOn.{p} C f) (hd : Pi (x : R) -> fst (C x) -> derivable_pt_lim lem f x (g x)) :
+    Pi (x y : R) -> fst (C x) -> fst (C y) -> Rle x y -> Rle (g x) (g y) :=
+  deriv_monotone_of_supported.{p} C f g (supported_of_convex.{p} lem C f g hf hd)

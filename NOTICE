@@ -22,6 +22,10 @@ the modules and commit that it comes from.
 - agda-unimath (https://github.com/UniMath/agda-unimath), MIT:
   lib/licenses/agda-unimath.md. The source of the files whose headers
   name an agda-unimath module.
+- FormalML (https://github.com/IBM/FormalML), Apache License 2.0:
+  lib/licenses/FormalML.md. The source of the files whose headers name a
+  FormalML module. They are under that license, and a "Changes:" line in
+  each header says how it differs from the original.
 
 tests/instance-args/ holds copies of some ported files, with the same
 headers.

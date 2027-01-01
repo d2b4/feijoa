@@ -1,0 +1,245 @@
+-- Ported from Quince: theories/Analysis/RealPower.v at b351c18
+-- Upstream source: FormalML module utils/RealAdd, section `power` (the module names no author; IBM's FormalML project), commit 8ee433dc802fca35f6bceb6dacb69d3c1315e886, reproved in Quince (license: Apache-2.0; notice in lib/licenses/FormalML.md)
+-- Changes: Quince re-proved the statements over its own `Rpower`, on the exponential and the
+-- logarithm, in place of Rocq Stdlib's; the case split is `Rle_lt_dec` rather than `Rle_dec`;
+-- monotonicity in the exponent replaces upstream's `Rle_power`; `power_cancel_inv` is upstream's
+-- `power_inv_cancel` and `power_inv_cancel` its `inv_power_cancel`, both for a positive exponent,
+-- where upstream allows any non-zero one. Feijoa translates Quince's statements and proves them
+-- again.
+--
+-- Real powers of a real base, zero at a non-positive base: `power b e` is
+-- `Rpower b e = exp (e * ln b)` for `0 < b` and `0` for `b <= 0`. This is the power that the `L^p`
+-- spaces raise `|f|` to, where `|f x| = 0` must give `0`. On the non-negative reals it obeys the
+-- exponent laws, is multiplicative in the base, strictly increasing in the base for a positive
+-- exponent, and monotone in the exponent above and below `1`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `/ x` is
+-- `Rinv lem x`. `power_at` is the match inside `power` with its decision as an argument, which the
+-- first two proofs match on. Every declaration but `power` is a `Qed` proof or an `Example` in Quince,
+-- so a `theorem` here. `power_at` is not in Quince.
+
+module Analysis.RealPower
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Ring
+import Reals.Order
+import Reals.Inequalities
+import Analysis.Exp
+import Analysis.Ln
+import Analysis.Rpower
+
+-- ============================================================================
+-- 1. The definition
+-- ============================================================================
+
+def power_at (lem : ExcludedMiddle.{1}) (b e : R) (d : Sum (Rle b R0) (Rlt R0 b)) : R :=
+  match d with
+  | inl _ => R0
+  | inr _ => Rpower lem b e
+  end
+
+def power (lem : ExcludedMiddle.{1}) (b e : R) : R := power_at lem b e (Rle_lt_dec lem b R0)
+
+theorem power_nonpos_base (lem : ExcludedMiddle.{1}) (b e : R) : Rle b R0 -> power lem b e = R0 :=
+  fun h =>
+    match Rle_lt_dec lem b R0 return (d. power_at lem b e d = R0) with
+    | inl _ => <i> R0
+    | inr l => emptyRec _ (Rlt_not_le R0 b l h)
+    end
+
+theorem power_pos_base (lem : ExcludedMiddle.{1}) (b e : R) : Rlt R0 b -> power lem b e = Rpower lem b e :=
+  fun h =>
+    match Rle_lt_dec lem b R0 return (d. power_at lem b e d = Rpower lem b e) with
+    | inl l => emptyRec _ (Rlt_not_le R0 b h l)
+    | inr _ => <i> Rpower lem b e
+    end
+
+theorem power_zero_base (lem : ExcludedMiddle.{1}) (e : R) : power lem R0 e = R0 :=
+  power_nonpos_base lem R0 e (Rle_refl R0)
+
+theorem power_pos (lem : ExcludedMiddle.{1}) (b e : R) : Rlt R0 b -> Rlt R0 (power lem b e) :=
+  fun h => Rlt_rewrite_r (sym (power_pos_base lem b e h)) (Rpower_pos lem b e)
+
+theorem power_nonneg (lem : ExcludedMiddle.{1}) (b e : R) : Rle R0 (power lem b e) :=
+  match Rle_lt_dec lem b R0 return (_. Rle R0 (power lem b e)) with
+  | inl l => inr (sym (power_nonpos_base lem b e l))
+  | inr l => inl (power_pos lem b e l)
+  end
+
+-- ============================================================================
+-- 2. Exponent laws
+-- ============================================================================
+
+theorem power_zero_exp (lem : ExcludedMiddle.{1}) (b : R) : Rlt R0 b -> power lem b R0 = R1 :=
+  fun h => trans (power_pos_base lem b R0 h) (Rpower_O lem b)
+
+theorem power_one (lem : ExcludedMiddle.{1}) (b : R) : Rle R0 b -> power lem b R1 = b :=
+  fun h =>
+    match Rle_lt_dec lem b R0 return (_. power lem b R1 = b) with
+    | inl l => trans (power_nonpos_base lem b R1 l) (Rle_antisym R0 b h l)
+    | inr l => trans (power_pos_base lem b R1 l) (Rpower_1 lem b l)
+    end
+
+theorem power_one_one (lem : ExcludedMiddle.{1}) : power lem R1 R1 = R1 :=
+  power_one lem R1 (Rlt_le_incl R0 R1 Rlt_0_1)
+
+theorem power_base_one (lem : ExcludedMiddle.{1}) (e : R) : power lem R1 e = R1 :=
+  trans (power_pos_base lem R1 e Rlt_0_1) (Rpower_base_1 lem e)
+
+theorem power_plus (lem : ExcludedMiddle.{1}) (b x y : R) :
+    Rlt R0 b -> power lem b (Rplus x y) = Rmult (power lem b x) (power lem b y) :=
+  fun h =>
+    trans (power_pos_base lem b (Rplus x y) h)
+      (trans (Rpower_plus lem x y b) (sym (ap011 Rmult (power_pos_base lem b x h) (power_pos_base lem b y h))))
+
+theorem power_mult (lem : ExcludedMiddle.{1}) (b x y : R) :
+    power lem (power lem b x) y = power lem b (Rmult x y) :=
+  match Rle_lt_dec lem b R0 return (_. power lem (power lem b x) y = power lem b (Rmult x y)) with
+  | inl l =>
+      trans (power_nonpos_base lem (power lem b x) y (inr (power_nonpos_base lem b x l)))
+        (sym (power_nonpos_base lem b (Rmult x y) l))
+  | inr l =>
+      trans (ap (fun (w : R) => power lem w y) (power_pos_base lem b x l))
+        (trans (power_pos_base lem (Rpower lem b x) y (Rpower_pos lem b x))
+          (trans (Rpower_mult lem b x y) (sym (power_pos_base lem b (Rmult x y) l))))
+  end
+
+theorem power_mult_distr (lem : ExcludedMiddle.{1}) (a b e : R) :
+    Rle R0 a -> Rle R0 b -> power lem (Rmult a b) e = Rmult (power lem a e) (power lem b e) :=
+  fun ha hb =>
+    let pa : R := power lem a e in
+    let pb : R := power lem b e in
+    match Rle_lt_dec lem a R0 return (_. power lem (Rmult a b) e = Rmult pa pb) with
+    | inl la =>
+        let z : Rmult R0 b = R0 := by { ring R_cring } in
+        let q : R0 = Rmult R0 pb := by { ring R_cring } in
+        trans (power_nonpos_base lem (Rmult a b) e
+          (inr (trans (ap (fun (w : R) => Rmult w b) (Rle_antisym a R0 la ha)) z)))
+          (trans q (ap (fun (w : R) => Rmult w pb) (sym (power_nonpos_base lem a e la))))
+    | inr la =>
+        match Rle_lt_dec lem b R0 return (_. power lem (Rmult a b) e = Rmult pa pb) with
+        | inl lb =>
+            let z : Rmult a R0 = R0 := by { ring R_cring } in
+            let q : R0 = Rmult pa R0 := by { ring R_cring } in
+            trans (power_nonpos_base lem (Rmult a b) e (inr (trans (ap (Rmult a) (Rle_antisym b R0 lb hb)) z)))
+              (trans q (ap (Rmult pa) (sym (power_nonpos_base lem b e lb))))
+        | inr lb =>
+            trans (power_pos_base lem (Rmult a b) e (Rmult_lt_0_compat a b la lb))
+              (trans (Rpower_mult_base lem a b e la lb)
+                (sym (ap011 Rmult (power_pos_base lem a e la) (power_pos_base lem b e lb))))
+        end
+    end
+
+theorem power_inv_base (lem : ExcludedMiddle.{1}) (c e : R) :
+    Rlt R0 c -> power lem (Rinv lem c) e = Rinv lem (power lem c e) :=
+  fun hc =>
+    trans (power_pos_base lem (Rinv lem c) e (Rinv_pos lem c hc))
+      (trans (Rpower_inv_base lem c e hc) (ap (Rinv lem) (sym (power_pos_base lem c e hc))))
+
+theorem power_pred (lem : ExcludedMiddle.{1}) (b e : R) :
+    Rlt R0 b -> power lem b e = Rmult (power lem b (Rplus e (Ropp R1))) b :=
+  fun hb =>
+    trans (power_pos_base lem b e hb)
+      (trans (Rpower_pred lem b e hb)
+        (ap (fun (w : R) => Rmult w b) (sym (power_pos_base lem b (Rplus e (Ropp R1)) hb))))
+
+-- The `e`-th root undoes the `e`-th power on the non-negative reals.
+theorem power_inv_cancel (lem : ExcludedMiddle.{1}) (b e : R) :
+    Rle R0 b -> Rlt R0 e -> power lem (power lem b e) (Rinv lem e) = b :=
+  fun hb he =>
+    trans (power_mult lem b e (Rinv lem e))
+      (trans (ap (power lem b) (Rinv_l lem e (Rlt_neq e he))) (power_one lem b hb))
+
+theorem power_cancel_inv (lem : ExcludedMiddle.{1}) (b e : R) :
+    Rle R0 b -> Rlt R0 e -> power lem (power lem b (Rinv lem e)) e = b :=
+  fun hb he =>
+    trans (power_mult lem b (Rinv lem e) e)
+      (trans (ap (power lem b) (Rinv_l_left lem e (Rlt_neq e he))) (power_one lem b hb))
+
+-- ============================================================================
+-- 3. Monotonicity
+-- ============================================================================
+
+theorem power_lt_base (lem : ExcludedMiddle.{1}) (a b e : R) :
+    Rle R0 a -> Rlt a b -> Rlt R0 e -> Rlt (power lem a e) (power lem b e) :=
+  fun ha hab he =>
+    let hb : Rlt R0 b := Rle_lt_trans R0 a b ha hab in
+    match Rle_lt_dec lem a R0 return (_. Rlt (power lem a e) (power lem b e)) with
+    | inl la => Rlt_rewrite_l (sym (power_nonpos_base lem a e la)) (power_pos lem b e hb)
+    | inr la =>
+        Rlt_rewrite_l (sym (power_pos_base lem a e la))
+          (Rlt_rewrite_r (sym (power_pos_base lem b e hb))
+            (exp_increasing lem (Rmult e (ln lem a)) (Rmult e (ln lem b))
+              (Rmult_lt_compat_l e (ln lem a) (ln lem b) he (ln_increasing lem a b la hab))))
+    end
+
+theorem power_le_base (lem : ExcludedMiddle.{1}) (a b e : R) :
+    Rle R0 e -> Rle a b -> Rle (power lem a e) (power lem b e) :=
+  fun he hab =>
+    match Rle_lt_dec lem a R0 return (_. Rle (power lem a e) (power lem b e)) with
+    | inl la => Rle_rewrite_l (sym (power_nonpos_base lem a e la)) (power_nonneg lem b e)
+    | inr la =>
+        Rle_rewrite_l (sym (power_pos_base lem a e la))
+          (Rle_rewrite_r (sym (power_pos_base lem b e (Rlt_le_trans R0 a b la hab)))
+            (Rpower_le_base lem a b e he la hab))
+    end
+
+theorem power_le_base_inv (lem : ExcludedMiddle.{1}) (a b e : R) :
+    Rle R0 b -> Rlt R0 e -> Rle (power lem a e) (power lem b e) -> Rle a b :=
+  fun hb he h =>
+    match Rle_lt_dec lem a b return (_. Rle a b) with
+    | inl l => l
+    | inr l => emptyRec _ (Rlt_not_le (power lem b e) (power lem a e) (power_lt_base lem b a e hb l he) h)
+    end
+
+-- Neither this proof nor the one in Quince uses `0 <= a`, which the statement asks for.
+theorem power_lt_base_inv (lem : ExcludedMiddle.{1}) (a b e : R) :
+    Rle R0 a -> Rlt R0 e -> Rlt (power lem a e) (power lem b e) -> Rlt a b :=
+  fun _ he h =>
+    match Rle_lt_dec lem b a return (_. Rlt a b) with
+    | inl l =>
+        emptyRec _ (Rlt_not_le (power lem a e) (power lem b e) h (power_le_base lem b a e (Rlt_le_incl R0 e he) l))
+    | inr l => l
+    end
+
+-- Above `1` the power grows with the exponent, below `1` it shrinks.
+theorem power_le_exp (lem : ExcludedMiddle.{1}) (b x y : R) :
+    Rle R1 b -> Rle x y -> Rle (power lem b x) (power lem b y) :=
+  fun hb hxy =>
+    let h0 : Rlt R0 b := Rlt_le_trans R0 R1 b Rlt_0_1 hb in
+    Rle_rewrite_l (sym (power_pos_base lem b x h0))
+      (Rle_rewrite_r (sym (power_pos_base lem b y h0)) (Rpower_le_exponent lem b x y hb hxy))
+
+theorem power_le_exp_anti (lem : ExcludedMiddle.{1}) (b x y : R) :
+    Rlt R0 b -> Rle b R1 -> Rle x y -> Rle (power lem b y) (power lem b x) :=
+  fun hb hb1 hxy =>
+    let l : R := ln lem b in
+    let m : R := Ropp l in
+    let hl : Rle R0 m := Rle_rewrite_l Ropp_0 (Ropp_le_contravar l R0 (ln_le_0 lem b hb hb1)) in
+    let h : Rle (Rmult (Ropp l) x) (Rmult (Ropp l) y) := Rmult_le_compat_l m x y hl hxy in
+    let goal : Rle (Rmult y l) (Rmult x l) := by { linarith (R_ordered_field lem) } in
+    Rle_rewrite_l (sym (power_pos_base lem b y hb))
+      (Rle_rewrite_r (sym (power_pos_base lem b x hb)) (exp_le lem (Rmult y l) (Rmult x l) goal))
+
+theorem power_le_self (lem : ExcludedMiddle.{1}) (b e : R) :
+    Rle R0 b -> Rle b R1 -> Rle R1 e -> Rle (power lem b e) b :=
+  fun hb hb1 he =>
+    match Rle_lt_dec lem b R0 return (_. Rle (power lem b e) b) with
+    | inl l => Rle_rewrite_l (sym (power_nonpos_base lem b e l)) hb
+    | inr l => Rle_rewrite_r (power_one lem b hb) (power_le_exp_anti lem b R1 e l hb1 he)
+    end
+
+theorem power_ge_self (lem : ExcludedMiddle.{1}) (b e : R) : Rle R1 b -> Rle R1 e -> Rle b (power lem b e) :=
+  fun hb he =>
+    Rle_rewrite_l (power_one lem b (Rle_trans R0 R1 b (Rlt_le_incl R0 R1 Rlt_0_1) hb)) (power_le_exp lem b R1 e hb he)
+
+theorem power_le_one (lem : ExcludedMiddle.{1}) (b e : R) : Rle R0 e -> Rle b R1 -> Rle (power lem b e) R1 :=
+  fun he hb => Rle_rewrite_r (power_base_one lem e) (power_le_base lem b R1 e he hb)

@@ -1,0 +1,99 @@
+-- Ported from Quince: theories/Algebra/Convex.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Convex subsets of a module. For a left module `V` over a ring `K` with an order, a subset `C` of `V`
+-- is convex when it contains `t x + (1 - t) y` for `x` and `y` in `C` and `0 <= t <= 1`. The
+-- definition needs only the operations; no law of the module or the order is used. The whole module
+-- and intersections of convex subsets are convex, and so is every submodule, since it is closed under
+-- scalar multiples and sums. A function `f : V -> K` is convex on `C` when
+-- `f (t x + (1 - t) y) <= t * f x + (1 - t) * f y` for `x` and `y` in `C` and `0 <= t <= 1`.
+--
+-- The statements follow Boyd and Vandenberghe, *Convex Optimization*, 2.1.4 and 3.1.1. The book also
+-- asks the domain `C` of a convex function to be convex; `IsConvexFun` does not, and `f` is defined on
+-- all of `V`. The operations are explicit arguments of `IsConvex` and `IsConvexFun`, in Quince's
+-- order, and a subset is a function to `HProp.{p}` for any `p`.
+
+module Algebra.Convex
+
+import Hierarchy.Operations
+import Hierarchy.Ring
+import Reals.Dedekind
+import Foundations.Equiv
+import Hierarchy.Monoid
+import Hierarchy.Subsets
+import Algebra.Subgroup
+import Algebra.Module
+import Algebra.Submodule
+
+-- ============================================================================
+-- 1. Convex subsets
+-- ============================================================================
+
+def IsConvex.{u, v, p, l} {K : U u} {V : U v} (plus : Plus.{u} K) (z : Zero.{u} K) (o : One.{u} K) (neg : Neg.{u} K)
+    (le : Le.{u, l} K) (plusV : Plus.{v} V) (scalar : Scalar.{u, v} K V) (C : V -> HProp.{p}) :
+    U (max (max u v) (max p l)) :=
+  Pi (x y : V) (t : K) -> fst (C x) -> fst (C y) -> le z t -> le t o ->
+    fst (C (plusV (scalar t x) (scalar (plus o (neg t)) y)))
+
+section Convex
+  universe u v p l
+  variable {K : U u} {V : U v} (plus : Plus.{u} K) (z : Zero.{u} K) (o : One.{u} K) (neg : Neg.{u} K)
+    (le : Le.{u, l} K) (plusV : Plus.{v} V) (scalar : Scalar.{u, v} K V)
+
+  def convex_top : IsConvex.{u, v, p, l} plus z o neg le plusV scalar top_subset.{v, p} :=
+    fun _ _ _ _ _ _ _ => tt
+
+  def convex_meet (C : V -> HProp.{p}) (D : V -> HProp.{p})
+      (hC : IsConvex.{u, v, p, l} plus z o neg le plusV scalar C)
+      (hD : IsConvex.{u, v, p, l} plus z o neg le plusV scalar D) :
+      IsConvex.{u, v, p, l} plus z o neg le plusV scalar (meet_subset.{v, p} C D) :=
+    fun x y t cx cy a b => (hC x y t (fst cx) (fst cy) a b, hD x y t (snd cx) (snd cy) a b)
+
+  -- A submodule is closed under the two scalar multiples and their sum, whatever `t` is.
+  theorem submodule_convex (zV : Zero.{v} V) (negV : Neg.{v} V) (M : V -> HProp.{p})
+      (S : IsSubmodule.{u, v, p} plusV zV negV scalar (fun x => fst (M x))) :
+      IsConvex.{u, v, p, l} plus z o neg le plusV scalar M :=
+    fun x y t hx hy _ _ =>
+      let s : K := plus o (neg t) in
+      S.submodule_subgroup.subgroup_op (scalar t x) (scalar s y) (S.submodule_scalar t x hx)
+        (S.submodule_scalar s y hy)
+end Convex
+
+-- ============================================================================
+-- 2. Convex functions
+-- ============================================================================
+
+def IsConvexFun.{u, v, p, l} {K : U u} {V : U v} (plus : Plus.{u} K) (mult : Mult.{u} K) (z : Zero.{u} K)
+    (o : One.{u} K) (neg : Neg.{u} K) (le : Le.{u, l} K) (plusV : Plus.{v} V) (scalar : Scalar.{u, v} K V)
+    (C : V -> HProp.{p}) (f : V -> K) : U (max (max u v) (max p l)) :=
+  Pi (x y : V) (t : K) -> fst (C x) -> fst (C y) -> le z t -> le t o ->
+    le (f (plusV (scalar t x) (scalar (plus o (neg t)) y))) (plus (mult t (f x)) (mult (plus o (neg t)) (f y)))
+
+-- ============================================================================
+-- 3. Examples
+-- ============================================================================
+
+-- Convexity of a set and of a function unfold to their defining inequalities, and in any ring, as a
+-- module over itself, the zero submodule `{0}` is convex.
+theorem isconvex_at.{u, v, p, l} {K : U u} {V : U v} (plus : Plus.{u} K) (z : Zero.{u} K) (o : One.{u} K)
+    (neg : Neg.{u} K) (le : Le.{u, l} K) (plusV : Plus.{v} V) (scalar : Scalar.{u, v} K V) (C : V -> HProp.{p}) :
+    IsConvex.{u, v, p, l} plus z o neg le plusV scalar C =[U (max (max u v) (max p l))]
+      (Pi (x y : V) (t : K) -> fst (C x) -> fst (C y) -> le z t -> le t o ->
+        fst (C (plusV (scalar t x) (scalar (plus o (neg t)) y)))) :=
+  <i> IsConvex.{u, v, p, l} plus z o neg le plusV scalar C
+
+theorem isconvexfun_at.{u, v, p, l} {K : U u} {V : U v} (plus : Plus.{u} K) (mult : Mult.{u} K) (z : Zero.{u} K)
+    (o : One.{u} K) (neg : Neg.{u} K) (le : Le.{u, l} K) (plusV : Plus.{v} V) (scalar : Scalar.{u, v} K V)
+    (C : V -> HProp.{p}) (f : V -> K) :
+    IsConvexFun.{u, v, p, l} plus mult z o neg le plusV scalar C f =[U (max (max u v) (max p l))]
+      (Pi (x y : V) (t : K) -> fst (C x) -> fst (C y) -> le z t -> le t o ->
+        le (f (plusV (scalar t x) (scalar (plus o (neg t)) y)))
+          (plus (mult t (f x)) (mult (plus o (neg t)) (f y)))) :=
+  <i> IsConvexFun.{u, v, p, l} plus mult z o neg le plusV scalar C f
+
+theorem convex_zero.{u, l} {K : U u} {plus : Plus.{u} K} {mult : Mult.{u} K} {z : Zero.{u} K} {o : One.{u} K}
+    {neg : Neg.{u} K} (R1 : IsRing.{u} plus mult z o neg) (le : Le.{u, l} K) :
+    IsConvex.{u, u, u, l} plus z o neg le plus (scalar_self.{u} mult)
+      (fun x => (x = z, R1.ring_plus_group.sg_set x z)) :=
+  submodule_convex plus z o neg le plus (scalar_self.{u} mult) z neg
+    (fun x => (x = z, R1.ring_plus_group.sg_set x z)) (issubmodule_zero (isleftmodule_self.{u} R1))
