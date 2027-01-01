@@ -27,3 +27,5 @@ The core of all 212 library modules is the same as before, but for the digest of
 ## Cost
 
 One rewrite for each declaration takes about 175 s of processor time for the library, against 107 s without the matcher and the kernel. All of them take 6.4 minutes on three processors, and run once a week.
+
+**Added on 2027-01-01: the modules that came since.** All rewrites together, run on `main` with the ports of topology and the checkers of answers (M12.15 to M12.17), refuse seven more. Four are right: a `let` names an argument whose omitted parts only the application gives, as in `IsPreFilter_mk`. One is #783. Two are a new defect: a guess does not compare two calls argument by argument if neither has an unknown in it ([#787](https://github.com/d2b4/feijoa/issues/787)). `tests/rewrites_refused.txt` lists all seven. So a new module can make the weekly run fail, which is what the run is for.
