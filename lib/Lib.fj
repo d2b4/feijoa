@@ -292,3 +292,4 @@ import Analysis.Ln
 import Analysis.LnDerivative
 import Analysis.Sqrt
 import Analysis.Rpower
+import Algebra.Convex
