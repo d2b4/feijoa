@@ -216,6 +216,7 @@ import Programs.ServiceCost
 import Programs.Checker
 import Programs.Clauses
 import Programs.Refutation
+import Programs.RefutationComplete
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean
