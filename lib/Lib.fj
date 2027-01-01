@@ -257,3 +257,9 @@ import LinearAlgebra.DotProduct
 import LinearAlgebra.InnerProduct
 import LinearAlgebra.InnerProductNorm
 import LinearAlgebra.EuclideanNorm
+import Hierarchy.HPropLattice
+import Hierarchy.CompleteLattice
+import Hierarchy.Subsets
+import Topology.Space
+import Topology.Base
+import Topology.Compact
