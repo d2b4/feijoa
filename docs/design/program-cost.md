@@ -1,6 +1,6 @@
 # How a Program Should State and Prove What It Costs
 
-**Status:** proposal, 2026-12-30. [ADR-33](../decisions/adr-33-program-cost.md) adopts it. The first two steps of [what to build](#what-to-build) are built: Feijoa counts the steps of a run, and writes the function that counts, with a [theorem](#what-ties-a-bound-to-the-program) that ties it to the program. The [first example](../../examples/program_cost/README.md) is a queue with a proved linear bound. Of the third, the library has [the parts](#what-the-library-provides) that a rate limiter needs.
+[ADR-33](../decisions/adr-33-program-cost.md) adopted this design on 2026-12-30. Feijoa can count the steps of one run, generate a counting function, and [check that the function counts the extracted program's steps](#what-ties-a-bound-to-the-program). The [library](#what-the-library-provides) supports proofs of bounds for a [queue](../../examples/program_cost/README.md), a [rate limiter](../../examples/services/README.md), and a [SAT proof checker](../../examples/checkers/README.md). The [implementation plan](#what-to-build) also describes work beyond these examples.
 
 **The question.** How should a certified program in Feijoa state and prove what it costs to run, so that the bound still means something for the extracted program? And how should each program show which claims are proved, which are only tested, and which nobody has made?
 

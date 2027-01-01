@@ -1,6 +1,6 @@
 # Quality Goals and How Each Is Kept
 
-Feijoa's correctness goals are proved or gated almost everywhere. Its speed goals are not: checking speed is guarded only where a past incident added a test, and the speed of extracted programs only where a defect was found. This document lists the qualities the project tries to guarantee, what enforces each one, and where the enforcement stops. The [abstract specification](specification.md) says what must hold. This document says how well it is kept, and adds the goals about speed and engineering that the specification leaves out.
+The [specification](specification.md) defines the guarantees Feijoa aims to provide. This page distinguishes properties established by Lean proofs, properties checked on selected cases, and measurements that inform development. In particular, a regression test for one slow input gives limited evidence about performance on other inputs.
 
 The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, commands and limits are in the [audit entry](../research-log/2026-12-25-quality-audit.md). Theorem statements, live counts and test lists stay in the documents linked from each section.
 
@@ -143,7 +143,13 @@ The goal is that extracting a program takes about as long as checking it. What g
 
 ### Speed of extracted programs
 
-Feijoa has not yet said what speed it promises its users ([proposal 3](#proposals)). How one program can state and prove its own cost is [decided](../decisions/adr-33-program-cost.md), and `feijoa extract` counts the steps of a run and writes the function on which [a bound is proved](program-cost.md#what-the-author-does). Three examples have such a bound, and in the library the queue with two lists, the map that is a list, and the checker for SAT proofs over any map. For our own work there is a yardstick: a program that needs a hundred times what an ordinary program for the same task by the same method needs [has a defect](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma), which we look for and fix (from the sponsor's request of 2026-12-30, in an agent's wording). `scripts/bench.sh` times native programs, but no gate or CI job runs it. It does confirm one claim: transport along univalence costs nothing at run time in the program it measures. The only gates on time and memory are those in `tests/extraction.sh` and `tests/steps.py` that the facts below name. The [step ladders](../testing.md#step-ladders-adr-33) gate the number of steps of a list of programs. They catch a listed program that takes more steps than before, and see neither other programs, nor the cost of long numbers, nor the time that one step takes.
+Feijoa makes no general performance guarantee for extracted programs ([proposal 3](#proposals)). Three kinds of evidence address different questions.
+
+- **Proved bounds.** [ADR-33](../decisions/adr-33-program-cost.md) defines how to [prove a bound](program-cost.md#what-the-author-does) on steps for a particular entry. The [worked examples](../guide.md#proving-what-a-program-costs) use specific implementations and hypotheses.
+- **Regression checks.** [Step counts](../testing.md#step-ladders-adr-33) in `tests/steps.py` catch increases on selected inputs. They omit the cost of operating on long numbers. The tests in `tests/extraction.sh` and `tests/steps.py` also check time and memory in specific cases.
+- **Benchmarks.** `scripts/bench.sh` measures native execution outside CI. In the Boolean benchmark, negation by transport along univalence took about as long as direct negation. A [different experiment](../experiments/poc6-ua-extract.md) illustrates the cost of converting data between representations.
+
+The [project's working threshold](../../AGENTS.md#how-to-read-our-docs-rationale-over-dogma) treats a hundredfold increase in time or memory over an ordinary implementation of the same algorithm as a defect to investigate. This threshold is an agent's interpretation of the sponsor's request on 2026-12-30.
 
 These facts matter to a user:
 

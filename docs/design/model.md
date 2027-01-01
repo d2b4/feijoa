@@ -1,12 +1,11 @@
 # The Lean Cubical Presheaf Model
 
-`Feijoa/Model` constructs a semantic model of Feijoa's Cartesian cubical type theory inside Lean 4. Its primary jobs are:
+`Feijoa/Model` gives a cubical model of Feijoa's typing rules in Lean 4. It interprets types using partial equivalence relations (PERs). Two consequences for a well-formed signature without Feijoa axioms are central to certified programming.
 
-1. **Semantic consistency:** Proving that the object theory's empty type has no closed inhabitant (`¬ HasType S · · · t Empty` for assumption-free `S`).
-2. **Semantic adequacy for observable data:** Showing that closed ground types denote real Lean values (`⟦Bool⟧(0) ≃ Bool`, `⟦Nat⟧(0) ≃ Nat`) so the [extractor](extraction.md) has a clean mathematical specification that distinguishes constructors.
-3. **Justifying univalence, HITs, universe polymorphism & Swan's `Id` (`F3`–`F5c`):** Modeling `Glue`, polymorphic univalent universes, `List A`, `S¹`, `Trunc A`, and Swan's `Id` semantically.
+- **Consistency.** No closed term inhabits `Empty`.
+- **Adequacy.** Every closed, well-typed term of an observable data type evaluates to a value. The observable types are `Unit`, `Bool`, `Nat`, and pairs, sums, and lists built from them. The [extraction argument](extraction.md) uses this result to relate source terms to program outputs.
 
-This document explains why the model does **not** replace the syntactic kernel for `feijoa check` (ADR-03), documents the **implemented Mathlib-free full `F1`–`F6b` stratified open-dimension cubical PER model** in `Feijoa/Model/` (strictly `[propext, Quot.sound]`, zero `Classical.choice`, headline theorems pinned in `Feijoa/Audit.lean`, which holds the live count), and preserves the PoC 1 `HEq`-coherent presheaf blueprint that informed the design.
+The model covers fragments `F1` through `F6b`, including univalent universes, Swan's identity type, the circle, propositional truncation, set quotients, and pushouts. [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean) pins the principal results. The [interpretation in ordinary spaces](#what-the-model-says-about-spaces) requires a separate argument.
 
 ## Role boundary: semantic specification, not sole conversion checker
 

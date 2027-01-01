@@ -1,21 +1,21 @@
 # Program Extraction from a Cubical Theory
 
-`Feijoa/Extract` compiles a checked Feijoa definition into a standalone executable artifact (or callable Lean module) whose runtime output preserves Feijoa's semantics for every valid input supplied **after** compilation.
+`Feijoa/Extract` translates a checked definition to a typed intermediate program (`CoreIR`). For inputs that meet the [export contract](#the-export-contract), the [correctness theorems](#the-extraction-correctness-theorems-feijoaauditlean-propext-quotsound) relate the value of that program to the source definition. The input can arrive after extraction.
 
-This document specifies the export contract, the three-stage compilation pipeline (static cubical residualization → typed `CoreIR` → dual-mode Lean emission), the handling of proof erasure, caller obligations, and computational univalence (`transport` along `ua`), and the exact compiler-correctness theorems and TCB boundaries.
+`feijoa extract --run` evaluates the intermediate program directly. The default mode emits standalone Lean source for later compilation. The optional `--verify` mode checks agreement between two printed terms when Lean checks the generated file. [Stage 3](#stage-3-dual-mode-lean-emission--exact-trust-boundary-feijoaextractemitleanlean) describes the additional trust required for native execution.
 
 ## Why extraction from cubical HoTT is non-trivial
 
-Extracting from a cubical type theory faces two problems beyond ordinary MLTT/CIC extraction:
+The extractor must preserve two kinds of computation.
 
-1. **Unbounded data vs. finite tabulation.** The `F0` prototype ([prototype.md](../prototype.md)) extracts unary Boolean functions by evaluating both inputs (`false`, `true`) at compile time into a 2-row `Table`. That cannot handle `Nat`, `List`, or trees, whose inputs arrive at runtime at arbitrary size.
-2. **Proof-relevant paths and computational univalence.** In Lean or Rocq (`Prop`), equality proofs are irrelevant and always erased. In HoTT, paths carry computational data: `transport (i ↦ El (ua negEquiv @ i)) b` computes `not b` even though `Bool` is both the source and destination type! An extractor that blindly erases paths or `Glue` produces wrong answers; an extractor that preserves every cubical operation naively at runtime pays massive overhead.
+1. **Computation on runtime data.** The [original prototype](../prototype.md) could tabulate a unary Boolean function by evaluating it on both inputs. That strategy cannot cover natural numbers or lists of arbitrary length. `CoreIR` represents the operations that still need to run when the arguments arrive.
+2. **Computation along paths.** In [`Univalence.fj`](../../examples/Univalence.fj), Boolean negation defines an equivalence from `Bool` to itself. Transport along the path induced by univalence negates the input. Erasing the path without accounting for that operation would turn negation into the identity function.
 
-Feijoa answers both problems with **static cubical residualization into a first-order-boundary typed IR (`CoreIR`)** backed by Lean soundness theorems (`extract_sound`, `extractToIR_sound_erased`), lowered to **standalone Lean code (with a `--verify` printed-form `rfl` check)**.
+Feijoa evaluates cubical operations during extraction and retains their computational effects in `CoreIR`. This process is called *static cubical residualization*. Extraction can fail when an operation still depends on runtime input and has no supported translation.
 
 ## The export contract
 
-> **Which declaration is extracted.** Extraction starts from the checked core declaration. For a source file that is the module `feijoa check --emit-core` prints, which matches the author's text on its skeleton ([correctness.md](correctness.md#why-the-elaborator-is-checked-not-verified)). Before milestone `M10.0r` a variable capture in the surface front end could make that declaration compute something other than the text (defects `D4`/`D5`, [defect-history.md](../defect-history.md)); the extraction theorems were unaffected, because they relate `CoreIR` to the checked declaration.
+> Extraction starts from the checked core declaration. The [validator](correctness.md#why-the-elaborator-is-checked-not-verified) compares the explicit parts of the parsed source with that declaration. Use `feijoa check --emit-core` to inspect inferred arguments. The extraction theorem relates `CoreIR` to the checked declaration. Earlier [capture defects D4 and D5](../defect-history.md) illustrate why the source comparison is a separate obligation.
 
 ### Supported observable interfaces (v1)
 
@@ -45,14 +45,13 @@ Before compiling `entry`, `Feijoa.Extract` lowers `entry`'s body and rejects (wi
 ## Three-stage compilation pipeline
 
 ```mermaid
-flowchart LR
-    Checked["Checked Feijoa Core\n(f : A → B in a checked signature)"]
-    Resid["Stage 1: Static Cubical Residualizer\n(symbolic input x : A;\nnormalize PathP, com, Glue, ua,\ninline/specialize higher-order args)"]
-    IR["Stage 2: Typed CoreIR\n(algebraic data, first-order defs,\nlet-sharing, match, structural rec;\nzero cubical primitives)"]
-    Emit["Stage 3: Self-Certifying Lean Emitter\n(emits def exported +\nJSON CLI wrapper; with --verify,\na Lean-checked agreement theorem)"]
-    Native["Pinned Lean 4 Compiler\n(lean -c + leanc → native binary)"]
-
-    Checked --> Resid --> IR --> Emit --> Native
+flowchart TD
+    Checked["Checked definition"] --> Resid["Evaluate static cubical operations"]
+    Resid --> IR["Translate to typed CoreIR"]
+    IR --> Run["Evaluate directly with --run"]
+    IR --> Emit["Generate Lean source"]
+    Emit --> Default["Compile standalone source with lean and leanc"]
+    Emit --> Verify["Check agreement of printed terms in Lean"]
 ```
 
 ### Stage 1: Static cubical residualization (`Feijoa/Extract/Reduce.lean`, `Feijoa/Extract/Residualize/*`, verified for `F1`–`F6b`)

@@ -1,6 +1,6 @@
 # What is Proved for Each Part, and Preferring Proofs to Tests
 
-Feijoa's proofs keep it from accepting a wrong theorem. Few of its recorded defects did that. Most refused correct input or took far too long, and few theorems speak about either. This document says which kinds of defect a proof can rule out, lists what is proved for each part of the program, and sets the rule that new work prefers a proof to a test. Scripts check that the list leaves out no part and that a new function without a cost bound does not go unnoticed.
+Soundness constrains what the checker can accept. Most recorded defects involved rejection of valid inputs or excessive resource use. Those failures call for different evidence, such as completeness results or bounds on the number of steps. This page records which properties have proofs and how the project checks for gaps in coverage.
 
 [Quality goals](quality-goals.md) has the goals for Feijoa as a whole, and this document has the parts. [Correctness](correctness.md) explains the theorems about acceptance. The decision is [ADR-40](../decisions/adr-40-prefer-proofs.md).
 

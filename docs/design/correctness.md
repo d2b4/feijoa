@@ -1,8 +1,10 @@
 # Correctness of the Theorem Prover
 
-The principal correctness claim of Feijoa explains what a successful `feijoa check` guarantees about the **exact `.fj` files the author supplied**. A successful check must establish that every theorem in the accepted module graph has a valid cubical derivation of the statement written in the source file, resting only on the assumptions reported for it.
+When `feijoa check` accepts a source file, each declaration in the reachable module graph has a derivation under Feijoa's rules. The report accounts for every axiom the derivation uses. A separate part of the proof relates the checked core declarations to the parsed source.
 
-This document defines the top-level file-checking theorem, breaks the proof into verifiable Lean layers, specifies the `#print axioms` audit contract and negative test suite, and accounts for the remaining Trusted Computing Base (TCB).
+That relation matters when reading a theorem. The [validator](#why-the-elaborator-is-checked-not-verified) checks the explicit parts of the statement. If an author omits an argument, more than one well-typed choice may be possible. The command `feijoa check --emit-core` displays the checked root module for inspection.
+
+These soundness theorems apply to accepted files. The checker can [reject valid input](../capability-map.md#4-open-defects). The [trusted computing base](#remaining-trusted-computing-base-tcb) includes the specification, Lean's kernel and toolchain, and the file and reporting code.
 
 ## Top-level file-checking theorems (verified for `F1`–`F6b`)
 
