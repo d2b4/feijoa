@@ -136,3 +136,13 @@
  
  /-! ## The Evaluator That Computes Each Argument Once (ADR-36)
  
+--- a/Feijoa/Kernel/Conv.lean
++++ b/Feijoa/Kernel/Conv.lean
+@@ -2,7 +2,6 @@
+ import Feijoa.Kernel.Conv.SoundTm
+ import Feijoa.Kernel.Conv.Sound
+ import Feijoa.Kernel.Conv.Mono
+-import Feijoa.Kernel.Conv.CodeComplete
+ 
+ /-!
+ # Type-Directed Face-Splitting Conversion Checking & Soundness (`Feijoa.Kernel.Conv`)

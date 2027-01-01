@@ -86,7 +86,7 @@ One thing is missing between the rules: that a term is never told apart from its
 | Switch off each rule in every build | It finds a rule without a test, and we kept [the script](../experiments/comparison-gaps/switches.py). It needs a second build of the program, and edits that follow the source. It says nothing about terms that no file has |
 | An inductive relation between the rules and the program, which the bidirectional rules ask in place of `ConvTyOk` | This was our first idea for step 3. Such a relation has finite derivations only, so to show that all equal types are in it would in general bring back the proof that evaluation ends. [Lennon-Bertrand](../bibliography.md#lennon-bertrand-2025) has one, and does without it here |
 | State the theorems as "answers yes with some fuel" | Then each needs to know that every attempt before the last one ends, such as the quick comparison of stuck terms. `convTm_cPi_codeRed_complete` is proved that way, for a small class of codes |
-| Prove the comparison complete, as for [MetaRocq](../bibliography.md#metarocq) and [McTT](../bibliography.md#mctt) | It contains a proof that evaluation ends. MetaRocq assumes that and leaves out η. McTT proves it for a smaller theory without paths. For our rules it would be a project of its own |
+| Prove the comparison complete, as for [MetaRocq](../bibliography.md#metarocq) and [McTT](../bibliography.md#mctt) | It contains a proof that evaluation ends. MetaRocq assumes that and leaves out η. McTT proves it for a smaller theory without paths. For a cubical theory, [Sterling and Angiuli](../bibliography.md#sterling-and-angiuli-2021) prove that every term has a normal form, and [Sterling](../bibliography.md#sterling-2021) adds universes. Neither covers our numbers, sums, lists, `Id`, or higher inductive types other than the circle, nor is about a program that compares. For our rules it would be a project of its own |
 
 ## How others do it
 
@@ -108,6 +108,6 @@ One thing is missing between the rules: that a term is never told apart from its
 ## What is open
 
 - Which class of types steps 2 and 3 can have.
-- How to show that types with different heads are not equal, for open types. The [model](model.md) may give it for closed ones. [Felicissimo et al.](../bibliography.md#felicissimo-et-al-2026) §2 name a method that needs no normalization, for theories without paths.
+- How to show that types with different heads are not equal, for open types. The [model](model.md) may give it for closed ones. [Felicissimo et al.](../bibliography.md#felicissimo-et-al-2026) §2 name a method that needs no normalization, for theories without paths. For the cubical types that they cover, the normal forms of [Sterling and Angiuli](../bibliography.md#sterling-and-angiuli-2021) may give it too.
 - Whether `checkDecl_complete` should then be restated, so that its rules ask for equality and not for `ConvTyOk`. They also ask `ConvTmOk` and `WhnfTyOk`, so all three would have to go.
 - Each step stands by itself if the next one fails.

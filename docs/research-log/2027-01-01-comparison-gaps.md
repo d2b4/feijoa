@@ -6,7 +6,7 @@
 ## The theorems
 
 - **Method:** [`refuse-anything.patch`](../experiments/comparison-gaps/refuse-anything.patch) adds three `opaque` functions, for types, terms and stuck terms. When two of them are not the same text, the comparison first asks such a function whether to refuse. Lean's kernel does not unfold an `opaque` constant, so a proof that passes would pass for any such function.
-- **Result:** the 75 modules from `Conv/Core.lean` to `Feijoa/Audit.lean` compile. Six places in three files of proofs needed the new case "it refused". Of 515 pinned theorems, 513 stay. The patch takes the other two out of `Audit.lean`: `convTm_cPi_codeRed_complete` and `convTy_el_cPi_codeRed_complete`.
+- **Result:** the 75 modules from `Conv/Core.lean` to `Feijoa/Audit.lean` compile. Six places in three files of proofs needed the new case "it refused". Of 515 pinned theorems, 513 stay. The other two are `convTm_cPi_codeRed_complete` and `convTy_el_cPi_codeRed_complete`. They are the only theorems that `Conv/CodeComplete.lean` exports, and their proofs fail. So the patch takes them out of `Audit.lean`, and that file out of `Conv.lean`.
 - **Axioms:** the audit lists none beyond `propext`, `Quot.sound` and, for 16 theorems, `Classical.choice`.
 - **An example of what is allowed:** refusing every two types that are not the same text. Of our 63 example files, `Funext.fj`, `NatAdd.fj`, `NatBase.fj` and `NatClient.fj` are still accepted.
 
@@ -50,15 +50,15 @@
 
 ## Replay
 
-The patches and scripts came after `1f5676e`, and each changes the source. So for each, make a fresh copy of that commit, and put `docs/experiments/comparison-gaps/` and `examples/surface/Conversion.fj` of this one into it. Then run one of these in the copy:
+The patches and scripts came after `1f5676e`, and each changes the source. So for each, make a fresh copy of that commit, and put `docs/experiments/comparison-gaps/` of this one into it. Then run one of these in the copy:
 
 ```bash
-git apply docs/experiments/comparison-gaps/refuse-anything.patch    # then build //:feijoa
+git apply docs/experiments/comparison-gaps/refuse-anything.patch    # then build //:Feijoa.Audit
 git apply docs/experiments/comparison-gaps/take-rules-out.patch     # then test //...
 python3 docs/experiments/comparison-gaps/switches.py .              # then build //:feijoa-unproved
 ```
 
-The last prints the number of each switch with its rule. With the program built from it:
+The last prints the number of each switch with its rule. With the program built from it, and `examples/surface/Conversion.fj` copied too (the second patch refuses that file, as it should, so leave it out there):
 
 ```bash
 FEIJOA_GATE=26 .bazel/bin/bin/feijoa-unproved check --root lib examples/surface/Conversion.fj
