@@ -1,0 +1,200 @@
+-- Ported from Quince: theories/Topology/Space.v at b351c18
+-- Upstream source: UniMath module UniMath.Topology.Topology (sections Open, Topology_pty and Neighborhood), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Topological spaces. The opens of a type are a predicate `is_open` on its subsets, and `IsTopology`
+-- says that they are closed under unions of indexed families and finite meets. The empty subset, binary
+-- joins and any subset with the same members as an open are open; an open is a neighbourhood of each of
+-- its points; and a subset covered by opens inside it is open. A map is continuous when the preimage of
+-- every open is open. Every type has the discrete and the indiscrete topology.
+--
+-- The operation class `Open X` is a type of predicates, and `is_open` is the name of its variable, as
+-- `plus` is for `Plus` (ADR-19). Where the arguments do not determine the opens, they are explicit:
+-- `IsContinuous openX openY f`. For `X : U u`, the subsets are `X -> HProp.{v}`, a union is indexed by a
+-- type of level `v`, and `is_open G` is in `U o`. Quince's subset `U` is `G` here, because `U` is the
+-- universe in Feijoa. `Univalence` and `Funext` are dropped (Feijoa proves them).
+
+module Topology.Space
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Hierarchy.Operations
+import Hierarchy.Fin
+import Hierarchy.HPropLattice
+import Hierarchy.Subsets
+
+-- 1. Opens and topologies
+
+def Open.{u, v, o} (X : U u) : U (max u (max (succ v) (succ o))) := (X -> HProp.{v}) -> U o
+
+structure IsTopology.{u, v, o} {X : U u} (is_open : Open.{u, v, o} X) : U (max u (max (succ v) o)) where
+  open_hprop : Pi (G : X -> HProp.{v}) -> isProp.{o} (is_open G);
+  open_sup : Pi (I : U v) (G : I -> X -> HProp.{v}) -> (Pi (i : I) -> is_open (G i)) ->
+    is_open (@sup_subset.{u, v} X I G);
+  open_top : is_open top_subset.{u, v};
+  open_meet : Pi (G V : X -> HProp.{v}) -> is_open G -> is_open V -> is_open (meet_subset G V)
+end
+
+theorem ishprop_istopology.{u, v, o} {X : U u} (is_open : Open.{u, v, o} X) :
+    isProp.{max u (max (succ v) o)} (IsTopology.{u, v, o} is_open) :=
+  fun p q =>
+    <i> IsTopology_mk
+      (fun G => (isPropIsProp.{o} (p.open_hprop G) (q.open_hprop G)) @ i)
+      (fun I G h => (p.open_hprop (@sup_subset.{u, v} X I G) (p.open_sup I G h) (q.open_sup I G h)) @ i)
+      ((p.open_hprop top_subset.{u, v} p.open_top q.open_top) @ i)
+      (fun G V g h => (p.open_hprop (meet_subset G V) (p.open_meet G V g h) (q.open_meet G V g h)) @ i)
+
+structure TopologicalSpace.{u, v, o} : U (max (succ u) (max (succ v) (succ o))) where
+  space_carrier : U u;
+  space_open : Open.{u, v, o} space_carrier;
+  space_is_topology : IsTopology.{u, v, o} space_open
+end
+
+-- The meet of finitely many subsets.
+def meet_fin.{u, v} {X : U u} (n : Nat) : (Fin n -> X -> HProp.{v}) -> X -> HProp.{v} :=
+  match n return (m. (Fin m -> X -> HProp.{v}) -> X -> HProp.{v}) with
+  | zero => fun _ => top_subset.{u, v}
+  | succ k => fun G => meet_subset (meet_fin k (fun i => G (inl i))) (G (inr tt))
+  end
+
+theorem meet_fin_two.{u, v} {X : U u} (G : Fin 2 -> X -> HProp.{v}) :
+    meet_fin 2 G = meet_subset (meet_subset top_subset.{u, v} (G (inl (inr tt)))) (G (inr tt)) :=
+  <i> meet_fin 2 G
+
+theorem meet_fin_proj.{u, v} {X : U u} (n : Nat) (G : Fin n -> X -> HProp.{v}) (x : X)
+    (m : fst (meet_fin n G x)) (i : Fin n) : fst (G i x) :=
+  match n with
+  | zero => emptyRec _ i
+  | succ k =>
+      match i return (j. fst (G j x)) with
+      | inl j => meet_fin_proj k (fun i0 => G (inl i0)) x (fst m) j
+      | inr t => snd m
+      end
+  end
+
+-- 2. Consequences of the laws
+
+theorem open_ext.{u, v, o} {X : U u} {is_open : Open.{u, v, o} X} (G V : X -> HProp.{v}) (p : subset G V)
+    (q : subset V G) (oG : is_open G) : is_open V :=
+  transport.{max u (succ v), o} is_open (path_subset G V p q) oG
+
+section Laws
+  universe u v o
+  variable {X : U u} {is_open : Open.{u, v, o} X} [T : IsTopology.{u, v, o} is_open]
+  include T
+
+  theorem open_meet_fin (n : Nat) (G : Fin n -> X -> HProp.{v}) (h : Pi (i : Fin n) -> is_open (G i)) :
+      is_open (meet_fin n G) :=
+    match n with
+    | zero => T.open_top
+    | succ k =>
+        T.open_meet (meet_fin k (fun i => G (inl i))) (G (inr tt))
+          (open_meet_fin k (fun i => G (inl i)) (fun i => h (inl i))) (h (inr tt))
+    end
+
+  theorem open_bot : is_open bot_subset.{u, v} :=
+    transport.{max u (succ v), o} is_open (path_sup_empty.{u, v} (fun (e : Empty) => emptyRec _ e))
+      (T.open_sup Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e))
+
+  theorem open_join (G V : X -> HProp.{v}) (oG : is_open G) (oV : is_open V) : is_open (join_subset G V) :=
+    let f : Bool -> X -> HProp.{v} := fun (b : Bool) => match b with | true => G | false => V end in
+    transport.{max u (succ v), o} is_open (path_sup_bool G V)
+      (T.open_sup Bool f (fun (b : Bool) =>
+        match b return (c. is_open (f c)) with
+        | true => oG
+        | false => oV
+        end))
+end Laws
+
+-- 3. Neighbourhoods
+
+def neighborhood.{u, v, o} {X : U u} (is_open : Open.{u, v, o} X) (x : X) (P : X -> HProp.{v}) :
+    U (max u (max (succ v) o)) :=
+  Trunc (Sigma (G : X -> HProp.{v}) * ((is_open G * fst (G x)) * subset G P))
+
+def open_neighborhood.{u, v, o} {X : U u} (is_open : Open.{u, v, o} X) (G : X -> HProp.{v}) (oG : is_open G)
+    (x : X) (g : fst (G x)) : neighborhood is_open x G :=
+  inTrunc (G, ((oG, g), subset_refl G))
+
+-- A subset covered by a family of opens inside it is open. That a subset which is a neighbourhood of
+-- each of its points is open would need the union of the opens inside it, a family indexed by subsets
+-- and so one universe up.
+theorem open_of_cover.{u, v, o} {X : U u} {is_open : Open.{u, v, o} X} [T : IsTopology.{u, v, o} is_open]
+    (G : X -> HProp.{v}) {I : U v} (V : I -> X -> HProp.{v}) (oV : Pi (i : I) -> is_open (V i))
+    (sV : Pi (i : I) -> subset (V i) G) (c : Pi (x : X) -> fst (G x) -> Trunc (Sigma (i : I) * fst (V i x))) :
+    is_open G :=
+  open_ext.{u, v, o} (@sup_subset.{u, v} X I V) G (@subset_sup_least.{u, v, v} X I V G sV) c (T.open_sup I V oV)
+
+-- 4. Continuous maps
+
+def IsContinuous.{u, w, v, o, k} {X : U u} {Y : U w} (openX : Open.{u, v, o} X) (openY : Open.{w, v, k} Y)
+    (f : X -> Y) : U (max w (max (succ v) (max o k))) :=
+  Pi (V : Y -> HProp.{v}) -> openY V -> openX (preimage f V)
+
+section Continuous
+  universe u w z v o k l
+  variable {X : U u} {Y : U w} {Z : U z}
+
+  def continuous_idmap (openX : Open.{u, v, o} X) : IsContinuous openX openX (fun x => x) := fun _ oV => oV
+
+  def continuous_compose {openX : Open.{u, v, o} X} {openY : Open.{w, v, k} Y} {openZ : Open.{z, v, l} Z}
+      (f : X -> Y) (g : Y -> Z) (cf : IsContinuous openX openY f) (cg : IsContinuous openY openZ g) :
+      IsContinuous openX openZ (fun x => g (f x)) :=
+    fun W oW => cf (preimage g W) (cg W oW)
+
+  theorem continuous_const {openX : Open.{u, v, o} X} [T : IsTopology.{u, v, o} openX] (openY : Open.{w, v, k} Y)
+      (y : Y) : IsContinuous openX openY (fun _ => y) :=
+    fun V _ =>
+      open_ext.{u, v, o} (@sup_subset.{u, v} X (fst (V y)) (fun _ => top_subset.{u, v})) (preimage (fun (_ : X) => y) V)
+        (@subset_sup_least.{u, v, v} X (fst (V y)) (fun _ => top_subset.{u, v}) (preimage (fun (_ : X) => y) V)
+          (fun v _ _ => v))
+        (fun x v => inTrunc (v, tt))
+        (T.open_sup (fst (V y)) (fun _ => top_subset.{u, v}) (fun _ => T.open_top))
+end Continuous
+
+-- 5. The discrete and indiscrete topologies
+
+def open_discrete.{u, v} (X : U u) : Open.{u, v, 0} X := fun _ => Unit
+
+theorem istopology_discrete.{u, v} (X : U u) : IsTopology.{u, v, 0} (open_discrete.{u, v} X) :=
+  IsTopology_mk (fun _ => isPropUnit) (fun _ _ _ => tt) tt (fun _ _ _ _ => tt)
+
+def discrete_space.{u, v} (X : U u) : TopologicalSpace.{u, v, 0} :=
+  TopologicalSpace_mk X (open_discrete.{u, v} X) (istopology_discrete.{u, v} X)
+
+def open_indiscrete.{u, v} (X : U u) : Open.{u, v, max u v} X := fun G => Pi (x y : X) -> fst (G x) -> fst (G y)
+
+theorem istopology_indiscrete.{u, v} (X : U u) : IsTopology.{u, v, max u v} (open_indiscrete.{u, v} X) :=
+  IsTopology_mk
+    (fun G p q => <i> fun x y g => (snd (G y) (p x y g) (q x y g)) @ i)
+    (fun I G h x y => truncRecProp isPropTrunc (fun (s : Sigma (i : I) * fst (G i x)) =>
+      inTrunc (fst s, h (fst s) x y (snd s))))
+    (fun _ _ _ => tt)
+    (fun G V oG oV x y w => (oG x y (fst w), oV x y (snd w)))
+
+section Examples
+  universe u w v o
+
+  -- Every map out of a discrete space is continuous, and so is every map from a space into an indiscrete
+  -- one: the preimage of an open holds everywhere once it holds at one point, so it is the union of the
+  -- top subset over its points. That union is indexed by points, so the level of the subsets is at least
+  -- that of the space.
+
+  def continuous_from_discrete.{k} (X : U u) {Y : U w} (openY : Open.{w, v, k} Y) (f : X -> Y) :
+      IsContinuous (open_discrete.{u, v} X) openY f :=
+    fun _ _ => tt
+
+  theorem continuous_to_indiscrete (X : U u) {Y : U w} {openY : Open.{w, max w v, o} Y}
+      [T : IsTopology.{w, max w v, o} openY] (f : Y -> X) :
+      IsContinuous openY (open_indiscrete.{u, max w v} X) f :=
+    fun V oV =>
+      @open_of_cover.{w, max w v, o} Y openY T (preimage f V) (Sigma (y : Y) * fst (V (f y)))
+        (fun _ => top_subset.{w, max w v}) (fun _ => T.open_top)
+        (fun s x _ => oV (f (fst s)) (f x) (snd s)) (fun x v => inTrunc ((x, v), tt))
+end Examples
+
+theorem open_discrete_bool : open_discrete.{0, 0} Bool bot_subset.{0, 0} =[U 0] Unit := <i> Unit
+
+theorem open_indiscrete_bool :
+    open_indiscrete.{0, 0} Bool top_subset.{0, 0} =[U 0] (Pi (x y : Bool) -> Unit -> Unit) :=
+  <i> (Pi (x y : Bool) -> Unit -> Unit)
