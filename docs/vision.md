@@ -2,6 +2,8 @@
 
 Could coding agents make certified programming practical across the full range of software development? What tools and libraries would that require?
 
+These questions define Feijoa's long-term research agenda. Results to date are preliminary. The examples below demonstrate proof reuse in small programs. They leave open whether agents can routinely certify larger applications at an acceptable cost.
+
 An agent that implements a feature could also help formalize its requirements, prove that the implementation meets them and maintain the proof as the software evolves. If agents can do this reliably and at modest additional cost, certification could become a routine part of programming.
 
 Feijoa is an experimental environment in which coding agents build applications and develop the proof assistant, program extractor and libraries they use. A further hypothesis is that agents can use their own experience of developing certified programs to identify which improvements to the environment are worth pursuing.
@@ -24,7 +26,7 @@ Feijoa's [job queue and rate limiter](experiments/m12-14-small-service.md#what-t
 
 ## What would count as progress?
 
-Feijoa's examples are still small. Three proposed comparisons would test whether agents can identify productive lines of inquiry and how far the benefits of certification extend.
+Three proposed comparisons would test whether agents can identify productive lines of inquiry and how far the benefits of certification extend.
 
 - **Identifying useful changes.** After building a service, ask agents to examine their work and propose a change to the tools or library. For example, an agent that repeated the proof about sequences might propose a way to find `same_run`. Compare two groups of agents on a new task, giving only one group access to the change. Do agents with the change find and apply the theorem more often? Do they finish sooner? How much did it cost to develop the change?
 - **The cost of certification.** Give agents the same requirements and acceptance tests. Ask one group to deliver a working program and the other to supply a formal specification and proof as well. Compare completion rates, elapsed time and computing costs. Test the scope of each specification by asking which deliberately faulty programs it rules out.

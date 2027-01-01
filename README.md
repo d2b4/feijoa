@@ -1,10 +1,10 @@
 # Feijoa
 
-Feijoa is an ongoing experiment in certified programming. It investigates whether coding agents could make certified programming practical across the full range of software development and what tools and libraries they would need.
+Feijoa is an ongoing experiment in certified programming. Its [long-term research goal](docs/vision.md) is to understand whether coding agents could make this approach practical across the full range of software development and what tools and libraries they would need.
 
-Feijoa combines a proof assistant for [Cartesian cubical type theory](#the-type-theory), a program extractor, and a library of data structures, algorithms, and mathematical results. The [project vision](docs/vision.md) describes how agents might draw on their experience writing programs and proofs to identify and test improvements to the tools and the library.
+Feijoa combines a proof assistant for [Cartesian cubical type theory](#the-type-theory), a program extractor, and a library of data structures, algorithms, and mathematical results. Coding agents use these tools to build applications and draw on that experience to suggest improvements.
 
-In the [ledger example](#an-example), a single proof about account balances applies to any implementation of the library’s finite map interface. How well agents can reuse such proofs as applications grow and specifications change remains an open question.
+Evidence on the broader research question is still limited. In the [ledger example](#an-example), a single proof about account balances applies to any implementation of the library’s finite map interface. How much effort such reuse saves as applications grow and requirements change remains an open question.
 
 Feijoa’s type checker and program extractor are written in Lean 4, with correctness proofs for the implementations themselves. The soundness proofs cover the full language, though the checker and extractor still [reject some valid programs](#limitations). There are no packaged releases.
 
