@@ -12,6 +12,7 @@ import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
 import Feijoa.Cost.Evaluator
 import Feijoa.Cost.ElabLet
+import Feijoa.Cost.ETmSteps
 import Feijoa.Cost.Tables
 import Feijoa.Syntax.FastSubst.Shape
 import Lean.Meta.Basic
@@ -1431,19 +1432,70 @@ example :
       Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ →
       Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ →
       Feijoa.Frontend.Surface.zonk fuel st2 bodyTy = .ok tZ →
-      2 ≤ bZ.countVar 0 →
+      2 ≤ bZ.closeLets.countVar 0 →
       AZ.hasAnyMeta = false →
       tZ.hasAnyMeta = false →
       tZ.countVar 0 = 0 →
+      st2.isOpenSince st1 bZ = false →
       (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
-        0 bZ (some tZ)).depUse = false →
+        0 bZ.closeLets (some tZ)).depUse = false →
       (match (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2
-        ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ (some tZ)).ty? with
+        ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ.closeLets (some tZ)).ty? with
         | some tyS => tyS.countVar 0 == 0 | none => true) = true →
       (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
         body' bodyTy expected?).1.size =
         body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 :=
   Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
+
+-- Issue #721: a `let` is shared only if it would be with every kept `let` of its body replaced.
+example :
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (size : Nat)
+      (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm) (expected? : Option Feijoa.Frontend.Surface.ETm)
+      (AZ vZ bZ tZ : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ →
+      Feijoa.Frontend.Surface.zonk fuel st2 eVal' = .ok vZ →
+      Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ →
+      Feijoa.Frontend.Surface.zonk fuel st2 bodyTy = .ok tZ →
+      Feijoa.Frontend.Surface.sharesLet fuel globals st2 lctx x AZ vZ tZ bZ.closeLets = false →
+      (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
+        body' bodyTy expected?).1 =
+        if bZ.hasAnyMeta then Feijoa.Frontend.Surface.openLet annotated x A' eVal' body' bodyTy
+        else bZ.tsubst1 0 (if annotated then .binOp .ann vZ AZ else vZ) :=
+  Feijoa.Frontend.Surface.finishLetIn_shares_closed
+
+-- Issue #721: a `let` whose body has open metavariables is not substituted into their arguments.
+example :
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (size : Nat)
+      (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm) (expected? : Option Feijoa.Frontend.Surface.ETm)
+      (bZ : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ →
+      bZ.hasAnyMeta = true →
+      (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
+        body' bodyTy expected?).1.size =
+        body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 :=
+  Feijoa.Frontend.Surface.finishLetIn_open_size_eq
+
+-- Substitution in the elaborator's terms, and closing the `let`s that were kept.
+example : ∀ (t : Feijoa.Frontend.Surface.ETm) (c k : Nat),
+    Feijoa.Frontend.Surface.ETm.tshift.steps t c k + 1 ≤ 3 * t.weight :=
+  Feijoa.Frontend.Surface.ETm.tshift_steps_le
+
+example : ∀ (t : Feijoa.Frontend.Surface.ETm) (c k : Nat),
+    Feijoa.Frontend.Surface.ETm.dshift.steps t c k + 1 ≤ 4 * t.weight :=
+  Feijoa.Frontend.Surface.ETm.dshift_steps_le
+
+example : ∀ (t : Feijoa.Frontend.Surface.ETm) (c : Nat) (val : Feijoa.Frontend.Surface.ETm),
+    Feijoa.Frontend.Surface.ETm.tsubst1.steps t c val + 1 ≤ t.weight * (11 * val.weight + 6) :=
+  Feijoa.Frontend.Surface.ETm.tsubst1_steps_le
+
+example : ∀ {M : Nat} (t : Feijoa.Frontend.Surface.ETm),
+    (∀ u, Feijoa.Frontend.Surface.ETm.Within u t → u.closeLets.weight ≤ M) →
+      Feijoa.Frontend.Surface.ETm.closeLets.steps t + 1 ≤ t.size * (M * (22 * M + 17) + 21) :=
+  @Feijoa.Frontend.Surface.ETm.closeLets_steps_le
 
 example :
     ∀ {k d m n : Nat} (σ : Feijoa.Syntax.DSub k d) (γ : Feijoa.Syntax.TSub d m n)
@@ -1686,6 +1738,12 @@ example :
 #print axioms Feijoa.Frontend.Surface.scanVarUsage_var_ty_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_zonked_all
 #print axioms Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
+#print axioms Feijoa.Frontend.Surface.finishLetIn_shares_closed
+#print axioms Feijoa.Frontend.Surface.finishLetIn_open_size_eq
+#print axioms Feijoa.Frontend.Surface.ETm.tshift_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.dshift_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.tsubst1_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.closeLets_steps_le
 #print axioms Feijoa.Syntax.Lvl.leDec_iff
 #print axioms Feijoa.Syntax.Lvl.eqDec_iff
 #print axioms Feijoa.Syntax.Lvl.ltDec_iff

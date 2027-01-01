@@ -298,7 +298,6 @@ walks 3f6e8884 Feijoa.Frontend.Resolve.Link.View: Feijoa.Frontend.addIfaceDecls
 walks c7f4816c Feijoa.Frontend.Resolve.Link.View: Feijoa.Frontend.addInterfaces
 walks 2e37162e Feijoa.Frontend.Span: Feijoa.Frontend.FrontErr.withEofSpan
 walks e4c251f0 Feijoa.Frontend.Span: Feijoa.Frontend.modNameEq
-walks 97a3597c Feijoa.Frontend.Span: Feijoa.Frontend.nameEq
 walks dfb269c2 Feijoa.Frontend.Surface.AST: Feijoa.Frontend.Surface.SurfaceBranches.anyScoped
 walks 96fdd423 Feijoa.Frontend.Surface.AST: Feijoa.Frontend.Surface.SurfaceBranches.beq
 walks fe4ad526 Feijoa.Frontend.Surface.AST: Feijoa.Frontend.Surface.SurfaceBranches.foldAcc
@@ -381,8 +380,6 @@ walks f540f35b Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.a
 walks 1942faa2 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.anyLeafList
 walks 30762dbb Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.countVar
 walks 9ede7c69 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.countVarList
-walks 4e5750dc Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.dshift
-walks 711a35cb Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.dshiftList
 walks ce474f35 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.dsubst1
 walks b8403981 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.dsubst1List
 walks aaed00fa Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.hasAnyMeta
@@ -392,12 +389,7 @@ walks eabadfba Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.l
 walks da3bf5b5 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.lsubstList
 walks 414cae00 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.occursMeta
 walks 550e25fc Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.occursMetaList
-walks de1eeabe Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.tshift
-walks a53db966 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.tshiftList
-walks 0476349f Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.tsubst1
-walks 0fc9ad4b Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.tsubst1List
 walks 87bf1c04 Feijoa.Frontend.Surface.ElabIR.Types: Feijoa.Frontend.Surface.ECof.applySpine
-walks 5a4dd9af Feijoa.Frontend.Surface.ElabIR.Types: Feijoa.Frontend.Surface.ECof.dshift
 walks a78eb112 Feijoa.Frontend.Surface.ElabIR.Types: Feijoa.Frontend.Surface.ECof.dsubst1
 walks 834ca7e7 Feijoa.Frontend.Surface.ElabIR.Types: Feijoa.Frontend.Surface.ECof.toCore
 walks e7d03616 Feijoa.Frontend.Surface.ElabIR.Types: Feijoa.Frontend.Surface.ELvl.hasAnyMeta

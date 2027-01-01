@@ -882,37 +882,50 @@ def ETm.isWorkFree : ETm → Bool
   | .lvar _ | .leaf _ | .lam .. => true
   | _ => false
 
+/-- Whether `let x : A := v in b` stays a β-redex, which shares `v`, rather than `b` with `v` for `x`. It does if the
+    type checker need not see `v` in the place of `x`, and `x` is not used once where that costs nothing. All terms are
+    zonked, `T` is the type of `b`, and `lctx` is the context without `x`. -/
+def sharesLet (fuel : Nat) (globals : List GlobalInfo) (st : ElabState) (lctx : List LocalEntry) (x : Name)
+    (A v T b : ETm) : Bool :=
+  let use := scanVarUsage fuel globals st ({ name := x, ty := A, val? := none } :: lctx) 0 b (some T)
+  let synthTyClean := match use.ty? with | some tyS => tyS.countVar 0 == 0 | none => true
+  let canBeta := !A.hasAnyMeta && !T.hasAnyMeta && T.countVar 0 == 0 && !use.depUse && synthTyClean
+  (use.count != 1 || (b.runsAgain 0 && !v.isWorkFree)) && canBeta
+
+/-- Whether `b` has an open metavariable that was made since `st1`. Such a metavariable has every variable among its
+    arguments that was in scope where it was made. `metas` is newest first. -/
+def ElabState.isOpenSince (st st1 : ElabState) (b : ETm) : Bool :=
+  b.hasAnyMeta && (st.metas.takeWhile (st1.nextId ≤ ·.id)).any fun m => m.sol.isNone && b.occursMeta m.id
+
 /-- The tail of `.letIn` once the value and the body are elaborated (issues #97, #98, #100): zonk,
     then either keep the binding as a β-redex, sharing the value, or substitute the zonked value
     into the zonked body. Substituting is for a dependent use, and for a single use that runs at most
-    once or costs nothing (issue #593). Returns the term and its type. `st1` is the state before the body was
-    elaborated and `st2` the state after; `annotated` is whether the `let` had a type annotation, and `size` is
-    the size of the `let` in the text. -/
+    once or costs nothing (issue #593). While the body has open metavariables, `openLet` puts it off
+    (issue #721). Returns the term and its type. `st1` is the state before the body was elaborated and `st2`
+    the state after; `annotated` is whether the `let` had a type annotation, and `size` is the size of the
+    `let` in the text. -/
 def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : List LocalEntry)
     (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) : ETm × ETm :=
   -- Zonk before inspecting or substituting, into the body and into its type alike (issues #97, #98).
   -- Every metavariable allocated under this binder has it in its spine; zonking first removes solved
   -- metavariable spines so `scanVarUsage` judges actual uses of `x` in the elaborated term rather
-  -- than raw metavariable allocation (`st1`, `dctx` and `decl` stay in the signature because pinned theorems (#100)
+  -- than raw metavariable allocation (`dctx` and `decl` stay in the signature because pinned theorems (#100)
   -- name them).
-  let _ := (st1, dctx, decl)
+  let _ := (dctx, decl)
   let zk (t : ETm) : ETm := match zonk fuel st2 t with | .ok z => z | .outOfFuel => t
   let AZ := zk A'
   let eValZ := zk eVal'
   let bodyZ := zk body'
   let bodyTyZ := zk bodyTy
   let retTy := expected?.getD (bodyTyZ.tsubst1 0 eValZ)
-  let uBody := scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx) 0 bodyZ
-    (some bodyTyZ)
-  let uses := uBody.count
-  let usesInTy := bodyTyZ.countVar 0
-  let synthTyClean := match uBody.ty? with | some tyS => tyS.countVar 0 == 0 | none => true
-  let canBeta :=
-    !AZ.hasAnyMeta && !bodyTyZ.hasAnyMeta &&
-    usesInTy == 0 && !uBody.depUse && synthTyClean
-  if (uses != 1 || (bodyZ.runsAgain 0 && !eValZ.isWorkFree)) && canBeta then
+  -- A `let` that `openLet` kept in the body is going to be replaced, and `x` may reach a type that way. So the
+  -- question is asked about the body without such `let`s. A metavariable that was made in the body has `x` among its
+  -- arguments, which is a dependent use. Then the answer is no, and nothing is copied into those arguments.
+  if !st2.isOpenSince st1 bodyZ && sharesLet fuel globals st2 lctx x AZ eValZ bodyTyZ bodyZ.closeLets then
     (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit (letName size) A' bodyTy)) eVal', retTy)
+  else if bodyZ.hasAnyMeta then
+    (openLet annotated x A' eVal' body' bodyTy, retTy)
   else
     let substVal := if annotated then .binOp .ann eValZ AZ else eValZ
     (bodyZ.tsubst1 0 substVal, retTy)
@@ -3286,6 +3299,9 @@ def elabSurfaceDeclDrained (fuel : Nat) (mod : ModName) (impSpecs : List Surface
           fullTy := paramTys.foldr (fun (m, x, A) acc => .pi m x A acc) retTy',
           body? := bodyETm?.map fun b' => bodyLamTys.foldr (fun (_, x, A) acc => .lam x A acc) b' }
 
+/-- `ETm.closeLets`, for a term without metavariables. A declaration with one is refused, or shows its goals. -/
+def ETm.closeKnownLets (t : ETm) : ETm := if t.hasAnyMeta then t else t.closeLets
+
 /-- The `GlobalInfo` entry of a declaration from its zonked type and body; only a transparent
     `def` exposes its body. -/
 def surfaceDeclGlobalInfo (mod : ModName) (impSpecs : List SurfaceImportSpec) (globals : List GlobalInfo)
@@ -3304,14 +3320,14 @@ def surfaceDeclGlobalInfo (mod : ModName) (impSpecs : List SurfaceImportSpec) (g
 def emitSurfaceDecl (fuel : Nat) (mod : ModName) (impSpecs : List SurfaceImportSpec) (globals : List GlobalInfo)
     (d : SurfaceDecl) (r : SurfaceDeclElab) : Except SurfaceElabErr ((CoreDecl × GlobalInfo) × Bool) := do
   let impMods := impSpecs.map (·.mod)
-  let fullTyZ ← (zonk fuel r.st r.fullTy).toExcept mod d.name d.span
+  let fullTyZ := (← (zonk fuel r.st r.fullTy).toExcept mod d.name d.span).closeKnownLets
   let fullTyEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullTyZ).toExcept mod d.name d.span
   let fullTyS ← fullTyEmit.toCore mod d.name d.span r.st
   let (bodyS?, bodyZ?, bodyRefused) ←
     match r.body? with
     | none => .ok (none, none, false)
     | some fullB => do
-        let fullBZ ← (zonk fuel r.st fullB).toExcept mod d.name d.span
+        let fullBZ := (← (zonk fuel r.st fullB).toExcept mod d.name d.span).closeKnownLets
         let fullBEmit ← (unfoldHiddenGlobals fuel globals mod impMods fullBZ).toExcept mod d.name d.span
         let fullBS ← fullBEmit.toCore mod d.name d.span r.st
         .ok (some fullBS, some fullBZ, fullBEmit.hasUninferableElim)
@@ -3590,12 +3606,12 @@ def inspectSurfaceDeclGoalsCore (fuel : Nat) (mod : ModName) (impSpecs : List Su
     | some m => m.sol.isNone
     | none => true
   let dispGoals := openOnly.map (openGoalToDisplay r.st)
-  let fullTyZ ← (zonk fuel r.st r.fullTy).toExcept mod d.name d.span
+  let fullTyZ := (← (zonk fuel r.st r.fullTy).toExcept mod d.name d.span).closeKnownLets
   let bodyZ? ←
     match r.body? with
     | none => .ok none
     | some fullB => do
-        let bz ← (zonk fuel r.st fullB).toExcept mod d.name d.span
+        let bz := (← (zonk fuel r.st fullB).toExcept mod d.name d.span).closeKnownLets
         .ok (some bz)
   let refused (t : ETm) : Except SurfaceElabErr Bool := do
     let t ← (unfoldHiddenGlobals fuel globals mod (impSpecs.map (·.mod)) t).toExcept mod d.name d.span

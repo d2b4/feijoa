@@ -217,9 +217,10 @@ def ETm.show (lvl : ELvl → SLvl) (dNames tNames : List Name) : ETm → CoreExp
         b (fr.show lvl dNames (b :: tNames)) cp i (fg.show lvl (i :: dNames) (cp :: tNames)) (sc.show lvl dNames tNames)
   | .emeta mid _ _ => .var ('?' :: '_' :: natToChars mid)
 
-/-- A term of a goal or an error message with names. What `st` has solved is filled in. -/
+/-- A term of a goal or an error message with names. What `st` has solved is filled in,
+    and a `let` that `openLet` kept is replaced by its body. -/
 def etmToCoreExprDisplay (st : ElabState) (dNames tNames : List Name) (t : ETm) : CoreExpr :=
-  ((zonk 16 st t).getD t).show (fun l => ((zonkLvl 16 st l).getD l).toSLvlDisplay) dNames tNames
+  ((zonk 16 st t).getD t).closeLets.show (fun l => ((zonkLvl 16 st l).getD l).toSLvlDisplay) dNames tNames
 
 /-- An error about a metavariable with what `st` knows of it: the parameter it stands for and its
     type. With `move`, the error also moves to where the metavariable was made; without it, the

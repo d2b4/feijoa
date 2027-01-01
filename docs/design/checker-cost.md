@@ -237,7 +237,7 @@ We found no proof assistant with a machine-checked bound on the time of its own 
 2. **A lookup that stops** (#698), the first use of the rule for work beside an evaluation. Built ([ADR-42](../decisions/adr-42-extraction-search.md)).
 3. **The matcher** (#668 and #673). It is the test of this design, because it is on every path. #689 builds the table and the marks. The bound on the number of questions is left (#685).
 4. **The elaborator's second attempt** (#681), which needs no design.
-5. **The copied `let`** (#680): a design proposal, because the repair may change core. Then the theorem on the size of core.
+5. **The copied `let`** (#680): the [proposal](let-values.md) names a large value with a definition of its own, and leaves core as it is ([ADR-43](../decisions/adr-43-let-values.md)). To build it, and then to prove the theorem on the size of core.
 6. **The comparison of terms** (#677): a design proposal after ADR-36 is built, because the table of values changes what a question looks like.
 
 The bounds on steps go on beside this in [#669](https://github.com/d2b4/feijoa/issues/669). We do not ask for a bound on the size of each function's result. It would be many theorems, and part 1 shows how little one says.
