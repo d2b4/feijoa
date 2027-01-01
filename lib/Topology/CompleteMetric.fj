@@ -1,0 +1,120 @@
+-- Ported from Quince: theories/Topology/CompleteMetric.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Cauchy sequences and complete metrics: a metric space is a set, a sequence with a limit is Cauchy, a
+-- sequence has at most one limit, and `R` is complete. `Univalence` is dropped (Feijoa proves it), and
+-- the uniqueness of limits needs no excluded middle for the step from small distances to equality beyond
+-- the one that shows a distance to be nonnegative.
+
+module Topology.CompleteMetric
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Reals.Dedekind
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Dist
+import Analysis.Sequences
+import Analysis.CauchyComplete
+import Topology.Filter
+import Topology.FilterConstructions
+import Topology.FilterLimit
+import Topology.Metric
+import Topology.MetricLimit
+import Topology.RealMetric
+
+section Complete
+  universe u
+  variable {X : U u} (d : X -> X -> R)
+  include d
+
+  -- 1. The carrier is a set
+
+  theorem ishset_metric [M : IsMetric d] : isSet X :=
+    ishset_hrel_subpaths (fun (x y : X) => d x y = R0) M.dist_self (fun x y => R_ishset (d x y) R0) M.dist_eq
+
+  -- 2. Cauchy sequences
+
+  def IsCauchy (u : Nat -> X) : U 1 :=
+    Pi (e : R) -> Rlt R0 e -> Trunc (Sigma (N : Nat) * (Pi (m n : Nat) -> leq N m -> leq N n -> Rlt (d (u m) (u n)) e))
+
+  theorem iscauchy_const [M : IsMetric d] (x : X) : IsCauchy d (fun _ => x) :=
+    fun e p => inTrunc (0, fun _ _ _ _ => Rlt_rewrite_l (sym (M.dist_self x)) p)
+
+  theorem cauchy_of_lim (lem : ExcludedMiddle.{1}) [M : IsMetric d] (u : Nat -> X) (x : X)
+      (l : is_lim (open_metric d) u eventually.{1} x) : IsCauchy d u :=
+    fun e p =>
+      let s : R := Rmult e (Rinv lem (Rplus R1 R1)) in
+      truncRecProp isPropTrunc
+        (fun (h : Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> Rlt (d x (u n)) s)) =>
+          inTrunc (fst h, fun m n hm hn =>
+            Rle_lt_trans (d (u m) (u n)) (Rplus (d (u m) x) (d x (u n))) e (M.dist_tri (u m) x (u n))
+              (Rlt_rewrite_r (Rhalf_sum lem e) (Rplus_lt_compat (d (u m) x) s (d x (u n)) s
+                (Rlt_rewrite_l (M.dist_sym x (u m)) (snd h m hm)) (snd h n hn)))))
+        (fst (is_lim_sequence_metric_iff d u x) l s (Rhalf_pos lem e p))
+
+  -- 3. Limits are unique
+
+  theorem dist_eq_small (lem : ExcludedMiddle.{1}) [M : IsMetric d] (x y : X)
+      (h : Pi (e : R) -> Rlt R0 e -> Rlt (d x y) e) : x = y :=
+    M.dist_eq x y (match dist_nonneg d lem x y return (_. d x y = R0) with
+      | inl l => emptyRec _ (Rlt_irrefl (d x y) (h (d x y) l))
+      | inr q => sym q
+      end)
+
+  theorem lim_unique (lem : ExcludedMiddle.{1}) [M : IsMetric d] (u : Nat -> X) (x y : X)
+      (lx : is_lim (open_metric d) u eventually.{1} x) (ly : is_lim (open_metric d) u eventually.{1} y) : x = y :=
+    dist_eq_small d lem x y (fun e p =>
+      let s : R := Rmult e (Rinv lem (Rplus R1 R1)) in
+      let hs : Rlt R0 s := Rhalf_pos lem e p in
+      truncRecProp (Rlt_ishprop (d x y) e)
+        (fun (a : Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> Rlt (d x (u n)) s)) =>
+          truncRecProp (Rlt_ishprop (d x y) e)
+            (fun (b : Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> Rlt (d y (u n)) s)) =>
+              let n : Nat := nat_max (fst a) (fst b) in
+              Rle_lt_trans (d x y) (Rplus (d x (u n)) (d (u n) y)) e (M.dist_tri x (u n) y)
+                (Rlt_rewrite_r (Rhalf_sum lem e) (Rplus_lt_compat (d x (u n)) s (d (u n) y) s
+                  (snd a n (leq_nat_max_l (fst a) (fst b)))
+                  (Rlt_rewrite_l (M.dist_sym y (u n)) (snd b n (leq_nat_max_r (fst a) (fst b)))))))
+            (fst (is_lim_sequence_metric_iff d u y) ly s hs))
+        (fst (is_lim_sequence_metric_iff d u x) lx s hs))
+
+  def ishprop_lim (lem : ExcludedMiddle.{1}) [M : IsMetric d] (u : Nat -> X) :
+      isProp (Sigma (x : X) * is_lim (open_metric d) u eventually.{1} x) :=
+    let h : Pi (x : X) -> isProp (is_lim (open_metric d) u eventually.{1} x) := fun x l m =>
+      <i> fun P n => (snd (filter_image u eventually.{1} P) (l P n) (m P n)) @ i in
+    fun a b => @path_sigma_hprop.{u, max u 2} X (fun x => is_lim (open_metric d) u eventually.{1} x) h a b
+      (lim_unique d lem u (fst a) (fst b) (snd a) (snd b))
+
+  -- 4. Complete metrics
+
+  def IsComplete : U (max u 2) :=
+    Pi (u : Nat -> X) -> IsCauchy d u -> Trunc (Sigma (x : X) * is_lim (open_metric d) u eventually.{1} x)
+
+  def lim_complete (lem : ExcludedMiddle.{1}) [M : IsMetric d] (C : IsComplete d) (u : Nat -> X) (c : IsCauchy d u) :
+      Sigma (x : X) * is_lim (open_metric d) u eventually.{1} x :=
+    truncRecProp (ishprop_lim d lem u) (fun s => s) (C u c)
+
+  theorem iscauchy_at (u : Nat -> X) :
+      IsCauchy d u =[U 1] (Pi (e : R) -> Rlt R0 e ->
+        Trunc (Sigma (N : Nat) * (Pi (m n : Nat) -> leq N m -> leq N n -> Rlt (d (u m) (u n)) e))) :=
+    <i> IsCauchy d u
+end Complete
+
+-- 5. `R` is complete
+--
+-- `Cauchy_crit` is `IsCauchy (Rdist lem)` by definition.
+
+theorem cauchy_crit_iscauchy (lem : ExcludedMiddle.{1}) (u : Nat -> R) :
+    Cauchy_crit lem u =[U 1] IsCauchy (Rdist lem) u :=
+  <i> Cauchy_crit lem u
+
+theorem iscomplete_R (lem : ExcludedMiddle.{1}) : IsComplete (Rdist lem) :=
+  fun u c =>
+    let a : Sigma (l : R) * Un_cv lem u l := R_complete lem u c in
+    let b : Sigma (l : R) * is_lim (open_R lem) u eventually.{1} l := (fst a, fst (Un_cv_iff lem u (fst a)) (snd a)) in
+    inTrunc b

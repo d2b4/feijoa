@@ -1,0 +1,259 @@
+-- Ported from Quince: theories/Topology/RealContinuous.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Continuous real-valued functions on a metric space: the epsilon-delta form of continuity, closure
+-- under negation, multiples, absolute values, maxima and minima, the openness of `u x < v x`, and
+-- boundedness on a compact subset. Every statement is relative to excluded middle at level 1, on which
+-- the metric of `R` rests. `Univalence` is dropped (Feijoa proves it).
+
+module Topology.RealContinuous
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Subsets
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+import Reals.Dist
+import Reals.MinMax
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Topology.Space
+import Topology.Compact
+import Topology.Metric
+import Topology.MetricLimit
+import Topology.RealMetric
+import Topology.MetricCompact
+
+-- The estimates of sections 2 to 4, about real numbers alone. They are steps inside the proofs in Quince.
+
+theorem opp_dist (lem : ExcludedMiddle.{1}) (s t : R) :
+    Rabs lem (Rplus s (Ropp t)) = Rabs lem (Rplus (Ropp s) (Ropp (Ropp t))) :=
+  let p : Ropp (Rplus s (Ropp t)) = Rplus (Ropp s) (Ropp (Ropp t)) := by { ring R_cring } in
+  trans (sym (Rabs_Ropp lem (Rplus s (Ropp t)))) (ap (Rabs lem) p)
+
+theorem scal_dist (lem : ExcludedMiddle.{1}) (c s t : R) :
+    Rmult (Rabs lem c) (Rabs lem (Rplus s (Ropp t))) = Rabs lem (Rplus (Rmult c s) (Ropp (Rmult c t))) :=
+  let p : Rmult c (Rplus s (Ropp t)) = Rplus (Rmult c s) (Ropp (Rmult c t)) := by { ring R_cring } in
+  trans (sym (Rabs_mult lem c (Rplus s (Ropp t)))) (ap (Rabs lem) p)
+
+theorem Rmax_near (lem : ExcludedMiddle.{1}) (a s b t e : R) (h : Rlt (Rabs lem (Rplus a (Ropp s))) e)
+    (k : Rlt (Rabs lem (Rplus b (Ropp t))) e) :
+    Rlt (Rabs lem (Rplus (Rmax lem a b) (Ropp (Rmax lem s t)))) e :=
+  let h1 := Rabs_def2 lem (Rplus a (Ropp s)) e h in
+  let k1 := Rabs_def2 lem (Rplus b (Ropp t)) e k in
+  let ha : Rlt (Rplus a (Ropp s)) e := fst h1 in
+  let hb : Rlt (Ropp e) (Rplus a (Ropp s)) := snd h1 in
+  let ka : Rlt (Rplus b (Ropp t)) e := fst k1 in
+  let kb : Rlt (Ropp e) (Rplus b (Ropp t)) := snd k1 in
+  let m : R := Rmax lem a b in
+  let n : R := Rmax lem s t in
+  let ma : Rle a m := Rmax_l lem a b in
+  let mb : Rle b m := Rmax_r lem a b in
+  let ns : Rle s n := Rmax_l lem s t in
+  let nt : Rle t n := Rmax_r lem s t in
+  let u : Rlt m (Rplus n e) := Rmax_lub_lt lem a b (Rplus n e) (by { linarith (R_ordered_field lem) })
+    (by { linarith (R_ordered_field lem) }) in
+  let v : Rlt n (Rplus m e) := Rmax_lub_lt lem s t (Rplus m e) (by { linarith (R_ordered_field lem) })
+    (by { linarith (R_ordered_field lem) }) in
+  Rabs_def1 lem (Rplus m (Ropp n)) e (by { linarith (R_ordered_field lem) }) (by { linarith (R_ordered_field lem) })
+
+theorem Rmin_near (lem : ExcludedMiddle.{1}) (a s b t e : R) (h : Rlt (Rabs lem (Rplus a (Ropp s))) e)
+    (k : Rlt (Rabs lem (Rplus b (Ropp t))) e) :
+    Rlt (Rabs lem (Rplus (Rmin lem a b) (Ropp (Rmin lem s t)))) e :=
+  let h1 := Rabs_def2 lem (Rplus a (Ropp s)) e h in
+  let k1 := Rabs_def2 lem (Rplus b (Ropp t)) e k in
+  let ha : Rlt (Rplus a (Ropp s)) e := fst h1 in
+  let hb : Rlt (Ropp e) (Rplus a (Ropp s)) := snd h1 in
+  let ka : Rlt (Rplus b (Ropp t)) e := fst k1 in
+  let kb : Rlt (Ropp e) (Rplus b (Ropp t)) := snd k1 in
+  let m : R := Rmin lem a b in
+  let n : R := Rmin lem s t in
+  let ma : Rle m a := Rmin_l lem a b in
+  let mb : Rle m b := Rmin_r lem a b in
+  let ns : Rle n s := Rmin_l lem s t in
+  let nt : Rle n t := Rmin_r lem s t in
+  let u : Rlt (Rplus n (Ropp e)) m := Rmin_glb_lt lem a b (Rplus n (Ropp e)) (by { linarith (R_ordered_field lem) })
+    (by { linarith (R_ordered_field lem) }) in
+  let v : Rlt (Rplus m (Ropp e)) n := Rmin_glb_lt lem s t (Rplus m (Ropp e)) (by { linarith (R_ordered_field lem) })
+    (by { linarith (R_ordered_field lem) }) in
+  Rabs_def1 lem (Rplus m (Ropp n)) e (by { linarith (R_ordered_field lem) }) (by { linarith (R_ordered_field lem) })
+
+theorem Rlt_near (lem : ExcludedMiddle.{1}) (a s b t : R)
+    (h : Rlt (Rabs lem (Rplus a (Ropp s))) (Rmult (Rplus t (Ropp s)) (Rinv lem (Rplus R1 R1))))
+    (k : Rlt (Rabs lem (Rplus b (Ropp t))) (Rmult (Rplus t (Ropp s)) (Rinv lem (Rplus R1 R1)))) : Rlt a b :=
+  let e : R := Rmult (Rplus t (Ropp s)) (Rinv lem (Rplus R1 R1)) in
+  let q : Rplus e e = Rplus t (Ropp s) := Rhalf_sum lem (Rplus t (Ropp s)) in
+  let ha : Rlt (Rplus a (Ropp s)) e := fst (Rabs_def2 lem (Rplus a (Ropp s)) e h) in
+  let kb : Rlt (Ropp e) (Rplus b (Ropp t)) := snd (Rabs_def2 lem (Rplus b (Ropp t)) e k) in
+  by { linarith (R_ordered_field lem) }
+
+section RealContinuous
+  universe u
+  variable {X : U u} (d : X -> X -> R) (lem : ExcludedMiddle.{1})
+  include d
+  include lem
+
+  -- 1. The epsilon-delta form
+
+  def continuous_real_at (f : X -> R) (x : X) : U (max u 1) :=
+    Pi (e : R) -> Rlt R0 e -> Trunc (Sigma (r : R) * (Rlt R0 r *
+      (Pi (y : X) -> Rlt (d x y) r -> Rlt (Rabs lem (Rplus (f y) (Ropp (f x)))) e)))
+
+  theorem continuous_real_iff [M : IsMetric d] (f : X -> R) :
+      (IsContinuous (open_metric d) (open_R lem) f -> Pi (x : X) -> continuous_real_at d lem f x) *
+        ((Pi (x : X) -> continuous_real_at d lem f x) -> IsContinuous (open_metric d) (open_R lem) f) :=
+    let I := continuous_metric_iff d (open_R lem) f in
+    (fun c x e p => truncRecProp isPropTrunc
+        (fun (b : Sigma (r : R) * (Rlt R0 r * (Pi (y : X) -> Rlt (d x y) r -> Rlt (Rdist lem (f x) (f y)) e))) =>
+          inTrunc (fst b, (fst (snd b), fun y w =>
+            Rlt_rewrite_l (Rabs_minus_sym lem (f x) (f y)) (snd (snd b) y w))))
+        (fst (continuous_at_metric_iff d (Rdist lem) {{ismetric_Rdist lem}} lem f x) (fst I c x) e p),
+     fun c => snd I (fun x => snd (continuous_at_metric_iff d (Rdist lem) {{ismetric_Rdist lem}} lem f x) (fun e p =>
+      truncRecProp isPropTrunc
+        (fun (b : Sigma (r : R) * (Rlt R0 r *
+            (Pi (y : X) -> Rlt (d x y) r -> Rlt (Rabs lem (Rplus (f y) (Ropp (f x)))) e))) =>
+          inTrunc (fst b, (fst (snd b), fun y w =>
+            Rlt_rewrite_l (Rabs_minus_sym lem (f y) (f x)) (snd (snd b) y w)))) (c x e p))))
+
+  -- Two moduli give a common one, their minimum.
+  theorem continuous_real_at_two (f g : X -> R) (x : X) (cf : continuous_real_at d lem f x)
+      (cg : continuous_real_at d lem g x) (e : R) (p : Rlt R0 e) :
+      Trunc (Sigma (r : R) * (Rlt R0 r * (Pi (y : X) -> Rlt (d x y) r ->
+        Rlt (Rabs lem (Rplus (f y) (Ropp (f x)))) e * Rlt (Rabs lem (Rplus (g y) (Ropp (g x)))) e))) :=
+    truncRecProp isPropTrunc
+      (fun (a : Sigma (r : R) * (Rlt R0 r *
+          (Pi (y : X) -> Rlt (d x y) r -> Rlt (Rabs lem (Rplus (f y) (Ropp (f x)))) e))) =>
+        truncRecProp isPropTrunc
+          (fun (b : Sigma (r : R) * (Rlt R0 r *
+              (Pi (y : X) -> Rlt (d x y) r -> Rlt (Rabs lem (Rplus (g y) (Ropp (g x)))) e))) =>
+            inTrunc (Rmin lem (fst a) (fst b), (Rmin_pos lem (fst a) (fst b) (fst (snd a)) (fst (snd b)), fun y w =>
+              (snd (snd a) y (Rlt_le_trans (d x y) (Rmin lem (fst a) (fst b)) (fst a) w (Rmin_l lem (fst a) (fst b))),
+               snd (snd b) y (Rlt_le_trans (d x y) (Rmin lem (fst a) (fst b)) (fst b) w (Rmin_r lem (fst a) (fst b)))))))
+          (cg e p)) (cf e p)
+
+  -- Two functions that stay close to their values at `x` keep a third one close to its value there. Not
+  -- in Quince: the shared part of the proofs of sections 2 and 3.
+  theorem continuous_real_map2 [M : IsMetric d] (f g k : X -> R)
+      (h : Pi (x : X) (e : R) -> Rlt R0 e -> Sigma (c : R) * (Rlt R0 c *
+        (Pi (y : X) -> Rlt (Rabs lem (Rplus (f y) (Ropp (f x)))) c -> Rlt (Rabs lem (Rplus (g y) (Ropp (g x)))) c ->
+          Rlt (Rabs lem (Rplus (k y) (Ropp (k x)))) e)))
+      (cf : IsContinuous (open_metric d) (open_R lem) f) (cg : IsContinuous (open_metric d) (open_R lem) g) :
+      IsContinuous (open_metric d) (open_R lem) k :=
+    let near : Pi (x : X) -> continuous_real_at d lem k x := fun x e p =>
+      let c : R := fst (h x e p) in
+      truncRecProp isPropTrunc
+        (fun (b : Sigma (r : R) * (Rlt R0 r * (Pi (y : X) -> Rlt (d x y) r ->
+            Rlt (Rabs lem (Rplus (f y) (Ropp (f x)))) c * Rlt (Rabs lem (Rplus (g y) (Ropp (g x)))) c))) =>
+          inTrunc (fst b, (fst (snd b), fun y w =>
+            snd (snd (h x e p)) y (fst (snd (snd b) y w)) (snd (snd (snd b) y w)))))
+        (continuous_real_at_two d lem f g x (fst (continuous_real_iff d lem f) cf x)
+          (fst (continuous_real_iff d lem g) cg x) c (fst (snd (h x e p)))) in
+    snd (continuous_real_iff d lem k) near
+
+  -- 2. Negations and multiples
+
+  theorem continuous_real_opp [M : IsMetric d] (f : X -> R) (cf : IsContinuous (open_metric d) (open_R lem) f) :
+      IsContinuous (open_metric d) (open_R lem) (fun x => Ropp (f x)) :=
+    continuous_real_map2 d lem f f (fun x => Ropp (f x))
+      (fun x e p => (e, (p, fun y a _ => Rlt_rewrite_l (opp_dist lem (f y) (f x)) a))) cf cf
+
+  theorem continuous_real_scal [M : IsMetric d] (c : R) (f : X -> R)
+      (cf : IsContinuous (open_metric d) (open_R lem) f) :
+      IsContinuous (open_metric d) (open_R lem) (fun x => Rmult c (f x)) :=
+    let a : R := Rplus (Rabs lem c) R1 in
+    let l : Rlt (Rabs lem c) a := Rlt_plus_pos (Rabs lem c) R1 Rlt_0_1 in
+    let k : Rlt R0 a := Rle_lt_trans R0 (Rabs lem c) a (Rabs_pos lem c) l in
+    continuous_real_map2 d lem f f (fun x => Rmult c (f x))
+      (fun x e p => (Rmult e (Rinv lem a), (Rdiv_pos lem e a p k, fun y w _ =>
+        let t : R := Rabs lem (Rplus (f y) (Ropp (f x))) in
+        Rlt_rewrite_l (scal_dist lem c (f y) (f x))
+          (Rle_lt_trans (Rmult (Rabs lem c) t) (Rmult a t) e
+            (Rmult_le_compat_r t (Rabs lem c) a (Rabs_pos lem (Rplus (f y) (Ropp (f x)))) (Rlt_le_incl (Rabs lem c) a l))
+            (Rlt_rewrite_r (Rmult_div_cancel lem a e k) (Rmult_lt_compat_l a t (Rmult e (Rinv lem a)) k w)))))) cf cf
+
+  -- 3. Absolute values, maxima and minima
+
+  theorem continuous_real_abs [M : IsMetric d] (f : X -> R) (cf : IsContinuous (open_metric d) (open_R lem) f) :
+      IsContinuous (open_metric d) (open_R lem) (fun x => Rabs lem (f x)) :=
+    continuous_real_map2 d lem f f (fun x => Rabs lem (f x))
+      (fun x e p => (e, (p, fun y a _ => Rle_lt_trans (Rabs lem (Rplus (Rabs lem (f y)) (Ropp (Rabs lem (f x)))))
+        (Rabs lem (Rplus (f y) (Ropp (f x)))) e (Rabs_triang_inv2 lem (f y) (f x)) a))) cf cf
+
+  theorem continuous_real_max [M : IsMetric d] (f g : X -> R) (cf : IsContinuous (open_metric d) (open_R lem) f)
+      (cg : IsContinuous (open_metric d) (open_R lem) g) :
+      IsContinuous (open_metric d) (open_R lem) (fun x => Rmax lem (f x) (g x)) :=
+    continuous_real_map2 d lem f g (fun x => Rmax lem (f x) (g x))
+      (fun x e p => (e, (p, fun y => Rmax_near lem (f y) (f x) (g y) (g x) e))) cf cg
+
+  theorem continuous_real_min [M : IsMetric d] (f g : X -> R) (cf : IsContinuous (open_metric d) (open_R lem) f)
+      (cg : IsContinuous (open_metric d) (open_R lem) g) :
+      IsContinuous (open_metric d) (open_R lem) (fun x => Rmin lem (f x) (g x)) :=
+    continuous_real_map2 d lem f g (fun x => Rmin lem (f x) (g x))
+      (fun x e p => (e, (p, fun y => Rmin_near lem (f y) (f x) (g y) (g x) e))) cf cg
+
+  -- 4. Strict-inequality sets
+
+  theorem open_lt [M : IsMetric d] (u v : X -> R) (cu : IsContinuous (open_metric d) (open_R lem) u)
+      (cv : IsContinuous (open_metric d) (open_R lem) v) :
+      open_metric d (fun t => (Rlt (u t) (v t), Rlt_ishprop (u t) (v t))) :=
+    snd (open_metric_iff d (fun t => (Rlt (u t) (v t), Rlt_ishprop (u t) (v t)))) (fun t p =>
+      let h : R := Rmult (Rplus (v t) (Ropp (u t))) (Rinv lem (Rplus R1 R1)) in
+      truncRecProp isPropTrunc
+        (fun (b : Sigma (r : R) * (Rlt R0 r * (Pi (y : X) -> Rlt (d t y) r ->
+            Rlt (Rabs lem (Rplus (u y) (Ropp (u t)))) h * Rlt (Rabs lem (Rplus (v y) (Ropp (v t)))) h))) =>
+          inTrunc (fst b, (fst (snd b), fun y w =>
+            Rlt_near lem (u y) (u t) (v y) (v t) (fst (snd (snd b) y w)) (snd (snd (snd b) y w)))))
+        (continuous_real_at_two d lem u v t (fst (continuous_real_iff d lem u) cu t)
+          (fst (continuous_real_iff d lem v) cv t) h
+          (Rhalf_pos lem (Rplus (v t) (Ropp (u t))) (Rlt_minus_pos (u t) (v t) p))))
+
+  -- 5. Boundedness on a compact space
+
+  -- The image of `K` is compact, so it lies in a ball around `0`.
+  theorem continuous_bounded_on.{k} (f : X -> R) (cf : IsContinuous (open_metric d) (open_R lem) f)
+      (K : X -> HProp.{k}) (cK : IsCompact (open_metric d) K) :
+      Trunc (Sigma (M : R) * (Pi (x : X) -> fst (K x) -> Rle (Rabs lem (f x)) M)) :=
+    truncRecProp isPropTrunc
+      (fun (b : Sigma (M : R) * subset (subset_image f K) (ball (Rdist lem) R0 M)) =>
+        inTrunc (fst b, fun x k =>
+          let h : Rlt (Rdist lem R0 (f x)) (fst b) := snd b (f x) (inTrunc (x, (k, <i> f x))) in
+          Rlt_le_incl (Rabs lem (f x)) (fst b)
+            (Rlt_rewrite_l (trans (Rdist_sym lem R0 (f x)) (Rdist_0_r lem (f x))) h)))
+      (compact_bounded (Rdist lem) (subset_image f K) (compact_image f cf K cK) R0)
+
+  theorem continuous_bounded (f : X -> R) (cf : IsContinuous (open_metric d) (open_R lem) f)
+      (cK : IsCompact (open_metric d) top_subset.{u, 1}) :
+      Trunc (Sigma (M : R) * (Pi (x : X) -> Rle (Rabs lem (f x)) M)) :=
+    truncRecProp isPropTrunc
+      (fun (b : Sigma (M : R) * (Pi (x : X) -> cUnit 1 -> Rle (Rabs lem (f x)) M)) =>
+        inTrunc (fst b, fun x => snd b x tt))
+      (continuous_bounded_on d lem f cf top_subset.{u, 1} cK)
+
+  -- 6. Examples
+
+  theorem continuous_real_at_at (f : X -> R) (x : X) :
+      continuous_real_at d lem f x =[U (max u 1)] (Pi (e : R) -> Rlt R0 e -> Trunc (Sigma (r : R) * (Rlt R0 r *
+        (Pi (y : X) -> Rlt (d x y) r -> Rlt (Rabs lem (Rplus (f y) (Ropp (f x)))) e)))) :=
+    <i> continuous_real_at d lem f x
+
+end RealContinuous
+
+-- 7. The open rays of `R`
+
+theorem open_R_gt (lem : ExcludedMiddle.{1}) (r : R) : open_R lem (fun y => (Rlt r y, Rlt_ishprop r y)) :=
+  open_lt (Rdist lem) lem {{ismetric_Rdist lem}} (fun _ => r) (fun y => y)
+    (continuous_const {{istopology_metric (Rdist lem) lem {{ismetric_Rdist lem}}}} (open_R lem) r)
+    (continuous_idmap (open_R lem))
+
+theorem open_R_lt (lem : ExcludedMiddle.{1}) (r : R) : open_R lem (fun y => (Rlt y r, Rlt_ishprop y r)) :=
+  open_lt (Rdist lem) lem {{ismetric_Rdist lem}} (fun y => y) (fun _ => r) (continuous_idmap (open_R lem))
+    (continuous_const {{istopology_metric (Rdist lem) lem {{ismetric_Rdist lem}}}} (open_R lem) r)
