@@ -1,0 +1,44 @@
+module CheckerExamples.Wrong
+-- Checkers that are wrong on purpose, and the law that rejects each.
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.Checker
+import Programs.Clauses
+import Programs.Refutation
+import CheckerExamples.Colouring
+
+-- 1. A test that accepts something for a false claim. `sound` rejects it.
+theorem accepts_no_falsehood {X : U 0} {Right : X -> U 0} (K : Checker Right) (x : X) (no : Right x -> Empty)
+    (w : K.Witness) (e : K.test x w = none) : Empty := no (K.sound x w e)
+
+-- 2. A test that refuses every reason for a true claim. `complete` rejects it.
+theorem not_deaf {X : U 0} {Right : X -> U 0} (K : Checker Right) (x : X) (r : Right x)
+    (h : Pi (w : K.Witness) -> K.test x w = none -> Empty) : Empty :=
+  let c := K.complete x r in h (fst c) (snd c)
+
+-- 3. A test of proofs that looks for the empty clause and does not follow the hints. It accepts a proof of one step
+-- that the formula of one clause, `x0`, cannot be satisfied. But it can.
+def ignores_hints (_ : Formula) (p : List Step) : Option Nat :=
+  match p with
+  | nil => some 0
+  | cons s t => match s with | inl a => match fst (snd a) with | nil => none | cons _ _ => some 1 end | inr _ => some 1 end
+  end
+
+theorem hints_count (sound : Pi (f : Formula) -> Pi (p : List Step) -> ignores_hints f p = none -> Unsatisfiable f) : Empty :=
+  true_ne_false (sound (cons (cons (true, 0) nil) nil) (cons (inl (2, (nil, nil))) nil) (<i> none) (fun _ => true))
+
+-- 4. A formula for a question about colours that leaves out that each vertex has a colour. The solver finds values for
+-- its variables, with no colours at all. `through` asks for a proof that such values give a colouring, and there is none.
+def forgets_colours (k : Nat) (g : Graph) : Formula :=
+  match g with | nil => nil | cons e t => app (apart (mul (fst e) k) (mul (snd e) k) k) (forgets_colours k t) end
+
+theorem every_vertex_counts
+    (back : Pi (x : CheckerExamples.Colouring.Question) -> Satisfiable (forgets_colours (fst x) (snd x)) -> Colourable x) : Empty :=
+  let c : Colourable (0, cons (0, 1) nil) := back (0, cons (0, 1) nil) (fun _ => true, <i> true) in
+  fst (fst (fst (snd c)))
