@@ -272,3 +272,4 @@ import Topology.RealMetric
 import Topology.MetricCompact
 import Topology.RealContinuous
 import Topology.CompactInterval
+import Topology.MetricClosed
