@@ -37,9 +37,10 @@ section OfNat
   universe u
   variable {A : U u} {plus : Plus.{u} A} {mult : Mult.{u} A} {z : Zero.{u} A} {o : One.{u} A}
     (SR : IsSemiRing.{u} plus mult z o)
-  include SR
 
   def of_nat_zero : of_nat.{u} plus z o 0 = z := <i> z
+
+  include SR
 
   def of_nat_one : of_nat.{u} plus z o 1 = o := SR.semiring_plus_monoid.monoid_unit_r o
 

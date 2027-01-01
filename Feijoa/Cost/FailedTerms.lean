@@ -1,3 +1,4 @@
+import Feijoa.Cost.Lists
 import Feijoa.Cost.Room
 import Feijoa.Extract.Residualize.FailedSound
 
@@ -280,7 +281,7 @@ theorem usedFrom_some {n : Nat} (Γ : Ctx 0 n) (k : Nat) :
 
 /-! ## The problem that a term gives -/
 
-count_steps Option.isSome Option.isNone Problem.room hash
+count_steps Problem.room hash
 count_steps EShape.room EShape.beqFast Expected.renumber
 count_steps roomAfter usedBy problemLater? problem?
 

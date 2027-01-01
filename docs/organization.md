@@ -74,7 +74,7 @@ feijoa/
 │   ├── Kernel/                # Cof/{Defs} (re-exports Rules.CofDec), Outcome, Eval/{Base,GlueSound,SideSound,Sound,Mono,Lit,LitBase,LitPrim,LitArith,LitWay,LitComplete,NoError,Fold,Spine,Head,HeadSound,MoreFuel,Shared/{Table,Eval,Meaning,TableSound,ReadSound,CollectSound,ForceSound,CallSound,ElimSound,StepSound,EvalSound,EvalMono}}, Conv/{Core,SoundTm,Sound,Mono,CodeComplete}, Check/{Defs,Sound}, Complete
 │   ├── Model/                 # Step, Universe/{Per,SemTy,Props}, Kan/{Base,PiSigmaPath,Glue,Universe,Equations,Trunc,Id,Quot,Pushout}, Interp/{Base,Core,F3,Trunc,Id,Quot,QuotTy,QuotRec,Pushout,PushoutRec,Main}, Soundness, HitSoundness
 │   ├── Frontend/              # Core language (Span, Lexer, LexerSound, AST, Core, Resolve/{Graph,Table,Elab/{Defs,Sound,Visible},Check/{Defs,Sound},Link/{Elab,Assumptions,Module,Renumber,Interface,View,FastView,Separate,Matcher,SeparateMatcher}}) & Surface/ (AST, Lexer, Section, Struct, Parser, PrettyCore, Validate/{Levels,LvlSound,Numbered,Size,Smaller,Part,Place,Same,Search,Check,Decls}, LetShare, ElabIR/{Types,Ops,Zonk,Emit,Sound,Mono}, Infer, Unify, RingNorm, Linarith, Tactic, Elab, Lower/{Defs,Sound}; what each one does: docs/design/elaborator.md §2.1) & ObjectFile/ (Format, Core, Interface, Checked, ImportOrder, Elaborate, CheckModule, Join: stored modules, docs/design/object-files.md)
-│   ├── Extract/               # Runtime, CoreIR/{Defs,Sound,Demand,DemandSound,Run,Steps,StepsSound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,ExtRel,Recast,Reshape,PartOfCall,PartOfCallSound,LowerDefs,Lower,FailedSound,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}, RunExported, KernelRfl, Counting/{Defs,CountSound,TermDefs,TermSound,ToTermDefs,ToTermSound,CheckDefs,LibSound,CheckSound,Print}
+│   ├── Extract/               # Runtime, CoreIR/{Defs,Sound,Demand,DemandSound,Run,Steps,StepsSound}, Reduce/{Defs,Sound}, Residualize/{BaseDefs,Base,Fin,ExtRel,Recast,Reshape,PartOfCall,PartOfCallSound,LowerDefs,FinSound,Lower,FailedSound,Sound,EntryDefs,Entry}, Codec, EmitLean/{Defs,Sound}, RunExported, KernelRfl, Counting/{Defs,CountSound,TermDefs,TermSound,ToTermDefs,ToTermSound,CheckDefs,LibSound,CheckSound,Print}
 │   ├── CLI/                   # Defs, Diagnostics, Json/{Defs,Sound}, Sha256, Import/{Defs,Sound}, Check/{Defs,Sound}, ObjectFiles, CheckModule, Join, Extract/{Defs,Sound,Run,RunSound,RunSteps,CountedDefs,Counted}
 │   ├── LSP/                   # Protocol/{Defs,Sound}, Goals, Server, ElabMemo, Objects, ObjectsSound, IO (+ IO/Sound), BeqSound, ElabMemoSound, Sound, CheckpointElab, Complete, DeclSpan, CompleteWarm
 │   ├── Bridge.lean            # Top-leaf end-to-end semantic extraction bridge (Model + CLI/Extract)
@@ -101,6 +101,7 @@ feijoa/
 │   ├── FjJoin.lean            # `feijoa join` that rejects unlisted assumptions, for the Bazel build
 │   ├── FjGoals.lean           # The goal pass agrees with elaboration on one module, for the Bazel build (#414)
 │   ├── OldTypes.lean          # The kernel compares the statements of two builds of the library and the examples (docs/testing.md)
+│   ├── UnusedIncludes.lean    # Lists the declarations of lib/ that take a hypothesis from an `include` and do not use it (#708)
 │   ├── feijoa_lsp_client.py   # Shared zero-dependency Python 3 stdlib LSP client over `feijoa lsp`
 │   ├── feijoa-lsp-ctl.py      # Persistent Unix-socket CLI daemon for warm sub-10 ms agent shell calls
 │   └── feijoa-mcp.py          # Zero-dependency MCP stdio server (3 tools over `feijoa lsp`)
@@ -208,7 +209,7 @@ PoCs exist to answer high-risk architectural questions cheaply, not to grow into
 | `[6/7]` | `//:extraction_test`, `//:extraction_library_test`, `//:boundaries_test`, `//:boundaries_library_test`, `//:steps_test`, `//:counted_test`, `//:queue_counted_test` | `tests/extraction.sh`, `tests/boundaries.sh`, `tests/steps.py`, `tests/counted.py`, `fj_counted_test` in `bazel/feijoa.bzl` |
 | `[7/7]` | `//:documents_test`, `//:syntax_test`, `//:library_gate_self_test` | `scripts/gates/documents.py`, `scripts/gates/syntax.sh`, `scripts/verify-lib.sh` |
 
-`bazel test //...` also runs the library gate (`//:library_gate_test`, a full check of `lib/`), checks every `.fj` module of `lib/` and `examples/` once and joins the checks, and runs the tests of the build itself.
+`bazel test //...` also runs the library gate (`//:library_gate_test`, a full check of `lib/`), checks every `.fj` module of `lib/` and `examples/` once and joins the checks, and runs the tests of the build itself. `//:unused_includes_test` compares the declarations of `lib/` that take a hypothesis from an `include` and do not use it with `scripts/gates/unused_includes.txt` (#708).
 
 1. **Toolchain check (`[1/7]`):** Confirm that the `lean` of the build is the one named in [lean-toolchain](../lean-toolchain).
 2. **Warning-free mainline build (`[2/7]`):** Bazel compiles every Lean module with every compiler warning an error. The gate checks that no compilation lacks that option.

@@ -58,7 +58,7 @@ asked ≤ 3 * parts + (9 * largest + 3) * failures + 1
 - `largest` is the most parts that any one translated term had, including those that were thrown away;
 - `failures` is how often an attempt failed.
 
-The argument is one of paying ahead. A term asks for at most three others itself. If it is translated, it becomes a part and pays for its three questions. If it fails, then what was translated below it is thrown away. That is at most three terms with `largest` parts each, and the failure pays for them.
+The argument is one of paying ahead. A term that is translated becomes a part, and pays for its own question. It also pays for one question below it that got the answer no from a table, because the extractor goes on after at most one such answer. If a term fails, then what was translated below it is thrown away, and the failure pays for that. It is at most four terms with `largest` parts each: a case split on an element of `Fin n` asks for four, the element, the number `n` and the two cases. The proof gives a little less than the statement says, `2 * parts + (8 * largest + 3) * failures + 1` (`Paid`).
 
 **The failures are different** (`Search.Distinct`, in the same theorem). `failures` has two parts: how many problems are in the two tables, and how many failures added nothing (`missed`). Each table has the problems of a list without repetition. And `missed` is at most `1000 + 2 * fuel`, because after 1,000 of them no attempt starts, and each of the attempts that had started, at most `fuel` inside each other, can add two. So `failures` is the number of different questions with the answer no, and at most `1000 + 2 * fuel` more. This is what [#690](https://github.com/d2b4/feijoa/issues/690) asked for.
 

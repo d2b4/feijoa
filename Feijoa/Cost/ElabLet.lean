@@ -133,8 +133,8 @@ theorem occursMeta_of_hasAnyMeta {t : ETm} (h : t.hasAnyMeta = false) (id : Nat)
     intros
     simp_all [ETm.hasAnyMeta, ETm.occursMeta]
 
-/-- The scan reads the type of a variable without the metavariables that are solved by now. So a function in the context
-    whose type had an open metavariable when it came into scope does not make its arguments dependent uses (#711). -/
+/-- If `zonk` ends within its fuel on the type of a variable, the scan reads that type without the metavariables that are
+    solved by now. A solved metavariable there made the scan take arguments of a function for dependent uses (#711). -/
 theorem scanVarUsage_var_ty_zonked (fuel : Nat) (globals : List GlobalInfo) (st : ElabState)
     (lctx : List LocalEntry) (target i : Nat) (exp? : Thunk (Option ETm)) (A : ETm)
     (hz : ∀ e, lctx[i]? = some e → ∃ Z, zonk fuel st e.ty = .ok Z)
