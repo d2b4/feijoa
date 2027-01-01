@@ -1,4 +1,5 @@
 import Feijoa.Cost.Lists
+import Feijoa.Cost.Nodes
 import Feijoa.Extract.Counting.Print
 
 /-!
@@ -38,14 +39,6 @@ theorem Ren.comp'_nodes_le {Δ Θ Γ : List IRTy} (r : Ren Δ Θ) (q : Ren Θ Γ
 
 theorem Ren.comp'_steps_le {Δ Θ Γ : List IRTy} (r : Ren Δ Θ) (q : Ren Θ Γ) : comp'.steps r q ≤ 1 := by
   cases r <;> first | exact Nat.le_refl _ | (cases q <;> exact Nat.le_refl _)
-
-def IRExpr.nodes {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Nat
-  | .var _ | .unitLit | .bLit _ | .nLit _ | .nil => 1
-  | .succ e | .fst e | .snd e | .inl e | .inr e | .lam e => e.nodes + 1
-  | .natOp _ a b | .pair a b | .cons a b | .app a b | .letIn a b => a.nodes + b.nodes + 1
-  | .ite a b c | .natCase a b c | .natFold a b c | .natFoldFun a b c | .sumCase a b c | .listCase a b c
-  | .listFold a b c | .listFoldFun a b c | .natFoldStop a b c | .listFoldStop a b c =>
-      a.nodes + b.nodes + c.nodes + 1
 
 def Runs.nodes : {Γ Δ : List IRTy} → Runs Γ Δ → Nat
   | _, _, .none | _, _, .one _ => 1

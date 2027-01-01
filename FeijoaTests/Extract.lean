@@ -337,6 +337,10 @@ example {out : ExtractSurfaceFileOutput}
   exact ⟨hSigWf, hSigEq, fun n =>
     hAll (n, ()) (.cons (reifyNat n) .nil) ⟨Rep.reifyNat n, trivial⟩⟩
 
+/-- The printers with every type written in full. -/
+private def inFull (A : IRTy) : String := emitTyRef (.ofTy A)
+private def inFullAST (A : IRTy) : String := emitTyRefAST (.ofTy A)
+
 /-- Regression: `IRExpr.sumCase` uses `Sum.casesOn` in both `IRExpr.eval` and `emitIRExpr`
     so `--verify` files with `sumCase` under binders check `exported = IRExpr.eval exportedIR ()`
     by `rfl` without auxiliary-matcher mismatch. -/
@@ -346,9 +350,18 @@ example :
       (IRExpr.lam (Γ := []) (.sumCase (.var .here) (.succ (.var .here)) (.var .here))) () :=
   rfl
 
-#guard emitIRExpr 0 .nil (IRExpr.lam (Γ := []) (A := .sum .nat .nat)
+#guard emitIRExpr inFull 0 .nil (IRExpr.lam (Γ := []) (A := .sum .nat .nat)
     (.sumCase (.var .here) (.succ (.var .here)) (.var .here))) ==
   "(fun (_v0 : (Sum Nat Nat)) => (Sum.casesOn _v0 (fun (_v1 : Nat) => _v1) (fun (_v1 : Nat) => (Nat.succ _v1)) : Nat))"
+
+-- A type with more than eight constructors gets a name, once, and a smaller one is written in full (#726).
+private def five : IRTy := .sum .unit (.sum .unit (.sum .unit (.sum .unit .unit)))
+private def fives : TyTable := TyTable.addAll [five, .pair five five, five, .list .nat] {}
+#guard emitTyRef (fives.ref five) == "T0" && emitTyRefAST (fives.ref five) == "T0.ir"
+#guard emitTyRef (fives.ref (.pair five five)) == "T1" && fives.defs.map emitTyRef == ["(T0 × T0)", inFull five]
+#guard emitTyRef (fives.ref (.list .nat)) == inFull (.list .nat)
+#guard emitTyRef (fives.ref (.list five)) == inFull (.list five)
+#guard fives.named == 2
 
 -- Issue #151: `EnvNames` enforces exact multi-binder ordering (`listFold` pushes `vih : B`,
 -- `vt : List A`, `vh : A` onto `Γ`, and nested `letIn` advances `depth` strictly so `_v<k>`
@@ -366,11 +379,11 @@ private def listFoldOrderIR : IRExpr [] (.arr (.list .bool) (.pair .nat (.list .
           (.pair (.var (.there (.there (.there .here)))) (.snd (.var .here))))
         (.var (.there .here))))
 
-#guard emitIRExpr 0 .nil listFoldOrderIR ==
-  emitIRExprSpec 0 .nil listFoldOrderIR
+#guard emitIRExpr inFull 0 .nil listFoldOrderIR ==
+  emitIRExprSpec inFull 0 .nil listFoldOrderIR
 
-#guard emitIRExprAST listFoldOrderIR ==
-  emitIRExprASTSpec listFoldOrderIR
+#guard emitIRExprAST inFullAST listFoldOrderIR ==
+  emitIRExprASTSpec inFullAST listFoldOrderIR
 
 example :
     (fun (_v0 : List Bool) =>
@@ -439,12 +452,12 @@ private def divModIR (s : IRExpr [.nat, .arr .nat (.arr .nat (.arr .nat (.pair .
   .lam (.natFold (.lam (.lam (.lam (.pair (.var (.there .here)) (.var .here))))) (.lam s) (.var .here))
 
 -- `nat_div_mod`: no fold is left, and the result is that of the recursion, also from the middle of a block.
-#guard !(emitIRExprAST (divModIR .divModStep).optNat).contains "Fold"
+#guard !(emitIRExprAST inFullAST (divModIR .divModStep).optNat).contains "Fold"
 #guard (List.range 40).all fun x => (List.range 5).all fun y => (List.range 7).all fun u =>
   (divModIR .divModStep).optNat.eval () x y 2 u == (divModIR .divModStep).eval () x y 2 u
 
 -- A step that starts the next block from `q` and not from `y` stays a recursion.
-#guard (emitIRExprAST (divModIR (.lam (.lam (.natCase
+#guard (emitIRExprAST inFullAST (divModIR (.lam (.lam (.natCase
     (.app (.app (.app (.var (.there (.there (.there .here)))) (.var (.there (.there .here))))
       (.succ (.var (.there .here)))) (.var (.there .here)))
     (.app (.app (.app (.var (.there (.there (.there (.there .here)))))
@@ -460,25 +473,25 @@ private def twoNats (u : IRExpr [.nat, NN, .nat, .nat] .nat)
 -- `sub`: the numbers are counted down together, so no fold is left, and the result is right on both sides.
 private def subIR := (twoNats (.succ (.var (.there (.there .here))))
   (.app (.var (.there (.there .here))) (.var .here))).optNat
-#guard !(emitIRExprAST subIR).contains "Fold"
+#guard !(emitIRExprAST inFullAST subIR).contains "Fold"
 #guard [(7, 3), (3, 7), (5, 5), (0, 2), (2, 0)].map (fun (a, b) => subIR.eval () a b) = [4, 0, 0, 0, 2]
 
 -- `nat_min`: the step also adds one each time, so the count is added at the end. The second guard has a
 -- maximum, whose other branch uses the counter.
 private def minIR := (twoNats (.nLit 0)
   (.succ (.app (.var (.there (.there .here))) (.var .here)))).optNat
-#guard !(emitIRExprAST minIR).contains "Fold"
+#guard !(emitIRExprAST inFullAST minIR).contains "Fold"
 #guard [(7, 3), (3, 7), (5, 5), (0, 2), (2, 0)].map (fun (a, b) => minIR.eval () a b) = [3, 3, 5, 0, 0]
 private def maxIR := (IRExpr.lam (Γ := []) (.natFold (.lam (.var .here)) (.lam (.natCase
   (.succ (.var (.there (.there .here))))
   (.succ (.app (.var (.there (.there .here))) (.var .here))) (.var .here))) (.var .here))).optNat
-#guard !(emitIRExprAST maxIR).contains "Fold"
+#guard !(emitIRExprAST inFullAST maxIR).contains "Fold"
 #guard [(7, 3), (3, 7), (5, 5), (0, 2), (2, 0)].map (fun (a, b) => maxIR.eval () a b) = [7, 7, 5, 2, 2]
 
 -- A step that adds two each time stays a recursion, and runs from the top down.
 private def minTwiceIR := (twoNats (.nLit 0)
   (.succ (.succ (.app (.var (.there (.there .here))) (.var .here))))).optNat
-#guard (emitIRExprAST minTwiceIR).contains "IRExpr.natFoldFun"
+#guard (emitIRExprAST inFullAST minTwiceIR).contains "IRExpr.natFoldFun"
 #guard [(7, 3), (3, 7), (5, 5), (0, 2), (2, 0)].map (fun (a, b) => minTwiceIR.eval () a b) =
   [6, 6, 10, 0, 0]
 
@@ -487,8 +500,8 @@ private def minTwiceIR := (twoNats (.nLit 0)
   .natFold (.lam (.var .here)) (.var .here) (.nLit 5)
 
 -- The two new forms print as terms that `eval` agrees with by `rfl`, as `--verify` needs.
-#guard emitIRExpr 0 .nil minTwiceIR = emitIRExprSpec 0 .nil minTwiceIR
-#guard emitIRExprAST minTwiceIR = emitIRExprASTSpec minTwiceIR
+#guard emitIRExpr inFull 0 .nil minTwiceIR = emitIRExprSpec inFull 0 .nil minTwiceIR
+#guard emitIRExprAST inFullAST minTwiceIR = emitIRExprASTSpec inFullAST minTwiceIR
 example :
     (fun (a : Nat) => Feijoa.Extract.natFoldFunHost (fun (b : Nat) => b)
       (fun (_ : Nat) (ih : Nat → Nat) (b : Nat) => Nat.sub (ih b) (1 : Nat)) a) =
@@ -509,11 +522,11 @@ private def insertIR : IRExpr [] (.arr .nat (.arr (.list .nat) (.list .nat))) :=
     (.var .here)))
 
 -- One branch does not use the recursive result, so the fold stops there.
-#guard (emitIRExprAST insertIR.optDemand).contains "IRExpr.listFoldStop"
+#guard (emitIRExprAST inFullAST insertIR.optDemand).contains "IRExpr.listFoldStop"
 #guard [(0, [1, 2]), (2, [1, 3]), (9, [1, 3]), (4, [])].map (fun (x, l) => insertIR.optDemand.eval () x l) =
   [[0, 1, 2], [1, 2, 3], [1, 3, 9], [4]]
-#guard emitIRExpr 0 .nil insertIR.optDemand = emitIRExprSpec 0 .nil insertIR.optDemand
-#guard emitIRExprAST insertIR.optDemand = emitIRExprASTSpec insertIR.optDemand
+#guard emitIRExpr inFull 0 .nil insertIR.optDemand = emitIRExprSpec inFull 0 .nil insertIR.optDemand
+#guard emitIRExprAST inFullAST insertIR.optDemand = emitIRExprASTSpec inFullAST insertIR.optDemand
 
 /-- `fun n => natFold 5 (match a with | 0 => b | succ _ => c) n`, where the counter is variable 1. -/
 private def natStep (a b : IRExpr [.nat, .nat, .nat] .nat) (c : IRExpr [.nat, .nat, .nat, .nat] .nat) :
@@ -522,15 +535,15 @@ private def natStep (a b : IRExpr [.nat, .nat, .nat] .nat) (c : IRExpr [.nat, .n
 
 -- A branch without the recursive result makes the fold stop, unless only the last step takes that branch.
 -- A step that always uses the result, and one that uses it to choose the branch, keep the loop.
-#guard (emitIRExprAST (natStep (.natOp .sub (.var (.there .here)) (.nLit 3))
+#guard (emitIRExprAST inFullAST (natStep (.natOp .sub (.var (.there .here)) (.nLit 3))
   (.var (.there .here)) (.natOp .mul (.var (.there .here)) (.var (.there .here)))).optDemand).contains
   "IRExpr.natFoldStop"
-#guard (emitIRExprAST (natStep (.var (.there .here))
+#guard (emitIRExprAST inFullAST (natStep (.var (.there .here))
   (.nLit 1) (.natOp .mul (.var (.there .here)) (.var (.there .here)))).optDemand).contains "IRExpr.natFold "
-#guard (emitIRExprAST (natStep (.natOp .sub (.var (.there .here)) (.nLit 3))
+#guard (emitIRExprAST inFullAST (natStep (.natOp .sub (.var (.there .here)) (.nLit 3))
   (.var .here) (.natOp .mul (.var (.there .here)) (.var (.there .here)))).optDemand).contains
   "IRExpr.natFold "
-#guard (emitIRExprAST (natStep (.var .here)
+#guard (emitIRExprAST inFullAST (natStep (.var .here)
   (.var (.there .here)) (.var .here)).optDemand).contains "IRExpr.natFold "
 #guard (List.range 12).all fun n =>
   let e := natStep (.natOp .sub (.var (.there .here)) (.nLit 3))
@@ -549,10 +562,10 @@ private def zipSumIR : IRExpr [] (.arr (.list .nat) (.arr .nat .nat)) :=
   .lam (.listFold (.lam (.var .here)) (.lam (.natCase (.nLit 0)
     (.natOp .add (.var (.there (.there (.there (.there .here)))))
       (.app (.var (.there (.there .here))) (.var .here))) (.var .here))) (.var .here))
-#guard (emitIRExprAST zipSumIR.optDemand).contains "IRExpr.listFoldFun"
+#guard (emitIRExprAST inFullAST zipSumIR.optDemand).contains "IRExpr.listFoldFun"
 #guard [0, 2, 9].map (zipSumIR.optDemand.eval () [10, 20, 30]) = [0, 30, 66]
-#guard emitIRExpr 0 .nil zipSumIR.optDemand = emitIRExprSpec 0 .nil zipSumIR.optDemand
-#guard emitIRExprAST zipSumIR.optDemand = emitIRExprASTSpec zipSumIR.optDemand
+#guard emitIRExpr inFull 0 .nil zipSumIR.optDemand = emitIRExprSpec inFull 0 .nil zipSumIR.optDemand
+#guard emitIRExprAST inFullAST zipSumIR.optDemand = emitIRExprASTSpec inFullAST zipSumIR.optDemand
 
 -- A `let` moves into the one branch that uses it, also out of a function that is applied. It stays where every
 -- branch uses it, and where the use is in a `lam` or a fold, which may run many times.
@@ -575,7 +588,7 @@ private def pick3 (e : IRExpr G1 .nat) : IRExpr G1 .nat :=
 #guard (pick3 (.var .here)).optDemand = .ite (.var (.there .here)) (.nLit 1)
   (.natCase (.succ (.letIn (.var .here) (.var .here)))
     (.natOp .add (.var .here) (.letIn (.var (.there .here)) (.var .here))) (.var .here))
-#guard ((emitIRExprAST (pick3 slow).optDemand).splitOn "IRExpr.app").length = 4
+#guard ((emitIRExprAST inFullAST (pick3 slow).optDemand).splitOn "IRExpr.app").length = 4
 #guard [0, 1, 5].all fun n => [true, false].all fun b =>
   (pick3 slow).optDemand.eval (n, b, (· * 7), ()) == (pick3 slow).eval (n, b, (· * 7), ())
 

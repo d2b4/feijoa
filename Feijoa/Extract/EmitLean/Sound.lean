@@ -15,7 +15,8 @@ Proves constructively (`[propext, Quot.sound]` max, zero `Classical.choice`):
    `listFoldFun`, `natFoldStop`, `listFoldStop`, `lam`, `letIn`), starting from
    `EnvNames.FreshBelow 0 .nil` at `emitLeanModuleWith`.
 4. `emitIRExpr_eq_spec` & `emitIRExprAST_eq_spec`: the linear-time difference-list emitters
-   produce the exact character-for-character strings of `emitIRExprSpec` and `emitIRExprASTSpec`.
+   produce the exact character-for-character strings of `emitIRExprSpec` and `emitIRExprASTSpec`, whatever they
+   write for a type.
 -/
 
 /-! ## 1. Constructive Injectivity of `freshVarName` -/
@@ -267,46 +268,14 @@ private theorem foldl_append_prefix (xs : List String) :
 
 @[simp] private theorem toString_string (s : String) : toString s = s := rfl
 
-@[simp] private theorem string_join_nil : String.join [] = "" := rfl
+@[simp] theorem string_join_nil : String.join [] = "" := rfl
 
-@[simp] private theorem string_join_cons (s : String) (xs : List String) :
+@[simp] theorem string_join_cons (s : String) (xs : List String) :
     String.join (s :: xs) = s ++ String.join xs := by
   change xs.foldl (fun r t => r ++ t) ("" ++ s) = s ++ xs.foldl (fun r t => r ++ t) ""
   have h : "" ++ s = s ++ "" := by simp
   rw [h]
   exact foldl_append_prefix xs s ""
-
-private theorem emitIRTyAcc_eq (A : IRTy) :
-    ∀ (k : List String), String.join (emitIRTyAcc A k) = emitIRTySpec A ++ String.join k := by
-  induction A with
-  | unit | bool | nat => intro k; dsimp only [emitIRTyAcc, emitIRTySpec]; rw [string_join_cons]
-  | pair _ _ ihA ihB | sum _ _ ihA ihB | arr _ _ ihA ihB =>
-      intro k
-      dsimp only [emitIRTyAcc, emitIRTySpec, toString]
-      simp only [string_join_cons, ihA, ihB, String.append_assoc]
-  | list _ ihA =>
-      intro k
-      dsimp only [emitIRTyAcc, emitIRTySpec, toString]
-      simp only [string_join_cons, ihA, String.append_assoc]
-
-theorem emitIRTy_eq_spec (A : IRTy) : emitIRTy A = emitIRTySpec A := by
-  simp only [emitIRTy, emitIRTyAcc_eq, string_join_nil, String.append_empty]
-
-private theorem emitIRTyASTAcc_eq (A : IRTy) :
-    ∀ (k : List String), String.join (emitIRTyASTAcc A k) = emitIRTyASTSpec A ++ String.join k := by
-  induction A with
-  | unit | bool | nat => intro k; dsimp only [emitIRTyASTAcc, emitIRTyASTSpec]; rw [string_join_cons]
-  | pair _ _ ihA ihB | sum _ _ ihA ihB | arr _ _ ihA ihB =>
-      intro k
-      dsimp only [emitIRTyASTAcc, emitIRTyASTSpec, toString]
-      simp only [string_join_cons, ihA, ihB, String.append_assoc]
-  | list _ ihA =>
-      intro k
-      dsimp only [emitIRTyASTAcc, emitIRTyASTSpec, toString]
-      simp only [string_join_cons, ihA, String.append_assoc]
-
-theorem emitIRTyAST_eq_spec (A : IRTy) : emitIRTyAST A = emitIRTyASTSpec A := by
-  simp only [emitIRTyAST, emitIRTyASTAcc_eq, string_join_nil, String.append_empty]
 
 private theorem emitIRMemASTAcc_eq {Γ : List IRTy} {A : IRTy} (m : IRMem Γ A) :
     ∀ (k : List String), String.join (emitIRMemASTAcc m k) = emitIRMemASTSpec m ++ String.join k := by
@@ -321,9 +290,9 @@ theorem emitIRMemAST_eq_spec {Γ : List IRTy} {A : IRTy} (m : IRMem Γ A) :
     emitIRMemAST m = emitIRMemASTSpec m := by
   simp only [emitIRMemAST, emitIRMemASTAcc_eq, string_join_nil, String.append_empty]
 
-private theorem emitIRExprASTAcc_eq {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
+private theorem emitIRExprASTAcc_eq (ty : IRTy → String) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
     ∀ (k : List String),
-      String.join (emitIRExprASTAcc e k) = emitIRExprASTSpec e ++ String.join k := by
+      String.join (emitIRExprASTAcc ty e k) = emitIRExprASTSpec ty e ++ String.join k := by
   induction e with
   | var m =>
       intro k
@@ -345,29 +314,29 @@ private theorem emitIRExprASTAcc_eq {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A
   | natFoldStop _ _ _ ih1 ih2 ih3 | listFoldStop _ _ _ ih1 ih2 ih3 | sumCase _ _ _ ih1 ih2 ih3 =>
       intro k
       dsimp only [emitIRExprASTAcc, emitIRExprASTSpec, toString]
-      simp only [string_join_cons, emitIRTyASTAcc_eq, ih1, ih2, ih3, String.append_assoc]
+      simp only [string_join_cons, ih1, ih2, ih3, String.append_assoc]
   | natOp _ _ _ ih1 ih2 | pair _ _ ih1 ih2 | cons _ _ ih1 ih2 | app _ _ ih1 ih2 | letIn _ _ ih1 ih2 =>
       intro k
       dsimp only [emitIRExprASTAcc, emitIRExprASTSpec, toString]
-      simp only [string_join_cons, emitIRTyASTAcc_eq, ih1, ih2, String.append_assoc]
+      simp only [string_join_cons, ih1, ih2, String.append_assoc]
   | fst _ ih1 | snd _ ih1 | inl _ ih1 | inr _ ih1 =>
       intro k
       dsimp only [emitIRExprASTAcc, emitIRExprASTSpec, toString]
-      simp only [string_join_cons, emitIRTyASTAcc_eq, ih1, String.append_assoc]
+      simp only [string_join_cons, ih1, String.append_assoc]
   | nil =>
       intro k
       dsimp only [emitIRExprASTAcc, emitIRExprASTSpec, toString]
-      simp only [string_join_cons, emitIRTyASTAcc_eq, String.append_assoc]
+      simp only [string_join_cons, String.append_assoc]
 
 /-- **Linear `emitIRExprAST` Equivalence (`emitIRExprAST_eq_spec`, `[propext]`):** -/
-theorem emitIRExprAST_eq_spec {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
-    emitIRExprAST e = emitIRExprASTSpec e := by
+theorem emitIRExprAST_eq_spec (ty : IRTy → String) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
+    emitIRExprAST ty e = emitIRExprASTSpec ty e := by
   simp only [emitIRExprAST, emitIRExprASTAcc_eq, string_join_nil, String.append_empty]
 
-private theorem emitIRExprAcc_eq {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
+private theorem emitIRExprAcc_eq (ty : IRTy → String) {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
     ∀ (depth : Nat) (names : EnvNames Γ) (k : List String),
-      String.join (emitIRExprAcc depth names e k) =
-        emitIRExprSpec depth names e ++ String.join k := by
+      String.join (emitIRExprAcc ty depth names e k) =
+        emitIRExprSpec ty depth names e ++ String.join k := by
   induction e with
   | var _ | unitLit =>
       intro depth names k; dsimp only [emitIRExprAcc, emitIRExprSpec]; rw [string_join_cons]
@@ -380,26 +349,26 @@ private theorem emitIRExprAcc_eq {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) :
   | succ _ ih1 | fst _ ih1 | snd _ ih1 | inl _ ih1 | inr _ ih1 | lam _ ih1 =>
       intro depth names k
       dsimp only [emitIRExprAcc, emitIRExprSpec, toString]
-      simp only [string_join_cons, emitIRTyAcc_eq, ih1, String.append_assoc]
+      simp only [string_join_cons, ih1, String.append_assoc]
   | natOp _ _ _ ih1 ih2 | pair _ _ ih1 ih2 | cons _ _ ih1 ih2 | app _ _ ih1 ih2 | letIn _ _ ih1 ih2 =>
       intro depth names k
       dsimp only [emitIRExprAcc, emitIRExprSpec, toString]
-      simp only [string_join_cons, emitIRTyAcc_eq, ih1, ih2, String.append_assoc]
+      simp only [string_join_cons, ih1, ih2, String.append_assoc]
   | ite _ _ _ ih1 ih2 ih3 | natCase _ _ _ ih1 ih2 ih3 | natFold _ _ _ ih1 ih2 ih3 | natFoldFun _ _ _ ih1 ih2 ih3
   | sumCase _ _ _ ih1 ih2 ih3 | listCase _ _ _ ih1 ih2 ih3 | listFold _ _ _ ih1 ih2 ih3
   | listFoldFun _ _ _ ih1 ih2 ih3 | natFoldStop _ _ _ ih1 ih2 ih3 | listFoldStop _ _ _ ih1 ih2 ih3 =>
       intro depth names k
       dsimp only [emitIRExprAcc, emitIRExprSpec, toString]
-      simp only [string_join_cons, emitIRTyAcc_eq, ih1, ih2, ih3, String.append_assoc]
+      simp only [string_join_cons, ih1, ih2, ih3, String.append_assoc]
   | nil =>
       intro depth names k
       dsimp only [emitIRExprAcc, emitIRExprSpec, toString]
-      simp only [string_join_cons, emitIRTyAcc_eq, String.append_assoc]
+      simp only [string_join_cons, String.append_assoc]
 
 /-- **Linear `emitIRExpr` Equivalence (`emitIRExpr_eq_spec`, `[propext]`):** -/
-theorem emitIRExpr_eq_spec (depth : Nat) {Γ : List IRTy} {A : IRTy}
+theorem emitIRExpr_eq_spec (ty : IRTy → String) (depth : Nat) {Γ : List IRTy} {A : IRTy}
     (names : EnvNames Γ) (e : IRExpr Γ A) :
-    emitIRExpr depth names e = emitIRExprSpec depth names e := by
+    emitIRExpr ty depth names e = emitIRExprSpec ty depth names e := by
   simp only [emitIRExpr, emitIRExprAcc_eq, string_join_nil, String.append_empty]
 
 end Feijoa.Extract

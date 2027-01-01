@@ -6,7 +6,10 @@ import Feijoa.Cost.FailedTerms
 import Feijoa.Cost.ExtractSearch
 import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Recast
+import Feijoa.Cost.EmittedText
+import Feijoa.Cost.PrinterSteps
 import Feijoa.Cost.Stored
+import Feijoa.Cost.TypeNames
 import Feijoa.Cost.Steps
 import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
@@ -4541,23 +4544,79 @@ example :
   @Feijoa.Extract.emitIRExpr_allSubenvsFresh
 
 example :
-    ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy}
+    ∀ (ty : Feijoa.Extract.IRTy → String) {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy}
       (e : Feijoa.Extract.IRExpr Γ A),
-      Feijoa.Extract.emitIRExprAST e = Feijoa.Extract.emitIRExprASTSpec e :=
+      Feijoa.Extract.emitIRExprAST ty e = Feijoa.Extract.emitIRExprASTSpec ty e :=
   @Feijoa.Extract.emitIRExprAST_eq_spec
 
 example :
-    ∀ (depth : Nat) {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy}
+    ∀ (ty : Feijoa.Extract.IRTy → String) (depth : Nat) {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy}
       (names : Feijoa.Extract.EnvNames Γ) (e : Feijoa.Extract.IRExpr Γ A),
-      Feijoa.Extract.emitIRExpr depth names e =
-        Feijoa.Extract.emitIRExprSpec depth names e :=
+      Feijoa.Extract.emitIRExpr ty depth names e =
+        Feijoa.Extract.emitIRExprSpec ty depth names e :=
   @Feijoa.Extract.emitIRExpr_eq_spec
+
+-- The names that the printer gives to types: what they stand for, how long the text is, and how many steps they take (#726).
+example : ∀ As : List Feijoa.Extract.IRTy,
+    ∃ Ts : List Feijoa.Extract.IRTy, Ts.Nodup ∧ (∀ T ∈ Ts, ∃ A ∈ As, T.PartOf A) ∧
+      (Feijoa.Extract.TyTable.addAll As {}).named = Ts.length ∧
+      (Feijoa.Extract.TyTable.addAll As {}).defs.length = Ts.length ∧
+      (∀ (n : Nat) (r : Feijoa.Extract.TyRef), (Feijoa.Extract.TyTable.addAll As {}).defs.reverse[n]? = some r →
+        (∃ T, Ts[n]? = some T ∧ r.expand (Ts.take n) = some T) ∧ r.nodes ≤ 2 * Feijoa.Extract.nameLimit + 1) ∧
+      (∀ A, ((Feijoa.Extract.TyTable.addAll As {}).ref A).expand Ts = some A) ∧
+      ∀ A ∈ As, ((Feijoa.Extract.TyTable.addAll As {}).ref A).nodes ≤ Feijoa.Extract.nameLimit :=
+  @Feijoa.Extract.nameTypes_sound
+
+example : ∀ (ast : Bool) (prog : Feijoa.Extract.ExtractedProg),
+    ∃ Ts : List Feijoa.Extract.IRTy, Ts.Nodup ∧ (∀ T ∈ Ts, ∃ A ∈ prog.types ast, T.PartOf A) ∧
+      (Feijoa.Extract.emitExported ast (Feijoa.Extract.TyTable.addAll (prog.types ast) {}) prog).utf8ByteSize ≤
+        (prog.ir.nodes + Ts.length + 1) * (44 * Nat.log2 (4 * prog.ir.nodes + Ts.length) + 760) + prog.ir.digits :=
+  @Feijoa.Extract.emitExported_size_le
+
+example : ∀ prog : Feijoa.Extract.ExtractedProg,
+    ∃ Ts : List Feijoa.Extract.IRTy, Ts.Nodup ∧ (∀ T ∈ Ts, ∃ A ∈ prog.types true, T.PartOf A) ∧
+      (Feijoa.Extract.emitExportedIR (Feijoa.Extract.TyTable.addAll (prog.types true) {}) prog).utf8ByteSize ≤
+        (prog.ir.nodes + 1) * (24 * Nat.log2 Ts.length + 900) + 29 * prog.ir.reach + prog.ir.digits :=
+  @Feijoa.Extract.emitExportedIR_size_le
+
+example : ∀ (ast : Bool) {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A)
+    (k : List Feijoa.Extract.IRTy), Feijoa.Extract.IRExpr.types.steps ast e k ≤ e.nodes :=
+  @Feijoa.Extract.IRExpr.types_steps_le
+
+example : ∀ As : List Feijoa.Extract.IRTy, Feijoa.Extract.TyTable.addAll.steps As {} ≤
+    Feijoa.Extract.TyTable.total As * (5 * Nat.log2 (4 * Feijoa.Extract.TyTable.total As + 15) + 35) + 1 :=
+  @Feijoa.Extract.TyTable.addAll_steps_le
+
+example : ∀ (As : List Feijoa.Extract.IRTy) (A : Feijoa.Extract.IRTy),
+    Feijoa.Extract.TyTable.ref.steps (Feijoa.Extract.TyTable.addAll As {}) A ≤
+      sizeOf A * (2 * Nat.log2 (4 * Feijoa.Extract.TyTable.total As + 15) + 8) + 1 :=
+  @Feijoa.Extract.TyTable.ref_steps_le
+
+example : ∀ (ty : Feijoa.Extract.IRTy → String) (ty_steps : Feijoa.Extract.IRTy → Nat) {s N : Nat},
+    (∀ B, ty_steps B ≤ s) → ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A)
+    (depth : Nat) (names : Feijoa.Extract.EnvNames Γ) (k : List String), Γ.length + e.height ≤ N →
+      Feijoa.Extract.emitIRExprAcc.steps ty ty_steps depth names e k ≤ e.nodes * (N + 5 * s + 10) :=
+  @Feijoa.Extract.emitIRExprAcc_steps_le
+
+example : ∀ (ty : Feijoa.Extract.IRTy → String) (ty_steps : Feijoa.Extract.IRTy → Nat) {s N : Nat},
+    (∀ B, ty_steps B ≤ s) → ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A)
+    (k : List String), Γ.length + e.height ≤ N →
+      Feijoa.Extract.emitIRExprASTAcc.steps ty ty_steps e k ≤ e.nodes * (N + 5 * s + 10) :=
+  @Feijoa.Extract.emitIRExprASTAcc_steps_le
 
 #print axioms Feijoa.Extract.lookupVarName_ne_fresh_ge
 #print axioms Feijoa.Extract.lookupVarName_idx_injective
 #print axioms Feijoa.Extract.emitIRExpr_allSubenvsFresh
 #print axioms Feijoa.Extract.emitIRExprAST_eq_spec
 #print axioms Feijoa.Extract.emitIRExpr_eq_spec
+#print axioms Feijoa.Extract.nameTypes_sound
+#print axioms Feijoa.Extract.emitExported_size_le
+#print axioms Feijoa.Extract.emitExportedIR_size_le
+#print axioms Feijoa.Extract.IRExpr.types_steps_le
+#print axioms Feijoa.Extract.TyTable.addAll_steps_le
+#print axioms Feijoa.Extract.TyTable.ref_steps_le
+#print axioms Feijoa.Extract.emitIRExprAcc_steps_le
+#print axioms Feijoa.Extract.emitIRExprASTAcc_steps_le
 
 /-! ## Incremental LSP Prefix-Checking & Accepting-Snapshot Soundness (Issue #138) -/
 

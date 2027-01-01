@@ -564,6 +564,18 @@ Simon Peyton Jones, Will Partain and André Santos. *Let-floating: moving bindin
 
 Moves a `let` inwards to the branch that uses it, and never into a function, in a compiler for a lazy language. Extracted programs do the same with a strict `let` ([folds that stop early](design/extraction.md#folds-that-stop-early-592-599)). Read: sections 1, 2 and 3.1. Stored copy: `sha256:1a514b986073e8c0544880e8b37702b8a6216fbb75c70dbf49453de2c659c052`.
 
+### Shao, League and Monnier 1998
+
+Zhong Shao, Christopher League and Stefan Monnier. *Implementing Typed Intermediate Languages.* ICFP 1998, pp. 313–323, 1998. [doi:10.1145/289423.289460](https://doi.org/10.1145/289423.289460). Read: the abstract.
+
+A compiler that keeps types in its intermediate language can spend most of its time and memory on them. The authors' compiler for ML represents equal types once, with hash-consing. Feijoa's printer does this for the types that it writes ([design](design/extraction.md#names-for-types-726)).
+
+### Filliâtre and Conchon 2006
+
+Jean-Christophe Filliâtre and Sylvain Conchon. *Type-Safe Modular Hash-Consing.* ML Workshop 2006, pp. 12–19, 2006. [Author copy](https://usr.lmf.cnrs.fr/~jcf/ftp/publis/hash-consing2.pdf). Read: the abstract.
+
+Hash-consing as a library: equal values get one representation and one number, so that they compare in constant time. The [names for types](design/extraction.md#names-for-types-726) use the numbers, with a binary tree in place of the hash table.
+
 ### Peyton Jones and Marlow 1999
 
 Simon Peyton Jones and Simon Marlow. *Secrets of the Glasgow Haskell Compiler Inliner.* Workshop on Implementing Declarative Languages, 1999. [authors' version](https://www.microsoft.com/en-us/research/wp-content/uploads/2002/07/inline.pdf) · journal version, 2002: [doi:10.1017/S0956796802004331](https://doi.org/10.1017/S0956796802004331)
