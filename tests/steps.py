@@ -19,8 +19,8 @@ from growth import ladder_failure
 import checkers
 
 FEIJOA = sys.argv[1]
-COUNTS, LISTS, NUMBERS, SHARING = (f"examples/surface/{f}.fj" for f in
-                                   ("StepCounts", "ListRecursion", "Primes", "LetSharing"))
+COUNTS, LISTS, NUMBERS, SHARING, FIN = (f"examples/surface/{f}.fj" for f in
+                                   ("StepCounts", "ListRecursion", "Primes", "LetSharing", "FinLoops"))
 MATRICES = "examples/matrices/Product.fj"
 SERVICES = "examples/services/Runs.fj"
 CHECKERS = "examples/checkers/Runs.fj"
@@ -59,23 +59,33 @@ jobs = [[1, 3], [2, 0], [3, 9], [4, 20], [5, 2]]
 
 # file, entry, arguments for the size n, N, p, ceiling on the steps for each unit of n^p
 CASES = [
-    (COUNTS, "Surface.StepCounts.alternate", lambda n: [n, 3], 50, 1, 20),
-    (COUNTS, "Surface.StepCounts.merged", evens_odds, 50, 1, 75),
-    (COUNTS, "Surface.StepCounts.answers", lambda n: [[1] * n + [0] * n], 50, 1, 78),
-    (COUNTS, "Surface.StepCounts.schedule", lambda n: [n, jobs], 50, 1, 55),
+    (COUNTS, "Surface.StepCounts.alternate", lambda n: [n, 3], 50, 1, 7.5),
+    (COUNTS, "Surface.StepCounts.merged", evens_odds, 50, 1, 40),
+    (COUNTS, "Surface.StepCounts.answers", lambda n: [[1] * n + [0] * n], 50, 1, 73),
+    (COUNTS, "Surface.StepCounts.schedule", lambda n: [n, jobs], 50, 1, 48),
     (COUNTS, "Surface.StepCounts.reverse_slowly", lambda n: [list(range(n))], 50, 2, 2.6),
-    (LISTS, "Surface.ListRecursion.merged", evens_odds, 50, 1, 75),
-    (LISTS, "Surface.ListRecursion.merged_picked", evens_odds, 50, 1, 80),
-    (LISTS, "Surface.ListRecursion.union", evens_odds, 50, 1, 95),
-    (LISTS, "Surface.ListRecursion.last_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 85),
-    (LISTS, "Surface.ListRecursion.passed_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 90),
-    (NUMBERS, "Surface.Primes.gcd", fibonacci, 50, 1, 90),
+    (COUNTS, "Surface.StepCounts.copied", lambda n: [n, 3], 50, 1, 5.5),
+    (LISTS, "Surface.ListRecursion.merged", evens_odds, 50, 1, 40),
+    (LISTS, "Surface.ListRecursion.merged_picked", evens_odds, 50, 1, 50),
+    (LISTS, "Surface.ListRecursion.union", evens_odds, 50, 1, 48),
+    (LISTS, "Surface.ListRecursion.last_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 28),
+    (LISTS, "Surface.ListRecursion.passed_multiple", lambda n: [10 ** 9 + 7, n], 50, 1, 32),
+    (NUMBERS, "Surface.Primes.gcd", fibonacci, 50, 1, 36),
     # Looking up each entry of a list of rows by its position would take the fourth power (#691).
-    (MATRICES, "MatrixExamples.Product.product", matrices, 5, 3, 32),
+    (MATRICES, "MatrixExamples.Product.product", matrices, 5, 3, 19),
+    # A recursion over Fin n has to run as a loop. Without that, each would take a power of n more (#615).
+    (FIN, "Surface.FinLoops.sum_squares", lambda n: [n], 50, 1, 65),
+    (FIN, "Surface.FinLoops.repeat_squares", lambda n: [n], 50, 2, 72),
+    (FIN, "Surface.FinLoops.repeat_fin", lambda n: [n], 50, 2, 34),
+    # A loop that replaces a recursion may not repeat work: the number of turns, or the start, computed at each use, would
+    # take the second power here. So would a loop that runs on where the recursion stops (#756).
+    (FIN, "Surface.FinLoops.reuse", lambda n: [n, n], 50, 1, 43),
+    (FIN, "Surface.FinLoops.reuse_from", lambda n: [n, n], 50, 1, 47),
+    (FIN, "Surface.FinLoops.stops_early", lambda n: [n, n], 50, 1, 17),
     # Services on bytes (#715). A queue of n times that is turned round to look at the first one takes the second
     # power.
-    (SERVICES, "ServiceExamples.Runs.day_tree", lambda n: [n], 25, 1, 19500),
-    (SERVICES, "ServiceExamples.Runs.ticks_tree", lambda n: [n, n, n], 50, 1, 3000),
+    (SERVICES, "ServiceExamples.Runs.day_tree", lambda n: [n], 25, 1, 10600),
+    (SERVICES, "ServiceExamples.Runs.ticks_tree", lambda n: [n, n, n], 50, 1, 1700),
     # Checkers of answers (#767). A proof with n small steps and one of length n, and a graph with n vertices and 3n
     # edges. A test that went through the whole list of clauses or edges for each hint would take the second power.
     (CHECKERS, "CheckerExamples.Runs.sat", checkers.chain, 50, 1, 18000),
@@ -83,7 +93,7 @@ CASES = [
     # Each would take far more steps if a value named with `let` were computed again at each use (#593).
     (SHARING, "Surface.LetSharing.halve_often", lambda n: [n], 50, 1, 105),
     (SHARING, "Surface.LetSharing.count_from_zero", lambda n: [n], 50, 1, 15),
-    (SHARING, "Surface.LetSharing.add_half", lambda n: [n, list(range(n))], 50, 1, 20),
+    (SHARING, "Surface.LetSharing.add_half", lambda n: [n, list(range(n))], 50, 1, 17),
     (SHARING, "Surface.LetSharing.run_halver", lambda n: [n], 50, 1, 52),
 ]
 

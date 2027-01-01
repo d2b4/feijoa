@@ -428,6 +428,7 @@ gate_test(
         "//examples:CheckerExamples.Runs",
         "//examples:MatrixExamples.Product",
         "//examples:ServiceExamples.Runs",
+        "//examples:Surface.FinLoops",
         "//examples:Surface.LetSharing",
         "//examples:Surface.ListRecursion",
         "//examples:Surface.Primes",

@@ -16,7 +16,7 @@ largest type. There is one lemma for each constructor, so that Lean checks each 
 
 namespace Feijoa.Extract
 
-count_steps IRMem.idx FjExpr.reads Keep.of Keep.find PartRen.lift FjExpr.restrict arrows FjExpr.lams Keep.apps
+count_steps FjExpr.reads Keep.of Keep.find PartRen.lift FjExpr.restrict arrows FjExpr.lams Keep.apps
   FjExpr.define IRTy.withSteps StepMode.ty StepRen.there StepRen.lift FjExpr.app2 FjExpr.natOp FjExpr.tickOf FjExpr.bndOf
   StepExpr.term stepFunTy StepFun.term
 
@@ -70,11 +70,6 @@ theorem FjExpr.typed_app {Γ : List IRTy} {A B : IRTy} (f : FjExpr Γ (.arr A B)
 
 theorem FjExpr.typed_le {Γ : List IRTy} {A : IRTy} (e : FjExpr Γ A) : e.typed ≤ A.nodes := by
   unfold typed; split <;> omega
-
-theorem IRMem.idx_steps {Γ : List IRTy} {A : IRTy} (m : IRMem Γ A) : idx.steps m = m.idx + 1 := by
-  induction m with
-  | here => rfl
-  | there m ih => unfold_steps; simp only [idx]; omega
 
 theorem FjExpr.reads_steps_le {Γ : List IRTy} {A : IRTy} (e : FjExpr Γ A) : reads.steps e ≤ 2 * e.size := by
   induction e with

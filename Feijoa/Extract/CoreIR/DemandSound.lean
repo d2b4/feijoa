@@ -199,7 +199,7 @@ private theorem eval_drop0 {Δ Γ : List IRTy} {B C : IRTy} {r : IRRen (B :: Δ)
     (fun m m' hm => by cases m with | here => cases hm | there m0 => cases hm; rfl) h).trans
     (e.eval_rename r hρ)
 
-private theorem isVar_zero {Δ : List IRTy} {A B : IRTy} (e : IRExpr (B :: Δ) A) (h : e.isVar 0 = true) :
+theorem isVar_zero {Δ : List IRTy} {A B : IRTy} (e : IRExpr (B :: Δ) A) (h : e.isVar 0 = true) :
     ∃ hA : B = A, e = hA ▸ .var .here := by
   cases e with
   | var m =>

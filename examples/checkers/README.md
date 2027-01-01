@@ -9,7 +9,7 @@ A search can be hard to prove right when its answer is easy to check. Here anoth
 | [FourColours.fj](FourColours.fj) | A theorem that a solver found: the Grötzsch graph cannot be coloured with three colours |
 | [Wrong.fj](Wrong.fj) | Checkers that are wrong on purpose, and the law that rejects each |
 | [Runs.fj](Runs.fj) | The checkers on a fast map, for tests and timing |
-| [RefutationBound.fj](RefutationBound.fj) | How many steps the checker for SAT proofs takes over a map that is a list: at most `(1 + clauses + work) * (116 + 34 * N)` (`refute_list_cost`) |
+| [RefutationBound.fj](RefutationBound.fj) | How many steps the checker for SAT proofs takes over a map that is a list: at most `(1 + clauses + work) * (73 + 21 * N)` (`refute_list_cost`) |
 | [RefutationSteps.fj](RefutationSteps.fj) | Written by `feijoa extract --steps-module`: `refute_list_steps`, which returns the number of steps and the result |
 | [sat.py](sat.py) | Asks the SAT solver CaDiCaL, which comes with Lean, and prints its answer as the checkers read it |
 

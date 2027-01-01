@@ -18,6 +18,15 @@ theorem len_steps_eq (xs : List Nat) : len.steps xs = xs.length + 1 := by
   | nil => rfl
   | cons _ _ _ => unfold_steps; use_bounds []; simp only [List.length]; omega
 
+/-! A bound under a premise needs a tactic that proves the premise. -/
+
+example (xs : List Nat) (h : ∀ n zs, zs.length ≤ n → len.steps zs ≤ n + 1) (hx : xs.length ≤ 5) :
+    len.steps xs ≤ 6 := by
+  use_bounds []
+  fail_if_success omega
+  use_bounds [] using exact hx
+  omega
+
 /-! Two calls on the same argument double at each step. -/
 
 def twice : List Nat → Nat

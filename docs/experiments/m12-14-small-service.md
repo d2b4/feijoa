@@ -13,7 +13,7 @@ The library has the parts from which a user can build a program that answers req
 - **How fast it is:** 100,000 jobs, which are 400,000 requests on bytes, take 1.7 s and 177 MB. A program written by hand in Lean takes 0.16 s, so the factor is 10. Most of the difference goes [into the bytes](#where-the-factor-comes-from).
 - **Size:** 1,318 lines and 215 declarations in six modules, without blank and comment lines. The two examples are 800 lines with their proofs.
 - **What it assumes:** nothing. No declaration has an axiom.
-- **What it costs:** for the rate limiter over a map that is a list, `n` requests from `c` clients take at most `n * (383 + 67 * c) + 36` steps, whatever the limit and the window are. That is [proved for the program that is extracted](#step-2-a-proved-bound-on-the-steps).
+- **What it costs:** for the rate limiter over a map that is a list, `n` requests from `c` clients take at most `n * (203 + 39 * c) + 22` steps, whatever the limit and the window are. That is [proved for the program that is extracted](#step-2-a-proved-bound-on-the-steps).
 - **What is not proved:** the steps of the services over a tree and on bytes, and memory. Nobody has built the loop that connects such a service to a file or a socket.
 - **Defects:** nothing false was accepted. Six causes of slowness were found. #716 and the [choice of the map](#names-that-share-a-hash) are repaired here, #714 is open in the extractor, #721 in the elaborator and #723 in the checker, and #711 was repaired later.
 
@@ -34,7 +34,7 @@ The library has the parts from which a user can build a program that answers req
 | The laws rule out a stack, a queue that loses items, one that says that nothing waits, a format that reads one value from two inputs, and one that does not say where a value ends | Proved: the theorems of `Wrong.fj` |
 | The native programs do what the proofs say | Proved up to `CoreIR`, and [trusted from there](../design/extraction.md). Tested on 32 streams of up to 3,000 messages, some of them spoiled, against models in Python that were written from the description of the format ([tests/services.py](../../tests/services.py)) |
 | **Time** | |
-| The rate limiter over a list of clients takes at most `n * (383 + 67 * c) + 36` steps for `n` requests from `c` clients | Proved: `limits_cost`. The function that it bounds is [proved to count](../design/program-cost.md#what-ties-a-bound-to-the-program) the steps of the extracted program, for all inputs |
+| The rate limiter over a list of clients takes at most `n * (203 + 39 * c) + 22` steps for `n` requests from `c` clients | Proved: `limits_cost`. The function that it bounds is [proved to count](../design/program-cost.md#what-ties-a-bound-to-the-program) the steps of the extracted program, for all inputs |
 | The time of the services over a tree and on bytes grows with the number of requests | **Not proved.** `tests/steps.py` counts the steps for 25, 50 and 100 jobs and for 50, 100 and 200 requests to the rate limiter |
 | Clients who choose their names cannot slow a service down | **Not proved.** `tests/services.py` sends 40,000 names that share a hash. Both services miss its time limit over the hash map, and take under half a second over the tree |
 | A message with a very long number takes no longer than others of its length | **Not proved.** `tests/services.py` has a time limit, which the [first version](#a-message-that-took-half-a-second) misses |
@@ -54,9 +54,11 @@ So over the tree a request of bounded length should take a constant number of st
 
 | Program | Steps for n = 10 | 100 | 1,000 |
 | --- | ---: | ---: | ---: |
-| `day_tree`: n jobs come in, and each is taken, looked at and finished, on bytes | 128,985 | 1,538,985 | 18,301,732 |
-| `day_tree_only`: the same without the bytes | 48,059 | 624,266 | 8,488,681 |
-| `ticks_tree`: n requests of one client to the rate limiter, on bytes, with a limit of n | 23,013 | 238,473 | 2,646,909 |
+| `day_tree`: n jobs come in, and each is taken, looked at and finished, on bytes | 70,413 | 847,431 | 10,067,549 |
+| `day_tree_only`: the same without the bytes | 26,650 | 358,654 | 4,877,000 |
+| `ticks_tree`: n requests of one client to the rate limiter, on bytes, with a limit of n | 12,560 | 129,830 | 1,433,330 |
+
+The counts of steps on this page are from after the extractor learned to write functions out where they are called ([#615](https://github.com/d2b4/feijoa/issues/615)). Before that the programs took 1.7 to 1.9 times as many steps, and the bound below was `n * (383 + 67 * c) + 36`. The times are from before.
 
 ## Times
 
@@ -73,7 +75,7 @@ The code of `day_tree` is 546 KB of Lean and takes 20 s to compile, three times 
 
 ### Where the factor comes from
 
-About 1.2 s of the 1.7 s go into the bytes. A digit of seven bits needs a comparison, a remainder and a quotient by a fixed number, and the extracted program takes 13, 62 and 51 steps for them, where an addition takes 5 (#714). Lists of bytes, with an object for each, are most of the memory.
+About 1.2 s of the 1.7 s go into the bytes. A digit of seven bits needs a comparison, a remainder and a quotient by a fixed number, and the extracted program took 13, 62 and 51 steps for them, where an addition took 5 (#714). Lists of bytes, with an object for each, are most of the memory.
 
 ## What testing found that the proofs did not
 
@@ -122,37 +124,38 @@ A hash with a secret key, chosen anew for each run, would also help, and is what
 
 ```text
 theorem limits_cost (limit window : Nat) (cs : List Nat) (l : List Request) (known : for_all (Known_client cs) l) :
-  leq (fst (limits_list_steps limit window l)) (add (mul (length l) (add 383 (mul (length cs) 67))) 36)
+  leq (fst (limits_list_steps limit window l)) (add (mul (length l) (add 203 (mul (length cs) 39))) 22)
 ```
 
-`limits_list_steps` is the function that Feijoa wrote to count the steps of `limits_list`, and `feijoa extract --counted-by` checks that it still is that function. The bound does not mention the limit, which is the point: with the first version of the client, [which turned a queue for nothing](#looking-at-the-first-item-took-it-out), no such theorem holds. The part `67 * c` is the way through the map, which is a list in this program. The tree on which the services run would have a constant in its place, up to about a million clients. [`Programs.BTreeCost`](../../lib/Programs/BTreeCost.fj) bounds the comparisons of the tree, and nobody has proved a bound on its steps.
+`limits_list_steps` is the function that Feijoa wrote to count the steps of `limits_list`, and `feijoa extract --counted-by` checks that it still is that function. The bound does not mention the limit, which is the point: with the first version of the client, [which turned a queue for nothing](#looking-at-the-first-item-took-it-out), no such theorem holds. The part `39 * c` is the way through the map, which is a list in this program. The tree on which the services run would have a constant in its place, up to about a million clients. [`Programs.BTreeCost`](../../lib/Programs/BTreeCost.fj) bounds the comparisons of the tree, and nobody has proved a bound on its steps.
 
 **How close it is.** Requests go round the clients, one in each unit of time, with a limit of 10 in a window of 50:
 
 | Clients | Requests | Steps taken | Bound |
 | ---: | ---: | ---: | ---: |
-| 1 | 100 | 24,184 | 45,036 |
-| 1 | 400 | 98,926 | 180,036 |
-| 20 | 400 | 343,536 | 689,236 |
-| 100 | 400 | 1,123,736 | 2,833,236 |
+| 1 | 100 | 13,134 | 24,022 |
+| 1 | 400 | 53,688 | 96,022 |
+| 20 | 400 | 198,142 | 392,422 |
+| 100 | 400 | 669,822 | 1,640,422 |
 
 **The parts that other programs can use:**
 
 | Module | What it has |
 | --- | --- |
 | [`Programs.Credits`](../../lib/Programs/Credits.fj) | `Costs m p Q`: `p` credits pay for the steps of `m`, and `Q a` are left. One rule for each way in which Feijoa puts a counted program together |
-| [`Programs.QueueCost`](../../lib/Programs/QueueCost.fj) | The operations of the queue with two lists, with 6 credits saved for each item that waits in the second list. A look at the first item takes at most 20 steps (`first_costs`), and taking it at most 28 beside the credits (`pop_costs`). Settling the queue after a new item takes at most 16 beside them (`settle_costs`). `drop_costs`: taking items while they pass a test costs a constant, and the rest is paid by the items that go |
+| [`Programs.QueueCost`](../../lib/Programs/QueueCost.fj) | The operations of the queue with two lists, with 6 credits saved for each item that waits in the second list. A look at the first item takes at most 10 steps (`first_costs`), and taking it at most 16 beside the credits (`pop_costs`). Settling the queue after a new item takes at most 8 beside them (`settle_costs`). `drop_costs`: taking items while they pass a test costs a constant, and the rest is paid by the items that go |
 | [`Programs.AssocListCost`](../../lib/Programs/AssocListCost.fj) | A look-up and a change in the map that is a list, and why the list is no longer than the number of clients |
 | [`Programs.ServiceCost`](../../lib/Programs/ServiceCost.fj) | `run_costs`: from one theorem about a single step, the bound for a whole run |
 | [`Programs.Sums`](../../lib/Programs/Sums.fj) | `sums`: inequalities between long sums, by computation |
 
-The example itself is [LimiterCost.fj](../../examples/services/LimiterCost.fj), where the proof about one request is, and [LimiterParts.fj](../../examples/services/LimiterParts.fj), which says that the generated function is made of the library's parts. They have 422 lines without blanks and comments. The program has 21, and its proof of correctness about 300.
+The example itself is [LimiterCost.fj](../../examples/services/LimiterCost.fj), where the proof about one request is, and [LimiterParts.fj](../../examples/services/LimiterParts.fj), which says that the generated function is made of the library's parts. They have 354 lines without blanks and comments. The program has 21, and its proof of correctness about 300.
 
 **What was hard:**
 
 - **A refused request.** It looks at the queue, finds it full, and keeps the state from before. If it had dropped anything, that work would be lost and done again. The proof needs that a queue never has more than `limit` times. Then a request that dropped one is always allowed. So the bound rests on an invariant of the program, and not only on its loops.
 - **Adding up.** The step of one request has nine facts and sixteen unknown numbers. Moving such terms by hand took about 20 lines for a sum with two facts, so `Programs.Sums` replaces it by a computation. Checking the sum for a request takes a tenth of a second. At the usual fuel the constants of a side can add up to about 500, and larger ones need `--fuel` ([#595](https://github.com/d2b4/feijoa/issues/595)). The largest here is below that.
-- **Two slow places in Feijoa.** The checker did not finish in 170 s when it compared the generated function with its parts at once. With a copy of the generated step in between, as in `LimiterParts.fj`, the same comparison takes a fraction of a second ([#723](https://github.com/d2b4/feijoa/issues/723)). The elaborator takes exponential time on a chain of `let`s whose types depend on an omitted list of numbers ([#721](https://github.com/d2b4/feijoa/issues/721)), so `Programs.Sums` has no implicit arguments.
+- **The program tests a time in the middle of a turn,** and the library's loop has the test as one part. The two differ by where `bnd` is nested, so `drop_same` and `run_same` in `LimiterParts.fj` prove them equal by induction, with `bnd_assoc` from `Programs.Credits`.
+- **Two slow places in Feijoa.** The checker did not finish in 170 s when it compared the first generated function with its parts at once, and needed a copy of the generated step in between ([#723](https://github.com/d2b4/feijoa/issues/723)). The shorter function of today does not need the copy. The elaborator takes exponential time on a chain of `let`s whose types depend on an omitted list of numbers ([#721](https://github.com/d2b4/feijoa/issues/721)), so `Programs.Sums` has no implicit arguments.
 
 **How others do it.** [Guéneau et al.](../bibliography.md#guéneau-et-al-2018) prove such bounds with time credits in a program logic, for OCaml programs that change memory, and the credits belong to a part of the memory. Here nothing changes in place, so a credit is a number in a function of the state. Rocq's `lia` and Lean's `omega` search for the proof of an inequality. `sums` only checks one, from facts that the author names.
 

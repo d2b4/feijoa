@@ -67,8 +67,7 @@ section FiniteSum
   theorem fsum_fin (n : Nat) (f : Fin n -> A) : fsum plus z {{M}} {{finite_fin}} f = sum_fin plus z n f :=
     @fsum_enum.{a, 0} A plus z M (Fin n) (@finite_fin n) n (idEquiv.{0} (Fin n)) f
 
-  -- The sum over `Fin n` of a function of the index is a sum over a range, which runs as a program in
-  -- time linear in `n`; `fsum` runs too, but its time grows with the square of `n` (d2b4/feijoa#615).
+  -- The sum over `Fin n` of a function of the index is a sum over a range.
   theorem fsum_fin_range (n : Nat) (f : Nat -> A) :
       fsum plus z {{M}} {{finite_fin}} (fun (k : Fin n) => f (@fin_to_nat n k)) = sum_range plus z f n :=
     trans (fsum_fin plus z n (fun k => f (@fin_to_nat n k))) (sum_fin_range plus z f n)

@@ -119,6 +119,8 @@ python3 tests/counted.py .bazel/bin/bin/feijoa
 
 `FeijoaTests/Steps.lean` compares the count of each kind of expression with one made by hand. A new kind of `CoreIR` expression or loop in `Runtime.lean` needs a case in `Feijoa/Extract/CoreIR/Steps.lean` and a line there.
 
+[`FeijoaTests/RandomPrograms.lean`](../FeijoaTests/RandomPrograms.lean) makes random programs and compares their steps before and after the passes that turn recursions into loops. It fails if one takes over one and a half times the steps and 50 more, or gives another value. Two rules that are wrong have to fail. It takes 3 s, and its header says how to run more programs.
+
 ### On GitHub Actions
 
 [`verify.yml`](../.github/workflows/verify.yml) runs the same script on a GitHub machine. It starts only when asked, because each run spends the account's Actions minutes:

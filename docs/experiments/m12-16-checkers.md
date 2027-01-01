@@ -33,10 +33,10 @@ A program in any language can search for an answer, and a small program in Feijo
 | A refusal names the step or the clause that is wrong | **Not proved.** `tests/checkers.py` compares 289 refusals with a checker in Python that was written from the description of the format |
 | The native programs do what the proofs say | Proved up to `CoreIR`, and [trusted from there](../design/extraction.md) |
 | **Time** | |
-| The steps of the checker for SAT proofs are at most `(1 + clauses + work) * (86 + cost N)`, where `cost N` bounds an operation of the map | Proved for every map: `refute_bound`. For a list `cost N` is `30 + 34 * N`, and `refute_list_cost` is about the extracted program. For the tree, `cost` is **not proved** (#734) |
+| The steps of the checker for SAT proofs are at most `(1 + clauses + work) * (59 + cost N)`, where `cost N` bounds an operation of the map | Proved for every map: `refute_bound`. For a list `cost N` is `14 + 21 * N`, and `refute_list_cost` is about the extracted program. For the tree, `cost` is **not proved** (#734) |
 | Over the tree, the time of `sat` grows with the literals of the clauses that the hints name, each clause counted once for each hint that names it | **Not proved.** `tests/steps.py` counts the steps for proofs with some 150, 300 and 600 hints to clauses of at most two literals |
 | The time of `shortest` grows with the number of edges | **Not proved.** `tests/steps.py` counts the steps for graphs with some 150, 300 and 600 edges |
-| Whoever writes the reason can slow the checker down by its shape: a short proof that names one long clause again and again takes the square of its length | The bound allows it, and so does every checker for this format that reads each clause that a hint names. With one clause of 800 literals named 800 times, formula and proof are 29 KB and `sat` takes 467 million steps. Compiled, 4,000 literals take 2.0 s. Lean's checker grows in the same way and takes 0.09 s, so our checker is further behind it on long clauses than on the proofs that we [timed](#times) |
+| Whoever writes the reason can slow the checker down by its shape: a short proof that names one long clause again and again takes the square of its length | The bound allows it, and so does every checker for this format that reads each clause that a hint names. With one clause of 800 literals named 800 times, formula and proof are 29 KB and `sat` takes 229 million steps. Compiled, 4,000 literals take 2.0 s. Lean's checker grows in the same way and takes 0.09 s, so our checker is further behind it on long clauses than on the proofs that we [timed](#times) |
 | They cannot do it by the numbers that they choose for clauses and variables | Proved over a list, because the bound does not mention them. Over the tree **not proved:** the programs in `Runs.fj` use the tree, for which the [number of comparisons is bounded](m12-12-ordered-maps.md#what-is-proved-about-the-cost) |
 | **Memory** | Measured only, see [below](#times) |
 | **The world outside** | Unknown. Whether the solver finds an answer, and how long it takes, is outside of the programs |
@@ -56,14 +56,14 @@ A solver must search for these clauses. The hints spare the checker the search, 
 [`refute_bound`](../../lib/Programs/RefutationCost.fj) says that the checker for SAT proofs takes at most
 
 ```text
-(1 + clauses + work) * (86 + cost N)
+(1 + clauses + work) * (59 + cost N)
 ```
 
 steps. `clauses` is how many clauses the formula has. `work` counts what has to be read of the proof. A step that adds a clause counts one, one more for each of its literals, and for each hint 2 and the length of the clause that the hint names. If the proof gives one number to several clauses, one after the other, the length of the longest counts for each hint with this number. A step that removes clauses counts one, and one more for each of them. `N` is the larger of two numbers: the clauses in the formula and the proof together, and the most literals and hints that one step has. So neither map ever has more entries, and `cost N` is the most that one operation of the map takes then. `refute_bound` computes `work` and `N` from the formula and the proof, so the bound has no other condition. `refute_cost`, from which it follows, allows larger numbers, which an author may know without the proof at hand. The bound holds for every proof, also for one that is refused.
 
-So the list above is proved, up to a constant: nothing is looked at more often than it says. The proof is for any map whose costs are known (`CountedMap`, [Programs/MapCost.fj](../../lib/Programs/MapCost.fj)), and the cost of the map enters only through `cost`. The map that is a list has `cost N = 30 + 34 * N`. For it, [`RefutationBound.fj`](../../examples/checkers/RefutationBound.fj) shows that the counted checker is the function that `feijoa extract --steps-module` writes, and `//:refutation_counted_test` checks that this function counts the steps of the extracted program.
+So the list above is proved, up to a constant: nothing is looked at more often than it says. The proof is for any map whose costs are known (`CountedMap`, [Programs/MapCost.fj](../../lib/Programs/MapCost.fj)), and the cost of the map enters only through `cost`. The map that is a list has `cost N = 14 + 21 * N`. For it, [`RefutationBound.fj`](../../examples/checkers/RefutationBound.fj) shows that the counted checker is the function that `feijoa extract --steps-module` writes, and `//:refutation_counted_test` checks that this function counts the steps of the extracted program.
 
-On the accepted proofs that `tests/checkers.py` tries, the bound is 4.7 to 9.0 times the steps that the program takes. One reason is that a look-up in a list stops when it finds the key.
+On the accepted proofs that `tests/checkers.py` tries, the bound is 4.8 to 9.6 times the steps that the program takes. One reason is that a look-up in a list stops when it finds the key.
 
 **What is left** is the cost of the tree. Its operations cut and join rows, and nobody has proved how many steps that takes (#734). Once the tree has a `CountedMap`, the bound for the checker follows, and only the equation with the generated function is new work. Over the tree that function is long: its module has [about 8,000 lines](../design/program-cost.md#what-is-open) for a program with a tree.
 
@@ -71,10 +71,12 @@ On the accepted proofs that `tests/checkers.py` tries, the bound is 4.7 to 9.0 t
 
 For shortest paths, the test looks up both ends of each edge once, and each edge of the walk once.
 
+The steps in this report are from after the extractor learned to write functions out where they are called ([#615](https://github.com/d2b4/feijoa/issues/615)). Before that the programs took 1.8 times as many, and the bound was `(1 + clauses + work) * (116 + 34 * N)` over a list. The [times](#times) are from before.
+
 | Program | Steps for n = 50 | 100 | 200 |
 | --- | ---: | ---: | ---: |
-| `sat`: a proof with n steps of two hints and one of n hints | 621,888 | 1,431,212 | 2,872,143 |
-| `shortest`: a graph with n vertices and 3n edges | 411,184 | 883,402 | 1,846,351 |
+| `sat`: a proof with n steps of two hints and one of n hints | 349,730 | 810,408 | 1,627,405 |
+| `shortest`: a graph with n vertices and 3n edges | 228,064 | 492,806 | 1,034,621 |
 
 ## Times
 

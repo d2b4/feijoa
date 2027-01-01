@@ -1,4 +1,4 @@
-import Feijoa.Extract.CoreIR.Demand
+import Feijoa.Extract.CoreIR.SimpFast
 import Feijoa.Extract.Reduce.Defs
 import Feijoa.Syntax.Room
 

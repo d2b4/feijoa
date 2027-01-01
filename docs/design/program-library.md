@@ -260,7 +260,7 @@ CoqEAL's way is by columns, and so we timed it as well, extracted in the same wa
 
 These are times of native programs compiled with `-O3`, reading the input included, the best of three runs on a cloud machine ([run.py](../experiments/m12-13-modules-matrices/run.py)). Two programs written by hand in Lean change places between 200 and 400 as well. We have not looked for the reason. Looking each entry up is far slower: 5.7 s at 200 by 200.
 
-**Its cost is not proved.** [Program cost](program-cost.md#what-the-author-does) says how to prove how many steps it takes. `tests/steps.py` counts the steps of the product, about 25 for each multiplication at 20 by 20, and fails if they grow faster than the third power of the size. `tests/extraction.sh` puts a limit on its time.
+**Its cost is not proved.** [Program cost](program-cost.md#what-the-author-does) says how to prove how many steps it takes. `tests/steps.py` counts the steps of the product, about 13 for each multiplication at 20 by 20, and fails if they grow faster than the third power of the size. `tests/extraction.sh` puts a limit on its time.
 
 ## What is open
 

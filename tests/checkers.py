@@ -144,7 +144,7 @@ def proved_bound(formula, steps):
     size = max([len(formula) + len(added)] + [len(c) + len(hints) for _, (c, hints) in added])
     work = sum(1 + len(c) + sum(2 + width.get(h, 0) for h in hints) for _, (c, hints) in added)
     work += sum(1 + len(s["inr"]) for s in steps if "inr" in s)
-    return (1 + len(formula) + work) * (116 + 34 * size)
+    return (1 + len(formula) + work) * (73 + 21 * size)
 
 
 def check_bound(binary, solver):
@@ -156,7 +156,7 @@ def check_bound(binary, solver):
         ran = list(pool.map(lambda c: feijoa(binary, "refute_list", list(c), "--steps"), cases))
     # `four_bound`, in the same file, computes this number.
     four = [[[True, 1], [True, 2]], [[True, 1], [False, 2]], [[False, 1], [True, 2]], [[False, 1], [False, 2]]]
-    assert proved_bound(four, [{"inl": [5, [[[True, 1]], [1, 2]]]}, {"inl": [6, [[], [5, 3, 4]]]}]) == 8640
+    assert proved_bound(four, [{"inl": [5, [[[True, 1]], [1, 2]]]}, {"inl": [6, [[], [5, 3, 4]]]}]) == 5373
     shares = [proved_bound(*case) / out["steps"] for case, out in zip(cases, ran)]
     assert min(shares) >= 1, shares
     accepted = [s for s, out in zip(shares, ran) if out["result"] == {"inr": None}]

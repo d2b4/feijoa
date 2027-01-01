@@ -1,7 +1,8 @@
 -- Origin: written for Feijoa in milestone M12.13, as the program for the product of two matrices.
 --
--- `matrix_mult` of `Algebra.Matrix` takes matrices as functions on `Fin n`, and such a program gets slower
--- than this one as the size grows (#615). Here a matrix is the list of its rows. A row of the product
+-- `matrix_mult` of `Algebra.Matrix` takes matrices as functions on `Fin n`. A program can use it, but such a
+-- matrix computes an entry again each time it is used, so a product of three takes the fourth power of the
+-- size and not the third. Here a matrix is the list of its rows. A row of the product
 -- is the sum of the second matrix's rows, each multiplied by the entry of the first matrix's row that
 -- stands at its place, so no entry is looked up. `rows_product_correct` says that the result is the list of
 -- rows of `matrix_mult`, for all sizes and in any type with a sum and a product: no law is needed, because

@@ -3426,14 +3426,14 @@ for name, src in (("XChain", f"def e (x : Nat) : Nat := {chain}\n"),
 # number. So the extractor puts the number in and starts again. A failure inside a part that was translated
 # in the end was forgotten, so each level doubled the work: 0.6 s at 12 levels and 7.5 s at 16. Now the
 # allocations above those for no level grow with the square of the number of levels. The axiom, which no
-# function uses, makes the extractor hold an element of `Fin n` as a sum. Without it no call of `S` fails.
-def levels(k):
+# function uses, makes the extractor hold an element of `Fin n` as a sum. Without it no call of `S` fails, and
+# the same bound holds.
+def levels(k, first):
     fs = "".join(f"def c{i + 1} (n z : Nat) : Nat := add (c{i} 2 z) (S n)\n" for i in range(k))
     return ("""import Foundations.Prelude
 import Foundations.Naturals
 import Hierarchy.Fin
-axiom unused : Nat
-def total (n : Nat) : (Fin n -> Nat) -> Nat :=
+""" + first + """def total (n : Nat) : (Fin n -> Nat) -> Nat :=
   match n return (k. (Fin k -> Nat) -> Nat) with
   | zero => fun f => 0
   | succ m => fun f => add (f (inr tt)) (total m (fun x => f (inl x)))
@@ -3441,9 +3441,10 @@ def total (n : Nat) : (Fin n -> Nat) -> Nat :=
 def S (n : Nat) : Nat := total n (fun x => n)
 def c0 (n z : Nat) : Nat := z
 """ + fs + f"def e (z : Nat) : Nat := c{k} 2 z\n")
-base, *above = (extract(f"XLevels{k}", levels(k))[0]["stats"]["allocations"] for k in (0, 20, 40, 80))
-above = [a - base for a in above]
-assert above[1] <= 5 * above[0] and above[2] <= 5 * above[1], ("levels #703", above)
+for first in ("axiom unused : Nat\n", ""):
+    base, *above = (extract(f"XLevels{k}", levels(k, first))[0]["stats"]["allocations"] for k in (0, 20, 40, 80))
+    above = [a - base for a in above]
+    assert above[1] <= 5 * above[0] and above[2] <= 5 * above[1], ("levels #703", first, above)
 PY
 
 echo "  -> Object files in the agent server: they spare elaboration if this program made them"

@@ -342,7 +342,8 @@ def gaps (env : Environment) : Array Gap := Id.run do
     unless isOurs m do continue
     match info with
     | .thmInfo t =>
-      if (`Feijoa.Cost).isPrefixOf m then
+      -- Lean's own equations for a count, such as `f.steps.eq_1 : f.steps [] = 1`, bound only one case.
+      if (`Feijoa.Cost).isPrefixOf m && !isSteps n.getPrefix then
         for f in boundedBy t.type do
           if writtenOut env (statedIn t.type) then written := written.insert f else bounded := bounded.insert f
     | .defnInfo _ | .opaqueInfo _ | .axiomInfo _ =>

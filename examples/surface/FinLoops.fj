@@ -1,0 +1,97 @@
+-- Programs over `Fin n` with `n` as an input. tests/steps.py counts their steps, to see that they run as loops
+-- (docs/design/finite-types-in-programs.md, #615).
+
+module Surface.FinLoops
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Hierarchy.Fin
+
+def number (n : Nat) : Fin n -> Nat :=
+  match n return (k. Fin k -> Nat) with
+  | zero => fun x => emptyRec _ x
+  | succ m => fun x => match x with | inl y => number m y | inr _ => m end
+  end
+
+-- The sum of `c` over `Fin n`
+def total (n : Nat) : (Fin n -> Nat) -> Nat :=
+  match n return (k. (Fin k -> Nat) -> Nat) with
+  | zero => fun c => 0
+  | succ k => fun c => add (total k (fun x => c (inl x))) (c (inr tt))
+  end
+
+-- Whether `p` holds somewhere on `Fin n`
+def find (n : Nat) : (Fin n -> Bool) -> Bool :=
+  match n return (k. (Fin k -> Bool) -> Bool) with
+  | zero => fun p => false
+  | succ m => fun p => match p (inr tt) with | true => true | false => find m (fun x => p (inl x)) end
+  end
+
+def eqn (n m : Nat) : Bool :=
+  match n with
+  | zero => match m with | zero => true | succ _ => false end
+  | succ k => match m with | zero => false | succ j => eqn k j end
+  end
+
+def eq_fin (n : Nat) : Fin n -> Fin n -> Bool :=
+  match n return (k. Fin k -> Fin k -> Bool) with
+  | zero => fun x y => emptyRec _ x
+  | succ m => fun x y =>
+      match x with
+      | inl a => match y with | inl b => eq_fin m a b | inr _ => false end
+      | inr _ => match y with | inl _ => false | inr _ => true end
+      end
+  end
+
+-- Whether a sequence has a repeated value: each item is compared with those before it.
+def repeats (A : U 0) (eq : A -> A -> Bool) (n : Nat) : (Fin n -> A) -> Bool :=
+  match n return (k. (Fin k -> A) -> Bool) with
+  | zero => fun f => false
+  | succ m => fun f =>
+      match find m (fun x => eq (f (inl x)) (f (inr tt))) with
+      | true => true
+      | false => repeats A eq m (fun x => f (inl x))
+      end
+  end
+
+def square (n : Nat) (x : Fin n) : Nat := mul (number n x) (number n x)
+
+def sum_squares (n : Nat) : Nat := total n (square n)
+
+-- No value repeats, so neither search stops early.
+def repeat_squares (n : Nat) : Bool := repeats Nat eqn n (square n)
+def repeat_fin (n : Nat) : Bool := repeats (Fin (succ n)) (eq_fin (succ n)) n (fun x => inl x)
+
+-- `slow k` is `2 * k`, one turn at a time.
+def slow (k : Nat) : Nat := match k with | zero => zero | succ j => succ (succ (slow j)) end
+
+-- 3, after `k` turns
+def small (k : Nat) : Nat := match slow k with | zero => 3 | succ _ => 3 end
+
+def sum_below (n : Nat) (c : Nat -> Nat) : Nat := match n with | zero => 0 | succ k => add (sum_below k c) (c k) end
+
+-- A sum that is made once and used `j` times. Its number of terms takes `k` turns to compute, and that happens once.
+def reuse (j k : Nat) : Nat :=
+  let t : (Fin (small k) -> Nat) -> Nat := total (small k) in
+  sum_below j (fun i => t (fun x => i))
+
+-- The sum of `c` over `Fin n`, from `slow v` on. The start is computed when the function is made.
+def total_from (v : Nat) (n : Nat) : (Fin n -> Nat) -> Nat :=
+  match n return (k. (Fin k -> Nat) -> Nat) with
+  | zero => let w : Nat := slow v in fun c => w
+  | succ k => fun c => add (total_from v k (fun x => c (inl x))) (c (inr tt))
+  end
+
+def reuse_from (j k : Nat) : Nat :=
+  let t : (Fin 3 -> Nat) -> Nat := total_from k 3 in
+  sum_below j (fun i => t (fun x => i))
+
+-- It stops at the first number that `c` does not exceed, which is the first one that it looks at if `c < n`. The branch
+-- stands inside `succ`, so a loop would not stop there.
+def steps_down (n : Nat) : Nat -> Nat :=
+  match n return (k. Nat -> Nat) with
+  | zero => fun c => 0
+  | succ k => fun c => succ (match sub c k with | zero => 0 | succ _ => steps_down k c end)
+  end
+
+def stops_early (j n : Nat) : Nat := sum_below j (steps_down (add n j))

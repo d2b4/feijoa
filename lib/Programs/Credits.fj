@@ -52,3 +52,10 @@ theorem costs_frame {A : U 0} (r : Nat) (m : Nat * A) (p : Nat) (Q : A -> Nat) (
 -- When nothing has to be left, the credits bound the steps.
 theorem steps_leq {A : U 0} (m : Nat * A) (p : Nat) (Q : A -> Nat) (h : Costs m p Q) : leq (fst m) p :=
   leq_trans (fst m) (add (fst m) (Q (snd m))) p (leq_add_r (fst m) (Q (snd m))) h
+
+-- Three programs, one after another. The extractor nests them to the right, and the parts of a program may be nested
+-- otherwise.
+theorem bnd_assoc {A B C : U 0} (m : Nat * A) (f : A -> Nat * B) (g : B -> Nat * C) :
+    bnd (bnd m f) g = bnd m (fun a => bnd (f a) g) :=
+  let x : Nat * B := f (snd m) in
+  <i> (nat_add_assoc (fst m) (fst x) (fst (g (snd x))) @ i, snd (g (snd x)))

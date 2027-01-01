@@ -11,6 +11,7 @@ import Foundations.Naturals
 import Foundations.Option
 import Hierarchy.Lists
 import Programs.Steps
+import Programs.Credits
 import Programs.QueueCost
 import Programs.AssocListCost
 import Programs.ListMapCost
@@ -27,150 +28,103 @@ def State : U 0 := Nat * List (Nat * Entry)
 -- 1. The parts of a step, in the order in which the program calls them
 
 -- The test whether `a <= b`. The one for equal numbers is `nat_eq_c` of `Programs.ListMapCost`.
-def leq_c (a b : Nat) : Nat * Bool :=
-  tick 8 (match sub a b with
-    | zero => tick 6 (bnd (1, fun (n : Nat) => (1, true)) (fun (t : Nat -> Nat * Bool) => t (sub b a)))
-    | succ _ => (1, false)
-    end)
+def leq_c (a b : Nat) : Nat * Bool := match sub a b with | zero => (1, true) | succ _ => (1, false) end
+
+def not_c (b : Bool) : Nat * Bool := match b with | true => (1, false) | false => (1, true) end
 
 def later_c (clock t : Nat) : Nat * Nat :=
-  tick 3 (tick 3 (bnd (leq_c clock t) (fun (b : Bool) => tick 2 (match b with | true => (3, t) | false => (3, clock) end))))
+  tick 8 (bnd (leq_c clock t) (fun (b : Bool) => tick 2 (match b with | true => (3, t) | false => (3, clock) end)))
 
 def find_c (c : Nat) (m : List (Nat * Entry)) : Nat * Entry :=
-  tick 3 (tick 3 (bnd (tick 5 (bnd (1, nat_eq_c) (fun (e : Nat -> Nat * (Nat -> Nat * Bool)) => tick 6 (look_c e c m))))
-    (fun (o : Option Entry) => tick 2 (match o with | inl x => (1, x) | inr _ => tick 6 (3, (0, (nil, nil))) end))))
+  tick 6 (bnd (look_c nat_eq_c c m) (fun (o : Option Entry) => match o with | inl x => (1, x) | inr _ => (7, (0, (nil, nil))) end))
 
-section Window
-variable (window : Nat)
-include window
+def old_c (window now t : Nat) : Nat * Bool := tick 5 (bnd (leq_c (succ now) (add t window)) not_c)
 
-def old_c (now t : Nat) : Nat * Bool :=
-  tick 3 (bnd (tick 10 (tick 3 (leq_c (succ now) (add t window))))
-    (fun (b : Bool) => tick 2 (match b with | true => (1, false) | false => (1, true) end)))
+def less_c (limit n : Nat) : Nat * Bool := tick 6 (leq_c (succ n) limit)
 
-def drop_old_c (now : Nat) (x : Entry) : Nat * Entry := tick 3 (tick 3 (tick 3 (tick 6 (drop_c (old_c window now) (fst x) (snd x)))))
-end Window
-
-def less_c (limit n : Nat) : Nat * Bool := tick 5 (leq_c (succ n) limit)
-
-def add_time_c (now : Nat) (x : Entry) : Nat * Entry :=
-  tick 8 (bnd (tick 3 (tick 3 (tick 5 (tick 2 (settle_c (fst (snd x)) (cons now (snd (snd x)))))))) (fun (q : Waiting) => (0, (succ (fst x), q))))
+-- The new time goes into the queue, and the queue into the map.
+def add_time_c (now : Nat) (x : Entry) : Nat * Waiting :=
+  tick 10 (settle_c (fst (snd x)) (cons now (snd (snd x))))
 
 def put_c (c : Nat) (x : Entry) (m : List (Nat * Entry)) : Nat * List (Nat * Entry) :=
-  tick 3 (tick 4 (tick 5 (bnd (1, nat_eq_c) (fun (e : Nat -> Nat * (Nat -> Nat * Bool)) =>
-    tick 8 (alter_c e (fun (_ : Option Entry) => (4, some x)) c m)))))
+  tick 9 (alter_c nat_eq_c (fun (_ : Option Entry) => (2, some x)) c m)
 
-def step_c (limit window : Nat) (r : Request) : Nat * (State -> Nat * (State * Reply)) := (1, fun s =>
-  tick 4 (bnd (later_c (fst s) (snd r)) (fun (now : Nat) =>
-    tick 3 (bnd (tick 6 (bnd (find_c (fst r) (snd s)) (fun (x : Entry) => drop_old_c window now x))) (fun (x : Entry) =>
-      tick 4 (bnd (less_c limit (fst x)) (fun (b : Bool) =>
-        match b with
-        | true => tick 8 (bnd (tick 3 (bnd (add_time_c now x) (fun (y : Entry) => put_c (fst r) y (snd s)))) (fun (m : List (Nat * Entry)) =>
-            (0, ((now, m), allowed))))
-        | false => (8, ((now, snd s), refused))
-        end)))))))
+-- The end of a step, when the test of the limit says `b`.
+def answer_c (r : Request) (s : State) (now : Nat) (x : Entry) (b : Bool) : Nat * (State * Reply) :=
+  match b with
+  | true => tick 8 (bnd (tick 8 (bnd (add_time_c now x) (fun (q : Waiting) => put_c (fst r) (succ (fst x), q) (snd s))))
+      (fun (m : List (Nat * Entry)) => (0, ((now, m), allowed))))
+  | false => (8, ((now, snd s), refused))
+  end
+
+section Step
+variable (drop : Nat -> Nat -> Waiting -> Nat * Entry) (limit : Nat)
+include drop limit
+
+-- What a step does once it knows the time. `drop` takes the old times out of a queue.
+def step_at (r : Request) (s : State) (now : Nat) : Nat * (State * Reply) :=
+  tick 5 (bnd (find_c (fst r) (snd s)) (fun (x : Entry) => bnd (tick 7 (drop now (fst x) (snd x))) (fun (x : Entry) =>
+    tick 5 (bnd (less_c limit (fst x)) (answer_c r s now x)))))
+end Step
+
+def step_c (limit window : Nat) (r : Request) (s : State) : Nat * (State * Reply) :=
+  bnd (later_c (fst s) (snd r)) (step_at (fun now => drop_c (old_c window now)) limit r s)
 
 -- 2. They are the program
 
-def StepOf : U 0 := Request -> Nat * (State -> Nat * (State * Reply))
+-- One turn of the loop that drops old times. `rest` is the loop for the turns that are left. The program has the test of
+-- a time in the middle of the turn, and `drop_c` has it as a part.
+def drop_turn (window now k : Nat) (rest : Waiting -> Nat * Entry) (q : Waiting) : Nat * Entry :=
+  tick 5 (bnd (first_c q) (fun (r : Option Nat) =>
+    match r with
+    | inl x => tick 4 (bnd (old_c window now x) (fun (b : Bool) =>
+        match b with
+        | true => tick 4 (bnd (pop_c q) (fun (o : Option (Nat * Waiting)) =>
+            match o with | inl s => tick 4 (rest (snd s)) | inr _ => (3, (0, q)) end))
+        | false => (4, (succ k, q))
+        end))
+    | inr _ => (3, (0, q))
+    end))
 
-def limits_c (step : StepOf) (l : List Request) : Nat * List Reply :=
-  tick 21 (bnd (limits_list_steps_loop2 step l (0, nil)) (fun (h : List Reply -> Nat * List Reply) => h nil))
+theorem drop_same (window now n : Nat) : Pi (q : Waiting) -> limits_list_steps_loop6 window now n q = drop_c (old_c window now) n q :=
+  match n with
+  | zero => fun q => <i> (3, (0, q))
+  | succ k => fun q =>
+      let more : Waiting -> Nat * Entry := limits_list_steps_loop6 window now k in
+      let last : Bool -> Nat * Entry := fun b =>
+        match b with
+        | true => tick 4 (bnd (pop_c q) (fun (o : Option (Nat * Waiting)) =>
+            match o with | inl s => tick 4 (more (snd s)) | inr _ => (3, (0, q)) end))
+        | false => (4, (succ k, q))
+        end in
+      let turn : limits_list_steps_loop6 window now (succ k) q = drop_turn window now k more q :=
+        <i> tick 5 (bnd (first_c q) (fun (r : Option Nat) =>
+          match r with
+          | inl x => tick 9 (sym (bnd_assoc (leq_c (succ now) (add x window)) not_c last) @ i)
+          | inr _ => (3, (0, q))
+          end)) in
+      trans turn (<i> drop_turn window now k (fun q => drop_same window now k q @ i) q)
+  end
 
--- The step as `LimiterSteps.fj` has it. It is there for the checker, which does not finish in minutes when it
--- compares the whole program with its parts at once (#723). With this step in between it takes a fraction of a second.
-def generated_step (x0 x1 : Nat) : StepOf := (fun (x3 : Nat * Nat) =>
-  (1, (fun (x4 : Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) =>
-  @tick ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit))) 4 (@bnd Nat ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit))) (((fun (x5 : Nat) =>
-  @tick Nat 3 (((fun (x6 : Nat) =>
-  @tick Nat 3 (@bnd Bool Nat (@tick Bool 8 (natRec (_. Nat * Bool)
-    (@tick Bool 6 (@bnd (Nat -> (Nat * Bool)) Bool (((fun (x7 : Nat -> (Nat * Bool)) =>
-    (1, x7)) : (Nat -> (Nat * Bool)) -> (Nat * (Nat -> (Nat * Bool)))) (fun (x7 : Nat) =>
-    (1, true))) (fun (x7 : Nat -> (Nat * Bool)) =>
-    x7 (sub x6 x5))))
-    (x7 x8. (1, false))
-    (sub x5 x6))) (fun (x7 : Bool) =>
-  @tick Nat 2 (boolRec (_. Nat * Nat) x7
-    (3, x6)
-    (3, x5))))) : Nat -> (Nat * Nat)) (snd x3))) : Nat -> (Nat * Nat)) (fst x4)) (fun (x5 : Nat) =>
-  @tick ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit))) 3 (@bnd (Nat * ((List Nat) * (List Nat))) ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit))) (@tick (Nat * ((List Nat) * (List Nat))) 6 (@bnd (Nat * ((List Nat) * (List Nat))) (Nat * ((List Nat) * (List Nat))) (((fun (x6 : Nat) =>
-  @tick (Nat * ((List Nat) * (List Nat))) 3 (((fun (x7 : List (Nat * (Nat * ((List Nat) * (List Nat))))) =>
-  @tick (Nat * ((List Nat) * (List Nat))) 3 (@bnd (Sum (Nat * ((List Nat) * (List Nat))) Unit) (Nat * ((List Nat) * (List Nat))) (@tick (Sum (Nat * ((List Nat) * (List Nat))) Unit) 5 (@bnd (Nat -> (Nat * (Nat -> (Nat * Bool)))) (Sum (Nat * ((List Nat) * (List Nat))) Unit) (((fun (x8 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
-  (1, x8)) : (Nat -> (Nat * (Nat -> (Nat * Bool)))) -> (Nat * (Nat -> (Nat * (Nat -> (Nat * Bool)))))) (fun (x8 : Nat) =>
-  @tick (Nat -> (Nat * Bool)) 4 (((fun (x9 : Nat -> (Nat * Bool)) =>
-  (1, (fun (x10 : Nat) =>
-  @tick Bool 4 (natRec (_. Nat * Bool)
-    (@tick Bool 5 (x9 (sub x10 x8)))
-    (x11 x12. (1, false))
-    (sub x8 x10))))) : (Nat -> (Nat * Bool)) -> (Nat * (Nat -> (Nat * Bool)))) (fun (x9 : Nat) =>
-  @tick Bool 2 (natRec (_. Nat * Bool)
-    (1, true)
-    (x10 x11. (1, false))
-    x9))))) (fun (x8 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
-  @tick (Sum (Nat * ((List Nat) * (List Nat))) Unit) 6 (limits_list_steps_loop3 x6 x8 x7)))) (fun (x8 : Sum (Nat * ((List Nat) * (List Nat))) Unit) =>
-  @tick (Nat * ((List Nat) * (List Nat))) 2 (sumRec (_. Nat * (Nat * ((List Nat) * (List Nat))))
-    (x9. (1, x9))
-    (x9. @tick (Nat * ((List Nat) * (List Nat))) 6 (((fun (x10 : Nat * ((List Nat) * (List Nat))) =>
-    (3, x10)) : (Nat * ((List Nat) * (List Nat))) -> (Nat * (Nat * ((List Nat) * (List Nat))))) (0, ((nil : List Nat), (nil : List Nat)))))
-    x8)))) : (List (Nat * (Nat * ((List Nat) * (List Nat))))) -> (Nat * (Nat * ((List Nat) * (List Nat))))) (snd x4))) : Nat -> (Nat * (Nat * ((List Nat) * (List Nat))))) (fst x3)) (fun (x6 : Nat * ((List Nat) * (List Nat))) =>
-  @tick (Nat * ((List Nat) * (List Nat))) 3 (@bnd (Nat -> (Nat * Bool)) (Nat * ((List Nat) * (List Nat))) (3, (fun (x7 : Nat) =>
-  @tick Bool 3 (@bnd Bool Bool (@tick Bool 10 (((fun (x8 : Nat) =>
-  @tick Bool 3 (((fun (x9 : Nat) =>
-  @tick Bool 8 (natRec (_. Nat * Bool)
-    (@tick Bool 6 (@bnd (Nat -> (Nat * Bool)) Bool (((fun (x10 : Nat -> (Nat * Bool)) =>
-    (1, x10)) : (Nat -> (Nat * Bool)) -> (Nat * (Nat -> (Nat * Bool)))) (fun (x10 : Nat) =>
-    (1, true))) (fun (x10 : Nat -> (Nat * Bool)) =>
-    x10 (sub x8 x9))))
-    (x10 x11. (1, false))
-    (sub x9 x8))) : Nat -> (Nat * Bool)) (succ x5))) : Nat -> (Nat * Bool)) (add x7 x1))) (fun (x8 : Bool) =>
-  @tick Bool 2 (boolRec (_. Nat * Bool) x8
-    (1, false)
-    (1, true)))))) (fun (x7 : Nat -> (Nat * Bool)) =>
-  @tick (Nat * ((List Nat) * (List Nat))) 3 (((fun (x8 : Nat) =>
-  @tick (Nat * ((List Nat) * (List Nat))) 6 (limits_list_steps_loop7 x7 x8 (snd x6))) : Nat -> (Nat * (Nat * ((List Nat) * (List Nat))))) (fst x6))))))) (fun (x6 : Nat * ((List Nat) * (List Nat))) =>
-  @tick ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit))) 4 (@bnd Bool ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit))) (((fun (x7 : Nat) =>
-  @tick Bool 5 (((fun (x8 : Nat) =>
-  @tick Bool 8 (natRec (_. Nat * Bool)
-    (@tick Bool 6 (@bnd (Nat -> (Nat * Bool)) Bool (((fun (x9 : Nat -> (Nat * Bool)) =>
-    (1, x9)) : (Nat -> (Nat * Bool)) -> (Nat * (Nat -> (Nat * Bool)))) (fun (x9 : Nat) =>
-    (1, true))) (fun (x9 : Nat -> (Nat * Bool)) =>
-    x9 (sub x0 x8))))
-    (x9 x10. (1, false))
-    (sub x8 x0))) : Nat -> (Nat * Bool)) (succ x7))) : Nat -> (Nat * Bool)) (fst x6)) (fun (x7 : Bool) =>
-  boolRec (_. Nat * ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit)))) x7
-    (@tick ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit))) 8 (@bnd (List (Nat * (Nat * ((List Nat) * (List Nat))))) ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit))) (((fun (x8 : Nat) =>
-    @tick (List (Nat * (Nat * ((List Nat) * (List Nat))))) 3 (@bnd (Nat * ((List Nat) * (List Nat))) (List (Nat * (Nat * ((List Nat) * (List Nat))))) (@tick (Nat * ((List Nat) * (List Nat))) 8 (@bnd ((List Nat) * (List Nat)) (Nat * ((List Nat) * (List Nat))) (@tick ((List Nat) * (List Nat)) 3 (((fun (x9 : (List Nat) * (List Nat)) =>
-    @tick ((List Nat) * (List Nat)) 3 (((fun (x10 : List Nat) =>
-    @tick ((List Nat) * (List Nat)) 5 (((fun (x11 : List Nat) =>
-    @tick ((List Nat) * (List Nat)) 2 (listRec (_. Nat * ((List Nat) * (List Nat)))
-      (@tick ((List Nat) * (List Nat)) 4 (@bnd (List Nat) ((List Nat) * (List Nat)) (@tick (List Nat) 2 (((fun (x12 : List Nat) =>
-      @tick (List Nat) 9 (limits_list_steps_loop8 x11 x12)) : (List Nat) -> (Nat * (List Nat))) (nil : List Nat))) (fun (x12 : List Nat) =>
-      (0, (x12, (nil : List Nat))))))
-      (x12 x13 x14. (3, (x10, x11)))
-      x10)) : (List Nat) -> (Nat * ((List Nat) * (List Nat)))) (cons x5 (snd x9)))) : (List Nat) -> (Nat * ((List Nat) * (List Nat)))) (fst x9))) : ((List Nat) * (List Nat)) -> (Nat * ((List Nat) * (List Nat)))) (snd x6))) (fun (x9 : (List Nat) * (List Nat)) =>
-    (0, (succ (fst x6), x9))))) (fun (x9 : Nat * ((List Nat) * (List Nat))) =>
-    @tick (List (Nat * (Nat * ((List Nat) * (List Nat))))) 3 (((fun (x10 : List (Nat * (Nat * ((List Nat) * (List Nat))))) =>
-    @tick (List (Nat * (Nat * ((List Nat) * (List Nat))))) 4 (((fun (x11 : (Sum (Nat * ((List Nat) * (List Nat))) Unit) -> (Nat * (Sum (Nat * ((List Nat) * (List Nat))) Unit))) =>
-    @tick (List (Nat * (Nat * ((List Nat) * (List Nat))))) 5 (@bnd (Nat -> (Nat * (Nat -> (Nat * Bool)))) (List (Nat * (Nat * ((List Nat) * (List Nat))))) (((fun (x12 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
-    (1, x12)) : (Nat -> (Nat * (Nat -> (Nat * Bool)))) -> (Nat * (Nat -> (Nat * (Nat -> (Nat * Bool)))))) (fun (x12 : Nat) =>
-    @tick (Nat -> (Nat * Bool)) 4 (((fun (x13 : Nat -> (Nat * Bool)) =>
-    (1, (fun (x14 : Nat) =>
-    @tick Bool 4 (natRec (_. Nat * Bool)
-      (@tick Bool 5 (x13 (sub x14 x12)))
-      (x15 x16. (1, false))
-      (sub x12 x14))))) : (Nat -> (Nat * Bool)) -> (Nat * (Nat -> (Nat * Bool)))) (fun (x13 : Nat) =>
-    @tick Bool 2 (natRec (_. Nat * Bool)
-      (1, true)
-      (x14 x15. (1, false))
-      x13))))) (fun (x12 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
-    @tick (List (Nat * (Nat * ((List Nat) * (List Nat))))) 8 (limits_list_steps_loop9 x8 x11 x12 x10)))) : ((Sum (Nat * ((List Nat) * (List Nat))) Unit) -> (Nat * (Sum (Nat * ((List Nat) * (List Nat))) Unit))) -> (Nat * (List (Nat * (Nat * ((List Nat) * (List Nat))))))) (fun (x11 : Sum (Nat * ((List Nat) * (List Nat))) Unit) =>
-    (4, (inl x9 : Sum (Nat * ((List Nat) * (List Nat))) Unit))))) : (List (Nat * (Nat * ((List Nat) * (List Nat))))) -> (Nat * (List (Nat * (Nat * ((List Nat) * (List Nat))))))) (snd x4))))) : Nat -> (Nat * (List (Nat * (Nat * ((List Nat) * (List Nat))))))) (fst x3)) (fun (x8 : List (Nat * (Nat * ((List Nat) * (List Nat))))) =>
-    (0, ((x5, x8), (inl tt : Sum Unit (Sum Unit Unit)))))))
-    (8, ((x5, snd x4), (inr (inl tt : Sum Unit Unit) : Sum Unit (Sum Unit Unit)))))))))))))
+theorem run_same (limit window : Nat) (l : List Request) :
+    Pi (s : State) -> limits_list_steps_loop9 limit window l s = run_c (step_c limit window) l s :=
+  match l with
+  | nil => fun s => <i> run_c (step_c limit window) nil s
+  | cons a t => fun s =>
+      let drop : Nat -> Nat -> Waiting -> Nat * Entry := limits_list_steps_loop6 window in
+      let next : List Reply -> State * Reply -> Nat * List Reply := fun done r =>
+        tick 9 (bnd (limits_list_steps_loop9 limit window t (fst r)) (fun (h : List Reply -> Nat * List Reply) => h (cons (snd r) done))) in
+      let turn : limits_list_steps_loop9 limit window (cons a t) s =
+          (2, fun done => tick 5 (bnd (bnd (later_c (fst s) (snd a)) (step_at drop limit a s)) (next done))) :=
+        <i> (2, fun done => tick 5 (sym (bnd_assoc (later_c (fst s) (snd a)) (step_at drop limit a s) (next done)) @ i)) in
+      trans turn (<i> (2, fun done =>
+        tick 5 (bnd (bnd (later_c (fst s) (snd a)) (step_at (fun now n q => drop_same window now n q @ i) limit a s)) (fun (r : State * Reply) =>
+          tick 9 (bnd (run_same limit window t (fst r) @ i) (fun (h : List Reply -> Nat * List Reply) => h (cons (snd r) done)))))))
+  end
 
-theorem same_step (limit window : Nat) : generated_step limit window = step_c limit window := <i> step_c limit window
+def limits_c (step : Request -> State -> Nat * (State * Reply)) (l : List Request) : Nat * List Reply :=
+  tick 15 (bnd (run_c step l (0, nil)) (fun (h : List Reply -> Nat * List Reply) => h nil))
 
 theorem limits_parts (limit window : Nat) (l : List Request) :
     limits_list_steps limit window l = limits_c (step_c limit window) l :=
-  let p : limits_list_steps limit window l = limits_c (generated_step limit window) l := <i> limits_list_steps limit window l in
-  trans p (<i> limits_c (same_step limit window @ i) l)
+  <i> tick 15 (bnd (run_same limit window l (0, nil) @ i) (fun (h : List Reply -> Nat * List Reply) => h nil))

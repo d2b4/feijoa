@@ -6,9 +6,9 @@ A queue made of two lists, and a program that serves a list of requests with it.
 | --- | --- |
 | [Queue.fj](Queue.fj) | The program, and a proof that it answers as a queue should (`answers_right`). Nothing in it is about cost |
 | [QueueSteps.fj](QueueSteps.fj) | Written by `feijoa extract --steps-module`: `answers_nat_steps`, which returns the number of steps and the answers |
-| [QueueCost.fj](QueueCost.fj) | The proof that `n` requests take at most `56 * n + 30` steps (`answers_cost`), so the program is linear (`answers_linear`) |
+| [QueueCost.fj](QueueCost.fj) | The proof that `n` requests take at most `40 * n + 18` steps (`answers_cost`), so the program is linear (`answers_linear`) |
 
-**How close the bound is:** 1,000 requests that all take from the empty queue run 54,030 steps, and the bound is 56,030.
+**How close the bound is:** 1,000 requests that all take from the empty queue run 40,018 steps, which is the bound.
 
 Write the counting module again after a change of the program, check the proof, and check that the bound is one on the extracted program:
 

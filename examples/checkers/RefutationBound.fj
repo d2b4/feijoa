@@ -48,18 +48,18 @@ theorem refute_same (f : Formula) (p : List Step) : refute_list_steps f p = refu
 -- more for each clause. A step that adds a clause is one, and one more for each literal, and for each hint 2 and the length
 -- of the longest clause that ever has the number in the hint.
 def list_bound (f : Formula) (p : List Step) : Nat :=
-  mul (succ (add (length f) (work (clause_width f p) p))) (add 116 (mul (most_entries f p) 34))
+  mul (succ (add (length f) (work (clause_width f p) p))) (add 73 (mul (most_entries f p) 21))
 
 theorem refute_list_cost (f : Formula) (p : List Step) : leq (fst (refute_list_steps f p)) (list_bound f p) :=
   transport (fun (z : Nat * Option Nat) => leq (fst z) (list_bound f p)) (sym (refute_same f p)) (refute_bound counted_list_map f p)
 
 -- Here it is for the proof that the four clauses over two variables contradict each other: by clauses 1 and 2 the first
--- variable is true, and that is impossible by 3 and 4. So the checker takes at most 27 * (116 + 34 * 6) = 8,640 steps.
+-- variable is true, and that is impossible by 3 and 4. So the checker takes at most 27 * (73 + 21 * 6) = 5,373 steps.
 def four : Formula :=
   cons (cons (true, 1) (cons (true, 2) nil)) (cons (cons (true, 1) (cons (false, 2) nil))
     (cons (cons (false, 1) (cons (true, 2) nil)) (cons (cons (false, 1) (cons (false, 2) nil)) nil)))
 def four_refuted : List Step :=
   cons (inl (5, (cons (true, 1) nil, cons 1 (cons 2 nil)))) (cons (inl (6, (nil, cons 5 (cons 3 (cons 4 nil))))) nil)
 
-theorem four_bound : list_bound four four_refuted = 8640 := <i> 8640
+theorem four_bound : list_bound four four_refuted = 5373 := <i> 5373
 theorem four_cost : leq (fst (refute_list_steps four four_refuted)) (list_bound four four_refuted) := refute_list_cost four four_refuted

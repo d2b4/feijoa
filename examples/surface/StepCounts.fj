@@ -88,3 +88,9 @@ def snoc (xs : List Nat) (a : Nat) : List Nat :=
 
 def reverse_slowly (xs : List Nat) : List Nat :=
   match xs with | nil => nil | cons h t => snoc (reverse_slowly t) h end
+
+-- A record of eight numbers, once in each turn. A simplifier that puts the record in place of its name builds it again in
+-- each turn (#756).
+def Record : U 0 := Nat * (Nat * (Nat * (Nat * (Nat * (Nat * (Nat * Nat))))))
+def copies (n : Nat) (r : Record) : List Record := match n with | zero => nil | succ k => cons r (copies k r) end
+def copied (n x : Nat) : List Record := copies n (x, (x, (x, (x, (x, (x, (x, x)))))))

@@ -5,3 +5,4 @@ import Feijoa.Extract.CoreIR.DemandSound
 import Feijoa.Extract.CoreIR.Run
 import Feijoa.Extract.CoreIR.Steps
 import Feijoa.Extract.CoreIR.StepsSound
+import Feijoa.Extract.CoreIR.SimpFastSound
