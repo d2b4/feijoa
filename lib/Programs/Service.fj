@@ -60,7 +60,7 @@ theorem holds_after.{u} (P : M.State -> U u) (keep : Pi (a : A) -> Pi (s : M.Sta
 end Run
 
 -- The same replies, as a program that needs no stack for each request. `done` has the replies so far, in reverse.
--- The step is an argument of the loop, not a field of a service, so that the extracted program shares its result (#711).
+-- The step is an argument of the loop. A loop that takes it from a service, as `replies` does, needs no more steps.
 section Loop
 variable {A B S : U 0} (step : A -> S -> S * B)
 include step

@@ -20,8 +20,8 @@ theorem isF2Skeleton_tsubst {d m n : Nat} (γ : TSub d m n) :
 theorem eraseShape_dsubst {k d n : Nat} (σ : DSub k d) :
     ∀ (A : Ty d n), eraseShape (A.dsubst σ) = eraseShape A
   | .el c => by
-      show (if (isRecHeaded (c.dsubst σ) && isKeptCode (c.dsubst σ)) = true then _ else _) = _
-      rw [isRecHeaded_dsubst, isKeptCode_dsubst]; rfl
+      show (if (finIndex? ((Ty.el c).dsubst σ)).isSome then _ else if (isRecHeaded (c.dsubst σ) && isKeptCode (c.dsubst σ)) = true then _ else _) = _
+      rw [finIndex?_dsubst, Option.isSome_map, isRecHeaded_dsubst, isKeptCode_dsubst]; rfl
   | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
   | .sum A B | .sigma A B | .pi A B => by
       simp [Ty.dsubst, eraseShape, eraseShape_dsubst σ A, eraseShape_dsubst σ B]

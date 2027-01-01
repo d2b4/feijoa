@@ -304,7 +304,7 @@ private theorem extractToIRWith_sound_sh {S : Sig} (hSig : SigWf S)
               have hAA' := extEntryTy_sound hSig hNormA (hBodyTy.tyWf hSig)
               have hBodyTy' : HasType S [] .nil body A' := .conv hBodyTy hAA'
               replace hLow : LowerM.Gives _ _ := ⟨_, _, Prod.ext hLow rfl⟩
-              have hSound := lowerTm_sound hSig liftBool fuel hBodyTy' (.of hSig) hLow
+              have hSound := lowerTm_sound hSig liftBool _ (fun h => by simp_all) fuel hBodyTy' (.of hSig) hLow
               have hRelBody := lowerRes_ir_extRelSh hSound hEx (γ := TSub.id) (ρ := ()) trivial
               rw [hSound.sh_some, Ty.tsubst_id, Tm.tsubst_id] at hRelBody
               have hcTy : HasType S [] .nil (.const entry []) A := by
@@ -334,7 +334,7 @@ theorem extractToIRWith_sound_erased {S : Sig} (hSig : SigWf S)
     (hExt : extractToIRWith fuel S entry liftBool = .ok prog) :
     ExtRel S A (.const entry []) (some prog.sig.toIRTy) (prog.ir.eval ()) := by
   obtain ⟨_, _, hF2, hSh, _, _, hRel⟩ := extractToIRWith_sound_sh hSig hEntry hExt
-  exact ⟨prog.shape, by rw [hSh]; exact eraseShape_hasProof_f2 hF2, hRel⟩
+  exact ⟨prog.shape, by rw [hSh]; exact eraseShape_hasProof_f2 hF2, by rw [hSh]; exact eraseShape_hasFin_f2 hF2, hRel⟩
 
 /-- **General Proof-Erased Extraction Soundness (strictly `[propext, Quot.sound]`):**
     Covers both direct `DataTy` functions and proof-carrying certified functions such as
@@ -519,7 +519,7 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
       | unOp op _ => cases op <;> simp [eraseShape] at hSh
       | sum _ _ | pathP _ _ _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           simp [eraseShape] at hSh
-      | el _ => simp only [eraseShape] at hSh; split at hSh <;> cases hSh
+      | el _ => simp only [eraseShape] at hSh; (repeat' split at hSh) <;> cases hSh
   | .sigR s2, D, restIR, A, f, fv, a, x, hSh, hF2, hNoPre, hToIR, hf, hRep => by
       cases A with
       | binder bk A1 A2 =>
@@ -549,7 +549,7 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
       | unOp op _ => cases op <;> simp [eraseShape] at hSh
       | sum _ _ | pathP _ _ _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           simp [eraseShape] at hSh
-      | el _ => simp only [eraseShape] at hSh; split at hSh <;> cases hSh
+      | el _ => simp only [eraseShape] at hSh; (repeat' split at hSh) <;> cases hSh
   | .piKeep s1 s2, D, restIR, A, f, fv, a, x, hSh, hF2, hNoPre, hToIR, hf, hRep => by
       cases A with
       | binder bk A1 A2 =>
@@ -590,7 +590,7 @@ private theorem extRelSh_peelSig_arr {S : Sig} (hSig : SigWf S) :
       | unOp op _ => cases op <;> simp [eraseShape] at hSh
       | sum _ _ | pathP _ _ _ | glue _ _ _ _ | id _ _ _ | quot _ _ | pushout _ _ _ _ _ =>
           simp [eraseShape] at hSh
-      | el _ => simp only [eraseShape] at hSh; split at hSh <;> cases hSh
+      | el _ => simp only [eraseShape] at hSh; (repeat' split at hSh) <;> cases hSh
 
 private theorem extRelSh_applyArgs_noPreconds {S : Sig} (hSig : SigWf S) :
     ∀ (ins : List DataTy) (out : DataTy) {A : Ty 0 0} {f : Tm 0 0}

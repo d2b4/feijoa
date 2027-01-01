@@ -174,6 +174,8 @@ inductive EShape where
   | nat
   /-- A proof whose type is a recursion on types, like `leq n m`. A program holds the unit value for it. -/
   | proof
+  /-- An element of a type `Fin i`, as a number below `i`. -/
+  | fin
   | sum (s1 s2 : EShape)
   | list (s : EShape)
   | sigL (s1 : EShape)
@@ -181,7 +183,39 @@ inductive EShape where
   | sigB (s1 s2 : EShape)
   | piDrop (s2 : EShape)
   | piKeep (s1 s2 : EShape)
-  deriving DecidableEq, Repr
+  deriving Repr
+
+/-- Whether two shapes are the same. It stops at the first difference. -/
+def EShape.beqFast : EShape → EShape → Bool
+  | .erased, t => match t with | .erased => true | _ => false
+  | .unit, t => match t with | .unit => true | _ => false
+  | .bool, t => match t with | .bool => true | _ => false
+  | .nat, t => match t with | .nat => true | _ => false
+  | .proof, t => match t with | .proof => true | _ => false
+  | .fin, t => match t with | .fin => true | _ => false
+  | .sum a b, t => match t with | .sum c d => (match a.beqFast c with | false => false | true => b.beqFast d) | _ => false
+  | .sigB a b, t => match t with | .sigB c d => (match a.beqFast c with | false => false | true => b.beqFast d) | _ => false
+  | .piKeep a b, t => match t with | .piKeep c d => (match a.beqFast c with | false => false | true => b.beqFast d) | _ => false
+  | .list a, t => match t with | .list c => a.beqFast c | _ => false
+  | .sigL a, t => match t with | .sigL c => a.beqFast c | _ => false
+  | .sigR a, t => match t with | .sigR c => a.beqFast c | _ => false
+  | .piDrop a, t => match t with | .piDrop c => a.beqFast c | _ => false
+
+theorem EShape.beqFast_self (s : EShape) : s.beqFast s = true := by
+  induction s <;> simp only [EShape.beqFast, *]
+
+theorem EShape.beqFast_eq : ∀ {s t : EShape}, s.beqFast t = true → s = t := by
+  intro s
+  induction s <;> intro t h <;> cases t <;> simp only [EShape.beqFast, Bool.false_eq_true] at h <;>
+    first
+    | rfl
+    | (split at h
+       · cases h
+       next h1 => rename_i i1 i2 _ _ _; rw [i1 h1, i2 h])
+    | (rename_i i1 _; rw [i1 h])
+
+instance : DecidableEq EShape := fun s t =>
+  if h : s.beqFast t = true then .isTrue (EShape.beqFast_eq h) else .isFalse fun e => h (e ▸ s.beqFast_self)
 
 /-- An expected type, with the shape at which the caller wants the result (`LowerRes.sh`). -/
 structure Expected (n : Nat) where
@@ -193,24 +227,9 @@ def Expected.renumber (ρ : Nat → Nat) (k : Nat) {m n : Nat} (E : Expected n) 
 
 /-- What is left of `r` after counting the parts of the shape, as `Ty.room` does for a type. -/
 def EShape.room : EShape → Nat → Nat
-  | .erased, r | .unit, r | .bool, r | .nat, r | .proof, r => r - 1
+  | .erased, r | .unit, r | .bool, r | .nat, r | .proof, r | .fin, r => r - 1
   | .sum s1 s2, r | .sigB s1 s2, r | .piKeep s1 s2, r => match r with | 0 => 0 | r + 1 => s2.room (s1.room r)
   | .list s, r | .sigL s, r | .sigR s, r | .piDrop s, r => match r with | 0 => 0 | r + 1 => s.room r
-
-/-- Whether two shapes are the same. It stops at the first difference. -/
-def EShape.beqFast : EShape → EShape → Bool
-  | .erased, t => match t with | .erased => true | _ => false
-  | .unit, t => match t with | .unit => true | _ => false
-  | .bool, t => match t with | .bool => true | _ => false
-  | .nat, t => match t with | .nat => true | _ => false
-  | .proof, t => match t with | .proof => true | _ => false
-  | .sum a b, t => match t with | .sum c d => (match a.beqFast c with | false => false | true => b.beqFast d) | _ => false
-  | .sigB a b, t => match t with | .sigB c d => (match a.beqFast c with | false => false | true => b.beqFast d) | _ => false
-  | .piKeep a b, t => match t with | .piKeep c d => (match a.beqFast c with | false => false | true => b.beqFast d) | _ => false
-  | .list a, t => match t with | .list c => a.beqFast c | _ => false
-  | .sigL a, t => match t with | .sigL c => a.beqFast c | _ => false
-  | .sigR a, t => match t with | .sigR c => a.beqFast c | _ => false
-  | .piDrop a, t => match t with | .piDrop c => a.beqFast c | _ => false
 
 /-- What the translation of a term depends on, with variables numbered from the last one that it uses. A term gives the
     same problem in two contexts that differ only in variables that it does not use. -/
@@ -515,7 +534,7 @@ def EShape.isUnit : EShape → Bool
     hold the unit value there in both cases. `inPart` says whether the two shapes stand for such a part. -/
 def EShape.agrees (inPart : Bool) : EShape → EShape → Bool
   | .erased, s | s, .erased => (s matches .erased) || (inPart && s.isUnit)
-  | .bool, .bool | .nat, .nat => true
+  | .bool, .bool | .nat, .nat | .fin, .fin => true
   | .sum s1 s2, .sum s1' s2' => agrees true s1 s1' && agrees true s2 s2'
   | .list s, .list s' => agrees true s s'
   | .sigL s, .sigL s' | .sigR s, .sigR s' | .piDrop s, .piDrop s' => agrees false s s'
@@ -527,7 +546,7 @@ def EShape.toIR : EShape → Option IRTy
   | .erased => none
   | .unit | .proof => some .unit
   | .bool => some .bool
-  | .nat => some .nat
+  | .nat | .fin => some .nat
   | .sum s1 s2 => some (.sum (s1.toIR.getD .unit) (s2.toIR.getD .unit))
   | .list s => some (.list (s.toIR.getD .unit))
   | .sigL s1 => s1.toIR
@@ -545,19 +564,26 @@ def EShape.toIR : EShape → Option IRTy
 /-- True if `s` contains any erased component (used to detect erased proof obligations
     inside contravariant/input domains). -/
 def EShape.hasErased : EShape → Bool
-  | .erased | .sigL _ | .sigR _ | .piDrop _ | .proof => true
+  | .erased | .sigL _ | .sigR _ | .piDrop _ | .proof | .fin => true
   | .unit | .bool | .nat => false
   | .sum s1 s2 | .sigB s1 s2 | .piKeep s1 s2 => s1.hasErased || s2.hasErased
   | .list s => s.hasErased
+
+/-- Whether a type `Fin i` is a part of the shape. -/
+def EShape.hasFin : EShape → Bool
+  | .fin => true
+  | .erased | .unit | .bool | .nat | .proof => false
+  | .sum s1 s2 | .sigB s1 s2 | .piKeep s1 s2 => s1.hasFin || s2.hasFin
+  | .list s | .sigL s | .sigR s | .piDrop s => s.hasFin
 
 /-- True if evaluating a value of erasure shape `s` requires the caller to supply any
     erased proof witness (either as an erased `Pi` argument `.piDrop` anywhere in
     positive position, or as an erased component inside a `Pi` domain).
     Erased proof fields in positive (`Sigma`/`Sum`/`List`) return positions are
-    guaranteed postconditions rather than caller preconditions. The type of an entry never has the shape `proof`, so it
-    counts as such a witness: a theorem about shapes without one does not have to speak of it. -/
+    guaranteed postconditions rather than caller preconditions. The type of an entry never has the shape `proof` or `fin`,
+    so they count as such a witness: a theorem about shapes without one does not have to speak of them. -/
 def EShape.hasErasedInput : EShape → Bool
-  | .piDrop _ | .proof => true
+  | .piDrop _ | .proof | .fin => true
   | .piKeep s1 s2 => s1.hasErased || s2.hasErasedInput
   | .sigL s1 => s1.hasErasedInput
   | .sigR s2 => s2.hasErasedInput
@@ -569,13 +595,13 @@ def EShape.hasErasedInput : EShape → Bool
 /-- Whether the shape has the part `proof`, which only occurs inside a program, never in the type of an entry. -/
 def EShape.hasProof : EShape → Bool
   | .proof => true
-  | .erased | .unit | .bool | .nat => false
+  | .erased | .unit | .bool | .nat | .fin => false
   | .list s | .sigL s | .sigR s | .piDrop s => s.hasProof
   | .sum s1 s2 | .sigB s1 s2 | .piKeep s1 s2 => s1.hasProof || s2.hasProof
 
 /-- Syntactic erasure shape of a core type (`erased` on `Empty`, `PathP`, and `F3` type heads). -/
 def eraseShape {d n : Nat} : Ty d n → EShape
-  | .el c => if isRecHeaded c && isKeptCode c then .proof else .erased
+  | .el c => if (finIndex? (.el c)).isSome then .fin else if isRecHeaded c && isKeptCode c then .proof else .erased
   | .empty | .pathP _ _ _ | .u _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => .erased
   | .unit => .unit
   | .bool => .bool
@@ -596,7 +622,7 @@ def eraseShape {d n : Nat} : Ty d n → EShape
 
 theorem eraseShape_toIR_none {d n : Nat} :
     ∀ (A : Ty d n), (eraseShape A).toIR = none ↔ eraseShape A = .erased
-  | .el c => by unfold eraseShape; split <;> simp [EShape.toIR]
+  | .el c => by unfold eraseShape; (repeat' split) <;> simp [EShape.toIR]
   | .empty | .pathP _ _ _ | .u _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => ⟨fun _ => rfl, fun _ => rfl⟩
   | .unit | .bool | .nat | .sum _ _ | .list _ =>
       ⟨(fun h => by cases h), (fun h => by cases h)⟩
@@ -692,16 +718,17 @@ def eraseCoreShape {d n : Nat} (A : Ty d n) : Except ExtractErr EShape :=
   if !isShaped A then .error (.liveCubicalOp [])
   else .ok (eraseShape A)
 
-/-- Checked type erasure rejecting unreduced `F3` type heads outside erased `PathP`. -/
-def eraseCoreTy {d n : Nat} (A : Ty d n) : Except ExtractErr (Option IRTy) := do
+/-- Checked type erasure rejecting unreduced `F3` type heads outside erased `PathP`, and `Fin i` for an unknown `i`
+    unless `fin` is set. -/
+def eraseCoreTy (fin : Bool) {d n : Nat} (A : Ty d n) : Except ExtractErr (Option IRTy) := do
   let sh ← eraseCoreShape A
-  .ok sh.toIR
+  if !fin && sh.hasFin then .error (.liveCubicalOp []) else .ok sh.toIR
 
 /-- The erased type of a term that is lowered. A function on types is refused, unless its types stay `unknown`: the caller
     then unfolds it, so that the types are known. What a program keeps of an element of an unknown type may not fit the
     known one, and to lower the function for both would double the work at each level of a chain of such functions. -/
-def eraseTermTy (unknown : Bool) {d n : Nat} (A : Ty d n) : Except ExtractErr (Option IRTy) :=
-  if !unknown && holdsType A then .error (.liveCubicalOp []) else eraseCoreTy A
+def eraseTermTy (unknown fin : Bool) {d n : Nat} (A : Ty d n) : Except ExtractErr (Option IRTy) :=
+  if !unknown && holdsType A then .error (.liveCubicalOp []) else eraseCoreTy fin A
 
 theorem isF2Skeleton_dsubst {k d n : Nat} (σ : DSub k d) :
     ∀ (A : Ty d n), (A.dsubst σ).isF2Skeleton = A.isF2Skeleton
@@ -714,8 +741,8 @@ theorem isF2Skeleton_dsubst {k d n : Nat} (σ : DSub k d) :
 theorem eraseShape_tren {d m n : Nat} (ρ : TRen m n) :
     ∀ (A : Ty d n), eraseShape (A.tren ρ) = eraseShape A
   | .el c => by
-      show (if (isRecHeaded (c.tren ρ) && isKeptCode (c.tren ρ)) = true then _ else _) = _
-      rw [isRecHeaded_tren, isKeptCode_tren]; rfl
+      show (if (finIndex? ((Ty.el c).tren ρ)).isSome then _ else if (isRecHeaded (c.tren ρ) && isKeptCode (c.tren ρ)) = true then _ else _) = _
+      rw [finIndex?_tren, Option.isSome_map, isRecHeaded_tren, isKeptCode_tren]; rfl
   | .empty | .unit | .bool | .nat | .pathP _ _ _ | .u _ | .glue _ _ _ _ | .s1 | .trunc _ | .id _ _ _ | .quot _ _ | .pushout _ _ _ _ _ => rfl
   | .sum A B => by simp [Ty.tren, eraseShape, eraseShape_tren ρ A, eraseShape_tren ρ B]
   | .sigma A B | .pi A B => by
@@ -752,6 +779,24 @@ theorem eraseShape_hasProof_f2 {d n : Nat} : ∀ {A : Ty d n}, A.isF2Skeleton = 
       simp only [Ty.isF2Skeleton] at h
       simp only [eraseShape, EShape.hasProof, eraseShape_hasProof_f2 h]
 
+/-- The type of an entry is first-order, so no part of it is held as an element of `Fin i`. -/
+theorem eraseShape_hasFin_f2 {d n : Nat} : ∀ {A : Ty d n}, A.isF2Skeleton = true → (eraseShape A).hasFin = false
+  | .empty, _ | .unit, _ | .bool, _ | .nat, _ => rfl
+  | .pathP _ _ _, _ | .id _ _ _, _ => rfl
+  | .sum A B, h => by
+      simp only [Ty.isF2Skeleton, Bool.and_eq_true] at h
+      simp only [eraseShape, EShape.hasFin, eraseShape_hasFin_f2 h.1, eraseShape_hasFin_f2 h.2, Bool.or_false]
+  | .sigma A B, h | .pi A B, h => by
+      simp only [Ty.isF2Skeleton, Bool.and_eq_true] at h
+      have hA := eraseShape_hasFin_f2 h.1
+      have hB := eraseShape_hasFin_f2 h.2
+      simp only [eraseShape]
+      repeat' split
+      all_goals simp only [EShape.hasFin, hA, hB, Bool.or_false]
+  | .list A, h => by
+      simp only [Ty.isF2Skeleton] at h
+      simp only [eraseShape, EShape.hasFin, eraseShape_hasFin_f2 h]
+
 theorem eraseShape_tshift {d n : Nat} (A : Ty d n) : eraseShape A.tshift = eraseShape A :=
   eraseShape_tren TRen.shift A
 
@@ -778,17 +823,19 @@ theorem eraseCoreShape_ok_eq {d n : Nat} {A : Ty d n} {sh : EShape}
   | true => rw [hf] at h; simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at h; exact ⟨h.symm, rfl⟩
 
 theorem eraseCoreTy_ok_eq {d n : Nat} {A : Ty d n} {e : Option IRTy}
-    (h : eraseCoreTy A = .ok e) : e = eraseTyOpt A := by
+    {fin : Bool} (h : eraseCoreTy fin A = .ok e) : e = eraseTyOpt A := by
   unfold eraseCoreTy at h
   cases hsh : eraseCoreShape A with
   | error _ => rw [hsh] at h; cases h
   | ok sh =>
       rw [hsh] at h
-      simp only [bind, Except.bind, Except.ok.injEq] at h
-      rw [← h, (eraseCoreShape_ok_eq hsh).1]; rfl
+      dsimp only [bind, Except.bind] at h
+      split at h
+      · cases h
+      · rw [← Except.ok.inj h, (eraseCoreShape_ok_eq hsh).1]; rfl
 
-theorem eraseTermTy_ok_eq {b : Bool} {d n : Nat} {A : Ty d n} {e : Option IRTy}
-    (h : eraseTermTy b A = .ok e) : e = eraseTyOpt A := by
+theorem eraseTermTy_ok_eq {b fin : Bool} {d n : Nat} {A : Ty d n} {e : Option IRTy}
+    (h : eraseTermTy b fin A = .ok e) : e = eraseTyOpt A := by
   unfold eraseTermTy at h
   split at h
   · cases h

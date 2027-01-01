@@ -3361,12 +3361,14 @@ for name, src in (("XChain", f"def e (x : Nat) : Nat := {chain}\n"),
 # #703: each function here can be translated, and so can what is in it, except for the call of `S` with an unknown
 # number. So the extractor puts the number in and starts again. A failure inside a part that was translated
 # in the end was forgotten, so each level doubled the work: 0.6 s at 12 levels and 7.5 s at 16. Now the
-# allocations above those for no level grow with the square of the number of levels.
+# allocations above those for no level grow with the square of the number of levels. The axiom, which no
+# function uses, makes the extractor hold an element of `Fin n` as a sum. Without it no call of `S` fails.
 def levels(k):
     fs = "".join(f"def c{i + 1} (n z : Nat) : Nat := add (c{i} 2 z) (S n)\n" for i in range(k))
     return ("""import Foundations.Prelude
 import Foundations.Naturals
 import Hierarchy.Fin
+axiom unused : Nat
 def total (n : Nat) : (Fin n -> Nat) -> Nat :=
   match n return (k. (Fin k -> Nat) -> Nat) with
   | zero => fun f => 0

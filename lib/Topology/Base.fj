@@ -1,0 +1,146 @@
+-- Ported from Quince: theories/Topology/Base.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Bases of a topology. A family `B : J -> X -> HProp` is a base when its members cover `X` and every
+-- point of the meet of two members lies in a member inside that meet. It generates the topology whose
+-- opens are the subsets in which every point lies in a member inside the subset. Its members are open,
+-- every open is the union of the members inside it, and it is the least topology in which the members
+-- are open. A map into it is continuous as soon as the preimage of every member is open.
+--
+-- The members and the opens have their values in `HProp.{v}`. A union of members inside `G` is indexed
+-- by `J` and by proofs of inclusion, so where the proof takes one, the level of the subsets is
+-- `max u (max j v)`, for `X : U u` and `J : U j`. Quince's subset `U` is `G` here, because `U` is the
+-- universe in Feijoa. `Univalence` and `Funext` are dropped (Feijoa proves them).
+
+module Topology.Base
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Sums
+import Hierarchy.Operations
+import Hierarchy.HPropLattice
+import Hierarchy.Subsets
+import Topology.Space
+
+-- 1. Bases and the topology they generate
+
+structure IsBase.{u, j, v} {X : U u} {J : U j} (B : J -> X -> HProp.{v}) : U (max u (max j v)) where
+  base_cover : Pi (x : X) -> Trunc (Sigma (j : J) * fst (B j x));
+  base_meet : Pi (j k : J) (x : X) -> fst (B j x) -> fst (B k x) ->
+    Trunc (Sigma (l : J) * (fst (B l x) * subset (B l) (meet_subset (B j) (B k))))
+end
+
+def open_base.{u, j, v} {X : U u} {J : U j} (B : J -> X -> HProp.{v}) : Open.{u, v, max u (max j v)} X :=
+  fun G => Pi (x : X) -> fst (G x) -> Trunc (Sigma (j : J) * (fst (B j x) * subset (B j) G))
+
+theorem open_base_at.{u, j, v} {X : U u} {J : U j} (B : J -> X -> HProp.{v}) (G : X -> HProp.{v}) :
+    open_base B G =[U (max u (max j v))]
+      (Pi (x : X) -> fst (G x) -> Trunc (Sigma (j : J) * (fst (B j x) * subset (B j) G))) :=
+  <i> open_base B G
+
+theorem istopology_base.{u, j, v} {X : U u} {J : U j} (B : J -> X -> HProp.{v}) [H : IsBase.{u, j, v} B] :
+    IsTopology.{u, v, max u (max j v)} (open_base B) :=
+  let at_most_one : Pi (G : X -> HProp.{v}) (x : X) -> isProp.{max u (max j v)}
+      (Trunc (Sigma (j : J) * (fst (B j x) * subset (B j) G))) := fun _ _ => isPropTrunc in
+  IsTopology_mk
+    (fun G p q => <i> fun x g => (at_most_one G x (p x g) (q x g)) @ i)
+    (fun I G h x => truncRecProp (at_most_one (@sup_subset.{u, v} X I G) x)
+      (fun (s : Sigma (i : I) * fst (G i x)) =>
+        truncRecProp (at_most_one (@sup_subset.{u, v} X I G) x)
+          (fun (b : Sigma (j : J) * (fst (B j x) * subset (B j) (G (fst s)))) =>
+            inTrunc (fst b, (fst (snd b), fun y w => inTrunc (fst s, snd (snd b) y w))))
+          (h (fst s) x (snd s))))
+    (fun x _ => truncRecProp (at_most_one top_subset.{u, v} x) (fun (c : Sigma (j : J) * fst (B j x)) =>
+      inTrunc (fst c, (snd c, fun _ _ => tt))) (H.base_cover x))
+    (fun G V oG oV x w =>
+      truncRecProp (at_most_one (meet_subset G V) x)
+        (fun (g : Sigma (j : J) * (fst (B j x) * subset (B j) G)) =>
+          truncRecProp (at_most_one (meet_subset G V) x)
+            (fun (b : Sigma (k : J) * (fst (B k x) * subset (B k) V)) =>
+              truncRecProp (at_most_one (meet_subset G V) x)
+                (fun (m : Sigma (l : J) * (fst (B l x) * subset (B l) (meet_subset (B (fst g)) (B (fst b))))) =>
+                  inTrunc (fst m, (fst (snd m), fun y c =>
+                    (snd (snd g) y (fst (snd (snd m) y c)), snd (snd b) y (snd (snd (snd m) y c))))))
+                (H.base_meet (fst g) (fst b) x (fst (snd g)) (fst (snd b))))
+            (oV x (snd w)))
+        (oG x (fst w)))
+
+def open_base_member.{u, j, v} {X : U u} {J : U j} (B : J -> X -> HProp.{v}) (j : J) : open_base B (B j) :=
+  fun x b => inTrunc (j, (b, subset_refl (B j)))
+
+section Generated
+  universe u j v
+  variable {X : U u} {J : U j} (B : J -> X -> HProp.{max u (max j v)})
+
+  -- An open of the generated topology is covered by the members inside it. Quince proves this in place,
+  -- in each of the three theorems below.
+  theorem inside_union (G : X -> HProp.{max u (max j v)}) (oG : open_base B G) (x : X) (g : fst (G x)) :
+      Trunc (Sigma (s : Sigma (j : J) * subset (B j) G) * fst (B (fst s) x)) :=
+    truncRecProp (snd (@sup_subset.{u, max u (max j v)} X (Sigma (j : J) * subset (B j) G)
+        (fun s => B (fst s)) x))
+      (fun (b : Sigma (j : J) * (fst (B j x) * subset (B j) G)) => inTrunc ((fst b, snd (snd b)), fst (snd b)))
+      (oG x g)
+
+  -- Every open of the generated topology is the union of the members inside it.
+  theorem open_base_union (G : X -> HProp.{max u (max j v)}) (oG : open_base B G) :
+      G = @sup_subset.{u, max u (max j v)} X (Sigma (j : J) * subset (B j) G) (fun s => B (fst s)) :=
+    path_subset G (@sup_subset.{u, max u (max j v)} X (Sigma (j : J) * subset (B j) G) (fun s => B (fst s)))
+      (inside_union.{u, j, v} B G oG)
+      (@subset_sup_least.{u, max u (max j v), max u (max j v)} X (Sigma (j : J) * subset (B j) G)
+        (fun s => B (fst s)) G (fun s => snd s))
+
+  -- 2. The generated topology is the least one
+
+  theorem open_base_least.{o} {O : Open.{u, max u (max j v), o} X} [T : IsTopology.{u, max u (max j v), o} O]
+      (h : Pi (j : J) -> O (B j)) (G : X -> HProp.{max u (max j v)}) (oG : open_base B G) : O G :=
+    @open_of_cover.{u, max u (max j v), o} X O T G (Sigma (j : J) * subset (B j) G) (fun s => B (fst s))
+      (fun s => h (fst s)) (fun s => snd s)
+      (inside_union.{u, j, v} B G oG)
+end Generated
+
+-- `B` is a base of the topology `O` when its members are open in `O` and cover each open of `O`; `O` is
+-- then the generated topology.
+def IsBaseOf.{u, j, v, o} {X : U u} {J : U j} (B : J -> X -> HProp.{v}) (O : Open.{u, v, o} X) :
+    U (max u (max j (max (succ v) o))) :=
+  (Pi (j : J) -> O (B j)) * (Pi (G : X -> HProp.{v}) -> O G -> open_base B G)
+
+section Continuity
+  universe u j v o
+  variable {X : U u} {J : U j} (B : J -> X -> HProp.{max u (max j v)})
+
+  theorem base_of_iff {O : Open.{u, max u (max j v), o} X} [T : IsTopology.{u, max u (max j v), o} O]
+      (b : IsBaseOf B O) (G : X -> HProp.{max u (max j v)}) : (O G -> open_base B G) * (open_base B G -> O G) :=
+    (snd b G, @open_base_least.{u, j, v, o} X J B O T (fst b) G)
+
+  -- 3. Continuity into a generated topology
+
+  theorem continuous_base.{w} {Y : U w} {openY : Open.{w, max u (max j v), o} Y}
+      [T : IsTopology.{w, max u (max j v), o} openY] (f : Y -> X) (h : Pi (j : J) -> openY (preimage f (B j))) :
+      IsContinuous openY (open_base B) f :=
+    fun V oV =>
+      @open_of_cover.{w, max u (max j v), o} Y openY T (preimage f V) (Sigma (j : J) * subset (B j) V)
+        (fun s => preimage f (B (fst s))) (fun s => h (fst s)) (fun s y b => snd s (f y) b)
+        (fun y => inside_union.{u, j, v} B V oV (f y))
+end Continuity
+
+-- 4. Examples
+
+-- The singletons of a type with decidable paths are a base, and every subset is open in the topology
+-- that they generate, which is therefore the discrete one.
+section Singletons
+  universe u
+  variable {X : U u} (dX : DecidablePaths X)
+
+  theorem singleton_at (a x : X) :
+      singleton (isSet_decpaths dX) a x =[HProp.{u}] (a = x, isSet_decpaths dX a x) :=
+    <i> singleton (isSet_decpaths dX) a x
+
+  theorem isbase_singleton : IsBase.{u, u, u} (singleton (isSet_decpaths dX)) :=
+    IsBase_mk (fun x => inTrunc (x, <i> x))
+      (fun j k x bj bk => inTrunc (x, (<i> x, fun y w => (trans bj w, trans bk w))))
+
+  theorem open_singleton_all (G : X -> HProp.{u}) : open_base (singleton (isSet_decpaths dX)) G :=
+    fun x g => inTrunc (x, (<i> x, fun y w => transport (fun (z : X) => fst (G z)) w g))
+end Singletons
