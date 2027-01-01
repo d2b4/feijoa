@@ -270,3 +270,4 @@ import Topology.Metric
 import Topology.MetricLimit
 import Topology.RealMetric
 import Topology.MetricCompact
+import Topology.RealContinuous
