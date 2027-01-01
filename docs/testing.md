@@ -101,7 +101,7 @@ python3 tests/steps.py .bazel/bin/bin/feijoa
 
 ### Checkers of answers (#767)
 
-`//:checkers_test` runs [`tests/checkers.py`](../tests/checkers.py) on the programs of `examples/checkers/`. The SAT solver CaDiCaL, which comes with Lean, answers 75 formulas and questions about the colours of two graphs, and Dijkstra's algorithm finds shortest paths. Every answer must pass. Then one thing in an answer is changed, and the checker must say what a checker in Python says, with the same place for the error. Where a formula is small enough, all its assignments are tried as well. It takes about 25 s:
+`//:checkers_test` runs [`tests/checkers.py`](../tests/checkers.py) on the programs of `examples/checkers/`. The SAT solver CaDiCaL, which comes with Lean, answers 75 formulas and questions about the colours of two graphs, and Dijkstra's algorithm finds shortest paths. Every answer must pass. Then one thing in an answer is changed, and the checker must say what a checker in Python says, with the same place for the error. Where a formula is small enough, all its assignments are tried as well. It takes about 25 s, and up to 45 s beside other work:
 
 ```sh
 python3 tests/checkers.py .bazel/bin/bin/feijoa

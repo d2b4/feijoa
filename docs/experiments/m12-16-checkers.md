@@ -32,8 +32,10 @@ A program in any language can search for an answer, and a small program in Feijo
 | A refusal names the step or the clause that is wrong | **Not proved.** `tests/checkers.py` compares 289 refusals with a checker in Python that was written from the description of the format |
 | The native programs do what the proofs say | Proved up to `CoreIR`, and [trusted from there](../design/extraction.md) |
 | **Time** | |
-| The time grows with the number of hints | **Not proved.** `tests/steps.py` counts the steps for proofs with some 150, 300 and 600 hints and for graphs with as many edges |
-| Whoever writes the reason cannot slow the checker down by the numbers that they choose | **Not proved.** The programs in `Runs.fj` use the tree, for which the [number of comparisons is bounded](m12-12-ordered-maps.md#what-is-proved-about-the-cost) |
+| The time grows with the literals of the clauses that the hints name, each clause counted once for each hint that names it | **Not proved.** `tests/steps.py` counts the steps for proofs with some 150, 300 and 600 hints to clauses of at most two literals |
+| The time of `shortest` grows with the number of edges | **Not proved.** `tests/steps.py` counts the steps for graphs with some 150, 300 and 600 edges |
+| Whoever writes the reason can slow the checker down by its shape: a short proof that names one long clause again and again takes the square of its length | True of every checker for this format that reads each clause that a hint names. With one clause of 800 literals named 800 times, formula and proof are 29 KB and `sat` takes 467 million steps. Compiled, 4,000 literals take 2.0 s. Lean's checker grows in the same way and takes 0.09 s, so our checker is further behind it on long clauses than on the proofs that we [timed](#times) |
+| They cannot do it by the numbers that they choose for clauses and variables | **Not proved.** The programs in `Runs.fj` use the tree, for which the [number of comparisons is bounded](m12-12-ordered-maps.md#what-is-proved-about-the-cost) |
 | **Memory** | Measured only, see [below](#times) |
 | **The world outside** | Unknown. Whether the solver finds an answer, and how long it takes, is outside of the programs |
 
@@ -56,7 +58,7 @@ For shortest paths, the test looks up both ends of each edge once, and each edge
 
 ## Times
 
-Native programs compiled with `leanc -O3` on a cloud machine with 4 cores. The times are for the test alone, without reading the files, the best of three runs. CaDiCaL wrote the proofs. "By hand" is the same test with Lean's `Std.HashMap`, without a proof. "Lean's checker" is the one that the tactic `bv_decide` uses. It is proved right in Lean and works on arrays that are changed in place.
+Native programs compiled with `leanc -O3` on a cloud machine with 4 cores. The times are for the test alone, without reading the files, the best of three runs. CaDiCaL wrote the proofs. "By hand" is the same test with Lean's `Std.HashMap`, without a proof. It differs in one point: it refuses a hint whose clause has a literal that is true already, and ours counts that literal as open. On these proofs all four agree. "Lean's checker" is the one that the tactic `bv_decide` uses. It is proved right in Lean and works on arrays that are changed in place.
 
 | Formula | Steps | Hints | `sat`, tree | over the hash map | by hand in Lean | Lean's checker |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

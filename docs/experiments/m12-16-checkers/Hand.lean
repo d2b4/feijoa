@@ -1,4 +1,5 @@
--- The same test, as one would write it in Lean: hash maps that are updated in place, and arrays of hints.
+-- The same test, as one would write it in Lean: hash maps that are updated in place. It refuses a hint whose clause has a
+-- literal that is true already, where the checker in Feijoa counts that literal as open.
 def hand (f : List Cl) (p : List Stp) : String := Id.run do
   let mut db : Std.HashMap Nat Cl := {}
   let mut n := 1
