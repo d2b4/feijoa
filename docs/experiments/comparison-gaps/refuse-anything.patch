@@ -1,0 +1,138 @@
+--- a/Feijoa/Kernel/Conv/Core.lean
++++ b/Feijoa/Kernel/Conv/Core.lean
+@@ -227,10 +227,18 @@
+       else convTyDirectCore fuel S cty ctm cneut Φ Γ (.el a1) (.el a2)
+   | _, _ => convTyDirectCore fuel S cty ctm cneut Φ Γ A B
+ 
++/-- EXPERIMENT. An arbitrary rule, about which nothing is known, for refusing two types that differ. -/
++opaque refusesTy (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A B : Ty d n) : Bool
++/-- EXPERIMENT. The same for two terms. -/
++opaque refusesTm (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) : Bool
++/-- EXPERIMENT. The same for two stuck terms. -/
++opaque refusesNeut (S : Sig) {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) : Bool
++
+ def convTyStep (tryFast : Bool) (fuel : Nat) (S : Sig) (cty ctyNoFast : ConvTyFn)
+     (ctm ctmNoFast : ConvTmFn) (cneut cneutNoFast : ConvNeutFn)
+     {d n : Nat} (Φ : FaceCtx d) (Γ : Ctx d n) (A B : Ty d n) : CheckOutcome Bool :=
+   if A = B then .ok true
++  else if refusesTy S Φ Γ A B then .ok false
+   else if Φ.isEmpty then
+     convTyDirect tryFast fuel S cty ctyNoFast ctm ctmNoFast cneut cneutNoFast Φ Γ A B
+   else
+@@ -1021,6 +1029,7 @@
+   let t0 := stripLazyHead Φ t
+   let u0 := stripLazyHead Φ u
+   if t0 = u0 then .ok true
++  else if refusesTm S Φ Γ t u A then .ok false
+   else if tryFast && sameFastHead t0 u0 then
+     (convNeutBool cneut Φ Γ t0 u0).bind fun okFast =>
+       if okFast then .ok true
+@@ -1079,6 +1088,7 @@
+     match fuel with
+     | 0 => .outOfFuel .conv
+     | fuel + 1 =>
++        if refusesNeut S Φ Γ t u then .ok none else
+         convNeutStep fuel S (convTyWith tryFast fuel S) (convTmWith tryFast fuel S)
+           (convNeutWith tryFast fuel S) Φ Γ t u
+   termination_by structural fuel
+--- a/Feijoa/Kernel/Conv/SoundTm.lean
++++ b/Feijoa/Kernel/Conv/SoundTm.lean
+@@ -739,6 +739,8 @@
+   by_cases heq : A = B
+   · subst heq; exact .refl hA
+   · simp only [heq, ↓reduceIte] at h
++    split at h
++    · cases h
+     cases hempty : Φ.isEmpty with
+     | true =>
+         simp only [hempty, ↓reduceIte] at h
+@@ -2121,6 +2123,8 @@
+   · rw [hEq] at ht0Eq
+     exact ht0Eq.trans hu0Eq.sym
+   · simp only [hEq, ↓reduceIte] at h
++    split at h
++    · cases h
+     by_cases hsf : (tryFast && sameFastHead (stripLazyHead Φ t) (stripLazyHead Φ u)) = true
+     · simp only [hsf, ↓reduceIte] at h
+       obtain ⟨okFast, hFast, h⟩ := CheckOutcome.bind_ok h
+--- a/Feijoa/Kernel/Conv/Sound.lean
++++ b/Feijoa/Kernel/Conv/Sound.lean
+@@ -1171,6 +1171,8 @@
+            (ihNeut tryFast) (ihNeut false) ht hu h,
+        fun tryFast => fun ht hu h => by
+          simp only [convNeutWith] at h
++         split at h
++         · cases h
+          exact convNeutStep_sound hSig fuel (ihTy tryFast) (ihTm tryFast) (ihNeut tryFast) ht hu h⟩
+ 
+ theorem convTy_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : Nat} {Φ : FaceCtx d} {Γ : Ctx d n}
+--- a/Feijoa/Kernel/Conv/Mono.lean
++++ b/Feijoa/Kernel/Conv/Mono.lean
+@@ -886,7 +886,7 @@
+       · intro tryFast d n Φ Γ A B
+         refine hle.succ (g := fun _ f => convTyWith (cmp := w₂) tryFast f S Φ Γ A B) ?_
+         simp only [convTyWith, convTyStep]
+-        refine .ite (.refl _) (.ite (convTyDirect_ev tryFast hle' S (ihTy tryFast) (ihTy false) (ihTm tryFast) (ihTm false) (ihNeut tryFast) (ihNeut false) Φ Γ A B) ?_)
++        refine .ite (.refl _) <| .ite (.refl _) (.ite (convTyDirect_ev tryFast hle' S (ihTy tryFast) (ihTy false) (ihTm tryFast) (ihTm false) (ihNeut tryFast) (ihNeut false) Φ Γ A B) ?_)
+         refine convBranches_ev (fun θ => ?_) _
+         exact ihTy tryFast [] (Γ.dsubstFast (.fn θ)) (A.dsubstFast (.fn θ)) (B.dsubstFast (.fn θ))
+       · intro tryFast d n Φ Γ t u A
+@@ -911,7 +911,7 @@
+                 (convTmLazy_ev hle' S (ihTm tf) (ihNeut tf) Φ Γ t0 u0 _)
+             all_goals exact convTmLazy_ev hle' S (ihTm tf) (ihNeut tf) Φ Γ t0 u0 _
+           simp only [convTmDirect]
+-          refine .ite (.refl _) (.ite ?_ ?_)
++          refine .ite (.refl _) <| .ite (.refl _) (.ite ?_ ?_)
+           · refine (convNeutBool_ev (ihNeut tryFast) Φ Γ _ _).bind fun okFast => ?_
+             exact .ite (.refl _) (hCore false _ _)
+           · cases unfoldConstHeadOnce S (stripLazyHead Φ t) with
+@@ -926,6 +926,7 @@
+       · intro tryFast d n Φ Γ t u
+         refine hle.succ (g := fun _ f => convNeutWith (cmp := w₂) tryFast f S Φ Γ t u) ?_
+         simp only [convNeutWith]
++        refine .ite (.refl _) ?_
+         exact convNeutStep_ev hle' S (ihTy tryFast) (ihTm tryFast) (ihNeut tryFast) Φ Γ t u
+ 
+ theorem convTy_ev {f₁ : Nat} {f₂ : Nat → Nat} (hle : MoreFuel w₁ w₂ f₁ f₂) (S : Sig) {d n : Nat}
+--- a/Feijoa/Audit.lean
++++ b/Feijoa/Audit.lean
+@@ -2373,30 +2373,6 @@
+         .error .cannotInfer :=
+   Feijoa.Kernel.unannotated_beta_redex_uncheckable
+ 
+--- `D16` (Issue #4): declarative completeness of kernel conversion for β/projection/δ redexes inside `cPi` codes.
+-example :
+-    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig} {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+-      {l1 l2 : Feijoa.Syntax.Lvl} {a1 a2 cA : Feijoa.Syntax.Tm d n}
+-      {b1 b2 cB : Feijoa.Syntax.Tm d (n + 1)},
+-      Feijoa.Kernel.CodeBetaProjRed S l1 a1 cA →
+-      Feijoa.Kernel.CodeBetaProjRed S l1 a2 cA →
+-      Feijoa.Kernel.CodeBetaProjRed S l2 b1 cB →
+-      Feijoa.Kernel.CodeBetaProjRed S l2 b2 cB →
+-      ∃ fuel,
+-        Feijoa.Kernel.convTm fuel S [] Γ (.cPi a1 b1) (.cPi a2 b2) (.u (.lmax l1 l2)) = .ok true :=
+-  @Feijoa.Kernel.convTm_cPi_codeRed_complete
+-
+-example :
+-    ∀ [Feijoa.Kernel.GlueCmp] {S : Feijoa.Syntax.Sig} {d n : Nat} {Γ : Feijoa.Syntax.Ctx d n}
+-      {l1 l2 : Feijoa.Syntax.Lvl} {a1 a2 cA : Feijoa.Syntax.Tm d n}
+-      {b1 b2 cB : Feijoa.Syntax.Tm d (n + 1)},
+-      Feijoa.Kernel.CodeBetaProjRed S l1 a1 cA →
+-      Feijoa.Kernel.CodeBetaProjRed S l1 a2 cA →
+-      Feijoa.Kernel.CodeBetaProjRed S l2 b1 cB →
+-      Feijoa.Kernel.CodeBetaProjRed S l2 b2 cB →
+-      ∃ fuel,
+-        Feijoa.Kernel.convTy fuel S [] Γ (.el (.cPi a1 b1)) (.el (.cPi a2 b2)) = .ok true :=
+-  @Feijoa.Kernel.convTy_el_cPi_codeRed_complete
+ 
+ #print axioms Feijoa.Kernel.whnfTy_mono
+ #print axioms Feijoa.Kernel.whnfTm_mono
+@@ -2417,8 +2393,6 @@
+ #print axioms Feijoa.Kernel.canonSig_complete
+ #print axioms Feijoa.Kernel.unannotated_beta_redex_hasType
+ #print axioms Feijoa.Kernel.unannotated_beta_redex_uncheckable
+-#print axioms Feijoa.Kernel.convTm_cPi_codeRed_complete
+-#print axioms Feijoa.Kernel.convTy_el_cPi_codeRed_complete
+ 
+ /-! ## The Evaluator That Computes Each Argument Once (ADR-36)
+ 
