@@ -229,12 +229,6 @@ walks ae7b8d2f Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.listFoldFunHostC
 walks 812bb639 Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.listFoldStopLoopC
 walks 49c685f1 Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.unwindC
 walks 8b4ae0a0 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitDataTyAST
-walks f5cbcd72 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitIRExprASTAcc
-walks 9de08247 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitIRExprAcc
-walks 55782f51 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitIRMemASTAcc
-walks 315be699 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitIRTyASTAcc
-walks 22e901da Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitIRTyAcc
-walks 396cc757 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.lookupVarName
 walks 0d80927b Feijoa.Extract.Reduce.Defs: Feijoa.Extract.extCofSatIdBool
 walks 1bd12c35 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.ECtx.lookup
 walks 4100650b Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToDataTy

@@ -9,15 +9,15 @@
 
 [extraction.md](extraction.md) owns the current trusted base; this section summarizes it as of `80a210b` so the routes can be compared.
 
-`feijoa extract` without `--verify` writes one standalone `.lean` file, and `lean -c` then `leanc` compile it (`tests/extraction.sh:94`). The file has three parts (`Feijoa/Extract/EmitLean.lean`, `emitLeanModuleWith`):
+`feijoa extract` without `--verify` writes one standalone `.lean` file, and `lean -c` then `leanc` compile it (`tests/extraction.sh:94`). The file has three parts (`Feijoa/Extract/EmitLean/Defs.lean`, `emitLeanModuleWith`):
 
 1. `Feijoa/Extract/Runtime.lean` embedded verbatim. `CoreIR.lean` and `Codec.lean` prove the fold and JSON codec theorems about these exact definitions (extraction.md, Stage 3).
-2. `def exported`, printed from the extracted `prog.ir` by `emitIRExpr` (`EmitLean.lean:119`).
-3. `def exportSig`, printed per program, and `def main`, fixed text (`EmitLean.lean:250–274`). `main` reads the arguments or standard input, decodes them, calls `evalArgs`, encodes the result and sets the exit code.
+2. `def exported`, printed from the extracted `prog.ir` by `emitIRExpr` (`Feijoa/Extract/EmitLean/Defs.lean`). Since #726, `abbrev`s for its larger types come before it ([what they stand for is proved](extraction.md#names-for-types-726)).
+3. `def exportSig`, printed per program, and `def main`, fixed text (`emitLeanModuleWith` in the same file). `main` reads the arguments or standard input, decodes them, calls `evalArgs`, encodes the result and sets the exit code.
 
 The proved guarantee stops at `CoreIR`: `CLI.extractSurfaceFromFiles_sound` relates the source entry to `prog.ir` and pins `out.leanSource` to `emitLeanModuleWith`. Past that point the trusted base for one program is:
 
-- the printers: `emitIRExpr` and `emitIRTy` for `exported`, and the wrapper text;
+- the printers: `emitIRExpr` and `emitTyRef` for `exported`, and the wrapper text;
 - Lean's front end, which must elaborate that text into the terms the printer intended;
 - the Lean compiler and runtime (`lean.h`, arbitrary-precision `Nat`, `IO`) for this program, `leanc` and the C library;
 - the operating system and hardware.
@@ -28,7 +28,7 @@ The `feijoa` binary itself is outside this list but is already trusted by every 
 
 ### What `--verify` covers and what it does not
 
-`--verify` adds `exportedIR`, printed by `emitIRExprAST`, and the theorem `exported_matches_ir : exported = IRExpr.eval exportedIR ()`, which the Lean kernel checks as an `Eq.refl` (`kernel_rfl`, `Feijoa/Extract/KernelRfl.lean`; emitted by `emitLeanModuleWith`). It leaves four gaps:
+`--verify` adds `exportedIR`, printed by `emitIRExprAST`, before it the names for its types (`T0.ir` and so on), printed by `emitTypeDefsAcc` and `emitTyRefAST`, and the theorem `exported_matches_ir : exported = IRExpr.eval exportedIR ()`, which the Lean kernel checks as an `Eq.refl` (`kernel_rfl`, `Feijoa/Extract/KernelRfl.lean`; emitted by `emitLeanModuleWith`). It leaves four gaps:
 
 | Gap | What is unchecked |
 | --- | --- |
@@ -59,7 +59,7 @@ Three independent steps, each closing one gap:
 - **B3, tie `exportedIR` to the source (G3).** This needs kernel replay of extraction fast enough to run per program. No issue tracks that speed-up; #54 records the related cost of kernel-evaluated tests. Cost: open-ended.
 
 - **Leaves the trusted base after B1 and B2:** `emitIRExpr`, which is then checked for every shipped program rather than only under `--verify`, and most of the wrapper text.
-- **Stays:** `emitIRExprAST` and Lean's elaborator on the `exportedIR` and theorem text (G3); the wrapper's I/O; Lean's compiler and runtime, `leanc`, the OS (G4).
+- **Stays:** `emitIRExprAST`, `emitTypeDefsAcc` and `emitTyRefAST`, and Lean's elaborator on the `exportedIR` and theorem text (G3); the wrapper's I/O; Lean's compiler and runtime, `leanc`, the OS (G4).
 - **Prerequisites:** none for B1 and B2; much faster kernel replay for B3.
 
 ### Route C: emit code for a verified compiler (CakeML)

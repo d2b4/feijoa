@@ -27,7 +27,7 @@ The verdicts come from the audit of 2026-12-25 at `e1bfae0`. Its measurements, c
 | [Bounded checking](#bounded-checking) | Proved to terminate, time limit gated | Mostly | No limit on work that is the same on every machine |
 | [Checker efficiency](#checker-efficiency) | Gated on past incidents | Partly | Elaboration, `ring`, wide structures and whole-library time |
 | [Speed of extracted programs](#speed-of-extracted-programs) | Measured, gated for programs on large numbers | Partly | A yardstick for our own work. What to promise users is open ([proposal 3](#proposals)), and there are gates only where a defect was found |
-| [Speed of extraction](#speed-of-extraction) | Search proved, time gated on past incidents | Partly | The passes over the translated program have no bound, and a program can come out larger than it has to be |
+| [Speed of extraction](#speed-of-extraction) | Search proved, time gated on past incidents | Partly | Apart from printing, the passes over the translated program have no bound, and a program can come out larger than it has to be |
 | [Fast answers for agents](#fast-answers-for-agents) | Reuse gated, time measured | Partly | No gate on time, and large library files take far longer than the quoted figure |
 | [Useful errors](#useful-errors) | Gated on chosen cases | Mostly | Some codes are untested, and some kernel errors do not locate the term |
 | [Stable interfaces](#stable-interfaces) | Gated | Yes | |
@@ -134,9 +134,11 @@ The goal is that extracting a program takes about as long as checking it. What g
 
 | Mechanism | What it catches | What it cannot see |
 | --- | --- | --- |
-| A proved bound on how many terms the extractor tries to translate, and on looking up one that failed before ([statement](extraction-search.md#what-is-proved), ADR-42) | Work that is repeated at each level of a nested program | Evaluating the program's types and calls, the passes over the translated program, and the size of the result |
+| A proved bound on how many terms the extractor tries to translate, and on looking up one that failed before ([statement](extraction-search.md#what-is-proved), ADR-42) | Work that is repeated at each level of a nested program | Evaluating the program's types and calls, the passes over the translated program, and how large that program is for a given source |
 | An end after 1,000 failures that could not be remembered: terms of 65,536 nodes or more, and terms that already failed inside their own attempt (`EXTRACT_GAVE_UP`) | A search that would not end | – |
 | Limits on time for 40 to 160 nested functions and `let`s, extracted or refused (`tests/extraction.sh`, the sections for #661 and for #617 and #632) | Exponential growth in these shapes, and growth beyond the cube of the depth for the chains around a path | Other shapes |
+| Proved bounds on printing the translated program: the steps for naming its types and for writing it, and the length of the text, in the number of the nodes of the program and of its types ([statement](extraction.md#names-for-types-726)) | A type, or any other part of the program, that is written in full at each use | The translated program itself being large, the signature, which writes its types in full ([#765](https://github.com/d2b4/feijoa/issues/765)), and the time that Lean takes for the text ([#763](https://github.com/d2b4/feijoa/issues/763)) |
+| Limits on the length of the text for an enumeration: 150 KB for 80 values (400 KB with `--verify`), and at most 4.5 times as much when the values double (`tests/extraction.sh`, the section for #726) | Growth beyond the square of the number of values | Other shapes |
 | Limits on allocations, and on time compared with checking (`tests/boundaries.sh`, `[#697]`) | Slow lookups in a search over `Fin 100`, in a program with shared parts and in a chain of 20,000 successors, and doubling where each level needs a second attempt | Smaller slowdowns |
 
 **Gap.** Four shapes are known to be slow: [#616](https://github.com/d2b4/feijoa/issues/616), [#636](https://github.com/d2b4/feijoa/issues/636), [#664](https://github.com/d2b4/feijoa/issues/664) and [#679](https://github.com/d2b4/feijoa/issues/679). In #636 and #664 the translated program itself doubles with each level.

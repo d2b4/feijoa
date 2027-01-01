@@ -3463,6 +3463,72 @@ for entry in part1 part2 part3; do
   [ "$got" = 4 ] || { echo "ERROR: Part.$entry gave '$got', not 4"; exit 1; }
 done
 
+echo "  -> The emitted program names its larger types, so its text and Lean's time grow no faster than they should (#726)"
+python3 - "$scratch" <<'PY'
+import sys
+
+def enum(k):
+    """A type with k values, as a nested sum."""
+    return "Unit" if k == 1 else f"Sum Unit ({enum(k - 1)})"
+
+def value(i, k):
+    return "tt" if k == 1 else "(inl tt)" if i == 0 else f"(inr {value(i - 1, k - 1)})"
+
+def cases(n, i=0, v="x"):
+    after = value((i + 1) % n, n)
+    if i == n - 1:
+        return after
+    return f"(match {v} with | inl a{i} => {after} | inr b{i} => {cases(n, i + 1, f'b{i}')} end)"
+
+for n in (20, 40, 80, 130):
+    open(f"{sys.argv[1]}/TypeNames{n}.fj", "w").write(
+        f"module TypeNames{n}\ndef T : U 0 := {enum(n)}\ndef next (x : T) : T := {cases(n)}\n"
+        "def small (x : Nat * Bool) : Bool * Nat := (snd x, fst x)\n")
+open(f"{sys.argv[1]}/TypeNames400.fj", "w").write(f"module TypeNames400\ndef T : U 0 := {enum(400)}\ndef same (x : T) : T := x\n")
+PY
+for n in 20 40 80; do
+  "$feijoa_bin" extract --fuel 100000000 "$scratch/TypeNames$n.fj" --entry "TypeNames$n.next" --output "$scratch/type_names_$n.lean" >/dev/null
+  "$feijoa_bin" extract --verify --fuel 100000000 "$scratch/TypeNames$n.fj" --entry "TypeNames$n.next" --output "$scratch/VerifyTypeNames$n.lean" >/dev/null
+done
+"$feijoa_bin" extract "$scratch/TypeNames20.fj" --entry TypeNames20.small --output "$scratch/type_names_small.lean" >/dev/null
+"$feijoa_bin" extract --fuel 100000000 "$scratch/TypeNames130.fj" --entry TypeNames130.next --output "$scratch/type_names_130.lean" >/dev/null
+"$feijoa_bin" extract --fuel 100000000 "$scratch/TypeNames400.fj" --entry TypeNames400.same --output "$scratch/type_names_400.lean" >/dev/null
+"$feijoa_bin" extract --verify --fuel 100000000 "$scratch/TypeNames400.fj" --entry TypeNames400.same --output "$scratch/VerifyTypeNames400.lean" >/dev/null
+python3 - "$scratch" <<'PY'
+import sys
+
+def text(name):
+    source = open(f"{sys.argv[1]}/{name}.lean").read()
+    start = min(i for i in (source.find("\nabbrev T0 "), source.find("\ndef exported ")) if i >= 0)
+    return source[start:]
+
+# The program for n values has n branches, and each writes its value in full: that alone grows with the square of n, by
+# about 4 when n doubles. With the types written in full, the text for 80 values was 2 MB, and with --verify 11 MB.
+for name, most in (("type_names_80", 150_000), ("VerifyTypeNames80", 400_000)):
+    if len(text(name)) > most:
+        sys.exit(f"ERROR: {name}.lean has {len(text(name))} bytes for the program, more than {most}")
+for n in (40, 80):
+    if len(text(f"type_names_{n}")) > 4.5 * len(text(f"type_names_{n // 2}")):
+        sys.exit(f"ERROR: the program for {n} values is more than 4.5 times as long as the one for {n // 2}")
+if "abbrev T" in text("type_names_small"):
+    sys.exit("ERROR: a program with small types only got names for them")
+PY
+# Lean took 30 s for 80 values and 50 s with --verify. Now it takes 4 s and 6 s. With its default limits it refuses next for 130
+# values and same for 400, because it follows the chain of names one by one (#763).
+verify_lean_parallel "$scratch/VerifyTypeNames20.lean" "$scratch/VerifyTypeNames40.lean" "$scratch/VerifyTypeNames400.lean"
+compile_native_parallel "$scratch" type_names_80:type_names_80.lean type_names_130:type_names_130.lean type_names_400:type_names_400.lean
+python3 - "$scratch" <<'PY'
+import json, subprocess, sys
+
+def encode(i, n):
+    return None if n == 1 else {"inl": None} if i == 0 else {"inr": encode(i - 1, n - 1)}
+
+for name, n, i, out in [("80", 80, i, (i + 1) % 80) for i in (0, 1, 41, 78, 79)] + [("130", 130, 99, 100), ("400", 400, 300, 300)]:
+    r = subprocess.run([f"{sys.argv[1]}/type_names_{name}", json.dumps([encode(i, n)])], capture_output=True, text=True, timeout=20)
+    if r.returncode != 0 or json.loads(r.stdout) != encode(out, n):
+        sys.exit(f"ERROR: type_names_{name} on the value {i} came with exit {r.returncode}: {r.stdout[:80]} {r.stderr[:200]}")
+PY
+
 echo "  -> A value bound by let is computed once for all its uses (#593)"
 # Reads lib/.
 "$feijoa_bin" extract --root lib examples/surface/LetSharing.fj --entry Surface.LetSharing.add_half --output "$scratch/let_add_half.lean" >/dev/null
