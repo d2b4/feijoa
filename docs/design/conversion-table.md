@@ -2,7 +2,7 @@
 
 **Status:** built, for issues [677](https://github.com/d2b4/feijoa/issues/677) and [720](https://github.com/d2b4/feijoa/issues/720). [ADR-44](../decisions/adr-44-conversion-table.md) records the decision. The figures are in the [log](../research-log/2026-12-31-conversion-table.md).
 
-**In short.** To check a definition, the kernel often has to decide whether two terms are equal after computing. It splits this question into questions about the parts, and used to answer the same question again wherever a part came up again. Now it keeps answers in a table. We prove that the table changes no answer, and that all its steps together are bounded by the different questions and their sizes. A question that is very large when written out can still be asked again ([#752](https://github.com/d2b4/feijoa/issues/752)).
+**In short.** To check a definition, the kernel often has to decide whether two terms are equal after computing. It splits this question into questions about the parts, and used to answer the same question again wherever a part came up again. Now it keeps answers in a table. We prove that the table changes no answer, and that all its steps together are bounded by the different questions and their written-out sizes, with [further terms](#what-is-proved). A question that is very large when written out can still be asked again ([#752](https://github.com/d2b4/feijoa/issues/752)).
 
 ## The problem
 
