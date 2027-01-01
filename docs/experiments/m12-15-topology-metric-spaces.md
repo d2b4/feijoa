@@ -1,7 +1,7 @@
 # `M12.15`: topology and metric spaces from Quince
 
 - **Date:** 2026-12-31 to 2027-01-01. **Pull requests:** step 1 is #747 and step 2 is #753. Step 3 is the pull request that adds this report. **Quince:** `d2b4/quince` at `b351c18` (read-only).
-- **Replay:** every module has a row in [lib/LEDGER.md](../../lib/LEDGER.md) and a provenance header. `bash scripts/verify-lib.sh` checks the library. The `ms/decl` column was measured with a script that is not in the repository; the ledger's introduction says what it times.
+- **Replay:** every module has a row in [lib/LEDGER.md](../../lib/LEDGER.md) and a provenance header. `bash scripts/verify-lib.sh` checks the library. The `ms/decl` column is not the gate's measurement. All 17 rows are timed over the stored files of the imports, as the ledger's introduction says for `M12.15`, with a script that is not in the repository.
 - **Plan:** [PLAN.md Phase 12](../../PLAN.md#phase-12-library-ported-from-quince-lib-m121m123-and-a-review), item 16, and issue #744, which has the ranking that chose these files. **Earlier port:** [M12.13](m12-13-modules-matrices.md).
 
 ## Result
@@ -46,7 +46,7 @@ Line counts leave out blank and comment lines. `Decls` is the gate's count, in w
 | **3** | **Compactness and completeness (5 files)** | **505** | **653** | **1.29** | **66** | **55** | **11** | |
 | | **Stage (17 files)** | **1,764** | **2,082** | **1.18** | **356** | **315** | **13** | |
 
-Checking `Topology.RealContinuous`, the slowest module, takes 1.7 s over its checked imports. Most of it is `linarith`.
+Checking `Topology.RealContinuous`, the slowest module, takes 1.7 s over its checked imports. Nearly all of it is in the six estimates about real numbers at the start of the file, which call `linarith` 13 times and `ring` twice.
 
 ## 2. Stop conditions
 
@@ -65,7 +65,7 @@ Checking `Topology.RealContinuous`, the slowest module, takes 1.7 s over its che
 - **Instances became arguments.** Quince finds the topology of a space as an instance. Here `is_open`, `open_metric d` and `open_R lem` are written out, because nothing in "`f` is continuous" determines them. That makes the statements longer and says which topology is meant.
 - **Sharing a proof step paid off three times.** Quince repeats the same few tactic lines in several proofs. Here they are helpers: `inside_union` for bases, `continuous_real_map2` for the algebra of continuous functions, and `closed_of_closed` and `closed_of_far` for closed sets.
 - **Most of the time went into errors of the elaborator about levels and pairs,** not into the mathematics. An omitted level of `truncRecProp` was taken to be 0 when the statement to open had a "for all" inside a "there is", and the kernel then refused the term. #750 is the smallest form of it, and #745, #746 and #566 are its neighbours. Each has a way round, which is to write the level or to name the type in a `let`.
-- **The script of #676, which checks one module over the stored interfaces of its imports, was used for every file.** A change was checked in less than 2 s, where a full check of one of these modules takes 28 s.
+- **The script of #676, which checks one module over the stored interfaces of its imports, was used for every file.** A change was checked in less than 2 s, where a full check of one of these modules takes about half a minute.
 
 ## 4. What comes next
 
