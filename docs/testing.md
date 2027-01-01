@@ -93,10 +93,18 @@ On 2026-12-17 the block took about 3 s, up from 0.5 s with two points per case. 
 
 `//:steps_test` runs [`tests/steps.py`](../tests/steps.py), which counts the steps of the extracted programs in its list `CASES` with `feijoa extract --run --steps`, each at `N`, `2N` and `4N`. A program fails by the rule for the allocation ladders above, or when it takes more steps for each unit of `N^p` than its ceiling, about a quarter above the count when the ceiling was set. The ceiling is there because twice the steps at every size passes the first rule. Negative controls: a list reversed in quadratic time and declared linear, and a program with twice its steps.
 
-When a change to the extractor breaks a ceiling, find out why the program takes more steps before you raise it. When a change makes a program take much less, lower its ceiling. To add a program, put it in `examples/surface/StepCounts.fj` or use one from another example, and add a line to `CASES`. It takes about 12 s:
+When a change to the extractor breaks a ceiling, find out why the program takes more steps before you raise it. When a change makes a program take much less, lower its ceiling. To add a program, put it in `examples/surface/StepCounts.fj` or use one from another example, and add a line to `CASES`. It takes about half a minute:
 
 ```sh
 python3 tests/steps.py .bazel/bin/bin/feijoa
+```
+
+### Checkers of answers (#767)
+
+`//:checkers_test` runs [`tests/checkers.py`](../tests/checkers.py) on the programs of `examples/checkers/`. The SAT solver CaDiCaL, which comes with Lean, answers 75 formulas and questions about the colours of two graphs, and Dijkstra's algorithm finds shortest paths. Every answer must pass. Then one thing in an answer is changed, and the checker must say what a checker in Python says, with the same place for the error. Where a formula is small enough, all its assignments are tried as well. It takes about 25 s:
+
+```sh
+python3 tests/checkers.py .bazel/bin/bin/feijoa
 ```
 
 ### Counting functions (ADR-33)
