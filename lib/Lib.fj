@@ -290,3 +290,4 @@ import Analysis.PowerSeries
 import Analysis.LnModel
 import Analysis.Ln
 import Analysis.LnDerivative
+import Analysis.Sqrt
