@@ -1,0 +1,89 @@
+-- Ported from Quince: theories/Topology/MetricLimit.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Limits and continuity in metric spaces, by epsilons. A map into a metric space tends to `x` along a
+-- prefilter `F` exactly when, for each positive `e`, `F` holds of the points sent within `e` of `x`; along
+-- `eventually` this is the usual definition of the limit of a sequence. A map between metric spaces is
+-- continuous at `x` exactly when it is so in the epsilon-delta sense. A map out of a metric space is
+-- continuous as soon as it is continuous at every point, which a general topology does not give without
+-- resizing.
+--
+-- An equivalence of two statements is a pair of maps, as elsewhere in the library. The topology of a metric
+-- space is written out as `open_metric d`, where Quince finds it as a local instance. `Univalence` is
+-- dropped (Feijoa proves it).
+
+module Topology.MetricLimit
+
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Subsets
+import Reals.Dedekind
+import Topology.Space
+import Topology.Filter
+import Topology.FilterConstructions
+import Topology.FilterLimit
+import Topology.Metric
+
+-- 1. Limits along filters
+
+section Limits
+  universe u
+  variable {X : U u} (d : X -> X -> R) [M : IsMetric d]
+  include d M
+
+  theorem is_lim_metric_iff.{a, w} {A : U a} (f : A -> X) (F : (A -> HProp.{1}) -> HProp.{w})
+      [H : IsPreFilter.{a, 1, w} F] (x : X) :
+      (is_lim (open_metric d) f F x -> Pi (e : R) -> Rlt R0 e -> fst (F (preimage f (ball d x e)))) *
+        ((Pi (e : R) -> Rlt R0 e -> fst (F (preimage f (ball d x e)))) -> is_lim (open_metric d) f F x) :=
+    (fun l e p => is_lim_open (open_metric d) f F x l (ball d x e) (open_ball d x e) (ball_center d x e p),
+     fun h P n => truncRecProp (snd (F (preimage f P)))
+       (fun (b : Sigma (e : R) * (Rlt R0 e * subset (ball d x e) P)) =>
+         H.filter_imply (preimage f (ball d x (fst b))) (preimage f P) (fun a => snd (snd b) (f a))
+           (h (fst b) (fst (snd b)))) (fst (locally_metric_iff d x P) n))
+
+  theorem is_lim_sequence_metric_iff (u : Nat -> X) (x : X) :
+      (is_lim (open_metric d) u eventually.{1} x -> Pi (e : R) -> Rlt R0 e ->
+          Trunc (Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> Rlt (d x (u n)) e))) *
+        ((Pi (e : R) -> Rlt R0 e -> Trunc (Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> Rlt (d x (u n)) e))) ->
+          is_lim (open_metric d) u eventually.{1} x) :=
+    is_lim_metric_iff d u eventually.{1} {{isfilter_eventually.{1}.filter_prefilter}} x
+end Limits
+
+-- 2. Continuity at a point
+
+section ContinuousAt
+  universe u w
+  variable {X : U u} {Y : U w} (dX : X -> X -> R) [MX : IsMetric dX] (dY : Y -> Y -> R) [MY : IsMetric dY]
+  include MX MY
+
+  theorem continuous_at_metric_iff (lem : ExcludedMiddle.{1}) (f : X -> Y) (x : X) :
+      (continuous_at (open_metric dX) (open_metric dY) f x -> Pi (e : R) -> Rlt R0 e ->
+          Trunc (Sigma (r : R) * (Rlt R0 r * (Pi (y : X) -> Rlt (dX x y) r -> Rlt (dY (f x) (f y)) e)))) *
+        ((Pi (e : R) -> Rlt R0 e ->
+            Trunc (Sigma (r : R) * (Rlt R0 r * (Pi (y : X) -> Rlt (dX x y) r -> Rlt (dY (f x) (f y)) e)))) ->
+          continuous_at (open_metric dX) (open_metric dY) f x) :=
+    let H : IsPreFilter.{u, 1, max u 2} (locally (open_metric dX) x) :=
+      (isfilter_locally (open_metric dX) {{istopology_metric dX lem}} x).filter_prefilter in
+    let I := is_lim_metric_iff dY f (locally (open_metric dX) x) {{H}} (f x) in
+    (fun c e p => fst (locally_metric_iff dX x (preimage f (ball dY (f x) e))) (fst I c e p),
+     fun h => snd I (fun e p => snd (locally_metric_iff dX x (preimage f (ball dY (f x) e))) (h e p)))
+end ContinuousAt
+
+-- 3. Continuity from continuity at every point
+
+section Continuous
+  universe u w k
+  variable {X : U u} {Y : U w} (d : X -> X -> R) [M : IsMetric d] (openY : Open.{w, 1, k} Y)
+  include M
+
+  theorem continuous_of_continuous_at (f : X -> Y) (c : Pi (x : X) -> continuous_at (open_metric d) openY f x) :
+      IsContinuous (open_metric d) openY f :=
+    fun V oV => open_of_locally d (preimage f V) (fun x v => c x V (locally_open openY V oV (f x) v))
+
+  def continuous_metric_iff (f : X -> Y) :
+      (IsContinuous (open_metric d) openY f -> Pi (x : X) -> continuous_at (open_metric d) openY f x) *
+        ((Pi (x : X) -> continuous_at (open_metric d) openY f x) -> IsContinuous (open_metric d) openY f) :=
+    (fun c x => continuous_at_of_continuous (open_metric d) openY f c x, continuous_of_continuous_at d openY f)
+end Continuous

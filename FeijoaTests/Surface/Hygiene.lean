@@ -679,6 +679,39 @@ private def shNonInjWitness (w : String) : String :=
   | .error (.elabErr (.unsolvedMeta _ d _ _)) => d == "t".toList
   | _ => false
 
+-- 47g'. The use of a `let` decides an argument of its value (issue #721): `y : W ?m` against `W 1` solves
+--       `?m := 1`, where the deferred guess for the value alone, `P ?m` against `P zero`, says `zero`. So the
+--       guess has to wait for the body of the `let`, as it does without the `let` in `direct`.
+#guard shAcceptedBoth [("ShG4", "module ShG4\n\
+    def pred (n : Nat) : Nat := match n with | zero => zero | succ k => k end\n\
+    def P (n : Nat) : U 0 := Path Nat (pred n) zero\n\
+    def W (m : Nat) : U 0 := Path Nat m m\n\
+    def mk {m : Nat} (h : P m) : W m := <_> m\n\
+    def direct (h0 : P zero) : W 1 := mk h0\n\
+    def t (h0 : P zero) : W 1 := let y := mk h0 in y\n")] "ShG4"
+
+-- 47g''. `let y` stays open because the argument of `len e` is not known yet, and `y` is in a type. So `x`, the value
+--       of `y`, is in that type too, and its `let` must not be shared (issue #721). In `ShG5` the body of `let x` still has
+--       an unknown argument when that `let` ends, in `ShG6` it has none left.
+#guard shAcceptedBoth [("ShG5", "module ShG5\n\
+    def W (m : Nat) : U 0 := Path Nat m m\n\
+    def emp2 {m : Nat} : W (succ m) := <_> succ m\n\
+    def len {n : Nat} (w : W n) : Nat := n\n\
+    def kk (A : U 0) (a : A) (n : Nat) : Nat := n\n\
+    def t (a : Nat) : Nat :=\n\
+      let e := emp2 in\n\
+      kk Nat (let x : Nat := a in let y : Nat := x in\n\
+        kk Nat (kk Nat (len e) (kk (Path Nat y a) (<_> y) zero)) x) (kk (W 1) e zero)\n")] "ShG5"
+#guard shAcceptedBoth [("ShG6", "module ShG6\n\
+    def W (m : Nat) : U 0 := Path Nat m m\n\
+    def emp2 {m : Nat} : W (succ m) := <_> succ m\n\
+    def len {n : Nat} (w : W n) : Nat := n\n\
+    def kk (A : U 0) (a : A) (n : Nat) : Nat := n\n\
+    def t (a : Nat) : Nat :=\n\
+      let e := emp2 in\n\
+      let x : Nat := a in\n\
+      kk Nat (let y : Nat := x in kk Nat (len e) (kk (Path Nat y a) (<_> y) zero)) (kk (W 1) e x)\n")] "ShG6"
+
 -- 47h. The rule unifies level arguments: `opOfL natU` must solve both `?op := add` and the level
 --      `?u := 0` of `IsUL.{?u} ?op` against `IsUL.{0} add`. Nothing else mentions `u`, so without the
 --      level fold the file fails with `UNSOLVED_LEVEL_META`; the witness pins `?op := add`.

@@ -337,7 +337,7 @@ theorem reverse_onto_app {A : U 0} (m : List A) : Pi (out l : List A) -> reverse
 section Loop
 variable {S : U 0} (step : Nat -> S -> S * List Nat)
 include step
--- `out` has the output so far, in reverse. The step is an argument for the same reason as in `run_with`.
+-- `out` has the output so far, in reverse. The step is an argument, as in `run_with`.
 def serve_with (l : List Nat) : S -> List Nat -> List Nat :=
   match l with
   | nil => fun _ out => reverse out

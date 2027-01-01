@@ -1,0 +1,166 @@
+-- Ported from Quince: theories/Topology/Filter.v at b351c18
+-- Upstream source: UniMath module UniMath.Topology.Filters (sections Filter_def to filterim and the filter version of limits), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, adapted in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Filters. A prefilter on `X` is a predicate `F` on the subsets of `X` that is closed upwards, holds of the
+-- whole type and is closed under binary meets; a filter is a prefilter whose members are inhabited. A
+-- prefilter holds of finite meets of its members, a filter never holds of the empty subset, and there is
+-- no filter on the empty type. `filter_le F G` says that `F` is finer than `G`. A map `f` tends to `G`
+-- along `F`, `filterlim f F G`, when every member of `G` has a preimage in `F`; limits compose.
+--
+-- The members are subsets with values in `HProp.{v}`, and `F P` is a proposition of any level `w`, as the
+-- filter of neighbourhoods of a point (`Topology.FilterLimit`) needs a larger one. A type has many
+-- filters, so `F` is an explicit argument, as in Quince. `Univalence` is dropped (Feijoa proves it).
+
+module Topology.Filter
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Hierarchy.Fin
+import Hierarchy.Subsets
+import Topology.Space
+
+-- 1. Prefilters and filters
+
+structure IsPreFilter.{u, v, w} {X : U u} (F : (X -> HProp.{v}) -> HProp.{w}) : U (max u (max (succ v) w)) where
+  filter_imply : Pi (P Q : X -> HProp.{v}) -> subset P Q -> fst (F P) -> fst (F Q);
+  filter_top : fst (F top_subset.{u, v});
+  filter_meet : Pi (P Q : X -> HProp.{v}) -> fst (F P) -> fst (F Q) -> fst (F (meet_subset P Q))
+end
+
+structure IsFilter.{u, v, w} {X : U u} (F : (X -> HProp.{v}) -> HProp.{w}) : U (max u (max (succ v) w)) where
+  filter_prefilter : IsPreFilter.{u, v, w} F;
+  filter_inhabited : Pi (P : X -> HProp.{v}) -> fst (F P) -> Trunc (Sigma (x : X) * fst (P x))
+end
+
+-- 2. Consequences of the laws
+
+section Laws
+  universe u v w
+  variable {X : U u} (F : (X -> HProp.{v}) -> HProp.{w})
+
+  def filter_forall [H : IsPreFilter.{u, v, w} F] (P : X -> HProp.{v}) (h : Pi (x : X) -> fst (P x)) : fst (F P) :=
+    H.filter_imply top_subset.{u, v} P (fun x _ => h x) H.filter_top
+
+  theorem filter_meet_fin [H : IsPreFilter.{u, v, w} F] (n : Nat) (P : Fin n -> X -> HProp.{v})
+      (h : Pi (i : Fin n) -> fst (F (P i))) : fst (F (meet_fin n P)) :=
+    match n with
+    | zero => H.filter_top
+    | succ k =>
+        H.filter_meet (meet_fin k (fun i => P (inl i))) (P (inr tt))
+          (filter_meet_fin F k (fun i => P (inl i)) (fun i => h (inl i))) (h (inr tt))
+    end
+
+  theorem filter_not_bot [H : IsFilter.{u, v, w} F] (b : fst (F bot_subset.{u, v})) : Empty :=
+    truncRecProp isPropEmpty (fun (e : Sigma (x : X) * cEmpty v) => emptyRec _ (snd e))
+      (H.filter_inhabited bot_subset.{u, v} b)
+
+  theorem filter_const [H : IsFilter.{u, v, w} F] (A : HProp.{v}) (a : fst (F (fun _ => A))) : fst A :=
+    truncRecProp (snd A) (fun (e : X * fst A) => snd e) (H.filter_inhabited (fun _ => A) a)
+
+  theorem filter_merely_point [H : IsFilter.{u, v, w} F] : Trunc X :=
+    truncRecProp isPropTrunc (fun (e : X * cUnit v) => inTrunc (fst e))
+      (H.filter_inhabited top_subset.{u, v} H.filter_prefilter.filter_top)
+end Laws
+
+theorem empty_no_filter.{v, w} (F : (Empty -> HProp.{v}) -> HProp.{w}) (h : IsFilter.{0, v, w} F) : Empty :=
+  truncRecProp isPropEmpty (fun (e : Empty) => e) (filter_merely_point F {{h}})
+
+-- 3. The order on filters
+--
+-- `filter_le F G` reads "`F` is finer than `G`": every member of `G` is a member of `F`.
+
+def filter_le.{u, v, w, z} {X : U u} (F : (X -> HProp.{v}) -> HProp.{w}) (G : (X -> HProp.{v}) -> HProp.{z}) :
+    U (max u (max (succ v) (max w z))) :=
+  subset G F
+
+theorem filter_le_at.{u, v, w, z} {X : U u} (F : (X -> HProp.{v}) -> HProp.{w}) (G : (X -> HProp.{v}) -> HProp.{z}) :
+    filter_le F G =[U (max u (max (succ v) (max w z)))] (Pi (P : X -> HProp.{v}) -> fst (G P) -> fst (F P)) :=
+  <i> filter_le F G
+
+section Order
+  universe u v w
+  variable {X : U u}
+
+  def filter_le_refl (F : (X -> HProp.{v}) -> HProp.{w}) : filter_le F F := subset_refl F
+
+  def filter_le_trans.{y, z} (F : (X -> HProp.{v}) -> HProp.{w}) (G : (X -> HProp.{v}) -> HProp.{y})
+      (H : (X -> HProp.{v}) -> HProp.{z}) (p : filter_le F G) (q : filter_le G H) : filter_le F H :=
+    subset_trans H G F q p
+
+  theorem filter_le_antisym (F G : (X -> HProp.{v}) -> HProp.{w}) (p : filter_le F G) (q : filter_le G F) : F = G :=
+    path_subset F G q p
+
+  -- Every prefilter is finer than the filter of the subsets that hold everywhere.
+  def filter_le_forall (F : (X -> HProp.{v}) -> HProp.{w}) [H : IsPreFilter.{u, v, w} F] :
+      filter_le.{u, v, w, max u v} F (fun P => (Trunc (Pi (x : X) -> fst (P x)), isPropTrunc)) :=
+    fun P h => truncRecProp (snd (F P)) (filter_forall F P) h
+end Order
+
+-- 4. Images and limits along filters
+--
+-- The image of `F` along `f` is the preimage of `F` along `preimage f`, so it holds of `P` when `F`
+-- holds of `preimage f P`.
+
+def filter_image.{u, y, v, w} {X : U u} {Y : U y} (f : X -> Y) (F : (X -> HProp.{v}) -> HProp.{w}) :
+    (Y -> HProp.{v}) -> HProp.{w} :=
+  preimage.{max y (succ v), max u (succ v), w} (preimage.{u, y, v} f) F
+
+theorem filter_image_at.{u, y, v, w} {X : U u} {Y : U y} (f : X -> Y) (F : (X -> HProp.{v}) -> HProp.{w})
+    (P : Y -> HProp.{v}) : filter_image f F P = F (fun x => P (f x)) :=
+  <i> F (fun x => P (f x))
+
+theorem filter_image_compose.{u, y, z, v, w} {X : U u} {Y : U y} {Z : U z} (f : X -> Y) (g : Y -> Z)
+    (F : (X -> HProp.{v}) -> HProp.{w}) :
+    filter_image (fun (x : X) => g (f x)) F = filter_image g (filter_image f F) :=
+  <i> filter_image g (filter_image f F)
+
+section Image
+  universe u y v w
+  variable {X : U u} {Y : U y} (f : X -> Y) (F : (X -> HProp.{v}) -> HProp.{w})
+
+  theorem isprefilter_image [H : IsPreFilter.{u, v, w} F] : IsPreFilter.{y, v, w} (filter_image f F) :=
+    IsPreFilter_mk (fun P Q s => H.filter_imply (preimage f P) (preimage f Q) (fun x => s (f x)))
+      H.filter_top (fun P Q => H.filter_meet (preimage f P) (preimage f Q))
+
+  theorem isfilter_image [H : IsFilter.{u, v, w} F] : IsFilter.{y, v, w} (filter_image f F) :=
+    IsFilter_mk (isprefilter_image f F {{H.filter_prefilter}})
+      (fun P h => truncRecProp isPropTrunc (fun (e : Sigma (x : X) * fst (P (f x))) => inTrunc (f (fst e), snd e))
+        (H.filter_inhabited (preimage f P) h))
+
+  def filter_image_le.{z} (G : (X -> HProp.{v}) -> HProp.{z}) (p : filter_le F G) :
+      filter_le (filter_image f F) (filter_image f G) :=
+    fun P => p (preimage f P)
+end Image
+
+-- A map `f` tends to `G` along `F` when every member of `G` has a preimage in `F`.
+def filterlim.{u, y, v, w, z} {X : U u} {Y : U y} (f : X -> Y) (F : (X -> HProp.{v}) -> HProp.{w})
+    (G : (Y -> HProp.{v}) -> HProp.{z}) : U (max y (max (succ v) (max w z))) :=
+  filter_le (filter_image f F) G
+
+theorem filterlim_at.{u, y, v, w, z} {X : U u} {Y : U y} (f : X -> Y) (F : (X -> HProp.{v}) -> HProp.{w})
+    (G : (Y -> HProp.{v}) -> HProp.{z}) :
+    filterlim f F G =[U (max y (max (succ v) (max w z)))]
+      (Pi (P : Y -> HProp.{v}) -> fst (G P) -> fst (F (preimage f P))) :=
+  <i> filterlim f F G
+
+section Limits
+  universe u y v w z
+  variable {X : U u} {Y : U y}
+
+  def filterlim_idmap (F : (X -> HProp.{v}) -> HProp.{w}) : filterlim (fun (x : X) => x) F F := filter_le_refl F
+
+  def filterlim_compose.{x, t} {Z : U x} (f : X -> Y) (g : Y -> Z) (F : (X -> HProp.{v}) -> HProp.{w})
+      (G : (Y -> HProp.{v}) -> HProp.{z}) (H : (Z -> HProp.{v}) -> HProp.{t}) (p : filterlim f F G)
+      (q : filterlim g G H) : filterlim (fun (x : X) => g (f x)) F H :=
+    fun P h => p (preimage g P) (q P h)
+
+  def filterlim_le_l.{t} (f : X -> Y) (F : (X -> HProp.{v}) -> HProp.{w}) (F_prime : (X -> HProp.{v}) -> HProp.{t})
+      (G : (Y -> HProp.{v}) -> HProp.{z}) (p : filter_le F_prime F) (q : filterlim f F G) : filterlim f F_prime G :=
+    fun P h => p (preimage f P) (q P h)
+
+  def filterlim_le_r.{t} (f : X -> Y) (F : (X -> HProp.{v}) -> HProp.{w}) (G : (Y -> HProp.{v}) -> HProp.{z})
+      (G_prime : (Y -> HProp.{v}) -> HProp.{t}) (p : filter_le G G_prime) (q : filterlim f F G) :
+      filterlim f F G_prime :=
+    fun P h => q P (p P h)
+end Limits

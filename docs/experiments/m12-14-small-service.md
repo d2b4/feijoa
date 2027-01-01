@@ -15,7 +15,7 @@ The library has the parts from which a user can build a program that answers req
 - **What it assumes:** nothing. No declaration has an axiom.
 - **What it costs:** for the rate limiter over a map that is a list, `n` requests from `c` clients take at most `n * (201 + 39 * c) + 22` steps, whatever the limit and the window are. That is [proved for the program that is extracted](#step-2-a-proved-bound-on-the-steps).
 - **What is not proved:** the steps of the services over a tree and on bytes, and memory. Nobody has built the loop that connects such a service to a file or a socket.
-- **Defects:** nothing false was accepted. Six causes of slowness were found. #716 and the [choice of the map](#names-that-share-a-hash) are repaired here, #711 and #714 are open in the extractor, #721 in the elaborator and #723 in the checker.
+- **Defects:** nothing false was accepted. Six causes of slowness were found. #716 and the [choice of the map](#names-that-share-a-hash) are repaired here, #714 is open in the extractor, #721 in the elaborator and #723 in the checker, and #711 was repaired later.
 
 ## What the proofs cover
 
@@ -83,7 +83,7 @@ All programs below were proved right.
 
 ### Every step was done twice
 
-The first version of the loop took a step from the service by its field, and the extracted program computed each step two times. The extractor shares the value of a `let`, but not when it comes through a structure that has a type as a parameter (#711). The loop now takes the step as an argument, and a run over bytes that ask for nothing went from 1,331 steps to 730.
+The first version of the loop took a step from the service by its field, and the extracted program computed each step two times. The value of a `let` was not shared when it came through a structure that has a type as a parameter (#711, repaired later). The loop now takes the step as an argument, and a run over bytes that ask for nothing went from 1,331 steps to 730.
 
 ### Looking at the first item took it out
 

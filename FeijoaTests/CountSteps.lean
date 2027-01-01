@@ -64,6 +64,17 @@ example : find.steps (fun _ => true) (fun _ => 5) [1, 2, 3] = 6 := rfl
 example : find.steps (fun _ => false) (fun _ => 5) [1, 2, 3] = 19 := rfl
 example : wasteful.steps [1, 2, 3] = 10 := rfl
 
+/-! Comparing two characters is part of the call that asks for it, as with numbers. -/
+
+def sameText : List Char → List Char → Bool
+  | x :: xs, y :: ys => if x = y then sameText xs ys else false
+  | [], [] => true
+  | _, _ => false
+
+count_steps sameText
+
+example : sameText.steps ['a', 'b', 'c'] ['a', 'b', 'd'] = 3 := by decide
+
 /-! A function argument comes with its own count. -/
 
 count_steps List.map

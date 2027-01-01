@@ -22,9 +22,11 @@ A build is a folder with the object files of `lib` and `examples` in two folders
 open Feijoa.Frontend Feijoa.Frontend.Surface Feijoa.Frontend.ObjectFile
 
 def read {α : Type} (f : ByteArray → Except ReadErr α) (p : String) : IO α := do
-  match f (← IO.FS.readBinFile p) with
+  let rebuild := "Build this version again. If its module is gone, delete the files left over from it first."
+  let bytes ← try IO.FS.readBinFile p catch _ => throw (.userError s!"{p} is missing. {rebuild}")
+  match f bytes with
   | .ok a => return a
-  | .error _ => throw (.userError s!"cannot read {p}")
+  | .error _ => throw (.userError s!"{p} is not an object file of this version. {rebuild}")
 
 def oldMod : ModName := [['O', 'l', 'd']]
 
