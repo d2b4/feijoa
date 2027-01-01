@@ -287,3 +287,4 @@ import Analysis.DerivativeBound
 import Analysis.UniformConvergence
 import Analysis.UniformDerivative
 import Analysis.PowerSeries
+import Analysis.LnModel

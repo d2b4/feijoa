@@ -1,0 +1,155 @@
+-- Ported from Quince: theories/Analysis/LnModel.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The logarithm as the inverse of the series exponential, a model of the law of `Analysis.Ln`, which
+-- defines `ln` as `lns`. From the functional equation and `1 + x <= exps x`, `exps` is positive and
+-- strictly increasing; as a power series it is continuous everywhere. For `x > 0`,
+-- `exps (- / x) <= x <= exps x`, so the intermediate value theorem gives `lns x` with
+-- `exps (lns x) = x`; off the positive reals `lns` is `0`, by the decidable order. Strict
+-- monotonicity makes `exps` injective, so `lns (exps x) = x`. The structure `LnModel` over an
+-- `ExpModel` lists the axioms, and `ln_series_model` inhabits it over `exp_series_model`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`, `/ x` is
+-- `Rinv lem x`, `x / y` is `Rmult x (Rinv lem y)` and `2` is `Rplus R1 R1`. `lns_at` is the match
+-- inside `lns` with its decision as an argument, which the proofs match on. A `theorem` is a `Qed`
+-- proof or an `Example` in Quince, and a `def` a definition.
+
+module Analysis.LnModel
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.RingTactic
+import Hierarchy.Field
+import Hierarchy.FieldTactic
+import Numbers.Rationals
+import Numbers.RationalsOrder
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.Archimedean
+import Analysis.Continuity
+import Analysis.ExtremeValue
+import Analysis.IntermediateValue
+import Analysis.PowerSeries
+import Analysis.ExpSeries
+import Analysis.ExpModel
+
+-- ============================================================================
+-- 1. Positivity and monotonicity of the series exponential
+-- ============================================================================
+
+theorem exps_mult_opp (lem : ExcludedMiddle.{1}) (x : R) : Rmult (exps lem x) (exps lem (Ropp x)) = R1 :=
+  trans (sym (exps_plus lem x (Ropp x))) (trans (ap (exps lem) (Rplus_opp_r x)) (exps_0 lem))
+
+theorem exps_ne_0 (lem : ExcludedMiddle.{1}) (x : R) : exps lem x = R0 -> Empty :=
+  fun h =>
+    let y : R := exps lem (Ropp x) in
+    let p : Rmult R0 y = R0 := by { ring R_cring } in
+    R1_neq_R0 (trans (sym (exps_mult_opp lem x)) (trans (ap (fun (w : R) => Rmult w y) h) p))
+
+theorem exps_pos (lem : ExcludedMiddle.{1}) (x : R) : Rlt R0 (exps lem x) :=
+  let y : R := Rmult x (Rinv lem (Rplus R1 R1)) in
+  Rlt_rewrite_r (sym (exps_square lem x)) (Rsqr_pos lem (exps lem y) (exps_ne_0 lem y))
+
+theorem exps_opp (lem : ExcludedMiddle.{1}) (x : R) : exps lem (Ropp x) = Rinv lem (exps lem x) :=
+  let a : R := exps lem x in
+  let b : R := exps lem (Ropp x) in
+  let n : a = R0 -> Empty := exps_ne_0 lem x in
+  let p : b = Rmult (Rinv lem a) (Rmult a b) := by { ring (R_decfield lem), n } in
+  trans p (trans (ap (Rmult (Rinv lem a)) (exps_mult_opp lem x)) (Rmult_1_r (Rinv lem a)))
+
+theorem exps_increasing (lem : ExcludedMiddle.{1}) (x y : R) : Rlt x y -> Rlt (exps lem x) (exps lem y) :=
+  fun h =>
+    let d : R := Rplus y (Ropp x) in
+    let q : Rplus x (Rplus y (Ropp x)) = y := by { ring R_cring } in
+    let p : Rmult (exps lem x) (exps lem d) = exps lem y := trans (sym (exps_plus lem x d)) (ap (exps lem) q) in
+    Rlt_rewrite_r p
+      (Rlt_rewrite_l (Rmult_1_r (exps lem x))
+        (Rmult_lt_compat_l (exps lem x) R1 (exps lem d) (exps_pos lem x)
+          (Rlt_le_trans R1 (Rplus R1 d) (exps lem d) (Rlt_plus_pos R1 d (Rlt_minus_pos x y h))
+            (exps_ineq1_le lem d))))
+
+theorem exps_inj (lem : ExcludedMiddle.{1}) (x y : R) : exps lem x = exps lem y -> x = y :=
+  fun e =>
+    match Rlt_trichotomy lem x y return (_. x = y) with
+    | inl s =>
+        match s return (_. x = y) with
+        | inl h => emptyRec _ (Rlt_irrefl (exps lem y) (Rlt_rewrite_l e (exps_increasing lem x y h)))
+        | inr h => h
+        end
+    | inr h => emptyRec _ (Rlt_irrefl (exps lem y) (Rlt_rewrite_r e (exps_increasing lem y x h)))
+    end
+
+-- ============================================================================
+-- 2. Continuity
+-- ============================================================================
+
+theorem exps_continuity (lem : ExcludedMiddle.{1}) (x : R) : continuity_pt lem (exps lem) x :=
+  let r : R := Rplus (Rabs lem x) R1 in
+  ps_continuity lem (exp_coef lem) r (exp_bounded lem r (fst (exp_radius lem x))) (exps lem)
+    (fun y _ => exps_sum lem y) x (snd (exp_radius lem x))
+
+theorem exps_continuous_on (lem : ExcludedMiddle.{1}) (a b : R) : continuous_on lem (exps lem) a b :=
+  fun y _ _ => exps_continuity lem y
+
+-- ============================================================================
+-- 3. The logarithm
+-- ============================================================================
+
+theorem exps_upper (lem : ExcludedMiddle.{1}) (x : R) : Rle x (exps lem x) :=
+  Rle_trans x (Rplus x R1) (exps lem x) (Rlt_le_incl x (Rplus x R1) (Rlt_plus_pos x R1 Rlt_0_1))
+    (Rle_rewrite_l (Rplus_comm R1 x) (exps_ineq1_le lem x))
+
+theorem exps_lower (lem : ExcludedMiddle.{1}) (x : R) (hx : Rlt R0 x) : Rle (exps lem (Ropp (Rinv lem x))) x :=
+  let i : R := Rinv lem x in
+  Rle_rewrite_l (sym (exps_opp lem i))
+    (Rle_rewrite_r (Rinv_involutive_pos lem x hx)
+      (Rinv_le_contravar lem i (exps lem i) (Rinv_pos lem x hx) (exps_upper lem i)))
+
+def ln_spec (lem : ExcludedMiddle.{1}) (x : R) (hx : Rlt R0 x) :
+    Sigma (c : R) * ((Rle (Ropp (Rinv lem x)) c * Rle c x) * (exps lem c = x)) :=
+  let m : R := Ropp (Rinv lem x) in
+  ivt_value lem (exps lem) m x x
+    (Rlt_le_incl m x (Rlt_trans m R0 x (Ropp_0_lt (Rinv lem x) (Rinv_pos lem x hx)) hx))
+    (exps_continuous_on lem m x) (exps_lower lem x hx) (exps_upper lem x)
+
+def lns_at (lem : ExcludedMiddle.{1}) (x : R) (d : Sum (Rle x R0) (Rlt R0 x)) : R :=
+  match d with
+  | inl _ => R0
+  | inr hx => fst (ln_spec lem x hx)
+  end
+
+def lns (lem : ExcludedMiddle.{1}) (x : R) : R := lns_at lem x (Rle_lt_dec lem x R0)
+
+theorem lns_nonpos (lem : ExcludedMiddle.{1}) (x : R) (h : Rle x R0) : lns lem x = R0 :=
+  match Rle_lt_dec lem x R0 return (d. lns_at lem x d = R0) with
+  | inl _ => <i> R0
+  | inr hx => emptyRec _ (Rlt_not_le R0 x hx h)
+  end
+
+theorem exps_lns (lem : ExcludedMiddle.{1}) (x : R) (hx : Rlt R0 x) : exps lem (lns lem x) = x :=
+  match Rle_lt_dec lem x R0 return (d. exps lem (lns_at lem x d) = x) with
+  | inl h => emptyRec _ (Rlt_not_le R0 x hx h)
+  | inr h => snd (snd (ln_spec lem x h))
+  end
+
+theorem lns_exps (lem : ExcludedMiddle.{1}) (x : R) : lns lem (exps lem x) = x :=
+  exps_inj lem (lns lem (exps lem x)) x (exps_lns lem (exps lem x) (exps_pos lem x))
+
+-- ============================================================================
+-- 4. The model
+-- ============================================================================
+
+structure LnModel (e : ExpModel) : U 1 where
+  lm_ln : R -> R;
+  lm_exp_ln : Pi (x : R) -> Rlt R0 x -> e.em_exp (lm_ln x) = x
+end
+
+def ln_series_model (lem : ExcludedMiddle.{1}) : LnModel (exp_series_model lem) :=
+  LnModel_mk (lns lem) (exps_lns lem)
+
+theorem ln_series_model_ln (lem : ExcludedMiddle.{1}) : (ln_series_model lem).lm_ln = lns lem := <i> lns lem
