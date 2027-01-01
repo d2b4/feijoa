@@ -143,7 +143,7 @@ def EShape.recast : Nat → Recast
 
 /-- The number of nodes of a shape. -/
 def EShape.size : EShape → Nat
-  | .erased | .unit | .proof | .bool | .nat => 1
+  | .erased | .unit | .proof | .bool | .nat | .fin => 1
   | .list s | .sigL s | .sigR s | .piDrop s => s.size + 1
   | .sum s1 s2 | .sigB s1 s2 | .piKeep s1 s2 => s1.size + s2.size + 1
 

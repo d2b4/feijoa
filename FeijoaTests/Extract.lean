@@ -684,7 +684,7 @@ private def oneVar : Ctx 0 1 := .snoc .nil .nat
 
 -- After so many failures of terms that are too large to remember, the search gives up. One less, and it goes on.
 private def lowerOne (unsaved : Nat) : Except ExtractErr (LowerRes 0 []) × Search :=
-  lowerTm false 8 Sig.nil { chain := [7] } .nil .zero none { terms := { unsaved } }
+  lowerTm false false 8 Sig.nil { chain := [7] } .nil .zero none { terms := { unsaved } }
 #guard match lowerOne Search.maxMissed with
   | (.error (.gaveUp [7]), _) => true
   | _ => false

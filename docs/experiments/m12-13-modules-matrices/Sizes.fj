@@ -1,6 +1,6 @@
 module Sizes
 -- `matrix_mult` of lib/ itself as a program, at sizes written in the source. With the size as an input the
--- extractor refuses it (#589).
+-- extractor refused it at that time (#589).
 import Foundations.Prelude
 import Foundations.Naturals
 import Hierarchy.Fin

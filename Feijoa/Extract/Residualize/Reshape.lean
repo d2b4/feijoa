@@ -14,7 +14,7 @@ the same values at both shapes (`ExtRelSh.agrees`). -/
 
 /-- The closed type `A` has the form that the shape says. -/
 def HasShape (S : Sig) : Ty 0 0 → EShape → Prop
-  | _, .erased | _, .bool | _, .nat | _, .proof => True
+  | _, .erased | _, .bool | _, .nat | _, .proof | _, .fin => True
   | A, .unit => TyEq S [] .nil A .unit
   | A, .sum s1 s2 => ∃ A1 A2, TyEq S [] .nil A (.sum A1 A2) ∧ HasShape S A1 s1 ∧ HasShape S A2 s2
   | A, .list s => ∃ A1, TyEq S [] .nil A (.list A1) ∧ HasShape S A1 s
@@ -32,7 +32,7 @@ def HasShape (S : Sig) : Ty 0 0 → EShape → Prop
 
 theorem HasShape.conv {S : Sig} {A B : Ty 0 0} (hAB : TyEq S [] .nil A B) :
     ∀ {s : EShape}, HasShape S A s → HasShape S B s
-  | .erased, _ | .bool, _ | .nat, _ | .proof, _ => trivial
+  | .erased, _ | .bool, _ | .nat, _ | .proof, _ | .fin, _ => trivial
   | .unit, h => hAB.sym.trans h
   | .sum _ _, ⟨A1, A2, h, hr⟩ | .sigL _, ⟨A1, A2, h, hr⟩ | .sigR _, ⟨A1, A2, h, hr⟩ | .sigB _ _, ⟨A1, A2, h, hr⟩
   | .piDrop _, ⟨A1, A2, h, hr⟩ | .piKeep _ _, ⟨A1, A2, h, hr⟩ => ⟨A1, A2, hAB.sym.trans h, hr⟩
@@ -43,7 +43,7 @@ theorem hasShape_eraseShape {S : Sig} (hSig : SigWf S) {n : Nat} : ∀ (A : Ty 0
     TyWf S [] .nil (A.tsubst γ) → HasShape S (A.tsubst γ) (eraseShape A)
   | .empty, _, _ | .pathP _ _ _, _, _ | .u _, _, _ | .glue _ _ _ _, _, _ | .s1, _, _
   | .trunc _, _, _ | .id _ _ _, _, _ | .quot _ _, _, _ | .pushout _ _ _ _ _, _, _ | .bool, _, _ | .nat, _, _ => trivial
-  | .el c, _, _ => by unfold eraseShape; split <;> trivial
+  | .el c, _, _ => by unfold eraseShape; (repeat' split) <;> trivial
   | .unit, _, h => .refl h
   | .sum A B, γ, h => by
       obtain ⟨hA, hB⟩ := tyWf_inv_sum h
@@ -96,7 +96,7 @@ theorem EShape.agrees_toIR : ∀ {s s' : EShape} {b : Bool}, s.agrees b s' = tru
       cases s' <;> first
         | exact ⟨rfl, fun _ => rfl⟩
         | (obtain ⟨h1, h2⟩ := part h; rw [h1]; exact ⟨rfl, fun h => absurd h h2⟩)
-  | unit | proof | bool | nat =>
+  | unit | proof | bool | nat | fin =>
       intro s' b h
       cases s' <;> first
         | exact ⟨rfl, fun _ => rfl⟩
@@ -213,7 +213,7 @@ theorem extRelSh_unit_iff {S : Sig} (hSig : SigWf S) : ∀ {s : EShape}, s.isUni
       ExtRelSh S A t s e v ↔ e = some .unit ∧ HasType S [] .nil t A := by
   intro s
   induction s with
-  | erased | bool | nat | sum _ _ | list _ | sigB _ _ | piDrop _ | piKeep _ _ => intro h; cases h
+  | erased | bool | nat | fin | sum _ _ | list _ | sigB _ _ | piDrop _ | piKeep _ _ => intro h; cases h
   | unit =>
       intro _ A hA t e v
       cases e with
@@ -285,7 +285,7 @@ theorem ExtRelSh.agrees {S : Sig} (hSig : SigWf S) : ∀ {s s' : EShape}, s.agre
     exact fun hs hs' t e v => (extRelSh_unit_iff hSig h.1 hs t e v).trans (extRelSh_unit_iff hSig h.2 hs' t e v).symm
   intro s
   induction s with
-  | erased | unit | proof | bool | nat =>
+  | erased | unit | proof | bool | nat | fin =>
       intro s' h
       cases s' <;> first | exact fun _ _ _ _ _ => Iff.rfl | exact unit h | cases h
   | sum s1 s2 ih1 ih2 =>
@@ -436,7 +436,7 @@ theorem EShape.unitValue_sound {S : Sig} (hSig : SigWf S) : ∀ {s : EShape} {Γ
       simp only [unitValue, Option.some.injEq, Sigma.mk.injEq] at h
       obtain ⟨rfl, _⟩ := h
       exact ht
-  | erased | bool | nat | sum _ _ | list _ => intro _ _ _ h; simp [unitValue] at h
+  | erased | bool | nat | fin | sum _ _ | list _ => intro _ _ _ h; simp [unitValue] at h
   | sigL s ih =>
       rintro Γ T e h A t ⟨A1, A2, hA, h1⟩ ht ρ
       rw [extRelSh_sigL_iff hSig hA]

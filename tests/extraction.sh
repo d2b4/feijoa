@@ -1089,6 +1089,132 @@ for entry in list_of data; do
     || { echo "ERROR: ChangingFamily.$entry must fail with LIVE_CUBICAL_OP:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
 done
 
+echo "  -> An element of Fin n runs as its number (ADR-35; #589, #615)"
+cat > "$scratch/FinNumbers.fj" <<'FJ'
+module FinNumbers
+
+def Fin (n : Nat) : U 0 :=
+  match n with
+  | zero => Empty
+  | succ k => Sum (Fin k) Unit
+  end
+
+def add (n m : Nat) : Nat := match n with | zero => m | succ k => succ (add k m) end
+def mul (n m : Nat) : Nat := match n with | zero => zero | succ k => add m (mul k m) end
+
+-- The sum of c over Fin n.
+def total (n : Nat) : (Fin n -> Nat) -> Nat :=
+  match n return (k. (Fin k -> Nat) -> Nat) with
+  | zero => fun c => 0
+  | succ k => fun c => add (total k (fun x => c (inl x))) (c (inr tt))
+  end
+
+-- The number of an element, counted from 0.
+def toNat (n : Nat) : Fin n -> Nat :=
+  match n return (k. Fin k -> Nat) with
+  | zero => fun e => emptyRec _ e
+  | succ m => fun x => match x with | inl y => toNat m y | inr u => m end
+  end
+
+def eqn (n : Nat) : Nat -> Bool :=
+  match n with
+  | zero => fun m => match m with | zero => true | succ k => false end
+  | succ k => fun m => match m with | zero => false | succ j => eqn k j end
+  end
+
+-- Whether p holds somewhere on Fin n.
+def find (n : Nat) : (Fin n -> Bool) -> Bool :=
+  match n return (k. (Fin k -> Bool) -> Bool) with
+  | zero => fun p => false
+  | succ m => fun p => match p (inr tt) with | true => true | false => find m (fun x => p (inl x)) end
+  end
+
+-- Whether a sequence has a repeated value: each item is compared with those before it.
+def repeats (n : Nat) : (Fin n -> Nat) -> Bool :=
+  match n return (k. (Fin k -> Nat) -> Bool) with
+  | zero => fun f => false
+  | succ m => fun f => match find m (fun x => eqn (f (inl x)) (f (inr tt))) with
+     | true => true
+     | false => repeats m (fun x => f (inl x)) end
+  end
+
+def square (n : Nat) (x : Fin n) : Nat := mul (toNat n x) (toNat n x)
+
+-- A sum and a search with n as an input. No value repeats, so the search never stops early.
+def sum_squares (n : Nat) : Nat := total n (square n)
+def repeat_squares (n : Nat) : Bool := repeats n (square n)
+
+-- The same search with values in Fin (succ n).
+def ofNat (n k : Nat) : Fin (succ n) :=
+  match n return (m. Fin (succ m)) with
+  | zero => inr tt
+  | succ m => match eqn k (succ m) with | true => inr tt | false => inl (ofNat m k) end
+  end
+def eqFin (n : Nat) : Fin n -> Fin n -> Bool :=
+  match n return (k. Fin k -> Fin k -> Bool) with
+  | zero => fun x y => emptyRec _ x
+  | succ m => fun x y => match x with
+     | inl a => match y with | inl b => eqFin m a b | inr u => false end
+     | inr u => match y with | inl b => false | inr v => true end end
+  end
+def repeatsFin (n m : Nat) : (Fin n -> Fin m) -> Bool :=
+  match n return (k. (Fin k -> Fin m) -> Bool) with
+  | zero => fun f => false
+  | succ k => fun f => match find k (fun x => eqFin m (f (inl x)) (f (inr tt))) with
+     | true => true
+     | false => repeatsFin k m (fun x => f (inl x)) end
+  end
+def repeat_fin (n : Nat) : Bool := repeatsFin n (succ n) (fun x => ofNat n (toNat n x))
+
+-- #615: a number in the source.
+def ones (n : Nat) : Nat := total n (fun x => 1)
+def ones10 : Nat := total 10 (fun x => 1)
+def ones1000 : Nat := total 1000 (fun x => 1)
+
+-- The caller of this one reads and writes a sum.
+def swap (x : Sum (Sum Empty Unit) Unit) : Sum (Sum Empty Unit) Unit := match x with | inl y => inr tt | inr u => inl (inr tt) end
+def number (x : Fin 2) : Nat := toNat 2 x
+def middle : Fin 3 := inl (inr tt)
+-- An element of Fin n in a pair, in a list and in a sum.
+def mid (n : Nat) : Fin (succ n) * Nat := (ofNat n 2, toNat (succ n) (ofNat n 2))
+def held (n : Nat) : Nat := toNat (succ n) (fst (mid n))
+def sumList (n : Nat) (l : List (Fin n)) : Nat := match l with | nil => 0 | cons x t => add (toNat n x) (sumList n t) end
+def inList (n : Nat) : Nat := sumList (succ n) (cons (ofNat n 1) (cons (ofNat n 2) nil))
+def orElse (n : Nat) (s : Sum (Fin n) Nat) : Nat := match s with | inl x => toNat n x | inr m => m end
+def inSum (n : Nat) : Nat := add (orElse (succ n) (inl (ofNat n 2))) (orElse (succ n) (inr 7))
+-- A transport along a type that has Fin i in it, with the same i everywhere.
+def coe_fin (n : Nat) : Nat := toNat (succ n) (coe (i. Fin (succ n)) 0 1 (ofNat n 2))
+def coe_sum (n : Nat) : Nat := match coe (i. Sum Nat (Fin 1)) 0 1 (inl n) with | inl k => k | inr y => toNat 1 y end
+def coe_list (n : Nat) : Nat := sumList 3 (coe (i. List (Fin 3)) 0 1 (cons (ofNat 2 n) (cons (ofNat 2 1) nil)))
+-- The same along a path between two known numbers. The number is written with the place on the line in it.
+def three : Path Nat 3 3 := <i> 3
+def add_zero (n : Nat) : Path Nat (add n 0) n := match n with | zero => <i> zero | succ k => <i> succ (add_zero k @ i) end
+def coe_path (n : Nat) : Nat := toNat 3 (coe (i. Fin (three @ i)) 0 1 (ofNat 2 n))
+def coe_rec (n : Nat) : Nat := toNat 3 (coe (i. Fin (add_zero 3 @ i)) 0 1 (ofNat 2 n))
+def coe_pair (n : Nat) : Nat := toNat 3 (snd (coe (i. Nat * Fin (succ (add_zero 2 @ i))) 0 1 (n, ofNat 2 n)))
+def coe_fun (n : Nat) : Nat := toNat 3 ((coe (i. Fin (add_zero 3 @ i) -> Fin (three @ i)) 0 1 (fun (x : Fin 3) => x)) (ofNat 2 n))
+def coe_back (n : Nat) : Nat := match coe (i. List (Fin (three @ i))) 1 0 (cons (ofNat 2 n) nil) with | nil => 9 | cons x t => toNat 3 x end
+FJ
+for row in 'sum_squares|[10]|285' 'repeat_squares|[10]|false' 'repeat_fin|[10]|false' 'ones|[1000]|1000' 'ones1000|[]|1000' \
+    'held|[5]|2' 'held|[1]|0' 'inList|[5]|3' 'inSum|[5]|9' \
+    'coe_fin|[5]|2' 'coe_fin|[1]|0' 'coe_sum|[5]|5' 'coe_list|[2]|3' \
+    'coe_path|[2]|2' 'coe_path|[1]|1' 'coe_rec|[2]|2' 'coe_rec|[0]|0' 'coe_pair|[1]|1' 'coe_fun|[2]|2' 'coe_back|[1]|1' \
+    'number|[{"inr":null}]|1' 'middle|[]|{"inl":{"inr":null}}' 'swap|[{"inr":null}]|{"inl":{"inr":null}}' 'swap|[{"inl":{"inr":null}}]|{"inr":null}'; do
+  IFS='|' read -r entry input want <<< "$row"
+  [[ "$(run_rc extract "$scratch/FinNumbers.fj" --entry "FinNumbers.$entry" --run "$input")" == 0 && "$(cat "$scratch/run_rc.out")" == "$want" ]] \
+    || { echo "ERROR: FinNumbers.$entry on $input must be $want:" >&2; cat "$scratch/run_rc.out" "$scratch/run_rc.err" >&2; exit 1; }
+done
+# The program for 1,000 is as long as the one for 10, up to the digits.
+for n in 10 1000; do "$feijoa_bin" extract "$scratch/FinNumbers.fj" --entry "FinNumbers.ones$n" --output "$scratch/ones$n.lean" > /dev/null; done
+(( $(wc -c < "$scratch/ones1000.lean") < $(wc -c < "$scratch/ones10.lean") + 50 )) \
+  || { echo "ERROR: the program FinNumbers.ones1000 must not be longer than FinNumbers.ones10" >&2; exit 1; }
+# An axiom could give Fin 0 an element, so the numbers are off in a file with one, and programs run as before.
+sed 's/^module FinNumbers$/module FinNumbersAx\naxiom ax : Empty/' "$scratch/FinNumbers.fj" > "$scratch/FinNumbersAx.fj"
+[[ "$(run_rc extract --json "$scratch/FinNumbersAx.fj" --entry FinNumbersAx.ones)" == 1 ]] \
+  && grep -F LIVE_CUBICAL_OP "$scratch/run_rc.err" > /dev/null \
+  && [[ "$(run_rc extract "$scratch/FinNumbersAx.fj" --entry FinNumbersAx.ones10 --run '[]')" == 0 && "$(cat "$scratch/run_rc.out")" == 10 ]] \
+  || { echo "ERROR: with an axiom in the file, ones must fail with LIVE_CUBICAL_OP and ones10 must give 10:" >&2; cat "$scratch/run_rc.err" >&2; exit 1; }
+
 echo "  -> Testing decoded erased-input-preconditions across direct & El/code spellings (M4.7b)"
 cat > "$scratch/ReviewPrecond.fj" <<'FJ'
 module ReviewPrecond
@@ -3509,7 +3635,7 @@ PY
 echo "  -> Deeply nested programs are extracted or refused soon (#617, #632)"
 # The extractor tries a function for an unknown argument first, then with its argument. Before it looked up what had
 # failed, each level of a chain, of nested arguments, of nested lets or of pairs was tried two to four times.
-# `total` and `slots` have an argument whose type is a recursion, so they need a known number.
+# `slots` has an argument whose type is a recursion that is no `Fin`, so it needs a known number.
 python3 - "$feijoa_bin" "$scratch" <<'PY'
 import resource, subprocess, sys
 
@@ -3563,8 +3689,8 @@ for base in ("good", "bad", "fins", "slots"):
             args = ["--entry", f"Nested.{entry}At3", "--run", "[]"] if closed else ["--entry", f"Nested.{entry}", "--output", f"{scratch}/nested.lean"]
             r = subprocess.run([feijoa, "extract", src, *args], capture_output=True, text=True, timeout=20)
             took, out = cpu() - start, r.stdout + r.stderr
-            if base == "good" or closed and base != "bad": ok = r.returncode == 0 and (not closed or r.stdout.strip() == str(value))
-            else: ok = r.returncode != 0 and ("EXTRACT_CANNOT_INFER" in out or base != "bad" and "LIVE_CUBICAL_OP" in out)
+            if base in ("good", "fins") or closed and base != "bad": ok = r.returncode == 0 and (not closed or r.stdout.strip() == str(value))
+            else: ok = r.returncode != 0 and ("EXTRACT_CANNOT_INFER" in out or base == "slots" and "LIVE_CUBICAL_OP" in out)
             if not ok: sys.exit(f"ERROR: {entry} on {base} gave exit {r.returncode}: {out[:300]}")
             if took > (8 if entry == "both" else 3): sys.exit(f"ERROR: {entry} on {base} took {took:.2f} s")
 PY

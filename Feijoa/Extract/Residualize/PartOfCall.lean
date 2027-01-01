@@ -28,46 +28,46 @@ def spineTy (S : Sig) {n : Nat} : Tm 0 n → Option (Ty 0 n)
 /-- `f'`, which is what `f` unfolds to, with the type that `f` has from its declaration. The body of a function
     is a pair or an injection often enough, and these can be lowered only at a known type. Without the type the
     argument would be substituted, and computed again at each use (#593). -/
-def withSpineTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (f f' : Tm 0 n) : Tm 0 n :=
+def withSpineTy (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (f f' : Tm 0 n) : Tm 0 n :=
   match f' with
   | .lam _ _ =>
-      match (spineTy S f).bind (extNormTy fuel S Γ) with
+      match (spineTy S f).bind (extNormTy fin fuel S Γ) with
       | some (.pi A B) =>
-          match eraseTermTy false A, eraseTermTy false B with
+          match eraseTermTy false fin A, eraseTermTy false fin B with
           | .ok (some _), .ok (some _) => .ann f' (.pi A B)
           | _, _ => f'
       | _ => f'
   | _ => f'
 
 /-- The domain and the codomain of a function type. It is evaluated only if it is not written as one. -/
-def asPi (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (P : Ty 0 n) : Option (Ty 0 n × Ty 0 (n + 1)) :=
+def asPi (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (P : Ty 0 n) : Option (Ty 0 n × Ty 0 (n + 1)) :=
   match P with
   | .pi A B => some (A, B)
-  | _ => match extNormTy fuel S Γ P with
+  | _ => match extNormTy fin fuel S Γ P with
     | some (.pi A B) => some (A, B)
     | _ => none
 
 /-- The two types of a type of pairs. It is evaluated only if it is not written as one. -/
-def asSigma (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (P : Ty 0 n) : Option (Ty 0 n × Ty 0 (n + 1)) :=
+def asSigma (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (P : Ty 0 n) : Option (Ty 0 n × Ty 0 (n + 1)) :=
   match P with
   | .sigma A B => some (A, B)
-  | _ => match extNormTy fuel S Γ P with
+  | _ => match extNormTy fin fuel S Γ P with
     | some (.sigma A B) => some (A, B)
     | _ => none
 
 /-- The type of a call, read from the declaration or the annotation at its head. -/
-def callTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) : Tm 0 n → Option (Ty 0 n)
+def callTy (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) : Tm 0 n → Option (Ty 0 n)
   | .ann _ A => some A
   | .app f u =>
-      match (callTy fuel S Γ f).bind (asPi fuel S Γ) with
+      match (callTy fin fuel S Γ f).bind (asPi fin fuel S Γ) with
       | some (_, B) => some (B.tsubst1Fast u)
       | _ => none
   | .fst p =>
-      match (callTy fuel S Γ p).bind (asSigma fuel S Γ) with
+      match (callTy fin fuel S Γ p).bind (asSigma fin fuel S Γ) with
       | some (A, _) => some A
       | _ => none
   | .snd p =>
-      match (callTy fuel S Γ p).bind (asSigma fuel S Γ) with
+      match (callTy fin fuel S Γ p).bind (asSigma fin fuel S Γ) with
       | some (_, B) => some (B.tsubst1Fast (.fst p))
       | _ => none
   | t => spineTy S t
@@ -76,43 +76,43 @@ def callTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) : Tm 0 n → Option (
     type, which is known.
     Asking first matters for the time. A call that is lowered in vain is lowered again by its component, and in
     a nested sum that would double the work at each level. -/
-def lowersAsPair (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (p : Tm 0 n) : Bool :=
-  match (callTy fuel S Γ p).bind (extNormTy fuel S Γ) with
-  | some (.sigma A B) => (eraseTermTy false (.sigma A B)).isOk
+def lowersAsPair (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (p : Tm 0 n) : Bool :=
+  match (callTy fin fuel S Γ p).bind (extNormTy fin fuel S Γ) with
+  | some (.sigma A B) => (eraseTermTy false fin (.sigma A B)).isOk
   | _ => false
 
 /-- The type of `snd p`, if it does not depend on `fst p`. -/
-def sndTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (p : Tm 0 n) : Option (Ty 0 n) :=
-  match (callTy fuel S Γ p).bind (extNormTy fuel S Γ) with
+def sndTy (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (p : Tm 0 n) : Option (Ty 0 n) :=
+  match (callTy fin fuel S Γ p).bind (extNormTy fin fuel S Γ) with
   | some (.sigma _ B) => tryUnshiftTyVar0 B
   | _ => none
 
 /-! ## Unfolding a call -/
 
 /-- Does a program hold values of the type `A`? -/
-def isDataTy (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (A : Ty 0 n) : Bool :=
-  match extNormTy fuel S Γ A with
+def isDataTy (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (A : Ty 0 n) : Bool :=
+  match extNormTy fin fuel S Γ A with
   | some A' =>
-      match eraseTermTy false A' with
+      match eraseTermTy false fin A' with
       | .ok (some _) => true
       | _ => false
   | none => false
 
 /-- Terms that cost a program nothing to repeat: variables, literals, functions, and pairs and parts
     of these. -/
-def isCheap (fuel : Nat) (S : Sig) {n : Nat} : Tm 0 n → Bool
+def isCheap (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} : Tm 0 n → Bool
   | .var _ | .lam _ _ | .zero | .natLit _ | .tt | .true | .false | .nil => true
   | .const c ls =>
       match S.lookup c with
       | some decl =>
-          match extNormTy fuel S .nil (decl.ty.lsubst ls) with
+          match extNormTy fin fuel S .nil (decl.ty.lsubst ls) with
           | some (.pi _ _) => true
           | _ => false
       | none => false
-  | .pair a b => isCheap fuel S a && isCheap fuel S b
-  | .ann t _ => isCheap fuel S t
-  | .fst p => isCheap fuel S p
-  | .snd p => isCheap fuel S p
+  | .pair a b => isCheap fin fuel S a && isCheap fin fuel S b
+  | .ann t _ => isCheap fin fuel S t
+  | .fst p => isCheap fin fuel S p
+  | .snd p => isCheap fin fuel S p
   | _ => false
 
 /-- What one step at the head of a call gives. -/
@@ -160,7 +160,7 @@ def timesUsed : {d n : Nat} → Tm d n → Fin n → Nat
 
 /-- One step at the head of a call. The types stay with the terms, because a pair can be lowered only
     at a known type. -/
-def headStep (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) : Tm 0 n → HeadStep n
+def headStep (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) : Tm 0 n → HeadStep n
   | .const c ls =>
       match S.lookup c with
       | some ⟨A, .defDecl body, _⟩ =>
@@ -170,32 +170,32 @@ def headStep (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) : Tm 0 n → HeadSt
   | .natRec _ _ s _ => if ignoresLast s then .part else .whole
   | .listRec _ _ s _ => if ignoresLast s then .part else .whole
   | .ann (.ann t _) A => .go (.ann t A)
-  | .ann t A => (headStep fuel S Γ t).map (.ann · A) (.ann · A.tshiftFast)
+  | .ann t A => (headStep fin fuel S Γ t).map (.ann · A) (.ann · A.tshiftFast)
   | .app (.ann (.lam A b) P) u =>
-      match asPi fuel S Γ P with
+      match asPi fin fuel S Γ P with
       | some (_, B) =>
-          if isCheap fuel S u || !isDataTy fuel S Γ A then
+          if isCheap fin fuel S u || !isDataTy fin fuel S Γ A then
             .go (.ann (b.tsubst1Fast u) (B.tsubst1Fast u))
           else match tryUnshiftTyVar0 B with
             | some _ => .bind A (.ann b B) u
             | none => .whole
       | _ => .whole
-  | .app (.lam _ b) u => if isCheap fuel S u then .go (b.tsubst1Fast u) else .whole
-  | .app f u => (headStep fuel S Γ f).map (.app · u) (.app · u.tshiftFast)
+  | .app (.lam _ b) u => if isCheap fin fuel S u then .go (b.tsubst1Fast u) else .whole
+  | .app f u => (headStep fin fuel S Γ f).map (.app · u) (.app · u.tshiftFast)
   | .fst (.pair a _) => .go a
   | .fst (.ann (.pair a _) P) =>
-      match asSigma fuel S Γ P with
+      match asSigma fin fuel S Γ P with
       | some (A, _) => .go (.ann a A)
       | _ => .go a
-  | .fst p => (headStep fuel S Γ p).map .fst .fst
+  | .fst p => (headStep fin fuel S Γ p).map .fst .fst
   | .snd (.pair _ b) => .go b
   | .snd (.ann (.pair a b) P) =>
-      match asSigma fuel S Γ P with
+      match asSigma fin fuel S Γ P with
       | some (_, B) => .go (.ann b (B.tsubst1Fast a))
       | _ => .go b
   | .snd p =>
-      match headStep fuel S Γ p with
-      | .bind A q v => if (sndTy fuel S Γ p).isSome then .bind A (.snd q) v else .whole
+      match headStep fin fuel S Γ p with
+      | .bind A q v => if (sndTy fin fuel S Γ p).isSome then .bind A (.snd q) v else .whole
       | r => r.map .snd .snd
   | _ => .whole
 
@@ -209,14 +209,14 @@ def partShares (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 (n + 1)) (first : Bo
 /-- Unfold the head of a call, up to the first argument that has to be computed and that the part of the
     call uses more than once. An argument that is used less is substituted. One that is not used at all must
     not be lowered: in a chain of calls that would double the work at each level. -/
-def callHead (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (first : Bool) : Nat → Tm 0 n → HeadStep n
+def callHead (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (first : Bool) : Nat → Tm 0 n → HeadStep n
   | 0, _ => .whole
   | k + 1, p =>
-      match headStep fuel S Γ p with
-      | .go p' => callHead fuel S Γ first k p'
+      match headStep fin fuel S Γ p with
+      | .go p' => callHead fin fuel S Γ first k p'
       | .bind A q v =>
           if partShares fuel S (.snoc Γ A) first q then .bind A q v
-          else callHead fuel S Γ first k (q.tsubst1Fast v)
+          else callHead fin fuel S Γ first k (q.tsubst1Fast v)
       | r => r
 
 /-- `let x : A := v in t`, at the type `C`, as an applied function. -/
@@ -233,22 +233,22 @@ inductive PartOfCall (n : Nat) where
   | whole
 
 /-- How to lower the first or the second part of `p`, whose type is `C?` where it is known. -/
-def partOfCall (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (first : Bool)
+def partOfCall (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (first : Bool)
     (C? : Option (Ty 0 n)) (p : Tm 0 n) : PartOfCall n :=
-  match callHead fuel S Γ first fuel p with
+  match callHead fin fuel S Γ first fuel p with
   | .bind A q v =>
       match C? with
-      | some C => if isDataTy fuel S Γ C then .shared (bindAt A v (if first then .fst q else .snd q) C) else .part
-      | none => if lowersAsPair fuel S Γ p then .whole else .part
+      | some C => if isDataTy fin fuel S Γ C then .shared (bindAt A v (if first then .fst q else .snd q) C) else .part
+      | none => if lowersAsPair fin fuel S Γ p then .whole else .part
   | .part | .go _ => .part
-  | .whole => if lowersAsPair fuel S Γ p then .whole else .part
+  | .whole => if lowersAsPair fin fuel S Γ p then .whole else .part
 
 /-- A part of an evaluated pair, with its type where no type is expected: a pair, for one, can be
     lowered only at a known type. -/
-def partAt (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (C? : Option (Ty 0 n)) (a : Tm 0 n)
+def partAt (fin : Bool) (fuel : Nat) (S : Sig) {n : Nat} (Γ : Ctx 0 n) (C? : Option (Ty 0 n)) (a : Tm 0 n)
     (expected : Option (Ty 0 n)) : Tm 0 n :=
   match expected, C? with
-  | none, some C => if isDataTy fuel S Γ C then .ann a C else a
+  | none, some C => if isDataTy fin fuel S Γ C then .ann a C else a
   | _, _ => a
 
 end Feijoa.Extract
