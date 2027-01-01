@@ -19,35 +19,40 @@ open Feijoa.Syntax
 
 /-! ## The table -/
 
-/-- A hash. It reads at most `Digest.limit` nodes of the terms and 16 of the type of each variable, because it is
-    computed at each look-up. It leaves out the type at which two terms are compared. -/
+/-- A hash of all of the question. If it left a part out, questions that differ only there would all have to be compared
+    at each look-up. Only questions that `trim` found small enough are hashed. -/
 def Question.hash : Question → Nat
-  | .ty fast _ Γ A B => Γ.digestHeads (B.digest (A.digest (Digest.node (cond fast 1 2) Digest.start)))
-  | .tm fast _ Γ t u _ => Γ.digestHeads (u.digest (t.digest (Digest.node (cond fast 3 4) Digest.start)))
-  | .neut fast _ Γ t u => Γ.digestHeads (u.digest (t.digest (Digest.node (cond fast 5 6) Digest.start)))
+  | .ty fast Φ Γ A B => (Γ.hash (B.hash (A.hash (Φ.hash (cond fast 1 2))))).finish
+  | .tm fast Φ Γ t u A => (Γ.hash (A.hash (u.hash (t.hash (Φ.hash (cond fast 3 4)))))).finish
+  | .neut fast Φ Γ t u => (Γ.hash (u.hash (t.hash (Φ.hash (cond fast 5 6))))).finish
 
-/-- The question without the variables that it doesn't read. `none` if it has `Digest.limit` nodes or more. A question
-    about neutral terms stays as it is, because its answer is a type in the same variables. -/
-def Question.trim : Question → Option Question
+/-- How many of `k` nodes are left after the question. -/
+def Question.left (k : Nat) : Question → Nat
+  | .ty _ Φ Γ A B => Γ.left (B.left (A.left (Φ.left k)))
+  | .tm _ Φ Γ t u A => Γ.left (A.left (u.left (t.left (Φ.left k))))
+  | .neut _ Φ Γ t u => Γ.left (u.left (t.left (Φ.left k)))
+
+/-- The question without the variables that it doesn't read. `none` if it then has `k` nodes or more. A question about
+    neutral terms stays as it is, because its answer is a type in the same variables. -/
+def Question.trim (k : Nat) : Question → Option Question
   | .ty (n := n) fast Φ Γ A B =>
-      let σ := B.digest (A.digest Digest.start)
-      if Digest.full σ then none
+      let k := B.left (A.left (Φ.left k))
+      if k = 0 then none
       else
-        match Γ.trim σ (A.used 0 n ||| B.used 0 n) with
+        match Γ.trimFast k (A.used 0 n ||| B.used 0 n) with
         | none => none
         | some T => some (.ty fast Φ T.ctx (A.tsubstFast (.pick T.bits)) (B.tsubstFast (.pick T.bits)))
   | .tm (n := n) fast Φ Γ t u A =>
-      let σ := A.digest (u.digest (t.digest Digest.start))
-      if Digest.full σ then none
+      let k := A.left (u.left (t.left (Φ.left k)))
+      if k = 0 then none
       else
-        match Γ.trim σ (t.used 0 n ||| u.used 0 n ||| A.used 0 n) with
+        match Γ.trimFast k (t.used 0 n ||| u.used 0 n ||| A.used 0 n) with
         | none => none
         | some T => some (.tm fast Φ T.ctx (t.tsubstFast (.pick T.bits)) (u.tsubstFast (.pick T.bits))
             (A.tsubstFast (.pick T.bits)))
-  | .neut fast Φ Γ t u =>
-      if Digest.full (Γ.digest (u.digest (t.digest Digest.start))) then none else some (.neut fast Φ Γ t u)
+  | .neut fast Φ Γ t u => if (Question.neut fast Φ Γ t u).left k = 0 then none else some (.neut fast Φ Γ t u)
 
-theorem Question.trim_answer {q q' : Question} (h : q.trim = some q') : q'.Answer = q.Answer := by
+theorem Question.trim_answer {k : Nat} {q q' : Question} (h : q.trim k = some q') : q'.Answer = q.Answer := by
   cases q <;> unfold trim at h <;> dsimp only at h <;> split at h <;> try cases h
   · split at h <;> cases h; rfl
   · split at h <;> cases h; rfl
@@ -83,14 +88,26 @@ def add (h : Nat) (q : Question) (a : CheckOutcome q.Answer) : Answers → (k : 
 
 end Answers
 
-/-- What a comparison carries along: the answers that it kept, how many more it finds before it keeps the next one, how
-    many steps it has run, and how many answers it did not keep when it was time to, because the question was too large
-    or had an answer already. -/
+/-- What a comparison carries along. -/
 structure Table where
+  /-- The answers that it kept. -/
   answers : Answers
+  /-- How many more answers it finds before it keeps the next one. -/
   wait : Nat
+  /-- How many steps it has run. -/
   steps : Nat
-  dropped : Nat
+  /-- A question is looked up if it has fewer nodes than this. -/
+  limit : Nat
+  /-- The limit when a question last was too large to keep its answer, which it was time to do. 0 if none was. -/
+  large : Nat
+  /-- How many answers were not kept because the question had got one while it was answered. -/
+  again : Nat
+
+/-- One more step. The limit doubles whenever the steps are four times as many. So a question is found again if the
+    steps are many enough for its size, and a look-up does not get much more expensive than a step. -/
+def Table.next (T : Table) : Table :=
+  let steps := T.steps + 1
+  { T with steps, limit := if T.limit * T.limit ≤ 256 * steps then 2 * T.limit else T.limit }
 
 /-- The comparison with a table. -/
 def Stored (α : Type) : Type := Table → CheckOutcome α × Table
@@ -109,31 +126,32 @@ instance : Steps Stored where
     slower than answering again. -/
 def freeAnswers : Nat := 4096
 
-/-- After that, one answer in this many is kept. All questions together then take at most this many steps for each
-    different one (`steps_le`), and the table stays small. -/
-def keepOneIn : Nat := 16
+/-- How many answers it finds after it kept one for a question of `m` nodes, until it keeps the next. So all questions
+    together take a bounded number of steps for each different one (`Question.stored_steps_le`), and the table has at
+    most 16 nodes for each step. -/
+def pause (m : Nat) : Nat := 15 + m / 16
 
-def start : Table := ⟨.none, freeAnswers, 0, 0⟩
+def start : Table := ⟨.none, freeAnswers, 0, 2048, 0, 0⟩
 
 /-- Keep `a`, if it is time to and `q` is not too large. -/
 def keep (q : Question) (a : CheckOutcome q.Answer) (T : Table) : CheckOutcome q.Answer × Table :=
   match T.wait with
   | wait + 1 => (a, { T with wait })
   | 0 =>
-      match e : q.trim with
-      | none => (a, { T with dropped := T.dropped + 1 })
+      match e : q.trim T.limit with
+      | none => (a, { T with large := T.limit })
       | some q' =>
           let h := q'.hash
           match T.answers.add h q' (q.trim_answer e ▸ a) h with
-          | some answers => (a, { T with answers, wait := keepOneIn - 1 })
-          | none => (a, { T with dropped := T.dropped + 1 })
+          | some answers => (a, { T with answers, wait := pause (T.limit - q'.left T.limit) })
+          | none => (a, { T with again := T.again + 1 })
 
 /-- The answer that was kept for `q`. No kept question is large, so comparing `q` with one stops soon. -/
 def find (q : Question) (T : Table) : Option (CheckOutcome q.Answer) :=
   match T.answers with
   | .none => none
   | answers =>
-      match e : q.trim with
+      match e : q.trim T.limit with
       | none => none
       | some q' =>
           let h := q'.hash
@@ -146,7 +164,7 @@ def find (q : Question) (T : Table) : Option (CheckOutcome q.Answer) :=
   match find q T with
   | some a => (a, T)
   | none =>
-      match x { T with steps := T.steps + 1 } with
+      match x T.next with
       | (.outOfFuel s, T) => (.outOfFuel s, T)
       | (a, T) => keep q a T
 

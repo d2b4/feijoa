@@ -1111,7 +1111,7 @@ private theorem cast_ne {α β : Type} (h : β = α) (a : CheckOutcome β) :
     (∀ s, a ≠ .outOfFuel s) ↔ ∀ s, h ▸ a ≠ (.outOfFuel s : CheckOutcome α) := by subst h; exact .rfl
 
 /-- A question and the one without the variables that it doesn't read have the same answers. -/
-private theorem answered_trim [cmp : GlueCmp] {S : Sig} {q q' : Question} (e : q.trim = some q')
+private theorem answered_trim [cmp : GlueCmp] {S : Sig} {k : Nat} {q q' : Question} (e : q.trim k = some q')
     (a : CheckOutcome q'.Answer) : Answered S q' a ↔ Answered S q (q.trim_answer e ▸ a) := by
   let w : GlueCmp := { cmp with head := .terms }
   have h1 : GlueCmp.SameButHead cmp w := ⟨rfl, rfl⟩
@@ -1157,7 +1157,7 @@ private theorem StoredEv.visit [GlueCmp] {S : Sig} {q : Question} {x : Stored q.
   unfold Stored.visit
   split
   · rename_i a e; exact ⟨(find_all hT e).2, hT⟩
-  · have h := hx { T with steps := T.steps + 1 } hT
+  · have h := hx T.next hT
     split
     · rename_i e; rw [e] at h; exact ⟨.outOfFuel _ _, h.2⟩
     · rename_i hne e; rw [e] at h
@@ -1226,7 +1226,7 @@ private theorem Kept.visit [GlueCmp] {S : Sig} {q : Question} {o : CheckOutcome 
   dsimp only [Stored.visit]
   split
   · rename_i a e; exact ⟨(ho.eq hne (find_all hT e)).symm, hT⟩
-  · have ⟨h1, h2⟩ := h F (Nat.le_refl F) { T with steps := T.steps + 1 } hT
+  · have ⟨h1, h2⟩ := h F (Nat.le_refl F) T.next hT
     dsimp only at h1 h2
     split
     · rename_i s _ e; rw [e] at h1; exact absurd h1.symm (hne s)
@@ -1284,7 +1284,7 @@ private theorem Same.visit {q : Question} {x y : Stored q.Answer} (h : Same x fu
   | some a => rfl
   | none =>
       rw [e] at hne
-      have ⟨F, h⟩ := h { T with steps := T.steps + 1 } (fun s e => by
+      have ⟨F, h⟩ := h T.next (fun s e => by
         dsimp only at hne
         split at hne
         · exact hne _ rfl

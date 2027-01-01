@@ -1036,7 +1036,7 @@ The proof assistant in which Loquat and Quince are written; `lib/`'s ports are o
 
 The Rocq development team. The comparison of terms in the kernel of Rocq's development version, `kernel/conversion.ml`, read on 2026-12-31. [Source](https://github.com/rocq-prover/rocq/blob/master/kernel/conversion.ml)
 
-It has an optional table of comparisons, which holds the two terms with their pending shifts and whether they were equal. Versions 9.0 to 9.3 do not have it ([comparison](design/conversion-table.md#what-others-do)). Read: the uses of `ConvCache`, and a search for it in the five earlier versions. No copy is stored. The hash of the text that was read is `sha256:be29d6c14fea9e947788792e8bed6943d4b09af192198249a439b0ff530e8bdf`.
+It has an optional table of comparisons, which holds the two terms with their pending shifts and whether they were equal. Versions 9.0 to 9.3 do not have it ([comparison](design/conversion-table.md#what-others-do)). Read: the uses of `ConvCache`, and a search for it in the five earlier versions. No copy is stored. The link leads to the newest version, which can differ. The hash of the text that was read is `sha256:be29d6c14fea9e947788792e8bed6943d4b09af192198249a439b0ff530e8bdf`.
 
 ### Rocq compiled libraries
 

@@ -5014,15 +5014,24 @@ example :
     ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) (S : Feijoa.Syntax.Sig) (q : Feijoa.Kernel.Question),
       let T := (q.stored fuel S Feijoa.Kernel.Stored.start).2
       T.answers.questions.Nodup ∧
-        T.steps ≤ Feijoa.Kernel.Stored.keepOneIn * T.answers.questions.length + Feijoa.Kernel.Stored.freeAnswers +
-          T.dropped + fuel :=
+        T.limit * T.limit ≤ 4194304 + 1024 * T.steps ∧
+        T.steps ≤ Feijoa.Kernel.Stored.paid T.answers.questions + Feijoa.Kernel.Stored.freeAnswers +
+          T.large * T.large / 256 + T.again + fuel :=
   @Feijoa.Kernel.Question.stored_steps_le
 
-example : ∀ q : Feijoa.Kernel.Question, Feijoa.Kernel.Question.hash.steps q ≤ 147 * q.vars + 18432 :=
+example : ∀ q : Feijoa.Kernel.Question, Feijoa.Kernel.Question.hash.steps q ≤ 7 * q.nodes + 12 :=
   @Feijoa.Kernel.Question.hash_steps_le
 
-example : ∀ q : Feijoa.Kernel.Question, Feijoa.Kernel.Question.trim.steps q ≤ 2055 * q.vars + 32768 :=
+example : ∀ (k : Nat) (q : Feijoa.Kernel.Question),
+    Feijoa.Kernel.Question.trim.steps k q ≤ (q.vars + 16) * k + 8 * q.vars + 32 :=
   @Feijoa.Kernel.Question.trim_steps_le
+
+example : ∀ {k : Nat} {q : Feijoa.Kernel.Question}, q.trim k = none → k ≤ q.nodes :=
+  @Feijoa.Kernel.Question.le_nodes_of_trim
+
+example : ∀ {k : Nat} {q q' : Feijoa.Kernel.Question}, q.trim k = some q' →
+    Feijoa.Kernel.Question.hash.steps q' ≤ 7 * k + 12 :=
+  @Feijoa.Kernel.Question.hash_steps_of_trim
 
 example :
     ∀ [cmp : Feijoa.Kernel.GlueCmp], cmp.head = .terms → ∀ (S : Feijoa.Syntax.Sig) (fuel : Nat) (fast : Bool),
@@ -5033,7 +5042,7 @@ example :
 
 example :
     ∀ [cmp : Feijoa.Kernel.GlueCmp], cmp.head = .terms → ∀ (fuel : Nat) (S : Feijoa.Syntax.Sig)
-      {q q' : Feijoa.Kernel.Question} (e : q.trim = some q'),
+      {k : Nat} {q q' : Feijoa.Kernel.Question} (e : q.trim k = some q'),
       q.direct fuel S = q.trim_answer e ▸ q'.direct fuel S :=
   @Feijoa.Kernel.Question.trim_direct
 
@@ -5044,6 +5053,8 @@ example :
 #print axioms Feijoa.Kernel.Question.stored_steps_le
 #print axioms Feijoa.Kernel.Question.hash_steps_le
 #print axioms Feijoa.Kernel.Question.trim_steps_le
+#print axioms Feijoa.Kernel.Question.le_nodes_of_trim
+#print axioms Feijoa.Kernel.Question.hash_steps_of_trim
 #print axioms Feijoa.Kernel.conv_tren
 #print axioms Feijoa.Kernel.Question.trim_direct
 

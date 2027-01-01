@@ -731,7 +731,7 @@ private theorem FastTSub.applyVar_eq {d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (d
             Nat.not_lt_zero]
           congr 1; apply Fin.ext; dsimp only; omega
     | pick b =>
-        simp only [FastTSub.toTSub, TSub.pick]
+        simp only [FastTSub.toTSub, TSub.pick, rankFast_eq]
         split <;> rfl
     | spine args hlen =>
         subst hlen

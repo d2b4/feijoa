@@ -286,6 +286,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Kernel.Question.stored_steps_le",
     "Feijoa.Kernel.Question.hash_steps_le",
     "Feijoa.Kernel.Question.trim_steps_le",
+    "Feijoa.Kernel.Question.le_nodes_of_trim",
+    "Feijoa.Kernel.Question.hash_steps_of_trim",
     "Feijoa.Kernel.conv_tren",
     "Feijoa.Kernel.Question.trim_direct",
     "Feijoa.Syntax.Lvl.leDec_iff",

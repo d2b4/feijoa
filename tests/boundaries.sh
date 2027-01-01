@@ -2937,6 +2937,14 @@ def w677(n):  # two chains of n definitions that each use the one before twice
                    for c in "ab")
     return f"module R677{n}\n{defs}theorem t {args} : Path Nat (a{n} op z) (b{n} op z) := <i> a{n} op z\n", [], 0
 
+def w677a(n):  # the first with an argument of 300 leaves, so that each question has 4,000 nodes or more
+    # The steps must raise the limit on a question first, which they have done by 40 links. 160 take 3 s.
+    args = "(op : Nat -> Nat -> Nat) (z : Nat)"
+    def tree(k): return "z" if k == 1 else f"op ({tree(k // 2)}) ({tree(k - k // 2)})"
+    src, flags, expect = w677(n)
+    return src.split("theorem")[0] + (f"theorem t {args} : Path Nat (a{n} op ({tree(300)})) (b{n} op ({tree(300)})) := "
+                                      f"<i> a{n} op ({tree(300)})\n"), flags, expect
+
 AXIOMS677 = "axiom P : Nat -> Nat -> Nat\naxiom Q : Nat -> U 0\n"
 def w677i(n):  # an argument that the definition ignores differs, so comparing the arguments fails and is tried again
     chain = "".join(f"def f{i + 1} (x : Nat) : Nat := P (f{i} x) (f{i} x)\n" for i in range(n))
@@ -3013,11 +3021,38 @@ def ladder(name, wl, n, p):
 CASES = [("#97", w97, 16, 2), ("#98", w98, 16, 2), ("#603", w603, 60, 2), ("#249", w249, 10, 1), ("D17", wD17, 4096, 0),
          ("D18", wD18, 15, 2), ("#301h", w301h, 8, 2), ("#301s/#152", w301s, 16, 2),
          ("#258", w258, 10, 1), ("#412t", w412t, 5, 2), ("#412q", w412q, 5, 2),
-         ("#677", w677, 20, 1), ("#677i", w677i, 20, 1), ("#677d", w677d, 20, 1),
+         ("#677", w677, 20, 1), ("#677a", w677a, 40, 1), ("#677i", w677i, 20, 1),
          ("#720", w720, 20, 1)]
 for name, wl, n, p in CASES:
     why = ladder(name, wl, n, p)
     assert why is None, why
+
+# #677: n nested calls ask about n questions of up to 2n nodes, and each look-up reads one. The count for 20 is mostly
+# that of the first 4,096 steps, which keep no answer.
+base = allocations("#677d", w677d, 20)
+why = ladder_failure("#677d", [(n, allocations("#677d", w677d, n) - base) for n in (40, 80, 160)], 3)
+assert why is None, why
+
+# #677: comparisons whose questions all differ, with a limit on the time, because what was slow allocates little.
+# The first has 2^14 leaves that differ only deep in the type of their variable. While the hash did not read that far,
+# each look-up passed all questions before it: 16.7 s, and 657 s for 2^16 leaves. It takes about 1 s. In the second all
+# 2^13 leaves are under 1,000 variables and use the first one. Halving a number of 1,000 bits for each variable took
+# 12 s. It takes about 1.5 s.
+TREE = ("axiom Q : Nat -> U 0\naxiom Pair : U 0 -> U 0 -> U 0\naxiom W : U 0 -> U 0 -> U 0\n"
+        "def dbl (k : Nat) : Nat := match k with | zero => zero | succ j => succ (succ (dbl j)) end\n"
+        "def p (n : Nat) : U 0 := Q n\ndef q (n : Nat) : U 0 := Q n\n")
+def leaves(leaf):
+    return TREE + "".join(
+        f"def t{c} (n x k : Nat) : U 0 := match n with | zero => {leaf.replace('LEAF', c)} "
+        f"| succ m => Pair (t{c} m x (dbl k)) (t{c} m x (succ (dbl k))) end\n" for c in "pq")
+def same(name, depth, leaf, variables):
+    return write(name, f"module {name}\n{leaves(leaf)}theorem t {variables} : "
+                       f"Path (U 0) (tp {depth} x0 0) (tq {depth} x0 0) := <i> tp {depth} x0 0\n")
+DEEP = "cSigma (_ : Nat) * " + "W Nat (" * 10 + "cPathP (_. Nat) 0 k" + ")" * 10
+for path in (same("R677deep", 14, f"cPi (y : {DEEP}) -> LEAF (fst y)", "(x0 : Nat)"),
+             same("R677vars", 13, "Pair (LEAF x) (LEAF k)", " ".join(f"(x{i} : Nat)" for i in range(1000)))):
+    r = subprocess.run([feijoa, "check", str(path)], capture_output=True, text=True, timeout=8)
+    assert r.returncode == 0, (path.name, r.returncode, r.stderr[:500])
 
 # #660: a `let` reads all that follows it to count the uses of its variable. It computed the type of every
 # application there too, and here each type unfolds through 20 names: 15 more `let`s before 200

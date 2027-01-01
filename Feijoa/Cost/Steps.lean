@@ -65,11 +65,15 @@ theorem Tm.shiftDT_steps_le {d n d' n' : Nat} (dc dd : Nat) (hd : d + dd ≤ d')
 
 /-! ## Term substitution -/
 
-count_steps rank
+count_steps rankFrom rankFast
 
-theorem rank_steps_le : ∀ b x : Nat, rank.steps b x ≤ x + 1
-  | _, 0 => by unfold_steps; omega
-  | b, x + 1 => by have h := rank_steps_le (b / 2) x; unfold_steps; omega
+theorem rankFrom_steps_le : ∀ x acc w r b : Nat, rankFrom.steps acc w r b x ≤ x + 1
+  | 0, _, _, _, _ => by unfold_steps; omega
+  | x + 1, _, _, 0, _ => by unfold_steps; use_bounds [rankFrom_steps_le]; omega
+  | x + 1, _, _, _ + 1, _ => by unfold_steps; use_bounds [rankFrom_steps_le]; omega
+
+theorem rankFast_steps_le (b x : Nat) : rankFast.steps b x ≤ x + 2 := by
+  unfold_steps; use_bounds [rankFrom_steps_le]; omega
 
 count_steps shiftTerm FastTSub.applyVar Tm.tsubstFastAt
 
@@ -111,7 +115,7 @@ theorem FastTSub.applyVar_steps_le {d0 m0 n0 d n : Nat} (s : FastTSub d0 m0 n0) 
   · omega
   · split <;> simp only [weight]
     case h_12 =>
-      have h1 := rank_steps_le ‹Nat› (x.val - td)
+      have h1 := rankFast_steps_le ‹Nat› (x.val - td)
       have := x.isLt
       omega
     case h_13 =>

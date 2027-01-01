@@ -100,8 +100,8 @@ private theorem trim_keeps : ∀ {n : Nat} (Γ : Ctx d n) (σ b : Nat) {T : Trim
           simp only [e]
           exact congrArg Fin.succ h2
 
-private theorem ty_trim {fast : Bool} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {q' : Question}
-    (e : (Question.ty fast Φ Γ A B).trim = some q') : ∃ (T : Trimmed d) (ρ : TRen n T.vars), Renames ρ Γ T.ctx ∧
+private theorem ty_trim {fast : Bool} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty d n} {q' : Question} {k : Nat}
+    (e : (Question.ty fast Φ Γ A B).trim k = some q') : ∃ (T : Trimmed d) (ρ : TRen n T.vars), Renames ρ Γ T.ctx ∧
       A = (A.tsubstFast (.pick T.bits)).tren ρ ∧ B = (B.tsubstFast (.pick T.bits)).tren ρ ∧
       q' = .ty fast Φ T.ctx (A.tsubstFast (.pick T.bits)) (B.tsubstFast (.pick T.bits)) := by
   unfold Question.trim at e
@@ -111,13 +111,14 @@ private theorem ty_trim {fast : Bool} {Φ : FaceCtx d} {Γ : Ctx d n} {A B : Ty 
   split at e
   · cases e
   rename_i T e'
+  rw [Ctx.trimFast_eq] at e'
   cases e
   have ⟨ρ, h⟩ := trim_keeps Γ _ _ e'
   exact ⟨T, ρ, h.renames, h.ty A fun x hx => by rw [Nat.testBit_or, hx, Bool.true_or],
     h.ty B fun x hx => by rw [Nat.testBit_or, hx, Bool.or_true], rfl⟩
 
-private theorem tm_trim {fast : Bool} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n} {q' : Question}
-    (e : (Question.tm fast Φ Γ t u A).trim = some q') : ∃ (T : Trimmed d) (ρ : TRen n T.vars), Renames ρ Γ T.ctx ∧
+private theorem tm_trim {fast : Bool} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {A : Ty d n} {q' : Question} {k : Nat}
+    (e : (Question.tm fast Φ Γ t u A).trim k = some q') : ∃ (T : Trimmed d) (ρ : TRen n T.vars), Renames ρ Γ T.ctx ∧
       t = (t.tsubstFast (.pick T.bits)).tren ρ ∧ u = (u.tsubstFast (.pick T.bits)).tren ρ ∧
       A = (A.tsubstFast (.pick T.bits)).tren ρ ∧
       q' = .tm fast Φ T.ctx (t.tsubstFast (.pick T.bits)) (u.tsubstFast (.pick T.bits)) (A.tsubstFast (.pick T.bits)) := by
@@ -128,14 +129,15 @@ private theorem tm_trim {fast : Bool} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm 
   split at e
   · cases e
   rename_i T e'
+  rw [Ctx.trimFast_eq] at e'
   cases e
   have ⟨ρ, h⟩ := trim_keeps Γ _ _ e'
   exact ⟨T, ρ, h.renames, h.tm t fun x hx => by rw [Nat.testBit_or, Nat.testBit_or, hx, Bool.true_or, Bool.true_or],
     h.tm u fun x hx => by rw [Nat.testBit_or, Nat.testBit_or, hx, Bool.or_true, Bool.true_or],
     h.ty A fun x hx => by rw [Nat.testBit_or, hx, Bool.or_true], rfl⟩
 
-private theorem neut_trim {fast : Bool} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {q' : Question}
-    (e : (Question.neut fast Φ Γ t u).trim = some q') : q' = .neut fast Φ Γ t u := by
+private theorem neut_trim {fast : Bool} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : Tm d n} {q' : Question} {k : Nat}
+    (e : (Question.neut fast Φ Γ t u).trim k = some q') : q' = .neut fast Φ Γ t u := by
   unfold Question.trim at e
   dsimp only at e
   split at e <;> cases e
@@ -144,8 +146,8 @@ private theorem neut_trim {fast : Bool} {Φ : FaceCtx d} {Γ : Ctx d n} {t u : T
 variable [cmp : GlueCmp]
 
 /-- **Leaving out variables that a question doesn't read changes no answer.** -/
-theorem Question.trim_direct (hc : cmp.head = .terms) (fuel : Nat) (S : Sig) {q q' : Question} (e : q.trim = some q') :
-    q.direct fuel S = q.trim_answer e ▸ q'.direct fuel S := by
+theorem Question.trim_direct (hc : cmp.head = .terms) (fuel : Nat) (S : Sig) {k : Nat} {q q' : Question}
+    (e : q.trim k = some q') : q.direct fuel S = q.trim_answer e ▸ q'.direct fuel S := by
   cases q with
   | neut fast Φ Γ t u => cases neut_trim e; rfl
   | ty fast Φ Γ A B =>
