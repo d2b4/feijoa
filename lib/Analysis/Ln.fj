@@ -1,0 +1,135 @@
+-- Ported from Quince: theories/Analysis/Ln.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The natural logarithm: `lns` of `Analysis.LnModel`, the inverse of the series exponential on the
+-- positive reals, with the law `exp (ln x) = x` for `x > 0` that `LnModel` proves of it. That it is
+-- a left inverse everywhere, `ln 1 = 0`, the product, quotient and reciprocal laws, monotonicity,
+-- injectivity, `ln x <= x - 1` and the logarithm of a power are derived from that law and
+-- `Analysis.Exp`. `ln` is `0` on the non-positive reals.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`, `/ x` is
+-- `Rinv lem x`, `x / y` is `Rmult x (Rinv lem y)` and `2` is `Rplus R1 R1`. Quince makes `ln` opaque
+-- to its tactics after `ln_is_series`. Feijoa has no such switch for a `def`; the proofs after
+-- `exp_ln` use the law and never the series. Every declaration but `ln` is a `Qed` proof or an
+-- `Example` in Quince, so a `theorem` here.
+
+module Analysis.Ln
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.RingTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Inequalities
+import Reals.Pow
+import Analysis.ExpModel
+import Analysis.LnModel
+import Analysis.Exp
+
+-- ============================================================================
+-- 1. The definition and its law
+-- ============================================================================
+
+def ln (lem : ExcludedMiddle.{1}) : R -> R := (ln_series_model lem).lm_ln
+
+theorem ln_is_series (lem : ExcludedMiddle.{1}) : ln lem = lns lem := <i> lns lem
+
+theorem exp_ln (lem : ExcludedMiddle.{1}) (x : R) : Rlt R0 x -> exp lem (ln lem x) = x :=
+  fun hx => exps_lns lem x hx
+
+theorem exp_ln_1 (lem : ExcludedMiddle.{1}) : exp lem (ln lem R1) = R1 := exp_ln lem R1 Rlt_0_1
+
+-- ============================================================================
+-- 2. Inversion
+-- ============================================================================
+
+theorem ln_exp (lem : ExcludedMiddle.{1}) (x : R) : ln lem (exp lem x) = x :=
+  exp_inv lem (ln lem (exp lem x)) x (exp_ln lem (exp lem x) (exp_pos lem x))
+
+theorem ln_1 (lem : ExcludedMiddle.{1}) : ln lem R1 = R0 := trans (ap (ln lem) (sym (exp_0 lem))) (ln_exp lem R0)
+
+-- ============================================================================
+-- 3. Products, quotients, reciprocals
+-- ============================================================================
+
+theorem ln_mult (lem : ExcludedMiddle.{1}) (x y : R) :
+    Rlt R0 x -> Rlt R0 y -> ln lem (Rmult x y) = Rplus (ln lem x) (ln lem y) :=
+  fun hx hy =>
+    let a : R := ln lem x in
+    let b : R := ln lem y in
+    exp_inv lem (ln lem (Rmult x y)) (Rplus a b)
+      (trans (exp_ln lem (Rmult x y) (Rmult_lt_0_compat x y hx hy))
+        (trans (sym (ap011 Rmult (exp_ln lem x hx) (exp_ln lem y hy))) (sym (exp_plus lem a b))))
+
+theorem ln_Rinv (lem : ExcludedMiddle.{1}) (x : R) : Rlt R0 x -> ln lem (Rinv lem x) = Ropp (ln lem x) :=
+  fun hx =>
+    let a : R := ln lem x in
+    exp_inv lem (ln lem (Rinv lem x)) (Ropp a)
+      (trans (exp_ln lem (Rinv lem x) (Rinv_pos lem x hx))
+        (trans (ap (Rinv lem) (sym (exp_ln lem x hx))) (sym (exp_Ropp lem a))))
+
+theorem ln_div (lem : ExcludedMiddle.{1}) (x y : R) :
+    Rlt R0 x -> Rlt R0 y -> ln lem (Rmult x (Rinv lem y)) = Rplus (ln lem x) (Ropp (ln lem y)) :=
+  fun hx hy =>
+    trans (ln_mult lem x (Rinv lem y) hx (Rinv_pos lem y hy)) (ap (Rplus (ln lem x)) (ln_Rinv lem y hy))
+
+theorem ln_pow (lem : ExcludedMiddle.{1}) (x : R) (n : Nat) :
+    Rlt R0 x -> ln lem (pow x n) = Rmult (INR n) (ln lem x) :=
+  match n with
+  | zero => fun _ =>
+      let a : R := ln lem x in
+      let q : R0 = Rmult R0 a := by { ring R_cring } in
+      trans (ln_1 lem) q
+  | succ m => fun hx =>
+      let a : R := ln lem x in
+      let c : R := INR m in
+      let q : Rplus a (Rmult c a) = Rmult (Rplus R1 c) a := by { ring R_cring } in
+      trans (ln_mult lem x (pow x m) hx (pow_lt x m hx)) (trans (ap (Rplus a) (ln_pow lem x m hx)) q)
+  end
+
+-- ============================================================================
+-- 4. Monotonicity and injectivity
+-- ============================================================================
+
+theorem ln_increasing (lem : ExcludedMiddle.{1}) (x y : R) : Rlt R0 x -> Rlt x y -> Rlt (ln lem x) (ln lem y) :=
+  fun hx h =>
+    exp_lt_inv lem (ln lem x) (ln lem y)
+      (Rlt_rewrite_l (sym (exp_ln lem x hx)) (Rlt_rewrite_r (sym (exp_ln lem y (Rlt_trans R0 x y hx h))) h))
+
+theorem ln_le (lem : ExcludedMiddle.{1}) (x y : R) : Rlt R0 x -> Rle x y -> Rle (ln lem x) (ln lem y) :=
+  fun hx h =>
+    match h return (_. Rle (ln lem x) (ln lem y)) with
+    | inl l => inl (ln_increasing lem x y hx l)
+    | inr e => inr (ap (ln lem) e)
+    end
+
+theorem ln_lt_inv (lem : ExcludedMiddle.{1}) (x y : R) :
+    Rlt R0 x -> Rlt R0 y -> Rlt (ln lem x) (ln lem y) -> Rlt x y :=
+  fun hx hy h =>
+    Rlt_rewrite_l (exp_ln lem x hx) (Rlt_rewrite_r (exp_ln lem y hy) (exp_increasing lem (ln lem x) (ln lem y) h))
+
+theorem ln_le_inv (lem : ExcludedMiddle.{1}) (x y : R) :
+    Rlt R0 x -> Rlt R0 y -> Rle (ln lem x) (ln lem y) -> Rle x y :=
+  fun hx hy h =>
+    Rle_rewrite_l (exp_ln lem x hx) (Rle_rewrite_r (exp_ln lem y hy) (exp_le lem (ln lem x) (ln lem y) h))
+
+theorem ln_inv (lem : ExcludedMiddle.{1}) (x y : R) : Rlt R0 x -> Rlt R0 y -> ln lem x = ln lem y -> x = y :=
+  fun hx hy h => trans (sym (exp_ln lem x hx)) (trans (ap (exp lem) h) (exp_ln lem y hy))
+
+-- ============================================================================
+-- 5. Bounds
+-- ============================================================================
+
+theorem ln_le_sub1 (lem : ExcludedMiddle.{1}) (x : R) : Rlt R0 x -> Rle (ln lem x) (Rplus x (Ropp R1)) :=
+  fun hx =>
+    let d : R := Rplus x (Ropp R1) in
+    let p : Rplus R1 (Rplus x (Ropp R1)) = x := by { ring R_cring } in
+    exp_le_inv lem (ln lem x) d (Rle_rewrite_l (trans p (sym (exp_ln lem x hx))) (exp_ineq1_le lem d))
+
+theorem ln_le_0 (lem : ExcludedMiddle.{1}) (x : R) : Rlt R0 x -> Rle x R1 -> Rle (ln lem x) R0 :=
+  fun hx h => Rle_rewrite_r (ln_1 lem) (ln_le lem x R1 hx h)
+
+theorem ln_lt_0 (lem : ExcludedMiddle.{1}) (x : R) : Rlt R0 x -> Rlt x R1 -> Rlt (ln lem x) R0 :=
+  fun hx h => Rlt_rewrite_r (ln_1 lem) (ln_increasing lem x R1 hx h)
