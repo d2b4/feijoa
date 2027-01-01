@@ -1,0 +1,127 @@
+-- Ported from Quince: theories/Analysis/ConvexFunction.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Convex functions on a subset of the reals. A function `f` is convex on `C` when
+-- `f (t * x + (1 - t) * y) <= t * f x + (1 - t) * f y` for `x` and `y` in `C` and `t` in `[0, 1]`.
+-- Convexity passes to smaller subsets, sums and non-negative multiples; affine functions, the square
+-- and the absolute value are convex on the whole line. The statements follow Boyd and Vandenberghe,
+-- *Convex Optimization*, sections 3.1 and 3.2.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`
+-- where Quince assumes it, and `Univalence` is dropped (Feijoa proves it). `x - y` is
+-- `Rplus x (Ropp y)`. A subset is a function to `HProp.{p}` for any `p`.
+
+module Analysis.ConvexFunction
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.RingTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+import Foundations.Equiv
+import Hierarchy.Subsets
+import Hierarchy.OrderedSquares
+import Algebra.Module
+import Algebra.Convex
+
+-- ============================================================================
+-- 1. Convex functions
+-- ============================================================================
+
+-- Convexity of a real function is `IsConvexFun` of `Algebra.Convex` at the reals as a module over
+-- themselves, where `scalar t x` is `t * x`.
+def IsConvexOn.{p} (C : R -> HProp.{p}) (f : R -> R) : U (max 1 p) :=
+  IsConvexFun.{1, 1, p, 1} Rplus Rmult R0 R1 Ropp Rle Rplus (scalar_self.{1} Rmult) C f
+
+theorem isconvexon_at.{p} (C : R -> HProp.{p}) (f : R -> R) :
+    IsConvexOn.{p} C f =[U (max 1 p)]
+      (Pi (x y t : R) -> fst (C x) -> fst (C y) -> Rle R0 t -> Rle t R1 ->
+        Rle (f (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y)))
+          (Rplus (Rmult t (f x)) (Rmult (Rplus R1 (Ropp t)) (f y)))) :=
+  <i> IsConvexOn.{p} C f
+
+-- Convexity introduced from, and used as, the inequality stated with the product of the reals.
+def convex_on_intro.{p} {C : R -> HProp.{p}} {f : R -> R}
+    (h : Pi (x y t : R) -> fst (C x) -> fst (C y) -> Rle R0 t -> Rle t R1 ->
+      Rle (f (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y)))
+        (Rplus (Rmult t (f x)) (Rmult (Rplus R1 (Ropp t)) (f y)))) :
+    IsConvexOn.{p} C f :=
+  h
+
+def convex_on_at.{p} {C : R -> HProp.{p}} {f : R -> R} (hf : IsConvexOn.{p} C f) (x y t : R) :
+    fst (C x) -> fst (C y) -> Rle R0 t -> Rle t R1 ->
+      Rle (f (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y)))
+        (Rplus (Rmult t (f x)) (Rmult (Rplus R1 (Ropp t)) (f y))) :=
+  hf x y t
+
+-- ============================================================================
+-- 2. Operations that preserve convexity
+-- ============================================================================
+
+def convex_on_subset.{v, w} (C : R -> HProp.{v}) (D : R -> HProp.{w}) (p : subset.{1, w, v} D C) (f : R -> R)
+    (hf : IsConvexOn.{v} C f) : IsConvexOn.{w} D f :=
+  fun x y t dx dy => hf x y t (p x dx) (p y dy)
+
+theorem convex_plus.{p} (C : R -> HProp.{p}) (f g : R -> R) (hf : IsConvexOn.{p} C f) (hg : IsConvexOn.{p} C g) :
+    IsConvexOn.{p} C (fun x => Rplus (f x) (g x)) :=
+  fun x y t cx cy p q =>
+    let s : R := Rplus R1 (Ropp t) in
+    let w : R := Rplus (Rmult t x) (Rmult s y) in
+    let fx : R := f x in
+    let fy : R := f y in
+    let gx : R := g x in
+    let gy : R := g y in
+    let e : Rplus (Rplus (Rmult t fx) (Rmult s fy)) (Rplus (Rmult t gx) (Rmult s gy))
+        = Rplus (Rmult t (Rplus fx gx)) (Rmult s (Rplus fy gy)) := by { ring R_cring } in
+    Rle_rewrite_r e
+      (Rplus_le_compat (f w) (Rplus (Rmult t fx) (Rmult s fy)) (g w) (Rplus (Rmult t gx) (Rmult s gy))
+        (hf x y t cx cy p q) (hg x y t cx cy p q))
+
+theorem convex_scal.{p} (C : R -> HProp.{p}) (c : R) (pc : Rle R0 c) (f : R -> R) (hf : IsConvexOn.{p} C f) :
+    IsConvexOn.{p} C (fun x => Rmult c (f x)) :=
+  fun x y t cx cy p q =>
+    let s : R := Rplus R1 (Ropp t) in
+    let fx : R := f x in
+    let fy : R := f y in
+    let e : Rmult c (Rplus (Rmult t fx) (Rmult s fy)) = Rplus (Rmult t (Rmult c fx)) (Rmult s (Rmult c fy)) :=
+      by { ring R_cring } in
+    Rle_rewrite_r e
+      (Rmult_le_compat_l c (f (Rplus (Rmult t x) (Rmult s y))) (Rplus (Rmult t fx) (Rmult s fy)) pc
+        (hf x y t cx cy p q))
+
+-- ============================================================================
+-- 3. Examples
+-- ============================================================================
+
+theorem convex_affine.{p} (a b : R) : IsConvexOn.{p} top_subset.{1, p} (fun x => Rplus (Rmult a x) b) :=
+  fun x y t _ _ _ _ =>
+    let e : Rplus (Rmult a (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y))) b
+        = Rplus (Rmult t (Rplus (Rmult a x) b)) (Rmult (Rplus R1 (Ropp t)) (Rplus (Rmult a y) b)) :=
+      by { ring R_cring } in
+    inr e
+
+theorem convex_square.{p} (lem : ExcludedMiddle.{1}) : IsConvexOn.{p} top_subset.{1, p} (fun x => Rmult x x) :=
+  fun x y t _ _ p q =>
+    let s : R := Rplus R1 (Ropp t) in
+    let d : R := Rplus x (Ropp y) in
+    let w : R := Rplus (Rmult t x) (Rmult s y) in
+    let e : Rplus (Rmult (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y))
+      (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y)))
+          (Rmult (Rmult t (Rplus R1 (Ropp t))) (Rmult (Rplus x (Ropp y)) (Rplus x (Ropp y))))
+        = Rplus (Rmult t (Rmult x x)) (Rmult (Rplus R1 (Ropp t)) (Rmult y y)) := by { ring R_cring } in
+    Rle_rewrite_r e
+      (Rle_plus_nonneg (Rmult w w) (Rmult (Rmult t s) (Rmult d d))
+        (Rmult_le_pos (Rmult t s) (Rmult d d) (Rmult_le_pos t s p (sub_nonneg_of_le.{1, 1} t R1 q))
+          (Rle_0_sqr lem d)))
+
+theorem convex_abs.{p} (lem : ExcludedMiddle.{1}) : IsConvexOn.{p} top_subset.{1, p} (Rabs lem) :=
+  fun x y t _ _ p q =>
+    let s : R := Rplus R1 (Ropp t) in
+    let scaled : Pi (c v : R) -> Rle R0 c -> Rabs lem (Rmult c v) = Rmult c (Rabs lem v) :=
+      fun c v hc => trans (Rabs_mult lem c v) (ap (fun (w : R) => Rmult w (Rabs lem v)) (Rabs_pos_eq lem c hc)) in
+    Rle_rewrite_r (ap011 Rplus (scaled t x p) (scaled s y (sub_nonneg_of_le.{1, 1} t R1 q)))
+      (Rabs_triang lem (Rmult t x) (Rmult s y))
