@@ -298,3 +298,4 @@ import Analysis.ConvexSet
 import Analysis.ConvexTangent
 import Analysis.RealPower
 import Analysis.PowerContinuity
+import Analysis.Young

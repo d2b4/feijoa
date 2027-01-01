@@ -1,0 +1,309 @@
+-- Ported from Quince: theories/Analysis/Young.v at b351c18
+-- Upstream source: FormalML module utils/RealAdd, `power_convex`, `power_ineq_convex`, `youngs_ineq` and section `power_minkowski` (the module names no author; IBM's FormalML project), commit 8ee433dc802fca35f6bceb6dacb69d3c1315e886, reproved in Quince (license: Apache-2.0; notice in lib/licenses/FormalML.md)
+-- Changes: Quince proved the convexity of `exp` and of `x ^ e` from tangent lines (`1 + x <= exp x`
+-- and Bernoulli's inequality) rather than from derivatives, and Young's inequality through the
+-- weighted mean inequality; Minkowski's helper is stated with the two norms `alpha` and `beta` in
+-- place of the parameter `t = alpha / (alpha + beta)`; `power_convex` is for `0 <= x` and `0 <= y`,
+-- where upstream's holds on all of `R`; `power_sum_le` has the constant `2 ^ e`, where upstream's
+-- `power_ineq_convex` has `2 ^ (e - 1)`. Feijoa translates Quince's statements and proves them
+-- again.
+--
+-- Young's inequality and the convexity of real powers. The exponential lies above each of its
+-- tangents, so it is convex; on logarithms this is the weighted inequality of arithmetic and geometric
+-- means, `a ^ t * b ^ (1 - t) <= t * a + (1 - t) * b`, and with `t = 1 / p` Young's inequality
+-- `a * b <= a ^ p / p + b ^ q / q` for conjugate exponents. With `b = 1` it is Bernoulli's inequality
+-- `1 + e * (r - 1) <= r ^ e` for `1 <= e`, which puts `x ^ e` above its tangents, so it is convex on
+-- the non-negative reals. Two consequences bound `(a + b) ^ e`: by `2 ^ e * (a ^ e + b ^ e)`, which
+-- makes `L^p` closed under sums, and by the weighted form that Minkowski's inequality integrates.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`, `/ x` is
+-- `Rinv lem x`, `x / y` is `Rmult x (Rinv lem y)` and `2` is `Rplus R1 R1`; Quince's Greek letters are
+-- `alpha` and `beta`. Every declaration is a `Qed` proof or an `Example` in Quince, so a `theorem`
+-- here.
+
+module Analysis.Young
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.RingTactic
+import Hierarchy.Field
+import Hierarchy.FieldTactic
+import Hierarchy.LinarithTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Archimedean
+import Hierarchy.Subsets
+import Hierarchy.OrderedSquares
+import Algebra.Module
+import Algebra.Convex
+import Analysis.ConvexFunction
+import Analysis.ConvexSet
+import Analysis.ConvexTangent
+import Analysis.Exp
+import Analysis.Ln
+import Analysis.RealPower
+
+-- ============================================================================
+-- 1. The exponential is convex
+-- ============================================================================
+
+-- `exp` is supported by itself: `exp x + exp x * (y - x) <= exp y`, from `1 + x <= exp x`.
+theorem convex_exp.{p} (lem : ExcludedMiddle.{1}) : IsConvexOn.{p} top_subset.{1, p} (exp lem) :=
+  convex_of_supported.{p} top_subset.{1, p}
+    (convex_top.{1, 1, p, 1} Rplus R0 R1 Ropp Rle Rplus (scalar_self.{1} Rmult)) (exp lem)
+    (exp lem)
+    (fun x y _ _ =>
+      let a : R := exp lem x in
+      let e : Rmult a (Rplus R1 (Rplus y (Ropp x))) = Rplus a (Rmult a (Rplus y (Ropp x))) := by { ring R_cring } in
+      Rle_rewrite_l e (exp_tangent lem x y))
+
+-- ============================================================================
+-- 2. Weighted means and Young's inequality
+-- ============================================================================
+
+theorem power_amgm (lem : ExcludedMiddle.{1}) (a b t : R) (ha : Rle R0 a) (hb : Rle R0 b) (h0 : Rle R0 t)
+    (h1 : Rle t R1) :
+    Rle (Rmult (power lem a t) (power lem b (Rplus R1 (Ropp t)))) (Rplus (Rmult t a) (Rmult (Rplus R1 (Ropp t)) b)) :=
+  let s : R := Rplus R1 (Ropp t) in
+  let pa : R := power lem a t in
+  let pb : R := power lem b s in
+  let M : R := Rplus (Rmult t a) (Rmult s b) in
+  let M0 : Rle R0 M :=
+    Rle_trans R0 (Rmult t a) M (Rmult_le_pos t a h0 ha)
+      (Rle_plus_nonneg (Rmult t a) (Rmult s b) (Rmult_le_pos s b (sub_nonneg_of_le.{1, 1} t R1 h1) hb)) in
+  match Rle_lt_dec lem a R0 return (_. Rle (Rmult pa pb) M) with
+  | inl la =>
+      let z : Rmult R0 pb = R0 := by { ring R_cring } in
+      Rle_rewrite_l (sym (trans (ap (fun (w : R) => Rmult w pb) (power_nonpos_base lem a t la)) z)) M0
+  | inr la =>
+      match Rle_lt_dec lem b R0 return (_. Rle (Rmult pa pb) M) with
+      | inl lb =>
+          let z : Rmult pa R0 = R0 := by { ring R_cring } in
+          Rle_rewrite_l (sym (trans (ap (Rmult pa) (power_nonpos_base lem b s lb)) z)) M0
+      | inr lb =>
+          let u : R := ln lem a in
+          let v : R := ln lem b in
+          let conv : Rle (exp lem (Rplus (Rmult t u) (Rmult s v)))
+              (Rplus (Rmult t (exp lem u)) (Rmult s (exp lem v))) :=
+            convex_exp.{0} lem u v t tt tt h0 h1 in
+          Rle_rewrite_l
+            (trans (exp_plus lem (Rmult t u) (Rmult s v))
+              (sym (ap011 Rmult (power_pos_base lem a t la) (power_pos_base lem b s lb))))
+            (Rle_rewrite_r
+              (ap011 (fun (x y : R) => Rplus (Rmult t x) (Rmult s y)) (exp_ln lem a la) (exp_ln lem b lb)) conv)
+      end
+  end
+
+-- `1 / e` lies between `0` and `1` for `1 <= e` (part of proofs in Quince).
+theorem Rinv_le_one (lem : ExcludedMiddle.{1}) (e : R) (he : Rle R1 e) : Rle (Rinv lem e) R1 :=
+  Rle_rewrite_r (trans (sym (Rmult_1_l (Rinv lem R1))) (Rinv_l lem R1 R1_neq_R0))
+    (Rinv_le_contravar lem R1 e Rlt_0_1 he)
+
+theorem power_amgm_half (lem : ExcludedMiddle.{1}) :
+    Rle (Rmult (power lem R1 (Rinv lem (Rplus R1 R1))) (power lem R1 (Rplus R1 (Ropp (Rinv lem (Rplus R1 R1))))))
+      (Rplus (Rmult (Rinv lem (Rplus R1 R1)) R1) (Rmult (Rplus R1 (Ropp (Rinv lem (Rplus R1 R1)))) R1)) :=
+  let two : R := Rplus R1 R1 in
+  let one : Rle R0 R1 := Rlt_le_incl R0 R1 Rlt_0_1 in
+  power_amgm lem R1 R1 (Rinv lem two) one one (Rlt_le_incl R0 (Rinv lem two) (Rinv_pos lem two Rlt_0_2))
+    (Rinv_le_one lem two (Rle_plus_nonneg R1 R1 one))
+
+-- Young's inequality for conjugate exponents `1 / p + 1 / q = 1`.
+theorem young (lem : ExcludedMiddle.{1}) (p q a b : R) (hp : Rlt R0 p) (hq : Rlt R0 q)
+    (hpq : Rplus (Rinv lem p) (Rinv lem q) = R1) (ha : Rle R0 a) (hb : Rle R0 b) :
+    Rle (Rmult a b) (Rplus (Rmult (power lem a p) (Rinv lem p)) (Rmult (power lem b q) (Rinv lem q))) :=
+  let i : R := Rinv lem p in
+  let j : R := Rinv lem q in
+  let i0 : Rlt R0 i := Rinv_pos lem p hp in
+  let j0 : Rlt R0 j := Rinv_pos lem q hq in
+  let pa : R := power lem a p in
+  let pb : R := power lem b q in
+  let r : j = Rplus (Rplus i j) (Ropp i) := by { ring R_cring } in
+  let e1 : Rplus R1 (Ropp i) = j := sym (trans r (ap (fun (w : R) => Rplus w (Ropp i)) hpq)) in
+  let h : Rle (Rmult (power lem pa i) (power lem pb (Rplus R1 (Ropp i))))
+    (Rplus (Rmult i pa) (Rmult (Rplus R1 (Ropp i)) pb)) :=
+    power_amgm lem pa pb i (power_nonneg lem a p) (power_nonneg lem b q) (Rlt_le_incl R0 i i0)
+      (Rle_rewrite_r hpq (Rle_plus_nonneg i j (Rlt_le_incl R0 j j0))) in
+  let c : Rplus (Rmult i pa) (Rmult j pb) = Rplus (Rmult pa i) (Rmult pb j) := by { ring R_cring } in
+  Rle_rewrite_l
+    (ap011 Rmult (power_inv_cancel lem a p ha hp)
+      (trans (ap (power lem pb) e1) (power_inv_cancel lem b q hb hq)))
+    (Rle_rewrite_r (trans (ap (fun (w : R) => Rplus (Rmult i pa) (Rmult w pb)) e1) c) h)
+
+-- ============================================================================
+-- 3. Bernoulli's inequality and convexity of powers
+-- ============================================================================
+
+theorem power_bernoulli (lem : ExcludedMiddle.{1}) (r e : R) (hr : Rle R0 r) (he : Rle R1 e) :
+    Rle (Rplus R1 (Rmult e (Rplus r (Ropp R1)))) (power lem r e) :=
+  let he0 : Rlt R0 e := Rlt_le_trans R0 R1 e Rlt_0_1 he in
+  let ne : e = R0 -> Empty := Rlt_neq e he0 in
+  let i : R := Rinv lem e in
+  let s : R := Rplus R1 (Ropp i) in
+  let P : R := power lem r e in
+  let h : Rle (Rmult r R1) (Rplus (Rmult i P) (Rmult s R1)) :=
+    Rle_rewrite_l (ap011 Rmult (power_inv_cancel lem r e hr he0) (power_base_one lem s))
+      (power_amgm lem P R1 i (power_nonneg lem r e) (Rlt_le_incl R0 R1 Rlt_0_1)
+        (Rlt_le_incl R0 i (Rinv_pos lem e he0)) (Rinv_le_one lem e he)) in
+  let q1 : Rplus (Rmult e (Rmult r R1)) (Rplus R1 (Ropp e)) = Rplus R1 (Rmult e (Rplus r (Ropp R1))) :=
+    by { ring R_cring } in
+  let q2 : Rplus (Rmult e (Rplus (Rmult (Rinv lem e) P) (Rmult (Rplus R1 (Ropp (Rinv lem e))) R1))) (Rplus R1 (Ropp e))
+      = P := by { ring (R_decfield lem), ne } in
+  Rle_rewrite_l q1
+    (Rle_rewrite_r q2
+      (Rplus_le_compat_r (Rmult e (Rmult r R1)) (Rmult e (Rplus (Rmult i P) (Rmult s R1))) (Rplus R1 (Ropp e))
+        (Rmult_le_compat_l e (Rmult r R1) (Rplus (Rmult i P) (Rmult s R1)) (Rlt_le_incl R0 e he0) h)))
+
+theorem power_bernoulli_one (lem : ExcludedMiddle.{1}) (e : R) (he : Rle R1 e) :
+    Rle (Rplus R1 (Rmult e (Rplus R1 (Ropp R1)))) (power lem R1 e) :=
+  power_bernoulli lem R1 e (Rlt_le_incl R0 R1 Rlt_0_1) he
+
+-- `x ^ e` lies above its tangent at a positive point.
+theorem power_tangent (lem : ExcludedMiddle.{1}) (m x e : R) (hm : Rlt R0 m) (hx : Rle R0 x) (he : Rle R1 e) :
+    Rle (Rmult (power lem m e) (Rplus R1 (Rmult e (Rplus (Rmult x (Rinv lem m)) (Ropp R1))))) (power lem x e) :=
+  let i : R := Rinv lem m in
+  let i0 : Rle R0 i := Rlt_le_incl R0 i (Rinv_pos lem m hm) in
+  let y : R := Rmult x i in
+  let P : R := power lem m e in
+  let X : R := power lem x e in
+  let nP : P = R0 -> Empty := Rlt_neq P (power_pos lem m e hm) in
+  let q : Rmult P (Rmult X (Rinv lem P)) = X := by { ring (R_decfield lem), nP } in
+  Rle_rewrite_r
+    (trans (ap (Rmult P) (trans (power_mult_distr lem x i e hx i0) (ap (Rmult X) (power_inv_base lem m e hm)))) q)
+    (Rmult_le_compat_l P (Rplus R1 (Rmult e (Rplus y (Ropp R1)))) (power lem y e) (power_nonneg lem m e)
+      (power_bernoulli lem y e (Rmult_le_pos x i hx i0) he))
+
+-- On `[0, oo)`, `x ^ e` is supported by the slope `e * x ^ e / x`, which is `0` at `0`, where `0 ^ e = 0`.
+theorem power_supported (lem : ExcludedMiddle.{1}) (e : R) (he : Rle R1 e) :
+    IsSupportedOn.{1} (fun x => (Rle R0 x, Rle_ishprop R0 x)) (fun x => power lem x e)
+      (fun m => Rmult (Rmult e (power lem m e)) (Rinv lem m)) :=
+  fun m x _ hx =>
+    let i : R := Rinv lem m in
+    let d : R := Rplus x (Ropp m) in
+    let F : R -> R := fun (w : R) => Rplus w (Rmult (Rmult (Rmult e w) i) d) in
+    match Rle_lt_dec lem m R0 return (_. Rle (F (power lem m e)) (power lem x e)) with
+    | inl l =>
+        let z : Rplus R0 (Rmult (Rmult (Rmult e R0) i) d) = R0 := by { ring R_cring } in
+        Rle_rewrite_l (sym (trans (ap F (power_nonpos_base lem m e l)) z)) (power_nonneg lem x e)
+    | inr l =>
+        let P : R := power lem m e in
+        let nm : m = R0 -> Empty := Rlt_neq m l in
+        let q : Rmult P (Rplus R1 (Rmult e (Rplus (Rmult x (Rinv lem m)) (Ropp R1))))
+            = Rplus P (Rmult (Rmult (Rmult e P) (Rinv lem m)) (Rplus x (Ropp m))) := by { ring (R_decfield lem), nm } in
+        Rle_rewrite_l q (power_tangent lem m x e l hx he)
+    end
+
+theorem power_convex (lem : ExcludedMiddle.{1}) (x y t e : R) (hx : Rle R0 x) (hy : Rle R0 y) (h0 : Rle R0 t)
+    (h1 : Rle t R1) (he : Rle R1 e) :
+    Rle (power lem (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y)) e)
+      (Rplus (Rmult t (power lem x e)) (Rmult (Rplus R1 (Ropp t)) (power lem y e))) :=
+  convex_of_supported.{1} (fun x => (Rle R0 x, Rle_ishprop R0 x)) convex_nonneg (fun x => power lem x e)
+    (fun m => Rmult (Rmult e (power lem m e)) (Rinv lem m)) (power_supported lem e he) x y t hx hy h0 h1
+
+-- ============================================================================
+-- 4. Powers of sums
+-- ============================================================================
+
+theorem power_sum_le (lem : ExcludedMiddle.{1}) (a b e : R) (ha : Rle R0 a) (hb : Rle R0 b) (he : Rle R1 e) :
+    Rle (power lem (Rplus a b) e) (Rmult (power lem (Rplus R1 R1) e) (Rplus (power lem a e) (power lem b e))) :=
+  let two : R := Rplus R1 R1 in
+  let h : R := Rinv lem two in
+  let s : R := Rplus R1 (Ropp h) in
+  let one : Rle R0 R1 := Rlt_le_incl R0 R1 Rlt_0_1 in
+  let h0 : Rle R0 h := Rlt_le_incl R0 h (Rinv_pos lem two Rlt_0_2) in
+  let h1 : Rle h R1 := Rinv_le_one lem two (Rle_plus_nonneg R1 R1 one) in
+  let s0 : Rle R0 s := sub_nonneg_of_le.{1, 1} h R1 h1 in
+  let s1 : Rle s R1 := by { linarith (R_ordered_field lem) } in
+  let A : R := power lem a e in
+  let B : R := power lem b e in
+  let m : R := Rplus (Rmult h a) (Rmult s b) in
+  let m0 : Rle R0 m := le_combination a b h R0 h0 h1 ha hb in
+  let q : Rmult (Rplus R1 R1)
+    (Rplus (Rmult (Rinv lem (Rplus R1 R1)) a) (Rmult (Rplus R1 (Ropp (Rinv lem (Rplus R1 R1)))) b))
+      = Rplus a b := by { linarith (R_ordered_field lem) } in
+  let bound : Rle (power lem m e) (Rplus A B) :=
+    Rle_trans (power lem m e) (Rplus (Rmult h A) (Rmult s B)) (Rplus A B) (power_convex lem a b h e ha hb h0 h1 he)
+      (Rplus_le_compat (Rmult h A) A (Rmult s B) B
+        (Rle_rewrite_r (Rmult_1_l A) (Rmult_le_compat_r A h R1 (power_nonneg lem a e) h1))
+        (Rle_rewrite_r (Rmult_1_l B) (Rmult_le_compat_r B s R1 (power_nonneg lem b e) s1))) in
+  let P : R := power lem two e in
+  Rle_rewrite_l
+    (trans (sym (power_mult_distr lem two m e (Rlt_le_incl R0 two Rlt_0_2) m0)) (ap (fun (w : R) => power lem w e) q))
+    (Rmult_le_compat_l P (power lem m e) (Rplus A B) (power_nonneg lem two e) bound)
+
+-- Minkowski's pointwise bound: for positive `alpha` and `beta`, at `a = alpha` and `b = beta` it is an
+-- equality.
+theorem power_minkowski (lem : ExcludedMiddle.{1}) (a b alpha beta e : R) (ha : Rle R0 a) (hb : Rle R0 b)
+    (h_alpha : Rlt R0 alpha) (h_beta : Rlt R0 beta) (he : Rle R1 e) :
+    Rle (power lem (Rplus a b) e)
+      (Rmult (power lem (Rplus alpha beta) (Rplus e (Ropp R1)))
+        (Rplus (Rmult alpha (Rmult (power lem a e) (Rinv lem (power lem alpha e))))
+          (Rmult beta (Rmult (power lem b e) (Rinv lem (power lem beta e)))))) :=
+  let s : R := Rplus alpha beta in
+  let hs : Rlt R0 s := Rlt_trans R0 alpha s h_alpha (Rlt_plus_pos alpha beta h_beta) in
+  let i : R := Rinv lem s in
+  let j : R := Rinv lem alpha in
+  let k : R := Rinv lem beta in
+  let i0 : Rle R0 i := Rlt_le_incl R0 i (Rinv_pos lem s hs) in
+  let j0 : Rle R0 j := Rlt_le_incl R0 j (Rinv_pos lem alpha h_alpha) in
+  let k0 : Rle R0 k := Rlt_le_incl R0 k (Rinv_pos lem beta h_beta) in
+  let s0 : Rle R0 s := Rlt_le_incl R0 s hs in
+  let es : Rmult s i = R1 := Rinv_l lem s (Rlt_neq s hs) in
+  let ea : Rmult alpha j = R1 := Rinv_l lem alpha (Rlt_neq alpha h_alpha) in
+  let eb : Rmult beta k = R1 := Rinv_l lem beta (Rlt_neq beta h_beta) in
+  let t : R := Rmult alpha i in
+  let t0 : Rle R0 t := Rmult_le_pos alpha i (Rlt_le_incl R0 alpha h_alpha) i0 in
+  let u0 : Rle R0 (Rmult beta i) := Rmult_le_pos beta i (Rlt_le_incl R0 beta h_beta) i0 in
+  let st : Rplus (Rmult alpha i) (Rmult beta i) = R1 :=
+    let q : Rplus (Rmult alpha i) (Rmult beta i) = Rmult (Rplus alpha beta) i := by { ring R_cring } in
+    trans q es in
+  let r : Rmult beta i = Rplus (Rplus (Rmult alpha i) (Rmult beta i)) (Ropp (Rmult alpha i)) := by { ring R_cring } in
+  let u1 : Rplus R1 (Ropp t) = Rmult beta i := sym (trans r (ap (fun (w : R) => Rplus w (Ropp t)) st)) in
+  let t1 : Rle t R1 := Rle_rewrite_r st (Rle_plus_nonneg t (Rmult beta i) u0) in
+  let x : R := Rmult a (Rmult s j) in
+  let y : R := Rmult b (Rmult s k) in
+  let x0 : Rle R0 x := Rmult_le_pos a (Rmult s j) ha (Rmult_le_pos s j s0 j0) in
+  let y0 : Rle R0 y := Rmult_le_pos b (Rmult s k) hb (Rmult_le_pos s k s0 k0) in
+  let conv : Rle (power lem (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y)) e)
+      (Rplus (Rmult t (power lem x e)) (Rmult (Rplus R1 (Ropp t)) (power lem y e))) :=
+    power_convex lem x y t e x0 y0 t0 t1 he in
+  let cancel : Pi (c d : R) -> Rmult s i = R1 -> Rmult d (Rinv lem d) = R1 ->
+      Rmult (Rmult d i) (Rmult c (Rmult s (Rinv lem d))) = c :=
+    fun c d e1 e2 =>
+      let m : R := Rinv lem d in
+      let q : Rmult (Rmult d i) (Rmult c (Rmult s m)) = Rmult c (Rmult (Rmult s i) (Rmult d m)) :=
+        by { ring R_cring } in
+      let q1 : Rmult c (Rmult R1 R1) = c := by { ring R_cring } in
+      trans q (trans (ap011 (fun (v w : R) => Rmult c (Rmult v w)) e1 e2) q1) in
+  let lhs : Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y) = Rplus a b :=
+    ap011 Rplus (cancel a alpha es ea) (trans (ap (fun (w : R) => Rmult w y) u1) (cancel b beta es eb)) in
+  let S : R := power lem s (Rplus e (Ropp R1)) in
+  let part : Pi (c d : R) -> Rle R0 c -> Rlt R0 d ->
+      Rmult (Rmult d i) (power lem (Rmult c (Rmult s (Rinv lem d))) e)
+        = Rmult S (Rmult d (Rmult (power lem c e) (Rinv lem (power lem d e)))) :=
+    fun c d hc hd =>
+      let m : R := Rinv lem d in
+      let m0 : Rle R0 m := Rlt_le_incl R0 m (Rinv_pos lem d hd) in
+      let C : R := power lem c e in
+      let D : R := Rinv lem (power lem d e) in
+      let p1 : power lem (Rmult c (Rmult s m)) e = Rmult C (Rmult (Rmult S s) D) :=
+        trans (power_mult_distr lem c (Rmult s m) e hc (Rmult_le_pos s m s0 m0))
+          (ap (Rmult C)
+            (trans (power_mult_distr lem s m e s0 m0)
+              (ap011 Rmult (power_pred lem s e hs) (power_inv_base lem d e hd)))) in
+      let q : Rmult (Rmult d i) (Rmult C (Rmult (Rmult S s) D)) = Rmult (Rmult s i) (Rmult S (Rmult d (Rmult C D))) :=
+        by { ring R_cring } in
+      trans (ap (Rmult (Rmult d i)) p1)
+        (trans q (trans (ap (fun (w : R) => Rmult w (Rmult S (Rmult d (Rmult C D)))) es)
+          (Rmult_1_l (Rmult S (Rmult d (Rmult C D)))))) in
+  let X : R := Rmult alpha (Rmult (power lem a e) (Rinv lem (power lem alpha e))) in
+  let Y : R := Rmult beta (Rmult (power lem b e) (Rinv lem (power lem beta e))) in
+  let sum : Rplus (Rmult S X) (Rmult S Y) = Rmult S (Rplus X Y) := by { ring R_cring } in
+  Rle_rewrite_l (ap (fun (w : R) => power lem w e) lhs)
+    (Rle_rewrite_r
+      (trans (ap011 Rplus (part a alpha ha h_alpha)
+        (trans (ap (fun (w : R) => Rmult w (power lem y e)) u1) (part b beta hb h_beta))) sum) conv)
