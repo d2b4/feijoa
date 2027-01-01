@@ -161,6 +161,9 @@ theorem as_answer_none {F : U 0} (b c : Bool) (r : Option F) : as_answer b r = i
   | inr _ => fun e => (<i> none, <i> match e @ i with | inl _ => b | inr d => d end)
   end
 
+-- The claim that goes with the answer `b`
+def Answer {X : U 0} (P Q : X -> U 0) (x : X) (b : Bool) : U 0 := match b return (_. U 0) with | true => P x | false => Q x end
+
 section Two
 variable {X : U 0} {P Q : X -> U 0} (K : Checker P) (L : Checker Q)
 include K L
@@ -197,21 +200,18 @@ def decide_by (x : X) (w : Sum K.Witness L.Witness) : Sum (Sum K.Fault L.Fault) 
   | inr v => as_answer false (functor_option on_right (L.test x v))
   end
 
--- What the answer claims
-def Answer (x : X) (b : Bool) : U 0 := match b return (_. U 0) with | true => P x | false => Q x end
-
-theorem decide_by_right (x : X) (b : Bool) (w : Sum K.Witness L.Witness) : decide_by K L x w = inr b -> Answer K L x b :=
-  match w return (w0. decide_by K L x w0 = inr b -> Answer K L x b) with
+theorem decide_by_right (x : X) (b : Bool) (w : Sum K.Witness L.Witness) : decide_by K L x w = inr b -> Answer P Q x b :=
+  match w return (w0. decide_by K L x w0 = inr b -> Answer P Q x b) with
   | inl u => fun e =>
       let p := as_answer_none true b (functor_option (@on_left K.Fault L.Fault) (K.test x u)) e in
-      transport (Answer K L x) (snd p) (K.sound x u (functor_none (@on_left K.Fault L.Fault) (K.test x u) (fst p)))
+      transport (Answer P Q x) (snd p) (K.sound x u (functor_none (@on_left K.Fault L.Fault) (K.test x u) (fst p)))
   | inr v => fun e =>
       let p := as_answer_none false b (functor_option (@on_right K.Fault L.Fault) (L.test x v)) e in
-      transport (Answer K L x) (snd p) (L.sound x v (functor_none (@on_right K.Fault L.Fault) (L.test x v) (fst p)))
+      transport (Answer P Q x) (snd p) (L.sound x v (functor_none (@on_right K.Fault L.Fault) (L.test x v) (fst p)))
   end
 
-theorem decide_by_complete (x : X) (b : Bool) : Answer K L x b -> Sigma (w : Sum K.Witness L.Witness) * (decide_by K L x w = inr b) :=
-  match b return (b0. Answer K L x b0 -> Sigma (w : Sum K.Witness L.Witness) * (decide_by K L x w = inr b0)) with
+theorem decide_by_complete (x : X) (b : Bool) : Answer P Q x b -> Sigma (w : Sum K.Witness L.Witness) * (decide_by K L x w = inr b) :=
+  match b return (b0. Answer P Q x b0 -> Sigma (w : Sum K.Witness L.Witness) * (decide_by K L x w = inr b0)) with
   | true => fun p =>
       let u := K.complete x p in
       (inl (fst u), <i> as_answer true (functor_option (@on_left K.Fault L.Fault) ((snd u) @ i)))
