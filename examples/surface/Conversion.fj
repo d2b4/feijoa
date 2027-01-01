@@ -1,0 +1,72 @@
+module Surface.Conversion
+
+import Foundations.Prelude
+
+-- ============================================================================
+-- The comparison of terms, rule by rule
+--
+-- Each theorem compares two terms that are equal by definition and not the same
+-- text. The checker accepts it only if one rule of its comparison
+-- (`Feijoa/Kernel/Conv/Core.lean`) looks at the parts of both. Until this file
+-- was written, each of these rules could be taken out without any theorem of
+-- Feijoa, test, example or file of `lib/` noticing.
+-- ============================================================================
+
+-- The number 1, written so that the checker has to compute to see it.
+def one : Nat := (fun (n : Nat) => n) 1
+
+-- ============================================================================
+-- Part 1: recursions and coercions that are stuck on a variable
+-- ============================================================================
+
+theorem convS1Rec (x : S1) : s1Rec (_. Nat) one (i. one) x = s1Rec (_. Nat) 1 (i. 1) x :=
+  <_> s1Rec (_. Nat) 1 (i. 1) x
+
+theorem convIdRec (A : U 0) (a b : A) (p : Id A a b) :
+  idRec (y q. Nat) _ _ one p = idRec (y q. Nat) _ _ 1 p :=
+  <_> idRec (y q. Nat) _ _ 1 p
+
+theorem convPushoutRec (A B : U 0)
+  (x : Pushout A B Empty (fun e => emptyRec _ e) (fun e => emptyRec _ e)) :
+  pushoutRec (_. Nat) (_. one) (_. one) (e i. one) x = pushoutRec (_. Nat) (_. 1) (_. 1) (e i. 1) x :=
+  <_> pushoutRec (_. Nat) (_. 1) (_. 1) (e i. 1) x
+
+theorem convCoeTrunc (F : Nat -> Path (U 0) Bool Bool) (x : Trunc Bool) (g : Trunc Bool -> Nat) :
+  g (coeTrunc (i. F one @ i) 0 1 x) = g (coeTrunc (i. F 1 @ i) 0 1 x) :=
+  <_> g (coeTrunc (i. F 1 @ i) 0 1 x)
+
+theorem convCoeId (x : Id Nat 0 0) (g : Id Nat 0 0 -> Nat) (c : Path (U 0) Nat Nat)
+  (h : Nat -> PathP (i. c @ i) 0 0) :
+  g (coeId (i. c @ i, h one @ i, h 1 @ i) 0 1 x) = g (coeId (i. c @ i, h 1 @ i, h 1 @ i) 0 1 x) :=
+  <_> g (coeId (i. c @ i, h 1 @ i, h 1 @ i) 0 1 x)
+
+theorem convCoeQuot (F : Nat -> Path (U 0) Bool Bool) (x : Quot Bool (x y. x = y))
+  (g : Quot Bool (x y. x = y) -> Nat) :
+  g (coeQuot (i. F one @ i, (x y. x = y)) 0 1 x) = g (coeQuot (i. F 1 @ i, (x y. x = y)) 0 1 x) :=
+  <_> g (coeQuot (i. F 1 @ i, (x y. x = y)) 0 1 x)
+
+-- ============================================================================
+-- Part 2: codes of types at one level written in two ways
+-- ============================================================================
+
+theorem convEmptyCode.{u, v} (G : U (max u v) -> Nat) : G (cEmpty (max v u)) = G (cEmpty (max u v)) :=
+  <_> G (cEmpty (max u v))
+
+theorem convUnitCode.{u, v} (G : U (max u v) -> Nat) : G (cUnit (max v u)) = G (cUnit (max u v)) :=
+  <_> G (cUnit (max u v))
+
+theorem convBoolCode.{u, v} (G : U (max u v) -> Nat) : G (cBool (max v u)) = G (cBool (max u v)) :=
+  <_> G (cBool (max u v))
+
+theorem convNatCode.{u, v} (G : U (max u v) -> Nat) : G (cNat (max v u)) = G (cNat (max u v)) :=
+  <_> G (cNat (max u v))
+
+theorem convS1Code.{u, v} (G : U (max u v) -> Nat) : G (cS1 (max v u)) = G (cS1 (max u v)) :=
+  <_> G (cS1 (max u v))
+
+theorem convUCode.{u, v} (G : U (succ (max u v)) -> Nat) :
+  G (cU (succ (max u v)) (max v u)) = G (cU (succ (max u v)) (max u v)) :=
+  <_> G (cU (succ (max u v)) (max u v))
+
+theorem convLift (F : Nat -> U 0) (G : U 1 -> Nat) : G (lift (F one)) = G (lift (F 1)) :=
+  <_> G (lift (F 1))

@@ -282,3 +282,13 @@ import Topology.RealContinuous
 import Topology.CompactInterval
 import Topology.MetricClosed
 import Topology.CompleteMetric
+import Analysis.PowerSeriesTerms
+import Analysis.DerivativeBound
+import Analysis.UniformConvergence
+import Analysis.UniformDerivative
+import Analysis.PowerSeries
+import Analysis.LnModel
+import Analysis.Ln
+import Analysis.LnDerivative
+import Analysis.Sqrt
+import Analysis.Rpower

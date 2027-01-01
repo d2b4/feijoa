@@ -1,0 +1,179 @@
+-- Ported from Quince: theories/Analysis/PowerSeriesTerms.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The pieces of a power series `sum a k x^k` that its continuity and derivative need. Its partial sums
+-- are polynomials. The `succ n`-th has as its derivative the `n`-th partial sum of the derived series,
+-- whose coefficients are `(k + 1) a (k + 1)`. The series `sum (k + 1) q^k` converges for `0 < q < 1`, by
+-- the ratio test. So when `|a k| r^k` is bounded by `M`, a convergent series bounds the derived series
+-- term by term on `|y| <= rho < r`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`, and
+-- `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. `Definition` is `def`; every `Qed` proof and the `Example` are `theorem`.
+
+module Analysis.PowerSeriesTerms
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.RingTactic
+import Hierarchy.Field
+import Hierarchy.FieldTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+import Reals.Pow
+import Reals.PartSum
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Analysis.LimitOrder
+import Analysis.Series
+import Analysis.Derivatives
+import Analysis.ChainRule
+import Hierarchy.DecField
+import Analysis.RatioTest
+
+-- ============================================================================
+-- 1. Partial sums and their derivatives
+-- ============================================================================
+
+def ps_partial (a : Nat -> R) (n : Nat) (x : R) : R := sum_f_R0 (fun k => Rmult (a k) (pow x k)) n
+
+-- The coefficients of the derived series.
+def ps_deriv (a : Nat -> R) (k : Nat) : R := Rmult (INR (succ k)) (a (succ k))
+
+theorem ps_deriv_0 (a : Nat -> R) : ps_deriv a 0 = Rmult (INR 1) (a 1) := <i> Rmult (INR 1) (a 1)
+
+def dpow (k : Nat) (x : R) : R :=
+  match k with
+  | zero => R0
+  | succ j => Rmult (INR (succ j)) (pow x j)
+  end
+
+theorem derivable_pt_lim_pow_any (lem : ExcludedMiddle.{1}) (k : Nat) (x : R) :
+    derivable_pt_lim lem (fun y => pow y k) x (dpow k x) :=
+  match k with
+  | zero => derivable_pt_lim_const lem R1 x
+  | succ j => derivable_pt_lim_pow lem x j
+  end
+
+theorem derivable_pt_lim_ps_partial_dpow (lem : ExcludedMiddle.{1}) (a : Nat -> R) (n : Nat) (x : R) :
+    derivable_pt_lim lem (ps_partial a n) x (sum_f_R0 (fun k => Rmult (a k) (dpow k x)) n) :=
+  match n with
+  | zero =>
+      derivable_pt_lim_plus lem (fun _ => R0) (fun y => Rmult (a 0) (pow y 0)) x R0 (Rmult (a 0) (dpow 0 x))
+        (derivable_pt_lim_const lem R0 x)
+        (derivable_pt_lim_scal lem (a 0) (fun y => pow y 0) x (dpow 0 x) (derivable_pt_lim_pow_any lem 0 x))
+  | succ m =>
+      derivable_pt_lim_plus lem (ps_partial a m) (fun y => Rmult (a (succ m)) (pow y (succ m))) x
+        (sum_f_R0 (fun k => Rmult (a k) (dpow k x)) m) (Rmult (a (succ m)) (dpow (succ m) x))
+        (derivable_pt_lim_ps_partial_dpow lem a m x)
+        (derivable_pt_lim_scal lem (a (succ m)) (fun y => pow y (succ m)) x (dpow (succ m) x)
+          (derivable_pt_lim_pow_any lem (succ m) x))
+  end
+
+theorem derivable_pt_lim_ps_partial (lem : ExcludedMiddle.{1}) (a : Nat -> R) (n : Nat) (x : R) :
+    derivable_pt_lim lem (ps_partial a (succ n)) x (ps_partial (ps_deriv a) n x) :=
+  let f : Nat -> R := fun k => Rmult (a k) (dpow k x) in
+  let b : R := a 0 in
+  let s : R := sum_f_R0 (fun i => f (succ i)) n in
+  let p : Rplus (Rmult b R0) s = s := by { ring R_cring } in
+  let q : s = ps_partial (ps_deriv a) n x :=
+    sum_eq (fun i => f (succ i)) (fun k => Rmult (ps_deriv a k) (pow x k)) n
+      (fun i _ =>
+        let m : R := INR (succ i) in
+        let c : R := a (succ i) in
+        let w : R := pow x i in
+        let e : Rmult c (Rmult m w) = Rmult (Rmult m c) w := by { ring R_cring } in
+        e) in
+  transport (derivable_pt_lim lem (ps_partial a (succ n)) x) (trans (decomp_sum f (succ n) tt) (trans p q))
+    (derivable_pt_lim_ps_partial_dpow lem a (succ n) x)
+
+-- ============================================================================
+-- 2. The series of `(k + 1) q^k`
+-- ============================================================================
+
+theorem ratio_n_geometric (lem : ExcludedMiddle.{1}) (q : R) (q0 : Rlt R0 q) (n : Nat) :
+    Rmult (Rabs lem (Rmult (INR (succ (succ n))) (pow q (succ n))))
+        (Rinv lem (Rabs lem (Rmult (INR (succ n)) (pow q n))))
+      = Rmult q (Rplus R1 (Rinv lem (INR (succ n)))) :=
+  let m : R := INR (succ n) in
+  let P : R := pow q n in
+  let i : R := Rinv lem m in
+  let j : R := Rinv lem P in
+  let hm : Rlt R0 m := INR_S_pos n in
+  let hP : Rlt R0 P := pow_lt q n q0 in
+  let top : R := Rmult (INR (succ (succ n))) (pow q (succ n)) in
+  let bot : R := Rmult m P in
+  let e1 : Rabs lem top = top :=
+    Rabs_pos_eq lem top (Rlt_le_incl R0 top
+      (Rmult_lt_0_compat (INR (succ (succ n))) (pow q (succ n)) (INR_S_pos (succ n)) (pow_lt q (succ n) q0))) in
+  let e2 : Rabs lem bot = bot := Rabs_pos_eq lem bot (Rlt_le_incl R0 bot (Rmult_lt_0_compat m P hm hP)) in
+  let e3 : Rinv lem bot = Rmult i j := decfield_inv_mult (R_decfield lem) m P (Rlt_neq m hm) (Rlt_neq P hP) in
+  let e4 : Rmult (Rmult (Rplus R1 m) (Rmult q P)) (Rmult i j) = Rmult q (Rplus R1 i) :=
+    by { ring (R_decfield lem), Rlt_neq m hm, Rlt_neq P hP } in
+  trans (ap011 Rmult e1 (trans (ap (Rinv lem) e2) e3)) e4
+
+theorem sum_n_geometric (lem : ExcludedMiddle.{1}) (q : R) (q0 : Rlt R0 q) (q1 : Rlt q R1) :
+    Sigma (s : R) * infinite_sum lem (fun k => Rmult (INR (succ k)) (pow q k)) s :=
+  let f : Nat -> R := fun k => Rmult (INR (succ k)) (pow q k) in
+  let p : Rmult q (Rplus R1 R0) = q := by { ring R_cring } in
+  ratio_test lem f
+    (fun n => Rlt_neq (f n) (Rmult_lt_0_compat (INR (succ n)) (pow q n) (INR_S_pos n) (pow_lt q n q0))) q
+    (transport (Un_cv lem (fun n => Rmult (Rabs lem (f (succ n))) (Rinv lem (Rabs lem (f n))))) p
+      (Un_cv_ext lem (fun n => Rmult q (Rplus R1 (Rinv lem (INR (succ n)))))
+        (fun n => Rmult (Rabs lem (f (succ n))) (Rinv lem (Rabs lem (f n)))) (Rmult q (Rplus R1 R0))
+        (fun n => sym (ratio_n_geometric lem q q0 n))
+        (CV_scal lem q (fun n => Rplus R1 (Rinv lem (INR (succ n)))) (Rplus R1 R0)
+          (CV_plus lem (fun _ => R1) (fun n => Rinv lem (INR (succ n))) R1 R0 (Un_cv_const lem R1)
+            (Un_cv_inv_INR lem)))))
+    q1
+
+-- ============================================================================
+-- 3. Termwise bounds
+-- ============================================================================
+
+theorem coef_bound (lem : ExcludedMiddle.{1}) (a : Nat -> R) (r M : R) (r0 : Rlt R0 r)
+    (hM : Pi (n : Nat) -> Rle (Rmult (Rabs lem (a n)) (pow r n)) M) (k : Nat) :
+    Rle (Rabs lem (a k)) (Rmult M (Rinv lem (pow r k))) :=
+  let P : R := pow r k in
+  let hP : Rlt R0 P := pow_lt r k r0 in
+  Rmult_le_reg_r (Rabs lem (a k)) (Rmult M (Rinv lem P)) P hP
+    (Rle_rewrite_r (sym (Rdiv_mult_cancel lem M P (Rlt_neq P hP))) (hM k))
+
+theorem term_bound (lem : ExcludedMiddle.{1}) (a : Nat -> R) (rho y : R) (hy : Rle (Rabs lem y) rho) (k : Nat) :
+    Rle (Rabs lem (Rmult (a k) (pow y k))) (Rmult (Rabs lem (a k)) (pow rho k)) :=
+  let A : R := Rabs lem (a k) in
+  Rle_rewrite_l
+    (sym (trans (Rabs_mult lem (a k) (pow y k)) (ap (Rmult A) (pow_abs lem y k))))
+    (Rmult_le_compat_l A (pow (Rabs lem y) k) (pow rho k) (Rabs_pos lem (a k))
+      (pow_incr (Rabs lem y) rho k (Rabs_pos lem y) hy))
+
+theorem deriv_term_bound (lem : ExcludedMiddle.{1}) (a : Nat -> R) (r M rho y : R) (r0 : Rlt R0 r)
+    (hM : Pi (n : Nat) -> Rle (Rmult (Rabs lem (a n)) (pow r n)) M) (hy : Rle (Rabs lem y) rho) (k : Nat) :
+    Rle (Rabs lem (Rmult (ps_deriv a k) (pow y k)))
+      (Rmult (Rmult M (Rinv lem r)) (Rmult (INR (succ k)) (pow (Rmult rho (Rinv lem r)) k))) :=
+  let m : R := INR (succ k) in
+  let c : R := a (succ k) in
+  let i : R := Rinv lem r in
+  let J : R := pow i k in
+  let P : R := pow rho k in
+  let D : R := Rabs lem (ps_deriv a k) in
+  let B : R := Rmult m (Rmult M (Rmult i J)) in
+  let hm : Rle R0 m := INR_nonneg (succ k) in
+  let e1 : D = Rmult m (Rabs lem c) :=
+    trans (Rabs_mult lem m c) (ap (fun (w : R) => Rmult w (Rabs lem c)) (Rabs_pos_eq lem m hm)) in
+  let e2 : Rinv lem (pow r (succ k)) = Rmult i J := decfield_inv_npow (R_decfield lem) r (Rlt_neq r r0) (succ k) in
+  let h1 : Rle D B :=
+    Rle_rewrite_l (sym e1) (Rmult_le_compat_l m (Rabs lem c) (Rmult M (Rmult i J)) hm
+      (Rle_rewrite_r (ap (Rmult M) e2) (coef_bound lem a r M r0 hM (succ k)))) in
+  let e3 : Rmult (Rmult m (Rmult M (Rmult i J))) P = Rmult (Rmult M i) (Rmult m (Rmult P J)) := by { ring R_cring } in
+  let e4 : Rmult P J = pow (Rmult rho i) k := sym (pow_mult_distrib rho i k) in
+  Rle_trans (Rabs lem (Rmult (ps_deriv a k) (pow y k))) (Rmult D P) (Rmult (Rmult M i) (Rmult m (pow (Rmult rho i) k)))
+    (term_bound lem (ps_deriv a) rho y hy k)
+    (Rle_rewrite_r (trans e3 (ap (fun (w : R) => Rmult (Rmult M i) (Rmult m w)) e4))
+      (Rmult_le_compat_r P D B (pow_le rho k (Rle_trans R0 (Rabs lem y) rho (Rabs_pos lem y) hy)) h1))

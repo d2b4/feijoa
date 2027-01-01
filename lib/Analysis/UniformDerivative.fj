@@ -1,0 +1,166 @@
+-- Ported from Quince: theories/Analysis/UniformDerivative.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The derivative of a uniform limit. If each `f_n` has derivative `f_n'` on `[lo, hi]`, the `f_n` tend to
+-- `f` pointwise there and the `f_n'` tend to `g` uniformly, then `f` has derivative `g x` at every
+-- interior `x`. A function whose derivative is bounded by `c` moves by at most `c |v - u|`
+-- (`increment_bound`). Applied to `f_m - f_N`, this keeps the difference quotients of the `f_m` uniformly
+-- close to those of `f_N`, and so those of `f` too. Neither `g` nor the `f_n'` need be continuous.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`, and
+-- `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. `Definition` is `def`; every `Qed` proof and the `Example` are `theorem`.
+-- `quotient_close`, a step of the theorem's proof, is not in Quince.
+
+module Analysis.UniformDerivative
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.RingTactic
+import Hierarchy.Field
+import Hierarchy.FieldTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.MinMax
+import Reals.AbsTriangle
+import Reals.Dist
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Analysis.LimitOrder
+import Analysis.FunctionLimits
+import Analysis.Derivatives
+import Analysis.Rolle
+import Analysis.UniformConvergence
+import Analysis.DerivativeBound
+
+-- ============================================================================
+-- 1. Difference quotients
+-- ============================================================================
+
+def quotient (lem : ExcludedMiddle.{1}) (f : R -> R) (x h : R) : R :=
+  Rmult (Rplus (f (Rplus x h)) (Ropp (f x))) (Rinv lem h)
+
+theorem quotient_dist_le (lem : ExcludedMiddle.{1}) (f1 f2 : R -> R) (x h c : R) (hh : h = R0 -> Empty)
+    (b : Rle (Rabs lem (Rplus (Rplus (f1 (Rplus x h)) (Ropp (f2 (Rplus x h)))) (Ropp (Rplus (f1 x) (Ropp (f2 x))))))
+      (Rmult c (Rabs lem h))) :
+    Rle (Rdist lem (quotient lem f1 x h) (quotient lem f2 x h)) c :=
+  let a1 : R := f1 (Rplus x h) in
+  let a2 : R := f2 (Rplus x h) in
+  let b1 : R := f1 x in
+  let b2 : R := f2 x in
+  let i : R := Rinv lem h in
+  let d : R := Rplus (Rmult (Rplus a1 (Ropp b1)) i) (Ropp (Rmult (Rplus a2 (Ropp b2)) i)) in
+  let p : Rplus (Rplus a1 (Ropp a2)) (Ropp (Rplus b1 (Ropp b2)))
+      = Rmult (Rplus (Rmult (Rplus a1 (Ropp b1)) i) (Ropp (Rmult (Rplus a2 (Ropp b2)) i))) h :=
+    by { ring (R_decfield lem), hh } in
+  Rmult_le_reg_r (Rabs lem d) c (Rabs lem h) (Rabs_pos_lt lem h hh)
+    (Rle_rewrite_l (trans (ap (Rabs lem) p) (Rabs_mult lem d h)) b)
+
+-- ============================================================================
+-- 2. The theorem
+-- ============================================================================
+
+-- If a limit of functions stays within `c` of `F` in its difference quotient at `x` and `h`, so does its
+-- limit `f`.
+theorem quotient_close (lem : ExcludedMiddle.{1}) (fn : Nat -> R -> R) (f F : R -> R) (x h c : R) (N : Nat)
+    (h1 : Un_cv lem (fun n => fn n (Rplus x h)) (f (Rplus x h))) (h0 : Un_cv lem (fun n => fn n x) (f x))
+    (close : Pi (m : Nat) -> leq N m -> Rle (Rdist lem (quotient lem (fn m) x h) (quotient lem F x h)) c) :
+    Rle (Rdist lem (quotient lem f x h) (quotient lem F x h)) c :=
+  let i : R := Rinv lem h in
+  let q : R := quotient lem F x h in
+  let num : Nat -> R := fun n => Rplus (fn n (Rplus x h)) (Ropp (fn n x)) in
+  let l : R := Rplus (f (Rplus x h)) (Ropp (f x)) in
+  let u : Nat -> R := fun n => Rabs lem (Rplus (Rmult i (num n)) (Ropp q)) in
+  let swap : Pi (s : R) -> Rabs lem (Rplus (Rmult i s) (Ropp q)) = Rabs lem (Rplus (Rmult s i) (Ropp q)) :=
+    fun s => ap (fun (w : R) => Rabs lem (Rplus w (Ropp q))) (Rmult_comm i s) in
+  let cv : Un_cv lem u (Rabs lem (Rplus (Rmult i l) (Ropp q))) :=
+    cv_cvabs lem (fun n => Rplus (Rmult i (num n)) (Ropp q)) (Rplus (Rmult i l) (Ropp q))
+      (CV_minus lem (fun n => Rmult i (num n)) (fun _ => q) (Rmult i l) q
+        (CV_scal lem i num l (CV_minus lem (fun n => fn n (Rplus x h)) (fun n => fn n x) (f (Rplus x h)) (f x) h1 h0))
+        (Un_cv_const lem q)) in
+  Rle_rewrite_l (swap l)
+    (Un_cv_le_const lem (fun n => u (add n N)) (Rabs lem (Rplus (Rmult i l) (Ropp q))) c
+      (Un_cv_shift lem u (Rabs lem (Rplus (Rmult i l) (Ropp q))) N cv)
+      (fun n => Rle_rewrite_l (sym (swap (num (add n N)))) (close (add n N) (leq_add_l n N))))
+
+theorem derivable_pt_lim_cvu (lem : ExcludedMiddle.{1}) (fn fn_prime : Nat -> R -> R) (f g : R -> R) (lo hi : R)
+    (hd : Pi (n : Nat) (y : R) -> Rle lo y -> Rle y hi -> derivable_pt_lim lem (fn n) y (fn_prime n y))
+    (hp : Pi (y : R) -> Rle lo y -> Rle y hi -> Un_cv lem (fun n => fn n y) (f y)) (hu : cvu lem fn_prime g lo hi)
+    (x : R) (lx : Rlt lo x) (xh : Rlt x hi) : derivable_pt_lim lem f x (g x) :=
+  fun eps he =>
+    let i2 : R := Rinv lem (Rplus R1 R1) in
+    let e2 : R := Rmult eps i2 in
+    let e4 : R := Rmult e2 i2 in
+    let e8 : R := Rmult e4 i2 in
+    let he2 : Rlt R0 e2 := Rhalf_pos lem eps he in
+    let he4 : Rlt R0 e4 := Rhalf_pos lem e2 he2 in
+    let he8 : Rlt R0 e8 := Rhalf_pos lem e4 he4 in
+    let r : R := Rmin lem (Rplus x (Ropp lo)) (Rplus hi (Ropp x)) in
+    let lx0 : Rle lo x := Rlt_le_incl lo x lx in
+    let xh0 : Rle x hi := Rlt_le_incl x hi xh in
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : Sigma (N : Nat) * (Pi (n : Nat) (y : R) -> leq N n -> Rle lo y -> Rle y hi ->
+          Rlt (Rdist lem (fn_prime n y) (g y)) e8)) =>
+        let N : Nat := fst w in
+        let F : R -> R := fn N in
+        near_rec lem R0 (fun h => Rlt (Rdist lem (quotient lem F x h) (fn_prime N x)) e2)
+          (near lem R0 (fun h => Rlt (Rdist lem (quotient lem f x h) (g x)) eps)) isPropTrunc
+          (fun d pd hdN =>
+            inTrunc (Rmin lem d r,
+              (Rmin_pos lem d r pd
+                (Rmin_pos lem (Rplus x (Ropp lo)) (Rplus hi (Ropp x)) (Rlt_minus_pos lo x lx) (Rlt_minus_pos x hi xh)),
+               fun h hh hdist =>
+                 let y : R := Rplus x h in
+                 let b := dist_interior lem lo hi x y
+                   (Rlt_rewrite_l (sym (Rdist_shift lem x h))
+                     (Rlt_le_trans (Rdist lem h R0) (Rmin lem d r) r hdist (Rmin_r lem d r))) in
+                 let l1 : Rle lo y := Rlt_le_incl lo y (fst b) in
+                 let l2 : Rle y hi := Rlt_le_incl y hi (snd b) in
+                 -- The quotients of the `fn m`, for `m` from `N` on, are within `eps / 4` of those of `fn N`.
+                 let close : Pi (m : Nat) -> leq N m -> Rle
+                   (Rdist lem (quotient lem (fn m) x h) (quotient lem F x h)) e4 :=
+                   fun m hm =>
+                     let p : Rplus (Rplus x h) (Ropp x) = h := by { ring R_cring } in
+                     quotient_dist_le lem (fn m) F x h e4 hh
+                       (Rle_rewrite_r (ap (fun (t : R) => Rmult e4 (Rabs lem t)) p)
+                         (increment_bound lem (fun z => Rplus (fn m z) (Ropp (F z)))
+                           (fun z => Rplus (fn_prime m z) (Ropp (fn_prime N z))) lo hi x y e4
+                           (fun z h1 h2 => derivable_pt_lim_minus lem (fn m) F z (fn_prime m z) (fn_prime N z)
+                             (hd m z h1 h2) (hd N z h1 h2))
+                           (fun z h1 h2 =>
+                             Rlt_le_incl (Rdist lem (fn_prime m z) (fn_prime N z)) e4
+                               (Rdist_halves lem (fn_prime m z) (g z) (fn_prime N z) e4 (snd w m z hm h1 h2)
+                                 (Rlt_rewrite_l (Rdist_sym lem (fn_prime N z) (g z)) (snd w N z (leq_refl N) h1 h2))))
+                           lx0 xh0 l1 l2)) in
+                 let lim : Rle (Rdist lem (quotient lem f x h) (quotient lem F x h)) e4 :=
+                   quotient_close lem fn f F x h e4 N (hp y l1 l2) (hp x lx0 xh0) close in
+                 let q1 : Rlt (Rdist lem (quotient lem F x h) (fn_prime N x)) e2 :=
+                   hdN h hh (Rlt_le_trans (Rdist lem h R0) (Rmin lem d r) d hdist (Rmin_l lem d r)) in
+                 let q2 : Rlt (Rdist lem (fn_prime N x) (g x)) e4 :=
+                   Rlt_trans (Rdist lem (fn_prime N x) (g x)) e8 e4 (snd w N x (leq_refl N) lx0 xh0)
+                     (Rhalf_lt_self lem e4 he4) in
+                 Rle_lt_trans (Rdist lem (quotient lem f x h) (g x))
+                   (Rplus (Rdist lem (quotient lem f x h) (quotient lem F x h))
+                     (Rdist lem (quotient lem F x h) (g x))) eps
+                   (Rdist_tri lem (quotient lem f x h) (g x) (quotient lem F x h))
+                   (Rlt_rewrite_r (Rquarter_sum lem eps)
+                     (Rplus_le_lt_compat (Rdist lem (quotient lem f x h) (quotient lem F x h)) e4
+                       (Rdist lem (quotient lem F x h) (g x)) (Rplus e2 e4) lim
+                       (Rle_lt_trans (Rdist lem (quotient lem F x h) (g x))
+                         (Rplus (Rdist lem (quotient lem F x h) (fn_prime N x)) (Rdist lem (fn_prime N x) (g x)))
+                           (Rplus e2 e4)
+                         (Rdist_tri lem (quotient lem F x h) (g x) (fn_prime N x))
+                         (Rplus_lt_compat (Rdist lem (quotient lem F x h) (fn_prime N x)) e2
+                           (Rdist lem (fn_prime N x) (g x)) e4 q1 q2)))))))
+          (hd N x lx0 xh0 e2 he2))
+      (hu e8 he8)
+
+theorem quotient_unfold (lem : ExcludedMiddle.{1}) (f : R -> R) (x h : R) :
+    quotient lem f x h = Rmult (Rplus (f (Rplus x h)) (Ropp (f x))) (Rinv lem h) :=
+  <i> Rmult (Rplus (f (Rplus x h)) (Ropp (f x))) (Rinv lem h)
