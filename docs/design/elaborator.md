@@ -1,10 +1,15 @@
 # Elaborator & Tactics
 
-> **Status:** **Implemented and verified across `F1`–`F6b`** (`Feijoa/Frontend/Surface/`, including `structure`/`extends`/`.field`, `section`, import controls, `ring`/`linarith` tactics, and ADR-19 restricted instance arguments). For live status and open defects, see [capability-map.md](../capability-map.md); for the complete surface grammar, see [surface-grammar.md](surface-grammar.md).
+The elaborator translates the [surface language](surface-grammar.md) into explicit core terms. It infers omitted arguments, compiles pattern matches, resolves instances, and runs tactics such as `ring` and `linarith`. Surface features use the existing core language and typing rules.
 
-This document specifies Feijoa's **surface front end** (`Feijoa/Frontend/Surface/`): an ergonomic surface language, scoped cubical metavariable elaborator, pattern-matching compiler, and batch tactic engine backed by a small **verified validator** for statements and definition bodies and Feijoa's existing verified core checker ([ADR-07](../decisions.md#adr-07-surface-to-core-verification-boundary), [ADR-15](../decisions.md#adr-15-untrusted-v2-elaborator-with-a-verified-validator)).
+The elaborator itself is unverified. Feijoa checks its output in two stages.
 
-The main rule of the surface front end is **zero kernel expansion**: `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, and `Feijoa/Extract/` remain untouched by surface sugar. Every surface feature lowers into canonical core `CoreModule` AST (and optionally prints canonical core text via `--emit-core`), validated first for structural correspondence against what the author wrote and then checked by the verified `F1`–`F6b` cubical kernel.
+1. The verified validator compares the proposed core with the parsed source. It checks the statements of declarations and the bodies of transparent definitions against the corresponding source expressions.
+2. The verified kernel checks the core declarations, including the proof terms produced by tactics.
+
+This separation allows the elaborator to change without adding its implementation to the trusted base. Where the source leaves an argument implicit, the validator can admit more than one well-typed choice. The [correctness argument](correctness.md#why-the-elaborator-is-checked-not-verified) explains the limits of the correspondence. Use `feijoa check --emit-core` to inspect the elaborated root module.
+
+[ADR-07](../decisions.md#adr-07-surface-to-core-verification-boundary) and [ADR-15](../decisions.md#adr-15-untrusted-v2-elaborator-with-a-verified-validator) record the design. The [capability map](../capability-map.md) tracks current support and open defects.
 
 ---
 

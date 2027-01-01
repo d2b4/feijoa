@@ -1,8 +1,12 @@
 # The Cubical Kernel
 
-The kernel (`Feijoa/Syntax`, `Feijoa/Rules`, `Feijoa/Kernel`) decides whether an explicit candidate declaration extends a checked signature according to the rules in [rule-sheet.md](rule-sheet.md). It is the trusted algorithmic core of `feijoa check`, and its declarative specification (`Feijoa/Rules`) fixes the meaning of terms for both the [cubical model](model.md) and the [extractor](extraction.md).
+The kernel checks whether an explicit core declaration extends a checked signature. [`Feijoa/Rules`](../../Feijoa/Rules/) defines the judgments, and [`Feijoa/Kernel`](../../Feijoa/Kernel/) implements the algorithms that check them. The [rule sheet](rule-sheet.md) gives the mathematical notation.
 
-This document defines the Lean syntax representation choices, the cofibration entailment engine, the fuel-bounded evaluator and bidirectional checker, and the soundness-first proof strategy. It does not define the surface language (see [surface-grammar.md](surface-grammar.md)) or file-level source correspondence (see [correctness.md](correctness.md)).
+**Soundness** means that acceptance implies a derivation under those rules. The checker can also reject a declaration or exhaust its recursion budget. Fuel exhaustion leaves the question of typability open.
+
+**Completeness** has a narrower scope here. The annotated bidirectional results assume that the required comparisons succeed for some fuel. Whether the comparison algorithm recognizes every judgmental equality remains a [separate question](comparison-completeness.md).
+
+The [surface grammar](surface-grammar.md) describes what authors write. The [file-checking theorems](correctness.md) relate that source to the declarations checked by the kernel. The [model](model.md) and [extractor](extraction.md) use the same declarative rules.
 
 ## Lean implementation constraints
 
@@ -80,7 +84,7 @@ Conversion checking compares two well-typed types or terms in their current sign
 - **Phase 7a `Conv.lean` speedup (`740ef43`):** Zero-fuel `stripLazyHead` (stripping `.ann`, reflexive `com`/`fhcom`, 1-step head β), head-first `sameFastHead` neutral comparison, and higher-`DeclId` 1-step δ-unfolding (`unfoldConstHeadOnce`) dropped `examples/surface/LoopSpace.fj` (`Ω¹(S¹) ≃ ℤ`) from `1,216 ms` to `~140 ms` (`8.72×`) with zero edits to `Eval.lean` or `Complete.lean`.
 - **Layer `L5` — Fuel Monotonicity & Annotated Bidirectional Completeness (`M4.5`, extended through `F5c`):**
   - **Fuel monotonicity (`Feijoa/Kernel/Complete.lean`):** Proved via `OutcomeLe` that decided `.ok` and `.error` outcomes of `whnfTy`, `whnfTm`, `convTy`, `convTm`, `checkTyWf`, `bidir`, `checkDecl`, and `checkSig` are preserved for every `fuel' ≥ fuel`.
-  - **Annotated bidirectional completeness:** Defined inductive `BidirTyWf`, `BidirSynth`, `BidirCheck`, `BidirDecl`, `BidirSig` parameterized by algorithmic conversion (`ConvTyOk`/`ConvTmOk := ∃ f, conv* f ... = .ok true`). A `BidirDecl` derivation may use any [way of comparing `glue` annotations](#when-unglue-computes-on-glue). Proved both **soundness** (`BidirSig_sound`) and **completeness / fuel sufficiency** (`checkDecl_complete`, `checkSig_complete`), proved direct conversion-free canonical β-normal completeness (`canonSig_complete`, including `CanonCheck.{idInBot,idInConst}` via `convTm_cbot` and `convTmWith_papp_plam_const`), and proved the formal unannotated β-redex counterexample (`unannotated_beta_redex_hasType` + `unannotated_beta_redex_uncheckable`). *(Full open cubical conversion completeness `TmEq → ConvTmOk` remains equivalent to [Sterling–Angiuli](../bibliography.md#sterling-and-angiuli-2021) normalization and is tracked honestly as separate from `L5`.)*
+  - **Annotated bidirectional completeness:** Defined inductive `BidirTyWf`, `BidirSynth`, `BidirCheck`, `BidirDecl`, `BidirSig` parameterized by algorithmic conversion (`ConvTyOk`/`ConvTmOk := ∃ f, conv* f ... = .ok true`). A `BidirDecl` derivation may use any [way of comparing `glue` annotations](#when-unglue-computes-on-glue). Proved both **soundness** (`BidirSig_sound`) and **completeness / fuel sufficiency** (`checkDecl_complete`, `checkSig_complete`), proved direct conversion-free canonical β-normal completeness (`canonSig_complete`, including `CanonCheck.{idInBot,idInConst}` via `convTm_cbot` and `convTmWith_papp_plam_const`), and proved the formal unannotated β-redex counterexample (`unannotated_beta_redex_hasType` + `unannotated_beta_redex_uncheckable`). The general implication `TmEq → ConvTmOk` lies outside `L5`. For related work on normalization, see [Sterling and Angiuli](../bibliography.md#sterling-and-angiuli-2021).
 
 ### When `unglue` computes on `glue`
 

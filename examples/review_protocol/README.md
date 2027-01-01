@@ -1,28 +1,30 @@
 # The review protocol, as a program with proofs
 
-Pull requests here land under a protocol: two reviewers must both approve the latest commit, and authors follow merge instructions. [AGENTS.md](../../AGENTS.md) has the main rules, and the full text is not public. This example models that protocol and proves what it guarantees. It also replays runs in which the rules as they stood on 2026-12-28 go wrong. They have since been repaired, as proposed here. Nothing here is extracted, and no tool uses the model.
+This example models the repository's two-reviewer protocol. It asks whether every merge has the required approvals, whether a batch of pull requests eventually merges, and how many reviews a batch can require. The answers depend on the [assumptions below](#what-the-theorems-assume).
+
+The proofs concern the model. They do not enforce the protocol on GitHub. [AGENTS.md](../../AGENTS.md) gives the public rules. The full merge instructions are private.
 
 ## What it shows
 
 The rules as written on 2026-12-28 had two problems ([Failures.fj](Failures.fj)):
 
-1. **They could deadlock.** Take three pull requests that all conflict, of which 2 depends on 1. Number 0 lands. The author of 2 brings in `main` first, so the author of 1 must let 2 land first. But 2 may not land before 1 (`deadlock_2026_12_28`).
-2. **They could cost a quadratic number of reviews.** Take ten pull requests, where each of the first five conflicts with each of the last five. Land the first five one at a time, and each landing sends the last five back for two reviews each. That makes 70 reviews (`reviews_of_ten`). The merge instructions count 38 for ten, where all ten conflict.
+1. **Deadlock.** Suppose three pull requests conflict pairwise, and pull request 2 depends on 1. After 0 merges, the author of 2 incorporates `main` first. That gives 2 priority over 1 under the old rules, but the dependency requires 1 to merge first. Neither can proceed (`deadlock_2026_12_28`).
+2. **Quadratic review counts.** Suppose each of the first five pull requests conflicts with each of the last five. Merging the first five in turn forces two new reviews of each remaining conflicting request after each merge. The ten requests require 20 initial reviews and 50 repeat reviews (`reviews_of_ten`).
 
-Two changes repair them, and the merge instructions have both since 2026-12-29:
+The merge instructions adopted two changes on 2026-12-29.
 
 - **Bring in `main` only after everything that the pull request depends on has landed.** This alone removes the deadlock.
 - **A pull request that has brought in `main` has its turn.** Until the turn ends, those that conflict with it neither bring in `main` nor land. The turn ends when the pull request lands, when a reviewer refuses it, when its author pushes an optional update, or when another landing makes it conflict again. If two have their turn at once, the lower number lands first.
 
-With both, [Protocol.fj](Protocol.fj) proves:
+[Protocol.fj](Protocol.fj) states the results for the revised model. The linear bound assumes that conflicting requests take turns. The quadratic bound covers the variant in which turns can overlap.
 
 | Theorem | Statement |
 | --- | --- |
 | `nothing_lands_unread` | Whatever has landed has both approvals on its latest commit. |
 | `all_land` | If the reviewers and all authors keep working, there is a time from which on everything has landed. |
 | `some_land` | If some authors stop, for example in the middle of their turn, the pull requests of the others still land, unless they depend on one of those authors. |
-| `linear_reviews` | `N` pull requests cost at most `4 * (N + R) - 2` reviews, where `R` counts the refusals and the optional updates. For ten without refusals that is 38, and `ten_with_turns` reaches it. |
-| `quadratic_reviews` | If two authors can take a turn at the same moment without seeing each other, the bound is `2 * (N + R) + N * (N - 1)`, which is 110 for ten. |
+| `linear_reviews` | `N` pull requests cost at most `4 * (N + R) - 2` reviews, where `R` counts the refusals and the optional updates. For ten with no refusals or optional updates that is 38, and `ten_with_turns` reaches it. |
+| `quadratic_reviews` | If two authors can take a turn at the same moment without seeing each other, the bound is `2 * (N + R) + N * (N - 1)`, which is 110 for ten when `R = 0`. |
 
 `no_deadlock` in [Progress.fj](Progress.fj) says that at any time, unless those pull requests have all landed, a reviewer or one of the authors that keep working can act. It and `everything_lands` need only the first repair, and `reviews_quadratic` in [Reviews.fj](Reviews.fj) holds for every version of the rules.
 

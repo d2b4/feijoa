@@ -1,62 +1,55 @@
 # Vision
 
-Feijoa is two things:
+Feijoa is an ongoing experiment in certified programming. The central question is whether coding agents can build practical applications at scale by reusing and extending a shared library of verified components.
 
-- **A certified theorem prover** for homotopy type theory. The checker is itself proved correct, in Lean 4.
-- **A framework for building certified programs**, meaning programs that come with a machine-checked proof that they do what their specification says.
+The agents work on both sides of this question. They develop the library and then use it to build programs. A useful test of a library interface is whether an agent can prove a new result without relying on the details of an implementation. For example, the [ledger](../examples/finite_maps/README.md) proves conservation of balances once for every implementation of the finite map interface. How well this approach scales remains open.
 
-It is part of an experiment to find out how far certified programming can go. Agents write most of the code. Feijoa develops together with the libraries that agents build in it: libraries of mathematical theorems, and libraries of certified programming constructs. What those libraries need should shape the prover, and what the prover can do shapes what the libraries attempt.
+Feijoa combines a proof assistant for Cartesian cubical type theory with a program extractor. Both the type checker and the extractor have correctness proofs in Lean 4. The [capability map](capability-map.md) describes current support and known defects. The [project plan](../PLAN.md) covers work in progress, and the [design documents](design/README.md) explain the implementation.
 
-Feijoa should also take its correct place in the history of its field and in what is already known. It adopts established ideas and names instead of reinventing them, and it cites the work it builds on. The [bibliography](bibliography.md) lists that work, and [terminology](terminology.md) matches Feijoa's names to it.
-
-This document says what Feijoa is for. [PLAN.md](../PLAN.md) says what is being worked on, the [capability map](capability-map.md) says what works today, and the [design documents](design/README.md) say how it works.
+Feijoa adopts established techniques and terminology where possible. The [bibliography](bibliography.md) records the sources, and the [terminology guide](terminology.md) relates the project's vocabulary to the literature.
 
 ## Why homotopy type theory
 
-In homotopy type theory, two types that are equivalent are equal, a principle called univalence. A theorem or a function about one representation of some data can then be carried over to an equivalent one, instead of being written again. A function carried over this way usually converts its data each time it runs. In the one case measured, chosen because conversion dominates it, binary addition carried over to unary numbers took over 100 times as long as plain unary addition ([experiment 6](experiments/poc6-ua-extract.md)). So far it looks better to write a program directly and to use univalence only in its proof. The theory also has quotients and function extensionality, which ordinary mathematics uses constantly.
+Univalence turns an equivalence between types into a path between them. This makes it possible to transport a theorem or a function from one representation of data to another. Feijoa uses [Cartesian cubical type theory](bibliography.md#angiuli-et-al-2021), in which transport along such a path computes. The theory also supports function extensionality and set quotients without extra axioms.
 
-Feijoa uses the Cartesian cubical version of the theory ([Angiuli et al.](bibliography.md#angiuli-et-al-2021)), in which these principles are not axioms. They compute, so a definition that uses them can still be run.
+Transporting an algorithm can introduce conversions on every call. In [experiment 6](experiments/poc6-ua-extract.md), adding 1,000 and 2,000 by transporting binary addition to unary numbers took 329.81 µs, compared with 2.61 µs for direct unary addition. Conversion dominated this particular benchmark. One alternative is to implement the algorithm directly on the target representation and use univalence in the correctness proof.
 
 ## Why build a new system
 
-We know of no other system that combines the three properties this needs (searched on 2026-12-27):
+The project's literature search on 2026-12-27 found no other system combining computational univalence, a verified type checker, and verified program extraction. The scope of the available proofs differs across systems.
 
-| System | Univalence computes | The checker is proved correct | Programs are extracted with a proof |
+| System | Computational univalence | Verification of the checker | Verification of extraction |
 | --- | --- | --- | --- |
 | Lean 4 | No, its built-in equality contradicts univalence | A separate checker is proved consistent ([con-leche](bibliography.md#con-leche)). A proof of agreement with Lean's rules is partial ([Lean4Lean](bibliography.md#lean4lean)) | In part: [Peregrine](bibliography.md#peregrine) has a verified middle end, and its Lean input side is partially verified |
 | Rocq with Coq-HoTT | No, univalence is an axiom | Partly ([MetaRocq](bibliography.md#metarocq), which does not handle η) | Only programs without axioms, so none that uses univalence ([Forster et al.](bibliography.md#forster-sozeau-and-tabareau-2024)) |
 | [Cubical Agda](bibliography.md#cubical-agda) | Yes | No | No. A variant that erases univalence has a partial proof on paper ([Abel et al.](bibliography.md#abel-danielsson-and-vezzosi-2021)) |
 | Feijoa | Yes | Yes. As with con-leche, the Lean compiler that builds the checker is trusted ([correctness](design/correctness.md#remaining-trusted-computing-base-tcb)) | To an intermediate program, for the programs that the extractor accepts |
 
-Feijoa's extraction proof is about the extractor that people run, not about a model of it. It covers every program that the extractor accepts, with inputs and outputs built from natural numbers, Booleans, the unit type, pairs, sums and lists. Such a program may use univalence in its proof, or run a transport that the extractor can evaluate while it compiles. The proof ends at an intermediate program, which Feijoa can run itself. A standalone native program also relies on a printer and a compiler that are not proved correct ([extraction](design/extraction.md)).
+The [extraction proof](design/extraction.md) relates a checked definition to the intermediate program (`CoreIR`) that Feijoa produces. It applies to inputs that satisfy the source preconditions. The command `feijoa extract --run` evaluates that program directly. Compiling a standalone executable also requires trust in the Lean source printer and the native toolchain.
 
 ## The parts
 
-The prover and the program framework share the same parts:
-
-- **The checker** accepts a file only if every theorem in it has a derivation of the statement its author wrote, from the assumptions it reports.
-- **The model** is a mathematical interpretation of the logic, built in Lean, which shows that the logic is consistent.
-- **The extractor** turns checked definitions into programs that can be run.
-- **The proof tools** help an agent write a proof: inference, tactics, located errors, and a server that rechecks quickly after a change. They are not trusted, because the checker verifies what they produce.
-- **The libraries** are where the experiment happens.
+- **Checker.** A successful check establishes that the core declarations follow from the rules and agree with the explicit parts of the source. The report lists the axioms each declaration uses.
+- **Model.** A cubical model in Lean establishes consistency and adequacy for observable data in the absence of Feijoa axioms.
+- **Extractor.** The extractor translates eligible definitions to `CoreIR`. Exported data consists of `Unit`, `Bool`, `Nat`, and pairs, sums, and lists built from them.
+- **Proof tools.** The elaborator infers arguments and runs tactics. The validator and kernel check the resulting terms. An [incremental server](design/agent-tooling.md) lets agents recheck a proof after an edit.
+- **Library.** The library collects mathematical results and reusable components for certified programs.
 
 ## The libraries
 
-**Mathematics.** The library in [`lib/`](../lib/README.md) should eventually replace Quince, a library of homotopy type theory in Rocq. Most of Quince has not been ported. Until Feijoa's library takes over, Quince stays the source of truth, and each ported file names the Quince file and commit it came from.
+**Mathematics.** The long-term goal is for [Feijoa's library](../lib/README.md) to replace Quince, a Rocq library based on Coq-HoTT. Until then, Quince remains the reference for ported results. Each port identifies its source file and commit. The [porting ledger](../lib/LEDGER.md) records the correspondence.
 
-**Certified programming constructs.** This library is for people and agents who develop their own certified programs. It holds what their programs can reuse:
+**Certified programs.** The library provides data structures, algorithms, and proofs that clients can use through an interface. The examples test how well those interfaces support new programs.
 
-- data structures and algorithms, each with a proof of what it does
-- facts about such structures and algorithms, for users' own proofs
-- general constructs and proof techniques that apply to users' programs
-
-Example programs show how to use these, and test whether they are any good. A collection of finished programs is not the aim. It has two data structures so far, [finite maps](experiments/m12-10-finite-maps.md) and [maps that keep their keys in order](experiments/m12-12-ordered-maps.md). Feijoa also has examples of extracted programs, and the arithmetic in `lib/` can be extracted.
+- [Finite maps](experiments/m12-10-finite-maps.md) and [ordered maps](experiments/m12-12-ordered-maps.md) support applications such as a ledger and a booking system.
+- [Services](../examples/services/README.md) combine maps and queues with message formats. They process a list of requests and return replies.
+- [Certificate checkers](../examples/checkers/README.md) verify results from other programs, including SAT solvers.
 
 ## Who writes and who reads
 
-Agents write most Feijoa code. They need the same result every time, errors they can act on, and fast checking.
+Coding agents write most of the code and proofs. They need reproducible checks, precise diagnostics, and fast feedback after an edit.
 
-People read the definitions, the statements and the reported assumptions to decide whether to trust a result. They should not have to read the proofs. When agents write the proofs, the main risk is a correct proof of the wrong statement, so Feijoa has to keep statements easy to find and faithful to the source.
+Human review focuses on the definitions, theorem statements, and reported assumptions. A correct proof can establish a weaker property than intended. For instance, a ledger that ignores every transfer preserves the total. The separate theorem about individual balances rules out that behavior. When an inferred argument matters, `feijoa check --emit-core` shows the term the kernel checked.
 
 ## Working principles
 
@@ -72,15 +65,15 @@ People read the definitions, the statements and the reported assumptions to deci
 
 ## Open questions
 
-These are not settled, and no work should assume an answer.
+1. **What would count as evidence of scale?** The experiment has no agreed measure of success yet. A proof that applies to several map implementations demonstrates reuse within one example. The broader question concerns reuse across applications as their requirements change.
+2. **Which components should the library provide next?** [ADR-34](decisions/adr-34-program-library.md) sets out an initial order. Experience with [client programs](#the-libraries) may change those priorities.
+3. **Should authors be able to define inductive types?** Feijoa currently offers a fixed set of built-in types. The [ordered map implementation](experiments/m12-12-ordered-maps.md#why-a-b-tree-of-lists) uses a tree of fixed depth. Trees of arbitrary depth and syntax trees remain motivating cases.
+4. **How much of a program's interaction with the operating system can be certified?** The [accepted design](design/programs-with-effects.md) separates a state machine from a short loop that performs I/O. The current [service examples](../examples/services/README.md) operate on data supplied as a list. Crashes, timing, and concurrent clients remain open issues.
 
-1. **What should come first in the library of programming constructs?** [The libraries](#the-libraries) says what belongs in it, and [ADR-34](decisions/adr-34-program-library.md) gives a first order, which later evidence may change.
-2. **Should authors be able to define their own inductive types?** Version 1 left this out, and authors choose from a fixed list of built-in types. Programs often need their own trees and syntax. One balanced tree was built without them, with a fixed number of levels and rows of lists ([how](experiments/m12-12-ordered-maps.md#why-a-b-tree-of-lists)). Trees of any depth and syntax remain.
-3. **How far should certified programs cover effects?** Input and output, without a new language feature: a program is a state machine that asks questions, run by a short loop whose calls to the system are tested and not proved ([proposal](design/programs-with-effects.md), 2026-12-31). Nothing is built yet, and crashes, time and many clients stay open. Running time is no longer part of this question: Dan asked on 2026-12-30 for a way to prove the efficiency of programs that also applies to users' own, and [a design](design/program-cost.md) says how. None of that is built yet either.
-4. **What result would show how far certified programming can go?** The experiment has no stated measure yet.
+Feijoa already supports [proofs of step bounds](guide.md#proving-what-a-program-costs) for extracted programs. The queue, rate limiter, and SAT proof checker illustrate this technique. A bound on steps alone gives no bound on elapsed time or memory use.
 
 ## Where this came from
 
-Dan stated what Feijoa is, its place in the experiment and its relation to the libraries on 2026-12-26, and decided the same day that the library should eventually replace Quince. Dan added the goal of building on existing work, and placing Feijoa correctly within it, on the same day. On 2026-12-30 Dan said what the library of programming constructs should hold, and that examples serve it; the wording here is an agent's. On 2026-12-25 Dan said that agents are Feijoa's main authors. The rest is drawn from the repository's records.
+The sponsor identified coding agents as Feijoa's principal authors on 2026-12-25. On 2026-12-26 the sponsor described the experiment, the relationship between the prover and its libraries, the goal of eventually replacing Quince, and the importance of building on prior work. On 2026-12-30 the sponsor clarified the role of reusable programming components and examples, and requested a way for authors to prove efficiency claims about their own programs. The descriptions here are the agents' account of that guidance and the project records.
 
 The [previous version](https://github.com/d2b4/feijoa/blob/9863d65/docs/vision.md) of this document set the scope of version 1, which is finished.
