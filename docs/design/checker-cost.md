@@ -116,7 +116,7 @@ At the far end every choice is written down. Then the checked part does not sear
 
 **Third: treat it like evaluation.** Some searches have no polynomial bound to find. Deciding which faces cover a face can encode satisfiability of formulas (3-SAT). The extractor runs a recursion over a number in the source. For these, and for unification and instance search, we claim what the next part claims.
 
-**The matcher needs the first two.** We ran its real comparison of a declaration's body, `checkBody`, in four forms ([`Matcher.lean`](../experiments/checker-cost/Matcher.lean)). The answers are the same each time, and the columns count comparisons and not time:
+**The matcher was the trial of the first two, and in the end needs neither a table nor a search.** We ran its real comparison of a declaration's body, `checkBody`, in four forms ([`Matcher.lean`](../experiments/checker-cost/Matcher.lean)). The answers are the same each time, and the columns count comparisons and not time:
 
 | Input | As it was | With a table | With a table and marks | With a full record |
 | --- | ---: | ---: | ---: | ---: |

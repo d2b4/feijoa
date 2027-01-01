@@ -16,7 +16,7 @@ With one rewrite for each declaration of the library, 25 more were refused, 24 o
 
 I tried 15 kinds of type, and 11 were refused. Now none is. An author could always give the universe, as in `size.{u}`, and the library does that in many places.
 
-**`El A` in the place of a code.** The examples showed a defect of the matcher. In `def t (A : U 0) : U 0 := El A`, the elaborator writes the code `A`, and the matcher had no rule that compares it with `El A`. So each definition that has such a type as its value, or in it, was refused. The new rule compares `a` instead of `El a`.
+**`El A` in the place of a code.** The examples showed a defect of the matcher. In `def t (A : U 0) : U 0 := El A`, the elaborator writes the code `A`, and the matcher had no rule that compares it with `El A`. So each definition that has such a type as its value, or in it, was refused. The first new rule compared `a` instead of `El a`, wherever it stood. The review of pull request #784 refused it: the matcher then took the number `zero` for the text `El zero`, and only the elaborator stood in the way. Now the elaborator writes `(A : U 0)` there, and the rule asks for that annotation, which the kernel checks.
 
 **Two exceptions.** All rewrites together found two more refusals in the library. In one, a named pair has no expected type, and the elaborator then takes the type without a dependency. In the other, unification unfolds one side too far and guesses the wrong function. Both are in `tests/rewrites_refused.txt`.
 
