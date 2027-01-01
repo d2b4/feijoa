@@ -296,3 +296,4 @@ import Algebra.Convex
 import Analysis.ConvexFunction
 import Analysis.ConvexSet
 import Analysis.ConvexTangent
+import Analysis.RealPower
