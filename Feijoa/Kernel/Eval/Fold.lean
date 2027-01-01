@@ -98,7 +98,7 @@ theorem ifSameGlue_tail {w : ι → Tm d n → CheckOutcome (Tm d n)}
   unfold ifSameGlue
   cases cmp.glue with
   | asWritten => exact .ite (fun _ => hy) hn
-  | evaluated | bodyLevels => exact .bind _ fun _ => .ite (fun _ => hy) hn
+  | evaluated | bodyLevels | everyFace => exact .bind _ fun _ => .ite (fun _ => hy) hn
 
 omit cmp in
 theorem elimTm_tail (S : Sig) (Φ : FaceCtx d) (Γ : Ctx d n) (t x' : Tm d n) (ht : isConst t = false) :

@@ -56,25 +56,28 @@ theorem synthNeutralTyWith_ev {d n : Nat} {w₁ : Ty d n → CheckOutcome (Ty d 
 
 theorem whnfFacesWith_ev {d n : Nat} {w₁ : FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
     {w₂ : Nat → FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
-    (hw : ∀ Φ t, OutcomeEv (w₁ Φ t) fun F => w₂ F Φ t) (k : DataKind) (Φ₀ Φ : FaceCtx d)
+    (hw : ∀ Φ t, OutcomeEv (w₁ Φ t) fun F => w₂ F Φ t) (all : Bool) (k : DataKind) (Φ₀ Φ : FaceCtx d)
     (u u' : Tm d n) :
-    ∀ (φ : Cof d), OutcomeEv (whnfFacesWith w₁ k Φ₀ Φ u u' φ) fun F => whnfFacesWith (w₂ F) k Φ₀ Φ u u' φ
+    ∀ (φ : Cof d), OutcomeEv (whnfFacesWith w₁ all k Φ₀ Φ u u' φ) fun F => whnfFacesWith (w₂ F) all k Φ₀ Φ u u' φ
   | .cor φ1 φ2 =>
-      .ite (whnfFacesWith_ev hw k Φ₀ Φ u u' φ2) <| .ite (whnfFacesWith_ev hw k Φ₀ Φ u u' φ1) <|
-        (whnfFacesWith_ev hw k Φ₀ Φ u u' φ1).bind fun
+      .ite (whnfFacesWith_ev hw all k Φ₀ Φ u u' φ2) <| .ite (whnfFacesWith_ev hw all k Φ₀ Φ u u' φ1) <|
+        (whnfFacesWith_ev hw all k Φ₀ Φ u u' φ1).bind fun
           | none => .refl _
-          | some _ => (whnfFacesWith_ev hw k Φ₀ Φ u u' φ2).bind fun _ => .refl _
+          | some _ => (whnfFacesWith_ev hw all k Φ₀ Φ u u' φ2).bind fun _ => .refl _
   | .ceq _ _ | .cand _ _ | .call _ => .ite ((hw _ _).bind fun _ => .refl _) (.refl _)
 
 /-- `whnfSideWith` is monotone in its normalizer. -/
-theorem whnfSideWith_ev {d n : Nat} {w₁ : FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
+theorem whnfSideWith_ev {c₁ c₂ : GlueCmp} [hc : GlueCmp.SameGlue c₁ c₂] {d n : Nat} {w₁ : FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
     {w₂ : Nat → FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
     (hw : ∀ Φ t, OutcomeEv (w₁ Φ t) fun F => w₂ F Φ t) (k : DataKind) (Φ : FaceCtx d) (u : Tm d n)
-    (φ : Cof d) : OutcomeEv (whnfSideWith w₁ k Φ u φ) fun F => whnfSideWith (w₂ F) k Φ u φ :=
-  (hw _ _).bind fun _ => by
-    split
-    · exact .ite (.refl _) ((whnfFacesWith_ev hw k _ Φ u _ _).bind fun _ => .refl _)
-    · exact .refl _
+    (φ : Cof d) :
+    OutcomeEv (whnfSideWith (cmp := c₁) w₁ k Φ u φ) fun F => whnfSideWith (cmp := c₂) (w₂ F) k Φ u φ := by
+  unfold whnfSideWith
+  rw [hc.glue]
+  refine (hw _ _).bind fun _ => ?_
+  split
+  · exact .ite (.refl _) ((whnfFacesWith_ev hw _ k _ Φ u _ _).bind fun _ => .refl _)
+  · exact .refl _
 
 theorem normTyWith_ev
     {wTy₁ : {d n : Nat} → FaceCtx d → Ctx d n → Ty d n → CheckOutcome (Ty d n)}
@@ -164,7 +167,7 @@ theorem ifSameGlue_ev {c₁ c₂ : GlueCmp} [hc : GlueCmp.SameGlue c₁ c₂] {�
   rw [hc.glue]
   cases c₂.glue with
   | asWritten => exact .ite hYes hNo
-  | evaluated | bodyLevels =>
+  | evaluated | bodyLevels | everyFace =>
       exact (sameGlueWith_ev hTy hTm hle Φ Γ φ e B φ' e' B').bind fun _ => .ite hYes hNo
 
 /-! ### One step
