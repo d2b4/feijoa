@@ -1,0 +1,139 @@
+-- Ported from Quince: theories/Topology/MetricCompact.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Compact subsets of a metric space. A compact subset is bounded, because the balls of natural radius
+-- around a point cover it, and closed: a point `x` outside it is at positive distance from each of its
+-- points, and the least radius of a finite subcover by balls gives a ball around `x` that misses it. The
+-- radii come from the largest number in a list of naturals and the least of finitely many positive reals.
+--
+-- The proof that a compact subset is closed takes a cover indexed by the points of the subset. The index
+-- of a cover has the level of the opens' values, which is 1 in a metric space, so there `X` is in `U 1`,
+-- as `R` is. `Univalence` is dropped (Feijoa proves it).
+
+module Topology.MetricCompact
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.Subsets
+import Reals.Dedekind
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.MinMax
+import Reals.Archimedean
+import Analysis.Sequences
+import Topology.Compact
+import Topology.Metric
+
+-- 1. Extremes of finite lists
+
+-- The largest number in a list of naturals.
+def list_max (l : List Nat) : Nat :=
+  match l with
+  | nil => 0
+  | cons n t => nat_max n (list_max t)
+  end
+
+theorem list_max_example : list_max (cons 2 (cons 5 (cons 3 nil))) = 5 := <i> 5
+
+theorem inlist_le_max (n : Nat) (l : List Nat) : InList n l -> leq n (list_max l) :=
+  match l return (l0. InList n l0 -> leq n (list_max l0)) with
+  | nil => fun h => emptyRec _ h
+  | cons m t => fun (h : Sum (m = n) (InList n t)) =>
+      match h with
+      | inl p => transport (fun (k : Nat) => leq k (nat_max m (list_max t))) p (leq_nat_max_l m (list_max t))
+      | inr q => leq_trans n (list_max t) (nat_max m (list_max t)) (inlist_le_max n t q)
+          (leq_nat_max_r m (list_max t))
+      end
+  end
+
+-- The least of finitely many positive reals, taken as `R1` for the empty list.
+def list_rmin.{a} (lem : ExcludedMiddle.{1}) {A : U a} (r : A -> R) (l : List A) : R :=
+  match l with
+  | nil => R1
+  | cons a t => Rmin lem (r a) (list_rmin lem r t)
+  end
+
+theorem list_rmin_nil.{a} (lem : ExcludedMiddle.{1}) {A : U a} (r : A -> R) : list_rmin lem r nil = R1 := <i> R1
+
+theorem list_rmin_cons.{a} (lem : ExcludedMiddle.{1}) {A : U a} (r : A -> R) (a : A) :
+    list_rmin lem r (cons a nil) = Rmin lem (r a) R1 :=
+  <i> Rmin lem (r a) R1
+
+theorem list_rmin_pos.{a} (lem : ExcludedMiddle.{1}) {A : U a} (r : A -> R) (p : Pi (a : A) -> Rlt R0 (r a))
+    (l : List A) : Rlt R0 (list_rmin lem r l) :=
+  match l with
+  | nil => Rlt_0_1
+  | cons a t => Rmin_pos lem (r a) (list_rmin lem r t) (p a) (list_rmin_pos lem r p t)
+  end
+
+theorem list_rmin_le.{a} (lem : ExcludedMiddle.{1}) {A : U a} (r : A -> R) (a : A) (l : List A) :
+    InList a l -> Rle (list_rmin lem r l) (r a) :=
+  match l return (l0. InList a l0 -> Rle (list_rmin lem r l0) (r a)) with
+  | nil => fun h => emptyRec _ h
+  | cons b t => fun (h : Sum (b = a) (InList a t)) =>
+      match h with
+      | inl p => Rle_rewrite_r (ap r p) (Rmin_l lem (r b) (list_rmin lem r t))
+      | inr q => Rle_trans (Rmin lem (r b) (list_rmin lem r t)) (list_rmin lem r t) (r a)
+          (Rmin_r lem (r b) (list_rmin lem r t)) (list_rmin_le lem r a t q)
+      end
+  end
+
+-- 2. Compact subsets are bounded
+
+theorem compact_bounded.{u, k} {X : U u} (d : X -> X -> R) (K : X -> HProp.{k})
+    (cK : IsCompact (open_metric d) K) (x0 : X) : Trunc (Sigma (M : R) * subset K (ball d x0 M)) :=
+  let I : U 1 := cNat 1 in
+  let f : I -> Nat := fun n => n in
+  let cov : covers (fun (n : I) => ball d x0 (INR (f n))) K := fun x _ =>
+    truncRecProp isPropTrunc
+      (fun (w : Sigma (n : Nat) * Rlt (d x0 x) (INR n)) =>
+        let c : Sigma (n : I) * fst (ball d x0 (INR (f n)) x) := (fst w, snd w) in inTrunc c) (archimedes (d x0 x)) in
+  truncRecProp isPropTrunc
+    (fun (a : Sigma (l : List I) * covers_list (fun (n : I) => ball d x0 (INR (f n))) l K) =>
+      let m : Nat := list_max (list_map f (fst a)) in
+      let near : Pi (x : X) -> fst (K x) -> Rlt (d x0 x) (INR m) := fun x k =>
+        truncRecProp (Rlt_ishprop (d x0 x) (INR m))
+          (fun (e : Sigma (n : I) * (InList n (fst a) * Rlt (d x0 x) (INR (f n)))) =>
+            Rlt_le_trans (d x0 x) (INR (f (fst e))) (INR m) (snd (snd e))
+              (INR_le (f (fst e)) m (inlist_le_max (f (fst e)) (list_map f (fst a))
+                (inlist_map f (fst a) (fst e) (fst (snd e))))))
+          (snd a x k) in
+      inTrunc (INR m, fun x k => near x k))
+    (cK I (fun n => ball d x0 (INR (f n))) (fun n => open_ball d x0 (INR (f n))) cov)
+
+-- 3. Compact subsets are closed
+--
+-- A point `x` outside `K` is at positive distance from each point `y` of `K`, and the balls around the
+-- points of `K` of half that distance cover `K`; the least radius of a finite subcover gives a ball
+-- around `x` that misses `K`.
+
+theorem compact_closed {X : U 1} (d : X -> X -> R) (lem : ExcludedMiddle.{1}) [M : IsMetric d]
+    (K : X -> HProp.{1}) (cK : IsCompact (open_metric d) K) : closed (open_metric d) K :=
+  snd (open_metric_iff d (complement K)) (fun x nk =>
+    let I : U 1 := Sigma (y : X) * fst (K y) in
+    let r : I -> R := fun j => Rmult (d x (fst j)) (Rinv lem (Rplus R1 R1)) in
+    let pr : Pi (j : I) -> Rlt R0 (r j) := fun j =>
+      Rhalf_pos lem (d x (fst j)) (dist_pos d lem x (fst j)
+        (fun p => nk (transport (fun (y : X) => fst (K y)) (sym p) (snd j)))) in
+    let cov : covers (fun (j : I) => ball d (fst j) (r j)) K := fun y k =>
+      inTrunc ((y, k), ball_center d y (r (y, k)) (pr (y, k))) in
+    truncRecProp isPropTrunc
+      (fun (a : Sigma (l : List I) * covers_list (fun (j : I) => ball d (fst j) (r j)) l K) =>
+        let away : subset (ball d x (list_rmin lem r (fst a))) (complement K) := fun z b k =>
+          truncRecProp isPropEmpty
+            (fun (e : Sigma (j : I) * (InList j (fst a) * Rlt (d (fst j) z) (r j))) =>
+              let y : X := fst (fst e) in
+              Rlt_irrefl (d x y) (Rle_lt_trans (d x y) (Rplus (d x z) (d z y)) (d x y) (M.dist_tri x z y)
+                (Rlt_rewrite_r (Rhalf_sum lem (d x y))
+                  (Rplus_lt_compat (d x z) (r (fst e)) (d z y) (r (fst e))
+                    (Rlt_le_trans (d x z) (list_rmin lem r (fst a)) (r (fst e)) b
+                      (list_rmin_le lem r (fst e) (fst a) (fst (snd e))))
+                    (Rlt_rewrite_l (M.dist_sym y z) (snd (snd e))))))) (snd a z k) in
+        inTrunc (list_rmin lem r (fst a), (list_rmin_pos lem r pr (fst a), away)))
+      (cK I (fun j => ball d (fst j) (r j)) (fun j => open_ball d (fst j) (r j)) cov))
