@@ -168,7 +168,8 @@ def limits_list_steps_loop9 (x0 : Nat) (x1 : Nat) (x2 : List (Nat * Nat)) : (Nat
     @tick (Nat * ((List Nat) * (List Nat))) 3 (@bnd (Sum (Nat * ((List Nat) * (List Nat))) Unit) (Nat * ((List Nat) * (List Nat))) (limits_list_steps_loop2 x9 x10) (fun (x11 : Sum (Nat * ((List Nat) * (List Nat))) Unit) =>
     sumRec (_. Nat * (Nat * ((List Nat) * (List Nat))))
       (x12. (1, x12))
-      (x12. (5, (0, ((nil : List Nat), (nil : List Nat)))))
+      (x12. @tick (Nat * ((List Nat) * (List Nat))) 6 (((fun (x13 : Nat * ((List Nat) * (List Nat))) =>
+      (1, x13)) : (Nat * ((List Nat) * (List Nat))) -> (Nat * (Nat * ((List Nat) * (List Nat))))) (0, ((nil : List Nat), (nil : List Nat)))))
       x11))) : (List (Nat * (Nat * ((List Nat) * (List Nat))))) -> (Nat * (Nat * ((List Nat) * (List Nat))))) (snd x6))) : Nat -> (Nat * (Nat * ((List Nat) * (List Nat))))) (fst x3)) (fun (x9 : Nat * ((List Nat) * (List Nat))) =>
     @bnd (Nat * ((List Nat) * (List Nat))) ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit))) (@tick (Nat * ((List Nat) * (List Nat))) 7 (limits_list_steps_loop6 x1 x8 (fst x9) (snd x9))) (fun (x10 : Nat * ((List Nat) * (List Nat))) =>
     @tick ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit))) 5 (@bnd Bool ((Nat * (List (Nat * (Nat * ((List Nat) * (List Nat)))))) * (Sum Unit (Sum Unit Unit))) (((fun (x11 : Nat) =>

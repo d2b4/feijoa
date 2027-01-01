@@ -92,18 +92,18 @@ def no_time : Entry := (0, (nil, nil))
 
 def times_of (r : Option Entry) : Entry := match r with | inl v => v | inr _ => no_time end
 
-def times_c (o : Option Entry) : Nat * Entry := match o with | inl x => (1, x) | inr _ => (5, (0, (nil, nil))) end
+def times_c (o : Option Entry) : Nat * Entry := match o with | inl x => (1, x) | inr _ => (7, (0, (nil, nil))) end
 
-theorem find_cost (k : Nat) (m : List (Nat * Entry)) : leq (fst (find_c k m)) (add (mul (length m) 18) 13) :=
+theorem find_cost (k : Nat) (m : List (Nat * Entry)) : leq (fst (find_c k m)) (add (mul (length m) 18) 15) :=
   let L : Nat * Option Entry := look_c eq_c k m in
   let n : Nat := mul (length m) 18 in
   let env : List Nat := cons (fst L) (cons n nil) in
   let l0 : Term := at 0 in
   let n0 : Term := at 1 in
   let k1 : Fact env := fact env l0 (plus n0 (lit 2)) (look_cost eq_c 9 key_cost k m) in
-  match snd L return (o. leq (fst (tick 6 (bnd (fst L, o) times_c))) (add n 13)) with
-  | inl x => sums env k1 (plus (lit 6) (plus l0 (lit 1))) (plus n0 (lit 13)) (<i> true)
-  | inr _ => sums env k1 (plus (lit 6) (plus l0 (lit 5))) (plus n0 (lit 13)) (<i> true)
+  match snd L return (o. leq (fst (tick 6 (bnd (fst L, o) times_c))) (add n 15)) with
+  | inl x => sums env k1 (plus (lit 6) (plus l0 (lit 1))) (plus n0 (lit 15)) (<i> true)
+  | inr _ => sums env k1 (plus (lit 6) (plus l0 (lit 7))) (plus n0 (lit 15)) (<i> true)
   end
 
 theorem find_right (k : Nat) (m : List (Nat * Entry)) : snd (find_c k m) = times_of (look nat_keys k m) :=
@@ -124,23 +124,23 @@ def bank (s : State) : Nat := credits saved (snd s)
 -- 2. One request
 
 -- The sums of a turn. The names are those of the parts of a step.
-theorem refused_sum (l f d e n n2 c b : Nat) (h1 : leq l 14) (h2 : leq f (add n 13)) (h3 : leq d 25) (h4 : leq e 7) (h5 : leq (add n n2) c) :
-    leq (add (add l (add 5 (add f (add (add 7 d) (add 5 (add e 8)))))) b) (add (add 179 c) b) :=
+theorem refused_sum (l f d e n n2 c b : Nat) (h1 : leq l 14) (h2 : leq f (add n 15)) (h3 : leq d 25) (h4 : leq e 7) (h5 : leq (add n n2) c) :
+    leq (add (add l (add 5 (add f (add (add 7 d) (add 5 (add e 8)))))) b) (add (add 181 c) b) :=
   let env : List Nat := cons l (cons f (cons d (cons e (cons n (cons n2 (cons c (cons b nil))))))) in
   let L : Term := at 0 in let F : Term := at 1 in let D : Term := at 2 in let E : Term := at 3 in
   let N : Term := at 4 in let N2 : Term := at 5 in let C : Term := at 6 in let B : Term := at 7 in
   let k1 : Fact env := fact env L (lit 14) h1 in
-  let k2 : Fact env := both env k1 (fact env F (plus N (lit 13)) h2) in
+  let k2 : Fact env := both env k1 (fact env F (plus N (lit 15)) h2) in
   let k3 : Fact env := both env k2 (fact env D (lit 25) h3) in
   let k4 : Fact env := both env k3 (fact env E (lit 7) h4) in
   let k5 : Fact env := both env k4 (fact env (plus N N2) C h5) in
   sums env k5 (plus (plus L (plus (lit 5) (plus F (plus (plus (lit 7) D) (plus (lit 5) (plus E (lit 8))))))) B)
-    (plus (plus (lit 179) C) B) (<i> true)
+    (plus (plus (lit 181) C) B) (<i> true)
 
-theorem allowed_sum (l f d e n n2 c b s p b1 y x r hf hb : Nat) (h1 : leq l 14) (h2 : leq f (add n 13)) (h3 : leq e 7) (h4 : leq (add n n2) c)
+theorem allowed_sum (l f d e n n2 c b s p b1 y x r hf hb : Nat) (h1 : leq l 14) (h2 : leq f (add n 15)) (h3 : leq e 7) (h4 : leq (add n n2) c)
     (h5 : leq (add d (add hf hb)) (add 25 x)) (h6 : leq (add s y) (add 8 (add hf (add 48 hb)))) (h7 : leq p (add 9 (add n2 12)))
     (h8 : leq b1 (add y r)) (h9 : leq (add x r) b) :
-    leq (add (add l (add 5 (add f (add (add 7 d) (add 5 (add e (add 8 (add (add 8 (add (add 10 s) p)) 0)))))))) b1) (add (add 179 c) b) :=
+    leq (add (add l (add 5 (add f (add (add 7 d) (add 5 (add e (add 8 (add (add 8 (add (add 10 s) p)) 0)))))))) b1) (add (add 181 c) b) :=
   let env : List Nat := cons l (cons f (cons d (cons e (cons n (cons n2 (cons c (cons b
     (cons s (cons p (cons b1 (cons y (cons x (cons r (cons hf (cons hb nil))))))))))))))) in
   let L : Term := at 0 in let F : Term := at 1 in let D : Term := at 2 in let E : Term := at 3 in
@@ -148,7 +148,7 @@ theorem allowed_sum (l f d e n n2 c b s p b1 y x r hf hb : Nat) (h1 : leq l 14) 
   let S : Term := at 8 in let P : Term := at 9 in let B1 : Term := at 10 in let Y : Term := at 11 in
   let X : Term := at 12 in let R : Term := at 13 in let HF : Term := at 14 in let HB : Term := at 15 in
   let k1 : Fact env := fact env L (lit 14) h1 in
-  let k2 : Fact env := both env k1 (fact env F (plus N (lit 13)) h2) in
+  let k2 : Fact env := both env k1 (fact env F (plus N (lit 15)) h2) in
   let k3 : Fact env := both env k2 (fact env E (lit 7) h3) in
   let k4 : Fact env := both env k3 (fact env (plus N N2) C h4) in
   let k5 : Fact env := both env k4 (fact env (plus D (plus HF HB)) (plus (lit 25) X) h5) in
@@ -158,7 +158,7 @@ theorem allowed_sum (l f d e n n2 c b s p b1 y x r hf hb : Nat) (h1 : leq l 14) 
   let k9 : Fact env := both env k8 (fact env (plus X R) B h9) in
   sums env k9 (plus (plus L (plus (lit 5) (plus F (plus (plus (lit 7) D) (plus (lit 5) (plus E
       (plus (lit 8) (plus (plus (lit 8) (plus (plus (lit 10) S) P)) (lit 0))))))))) B1)
-    (plus (plus (lit 179) C) B) (<i> true)
+    (plus (plus (lit 181) C) B) (<i> true)
 
 -- The queue of a client is settled and has no more than `limit` times.
 def Within (limit : Nat) (v : Entry) : U 0 := Settled (snd v) * leq (fst v) limit
@@ -214,7 +214,7 @@ include cs
 -- What `run_costs` asks of a step.
 def Turn (b : Bool) : U 0 :=
   let a : Nat * (State * Reply) := step_after limit window r s b in
-  leq (add (fst a) (bank (fst (snd a)))) (add (add 179 (mul (length cs) 39)) (bank s)) * Inv limit cs (fst (snd a))
+  leq (add (fst a) (bank (fst (snd a)))) (add (add 181 (mul (length cs) 39)) (bank s)) * Inv limit cs (fst (snd a))
 
 variable (inv : Inv limit cs s)
 include inv
@@ -302,22 +302,22 @@ end Step
 
 def Known_client (cs : List Nat) (r : Request) : U 0 := InList (fst r) cs
 
-theorem step_costs (limit window : Nat) (cs : List Nat) : StepCosts (step_c limit window) (Known_client cs) (Inv limit cs) bank (add 179 (mul (length cs) 39)) :=
+theorem step_costs (limit window : Nat) (cs : List Nat) : StepCosts (step_c limit window) (Known_client cs) (Inv limit cs) bank (add 181 (mul (length cs) 39)) :=
   fun r known s inv => step_turn limit window cs r s inv known
 
 theorem start_inv (limit : Nat) (cs : List Nat) : Inv limit cs (0, nil) :=
   let none_there : Every nat_keys (Within limit) nil := fun j v e => emptyRec _ (some_ne_none (sym e)) in
   ((<i> true), (none_there, fun j f => emptyRec _ (true_ne_false f)))
 
--- `cs` is any list with all clients of `l` in it. So with `c` clients, `n` requests take at most `n * (201 + 39 * c) + 22`
+-- `cs` is any list with all clients of `l` in it. So with `c` clients, `n` requests take at most `n * (203 + 39 * c) + 22`
 -- steps. The part `39 * c` is the way through the map, which is a list here. Neither `limit` nor `window` is in the bound:
 -- a time is looked at when it is dropped, and one more time for each request.
 theorem limits_cost (limit window : Nat) (cs : List Nat) (l : List Request) (known : for_all (Known_client cs) l) :
-    leq (fst (limits_list_steps limit window l)) (add (mul (length l) (add 201 (mul (length cs) 39))) 22) :=
-  let n : Nat := mul (length l) (add 201 (mul (length cs) 39)) in
+    leq (fst (limits_list_steps limit window l)) (add (mul (length l) (add 203 (mul (length cs) 39))) 22) :=
+  let n : Nat := mul (length l) (add 203 (mul (length cs) 39)) in
   let r : Nat * List Reply := bnd (run_c (step_c limit window) l (0, nil)) (fun (h : List Reply -> Nat * List Reply) => h nil) in
   let h : leq (fst r) (add n 7) :=
-    run_costs (step_c limit window) (Known_client cs) (Inv limit cs) bank (add 179 (mul (length cs) 39))
+    run_costs (step_c limit window) (Known_client cs) (Inv limit cs) bank (add 181 (mul (length cs) 39))
       (step_costs limit window cs) l known (0, nil) (start_inv limit cs) nil in
   let p : fst (limits_list_steps limit window l) = add 15 (fst r) := <i> fst (limits_parts limit window l @ i) in
   let q : leq (add 15 (fst r)) (add n 22) := transport (fun (z : Nat) => leq (add 15 (fst r)) z) (nat_add_swap 15 n 7) h in
@@ -327,4 +327,4 @@ theorem limits_cost (limit window : Nat) (cs : List Nat) (l : List Request) (kno
 theorem limits_linear (limit window : Nat) (cs : List Nat) :
     GrowsLike (fun n => n) (fun (x : Sigma (l : List Request) * for_all (Known_client cs) l) => length (fst x))
       (fun x => fst (limits_list_steps limit window (fst x))) :=
-  (add 201 (mul (length cs) 39), (22, fun x => limits_cost limit window cs (fst x) (snd x)))
+  (add 203 (mul (length cs) 39), (22, fun x => limits_cost limit window cs (fst x) (snd x)))

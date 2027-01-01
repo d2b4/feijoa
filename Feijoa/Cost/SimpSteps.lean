@@ -12,7 +12,7 @@ all of them together.
 
 namespace Feijoa.Extract
 
-count_steps IRSub.one IRSub.two IRExpr.isNext IRExpr.goesIn IRExpr.letS IRPRen.drop0 IRPRen.drop01 IRExpr.eta1 IRExpr.eta2
+count_steps IRSub.one IRSub.two IRExpr.isNext IRExpr.isLam IRExpr.goesIn IRExpr.letS IRPRen.drop0 IRPRen.drop01 IRExpr.eta1 IRExpr.eta2
   IRExpr.eta IRExpr.lamBody? IRExpr.sumS.back IRExpr.sumS.same IRExpr.isNatBack
   Use.join Uses.get Uses.join Uses.tail Uses.inside IRMem.use IRExpr.allUses IRUsed.body IRUsed.lam IRExpr.used IRExpr.goesTo
   IRUsed.letU IRUsed.etaU IRUsed.fstU IRUsed.sndU IRUsed.appU IRUsed.app2U IRUsed.sumU.split IRUsed.sumU IRUsed.natU.split
@@ -104,6 +104,9 @@ theorem IRExpr.subst_use_steps_le (w v J : Nat) {Γ : List IRTy} {A : IRTy} (e :
 
 `N` bounds the nodes of the parts, and `D` is two more than their depth. -/
 
+theorem IRExpr.isLam_steps_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : isLam.steps e ≤ 1 := by
+  unfold_steps; omega
+
 theorem IRExpr.isNext_steps_le {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : isNext.steps e ≤ 2 := by
   unfold_steps; split <;> use_bounds [isAtom_steps_le] <;> omega
 
@@ -120,7 +123,7 @@ theorem IRExpr.goesIn_steps_le (D : Nat) {Γ Δ : List IRTy} {X A : IRTy} (e : I
   have h1 := b.uses_steps_le (D - 2) i (by omega); have h2 := b.direct_steps_le (D - 2) i (by omega)
   have h3 := b.hasRoom_steps_le (D - 2) i succRoom (by omega)
   rw [Nat.sub_add_cancel (by omega)] at h1 h2 h3
-  have h4 := e.isNext_steps_le; have h5 := e.isValue_steps_le; have h6 := e.isAtom_steps_le
+  have h4 := e.isNext_steps_le; have h5 := e.isLam_steps_le; have h0 := e.nodes_pos; have h6 := e.isAtom_steps_le
   unfold_steps; dsimp only; simp only [Bool.cond_eq_ite]
   (repeat' split) <;> omega
 
@@ -381,7 +384,7 @@ theorem IRExpr.used_steps_le (L : Nat) {Γ : List IRTy} {A : IRTy} (e : IRExpr �
     unfold_steps; omega
 
 theorem IRExpr.goesTo_steps_le {Γ : List IRTy} {X : IRTy} (e : IRExpr Γ X) (u : Use) : goesTo.steps e u ≤ e.nodes + 5 := by
-  have h4 := e.isNext_steps_le; have h5 := e.isValue_steps_le; have h6 := e.isAtom_steps_le
+  have h4 := e.isNext_steps_le; have h5 := e.isLam_steps_le; have h0 := e.nodes_pos; have h6 := e.isAtom_steps_le
   unfold_steps; simp only [Bool.cond_eq_ite]
   (repeat' split) <;> omega
 

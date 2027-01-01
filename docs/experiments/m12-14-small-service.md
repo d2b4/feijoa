@@ -13,7 +13,7 @@ The library has the parts from which a user can build a program that answers req
 - **How fast it is:** 100,000 jobs, which are 400,000 requests on bytes, take 1.7 s and 177 MB. A program written by hand in Lean takes 0.16 s, so the factor is 10. Most of the difference goes [into the bytes](#where-the-factor-comes-from).
 - **Size:** 1,318 lines and 215 declarations in six modules, without blank and comment lines. The two examples are 800 lines with their proofs.
 - **What it assumes:** nothing. No declaration has an axiom.
-- **What it costs:** for the rate limiter over a map that is a list, `n` requests from `c` clients take at most `n * (201 + 39 * c) + 22` steps, whatever the limit and the window are. That is [proved for the program that is extracted](#step-2-a-proved-bound-on-the-steps).
+- **What it costs:** for the rate limiter over a map that is a list, `n` requests from `c` clients take at most `n * (203 + 39 * c) + 22` steps, whatever the limit and the window are. That is [proved for the program that is extracted](#step-2-a-proved-bound-on-the-steps).
 - **What is not proved:** the steps of the services over a tree and on bytes, and memory. Nobody has built the loop that connects such a service to a file or a socket.
 - **Defects:** nothing false was accepted. Six causes of slowness were found. #716 and the [choice of the map](#names-that-share-a-hash) are repaired here, #714 is open in the extractor, #721 in the elaborator and #723 in the checker, and #711 was repaired later.
 
@@ -34,7 +34,7 @@ The library has the parts from which a user can build a program that answers req
 | The laws rule out a stack, a queue that loses items, one that says that nothing waits, a format that reads one value from two inputs, and one that does not say where a value ends | Proved: the theorems of `Wrong.fj` |
 | The native programs do what the proofs say | Proved up to `CoreIR`, and [trusted from there](../design/extraction.md). Tested on 32 streams of up to 3,000 messages, some of them spoiled, against models in Python that were written from the description of the format ([tests/services.py](../../tests/services.py)) |
 | **Time** | |
-| The rate limiter over a list of clients takes at most `n * (201 + 39 * c) + 22` steps for `n` requests from `c` clients | Proved: `limits_cost`. The function that it bounds is [proved to count](../design/program-cost.md#what-ties-a-bound-to-the-program) the steps of the extracted program, for all inputs |
+| The rate limiter over a list of clients takes at most `n * (203 + 39 * c) + 22` steps for `n` requests from `c` clients | Proved: `limits_cost`. The function that it bounds is [proved to count](../design/program-cost.md#what-ties-a-bound-to-the-program) the steps of the extracted program, for all inputs |
 | The time of the services over a tree and on bytes grows with the number of requests | **Not proved.** `tests/steps.py` counts the steps for 25, 50 and 100 jobs and for 50, 100 and 200 requests to the rate limiter |
 | Clients who choose their names cannot slow a service down | **Not proved.** `tests/services.py` sends 40,000 names that share a hash. Both services miss its time limit over the hash map, and take under half a second over the tree |
 | A message with a very long number takes no longer than others of its length | **Not proved.** `tests/services.py` has a time limit, which the [first version](#a-message-that-took-half-a-second) misses |
@@ -124,7 +124,7 @@ A hash with a secret key, chosen anew for each run, would also help, and is what
 
 ```text
 theorem limits_cost (limit window : Nat) (cs : List Nat) (l : List Request) (known : for_all (Known_client cs) l) :
-  leq (fst (limits_list_steps limit window l)) (add (mul (length l) (add 201 (mul (length cs) 39))) 22)
+  leq (fst (limits_list_steps limit window l)) (add (mul (length l) (add 203 (mul (length cs) 39))) 22)
 ```
 
 `limits_list_steps` is the function that Feijoa wrote to count the steps of `limits_list`, and `feijoa extract --counted-by` checks that it still is that function. The bound does not mention the limit, which is the point: with the first version of the client, [which turned a queue for nothing](#looking-at-the-first-item-took-it-out), no such theorem holds. The part `39 * c` is the way through the map, which is a list in this program. The tree on which the services run would have a constant in its place, up to about a million clients. [`Programs.BTreeCost`](../../lib/Programs/BTreeCost.fj) bounds the comparisons of the tree, and nobody has proved a bound on its steps.

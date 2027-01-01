@@ -87,6 +87,11 @@ def IRExpr.isAtom {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
   | .var _ | .unitLit | .bLit _ | .nLit _ | .nil => true
   | _ => false
 
+/-- A function that is written out. -/
+def IRExpr.isLam {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
+  | .lam _ => true
+  | _ => false
+
 /-- The number after an atom. -/
 def IRExpr.isNext {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
   | .succ e => e.isAtom
@@ -146,7 +151,7 @@ def IRExpr.direct {Γ : List IRTy} {A : IRTy} (i : Nat) : IRExpr Γ A → Bool
     that each call the one before twice, the program would double at each step. -/
 def IRExpr.goesIn {Γ Δ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr Δ A) (i : Nat) : Bool :=
   let u := b.uses i
-  u = 0 || e.isAtom || (u = 1 && (e.isValue || b.direct i)) || (e.isNext && b.hasRoom i succRoom)
+  u = 0 || e.isAtom || (u = 1 && (e.isLam || b.direct i)) || (e.isNext && b.hasRoom i succRoom)
 
 /-- `let x := e in b`, with `e` put in place of `x` where it can go. -/
 def IRExpr.letS {Γ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr (X :: Γ) A) : IRExpr Γ A :=

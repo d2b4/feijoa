@@ -2,16 +2,19 @@ import Feijoa.Extract.CoreIR.SimpFast
 import Feijoa.Extract.CoreIR.Steps
 import Feijoa.Cost.Nodes
 
-/-! Random programs, run with their steps counted: after the passes of Feijoa before the passes for loops
-(`optCase`, `optNat`, `optDemand`), and after all passes (`IRExpr.optAll`) (#615). From the repository root:
+/-! Random programs, run with their steps counted: after the passes of Feijoa before the passes for loops (`optCase`, `optNat`,
+`optDemand`), and after all passes (`IRExpr.optAll`) (#615). Two rules that are wrong show that these programs find such
+mistakes. It is not proved that the passes never make a program much slower (#764).
 
-    bash scripts/bazel.sh run //:lean_env -- lean $PWD/docs/experiments/fin-extraction/Random.lean
+The tests at the end run a few programs of each kind. For more, and for the numbers, write a file with lines such as
 
-It takes 20 s. Each line gives the steps of all runs with the old passes and with the new ones, the run that got worst, and its
-seed. Two lines use rules that are wrong, to show that these programs find such mistakes. The last two compare the passes with
-the same passes and one more round. -/
+    import FeijoaTests.RandomPrograms
+    open FeijoaTests.RandomPrograms Feijoa.Extract
+    #eval compare (program 5) IRExpr.optAll 1000 few
 
-namespace FinExtraction
+and run `bash scripts/bazel.sh run //:lean_env -- lean "$PWD/FILE.lean"`. -/
+
+namespace FeijoaTests.RandomPrograms
 open Feijoa.Extract
 
 abbrev Gen := StateM Nat
@@ -174,9 +177,21 @@ def many : List (Nat × Nat × Nat) := [(40, 40, 40), (3, 40, 40), (40, 3, 40), 
 
 def before (e : Program) : Program := e.optCase.optNat.optDemand
 
-def compare (name : String) (make : Nat → Program) (after : Program → Program) (seeds : Nat) (inputs : List (Nat × Nat × Nat))
-    (before : Program → Program := before) : IO Unit := do
-  let mut worst := (1, 1, 0); let mut old := 0; let mut new := 0; let mut slower := 0; let mut runs := 0
+/-- What a comparison found: how many runs, all steps before and after, how many runs take more steps or give another value, and
+    the run that got worst with its steps after and before. Runs of few steps count less. -/
+structure Found where
+  runs : Nat := 0
+  before : Nat := 0
+  after : Nat := 0
+  slower : Nat := 0
+  wrong : Nat := 0
+  worst : Nat × Nat := (0, 0)
+  seed : Nat := 0
+  deriving Repr
+
+def compare (make : Nat → Program) (after : Program → Program) (seeds : Nat) (inputs : List (Nat × Nat × Nat))
+    (before : Program → Program := before) : Found := Id.run do
+  let mut r : Found := {}
   for seed in [0:seeds] do
     let e := make (seed * 7919 + 13)
     if e.nodes > 400 then continue
@@ -185,12 +200,13 @@ def compare (name : String) (make : Nat → Program) (after : Program → Progra
       let (m, v) := run e1 a b c
       if m > 100000 then continue
       let (n, w) := run e2 a b c
-      if v ≠ w then IO.println s!"{name}: seed {seed} gives another value"
-      runs := runs + 1; old := old + m; new := new + n
-      if n > m then slower := slower + 1
-      if (n + 20) * worst.2.1 > worst.1 * (m + 20) then worst := (n + 20, m + 20, seed)
-  let (n, m, seed) := worst
-  IO.println s!"{name}: {runs} runs, {old} steps before, {new} after; {slower} runs take more, at worst {n - 20} for {m - 20} (seed {seed})"
+      r := { r with runs := r.runs + 1, before := r.before + m, after := r.after + n,
+                    slower := r.slower + if n > m then 1 else 0, wrong := r.wrong + if v = w then 0 else 1 }
+      if (n + 20) * (r.worst.2 + 20) > (r.worst.1 + 20) * (m + 20) then r := { r with worst := (n, m), seed := seed }
+  return r
+
+/-- No run gives another value, and none takes more than one and a half times the steps and 50 more. -/
+def Found.good (r : Found) : Bool := r.runs > 50 && r.wrong = 0 && r.worst.1 * 2 ≤ r.worst.2 * 3 + 100
 
 /-! ### Two rules that are wrong -/
 
@@ -237,12 +253,10 @@ def allWith (rule : {Γ : List IRTy} → {A B : IRTy} → IRExpr Γ (.arr A B) �
 def twice (e : Program) : Program :=
   e.optCase.simp.simp.simp.optCase.optNat.simp.optIndex.simp.simp.optNat.optIndex.simp.optIndex.simp.simp.optNat.optIndex.simp.optDemand
 
-#eval compare "programs" (program 5) IRExpr.optAll 1000 few
-#eval compare "a recursion, used at each turn" (reused 4) IRExpr.optAll 400 few
-#eval compare "one recursion, with larger numbers" (oneRecursion 3) IRExpr.optAll 300 many
-#eval compare "wrong: computed inside" (oneRecursion 3) (allWith inside) 300 many
-#eval compare "wrong: to the end" (oneRecursion 3) (allWith toTheEnd) 300 many
-#eval compare "with another round" (program 5) twice 1000 few IRExpr.optAll
-#eval compare "with another round, one recursion" (oneRecursion 3) twice 300 many IRExpr.optAll
+#guard (compare (program 5) IRExpr.optAll 150 few).good
+#guard (compare (reused 4) IRExpr.optAll 60 few).good
+#guard (compare (oneRecursion 3) IRExpr.optAll 50 many).good
+#guard !(compare (oneRecursion 3) (allWith inside) 50 many).good
+#guard !(compare (oneRecursion 3) (allWith toTheEnd) 50 many).good
 
-end FinExtraction
+end FeijoaTests.RandomPrograms

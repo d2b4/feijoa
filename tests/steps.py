@@ -62,6 +62,7 @@ CASES = [
     (COUNTS, "Surface.StepCounts.answers", lambda n: [[1] * n + [0] * n], 50, 1, 73),
     (COUNTS, "Surface.StepCounts.schedule", lambda n: [n, jobs], 50, 1, 48),
     (COUNTS, "Surface.StepCounts.reverse_slowly", lambda n: [list(range(n))], 50, 2, 2.6),
+    (COUNTS, "Surface.StepCounts.copied", lambda n: [n, 3], 50, 1, 5.5),
     (LISTS, "Surface.ListRecursion.merged", evens_odds, 50, 1, 40),
     (LISTS, "Surface.ListRecursion.merged_picked", evens_odds, 50, 1, 50),
     (LISTS, "Surface.ListRecursion.union", evens_odds, 50, 1, 48),

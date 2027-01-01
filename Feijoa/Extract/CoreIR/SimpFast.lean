@@ -89,7 +89,7 @@ def IRExpr.used {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRUsed Γ A
 
 /-- `IRExpr.goesIn` for a variable with these uses. -/
 def IRExpr.goesTo {Γ : List IRTy} {X : IRTy} (e : IRExpr Γ X) (u : Use) : Bool :=
-  u.count = 0 || e.isAtom || (u.count = 1 && (e.isValue || u.direct)) || (e.isNext && !u.afterSucc)
+  u.count = 0 || e.isAtom || (u.count = 1 && (e.isLam || u.direct)) || (e.isNext && !u.afterSucc)
 
 namespace IRUsed
 

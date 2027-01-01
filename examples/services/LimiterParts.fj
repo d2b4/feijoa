@@ -37,7 +37,7 @@ def later_c (clock t : Nat) : Nat * Nat :=
   tick 8 (bnd (leq_c clock t) (fun (b : Bool) => tick 2 (match b with | true => (3, t) | false => (3, clock) end)))
 
 def find_c (c : Nat) (m : List (Nat * Entry)) : Nat * Entry :=
-  tick 6 (bnd (look_c eq_c c m) (fun (o : Option Entry) => match o with | inl x => (1, x) | inr _ => (5, (0, (nil, nil))) end))
+  tick 6 (bnd (look_c eq_c c m) (fun (o : Option Entry) => match o with | inl x => (1, x) | inr _ => (7, (0, (nil, nil))) end))
 
 def old_c (window now t : Nat) : Nat * Bool := tick 5 (bnd (leq_c (succ now) (add t window)) not_c)
 
