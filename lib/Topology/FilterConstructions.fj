@@ -1,0 +1,198 @@
+-- Ported from Quince: theories/Topology/FilterConstructions.v at b351c18
+-- Upstream source: UniMath module UniMath.Topology.Filters (sections filterdirprod, filternat, filtertop and filterintersection), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, adapted in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Constructions of filters. The principal filter of `A` holds of the subsets containing `A`, and the
+-- filter of a point of the subsets containing the point. On `Nat`, `eventually` holds of the subsets that
+-- contain every number from some bound on. The meet of two prefilters is the finest one coarser than
+-- both. The product of filters on `X` and `Y` holds of the subsets of `X * Y` that contain a product of
+-- members; the projections tend to the factors along it, and a filter on `X * Y` is finer than the
+-- product of its images.
+--
+-- The meet needs both filters to have their values at one level; the product does not. `Funext` is dropped
+-- (Feijoa proves it).
+
+module Topology.FilterConstructions
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Operations
+import Hierarchy.Subsets
+import Topology.Filter
+
+-- 1. Principal filters and the filter of a point
+
+def filter_principal.{u, a, v} {X : U u} (A : X -> HProp.{a}) : (X -> HProp.{v}) -> HProp.{max u (max a v)} :=
+  fun P => (subset A P, fun p q => <i> fun x w => (snd (P x) (p x w) (q x w)) @ i)
+
+def filter_point.{u, v} {X : U u} (x : X) : (X -> HProp.{v}) -> HProp.{v} := fun P => P x
+
+theorem filter_principal_at.{u, a, v} {X : U u} (A : X -> HProp.{a}) (P : X -> HProp.{v}) :
+    fst (filter_principal A P) =[U (max u (max a v))] (Pi (x : X) -> fst (A x) -> fst (P x)) :=
+  <i> fst (filter_principal A P)
+
+theorem filter_point_at.{u, v} {X : U u} (x : X) (P : X -> HProp.{v}) : filter_point x P = P x := <i> P x
+
+section Principal
+  universe u a v
+  variable {X : U u}
+
+  theorem isprefilter_principal (A : X -> HProp.{a}) :
+      IsPreFilter.{u, v, max u (max a v)} (filter_principal.{u, a, v} A) :=
+    IsPreFilter_mk (fun P Q s p => subset_trans A P Q p s) (fun _ _ => tt)
+      (fun P Q p q => subset_meet P Q A p q)
+
+  theorem isfilter_principal (A : X -> HProp.{a}) (a : Trunc (Sigma (x : X) * fst (A x))) :
+      IsFilter.{u, v, max u (max a v)} (filter_principal.{u, a, v} A) :=
+    IsFilter_mk (isprefilter_principal.{u, a, v} A) (fun P p =>
+      truncRecProp isPropTrunc (fun (s : Sigma (x : X) * fst (A x)) => inTrunc (fst s, p (fst s) (snd s))) a)
+
+  def filter_principal_le.{b} (A : X -> HProp.{a}) (B : X -> HProp.{b}) (s : subset A B) :
+      filter_le (filter_principal.{u, a, v} A) (filter_principal.{u, b, v} B) :=
+    fun P p => subset_trans A B P s p
+
+  def filter_le_principal_top.{w} (F : (X -> HProp.{v}) -> HProp.{w}) [H : IsPreFilter.{u, v, w} F] :
+      filter_le F (filter_principal.{u, a, v} top_subset.{u, a}) :=
+    fun P p => filter_forall F P (fun x => p x tt)
+end Principal
+
+section Point
+  universe u v
+  variable {X : U u}
+
+  theorem isfilter_point (x : X) : IsFilter.{u, v, v} (filter_point.{u, v} x) :=
+    IsFilter_mk (IsPreFilter_mk (fun P Q s => s x) tt (fun P Q p q => (p, q))) (fun P p => inTrunc (x, p))
+
+  def filterlim_point.{y} {Y : U y} (f : X -> Y) (x : X) :
+      filterlim f (filter_point.{u, v} x) (filter_point.{y, v} (f x)) :=
+    fun P p => p
+
+  -- The filter of `x` is finer than the principal filter of any subset containing `x`.
+  def filter_point_le_principal.{a} (A : X -> HProp.{a}) (x : X) (a : fst (A x)) :
+      filter_le (filter_point.{u, v} x) (filter_principal.{u, a, v} A) :=
+    fun P p => p x a
+end Point
+
+-- 2. Eventually, on the natural numbers
+
+def eventually.{v} (P : Nat -> HProp.{v}) : HProp.{v} :=
+  (Trunc (Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> fst (P n))), isPropTrunc)
+
+theorem eventually_ge (k : Nat) : fst (eventually (fun n => (leq k n, isPropLeq k n))) := inTrunc (k, fun n h => h)
+
+theorem isfilter_eventually.{v} : IsFilter.{0, v, v} eventually.{v} :=
+  IsFilter_mk
+    (IsPreFilter_mk
+      (fun P Q s => truncRecProp.{v, v} (snd (eventually Q))
+        (fun (e : Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> fst (P n))) =>
+          inTrunc (fst e, fun n h => s n (snd e n h))))
+      (inTrunc (0, fun _ _ => tt))
+      (fun P Q p q =>
+        truncRecProp.{v, v} (snd (eventually (meet_subset P Q)))
+          (fun (a : Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> fst (P n))) =>
+            truncRecProp.{v, v} (snd (eventually (meet_subset P Q)))
+              (fun (b : Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> fst (Q n))) =>
+                inTrunc (nat_max (fst a) (fst b), fun n h =>
+                  (snd a n (leq_trans (fst a) (nat_max (fst a) (fst b)) n (leq_nat_max_l (fst a) (fst b)) h),
+                   snd b n (leq_trans (fst b) (nat_max (fst a) (fst b)) n (leq_nat_max_r (fst a) (fst b)) h)))) q) p))
+    (fun P => truncRecProp.{v, v} isPropTrunc (fun (e : Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> fst (P n))) =>
+      inTrunc (fst e, snd e (fst e) (leq_refl (fst e)))))
+
+-- A sequence tends to `G` along `eventually` when every member of `G` holds of all of its terms from
+-- some index on.
+theorem filterlim_eventually_at.{y, v, z} {Y : U y} (u : Nat -> Y) (G : (Y -> HProp.{v}) -> HProp.{z}) :
+    filterlim u eventually.{v} G =[U (max y (max (succ v) z))]
+      (Pi (P : Y -> HProp.{v}) -> fst (G P) ->
+        Trunc (Sigma (N : cNat v) * (Pi (n : cNat v) -> leq N n -> fst (P (u n))))) :=
+  <i> filterlim u eventually.{v} G
+
+-- 3. Meets of filters
+--
+-- The meet of `Hierarchy.Subsets`, taken on subsets of subsets, holds of the common members.
+
+section Meet
+  universe u v w
+  variable {X : U u} (F G : (X -> HProp.{v}) -> HProp.{w})
+
+  theorem isprefilter_meet [H : IsPreFilter.{u, v, w} F] [K : IsPreFilter.{u, v, w} G] :
+      IsPreFilter.{u, v, w} (meet_subset F G) :=
+    IsPreFilter_mk (fun P Q s p => (H.filter_imply P Q s (fst p), K.filter_imply P Q s (snd p)))
+      (H.filter_top, K.filter_top)
+      (fun P Q p q => (H.filter_meet P Q (fst p) (fst q), K.filter_meet P Q (snd p) (snd q)))
+
+  theorem isfilter_meet_l [H : IsFilter.{u, v, w} F] [K : IsPreFilter.{u, v, w} G] :
+      IsFilter.{u, v, w} (meet_subset F G) :=
+    IsFilter_mk (isprefilter_meet F G {{H.filter_prefilter}} {{K}}) (fun P p => H.filter_inhabited P (fst p))
+
+  def filter_le_meet_l : filter_le F (meet_subset F G) := subset_meet_l F G
+  def filter_le_meet_r : filter_le G (meet_subset F G) := subset_meet_r F G
+
+  def filter_meet_least.{z} (H : (X -> HProp.{v}) -> HProp.{z}) (p : filter_le F H) (q : filter_le G H) :
+      filter_le (meet_subset F G) H :=
+    subset_meet F G H p q
+end Meet
+
+-- 4. Products of filters
+
+def filter_prod.{u, y, v, w, z} {X : U u} {Y : U y} (F : (X -> HProp.{v}) -> HProp.{w})
+    (G : (Y -> HProp.{v}) -> HProp.{z}) : (X * Y -> HProp.{v}) -> HProp.{max u (max y (max (succ v) (max w z)))} :=
+  fun P => (Trunc (Sigma (A : X -> HProp.{v}) * (Sigma (B : Y -> HProp.{v}) *
+    ((fst (F A) * fst (G B)) * (Pi (x : X) (y : Y) -> fst (A x) -> fst (B y) -> fst (P (x, y)))))), isPropTrunc)
+
+theorem filter_prod_point_bool :
+    fst (filter_prod (filter_point.{0, 0} true) (filter_point.{0, 0} false)
+      (fun (z : Bool * Bool) => (fst z = true, isSetBool (fst z) true))) :=
+  let A : Bool -> HProp.{0} := fun a => (a = true, isSetBool a true) in
+  inTrunc (A, (top_subset.{0, 0}, ((<i> true, tt), fun x y u _ => u)))
+
+section Product
+  universe u y v w z
+  variable {X : U u} {Y : U y} (F : (X -> HProp.{v}) -> HProp.{w}) (G : (Y -> HProp.{v}) -> HProp.{z})
+
+  theorem isprefilter_prod [H : IsPreFilter.{u, v, w} F] [K : IsPreFilter.{y, v, z} G] :
+      IsPreFilter.{max u y, v, max u (max y (max (succ v) (max w z)))} (filter_prod F G) :=
+    IsPreFilter_mk
+      (fun P Q s => truncRecProp isPropTrunc (fun (e : Sigma (A : X -> HProp.{v}) * (Sigma (B : Y -> HProp.{v}) *
+          ((fst (F A) * fst (G B)) * (Pi (x : X) (y : Y) -> fst (A x) -> fst (B y) -> fst (P (x, y)))))) =>
+        inTrunc (fst e, (fst (snd e), (fst (snd (snd e)), fun x y a b => s (x, y) (snd (snd (snd e)) x y a b))))))
+      (inTrunc (top_subset.{u, v}, (top_subset.{y, v}, ((H.filter_top, K.filter_top), fun _ _ _ _ => tt))))
+      (fun P Q p q =>
+        truncRecProp isPropTrunc (fun (e : Sigma (A : X -> HProp.{v}) * (Sigma (B : Y -> HProp.{v}) *
+            ((fst (F A) * fst (G B)) * (Pi (x : X) (y : Y) -> fst (A x) -> fst (B y) -> fst (P (x, y)))))) =>
+          truncRecProp isPropTrunc (fun (d : Sigma (A : X -> HProp.{v}) * (Sigma (B : Y -> HProp.{v}) *
+              ((fst (F A) * fst (G B)) * (Pi (x : X) (y : Y) -> fst (A x) -> fst (B y) -> fst (Q (x, y)))))) =>
+            inTrunc (meet_subset (fst e) (fst d), (meet_subset (fst (snd e)) (fst (snd d)),
+              ((H.filter_meet (fst e) (fst d) (fst (fst (snd (snd e)))) (fst (fst (snd (snd d)))),
+                K.filter_meet (fst (snd e)) (fst (snd d)) (snd (fst (snd (snd e)))) (snd (fst (snd (snd d))))),
+               fun x y a b => (snd (snd (snd e)) x y (fst a) (fst b), snd (snd (snd d)) x y (snd a) (snd b)))))) q) p)
+
+  theorem isfilter_prod [H : IsFilter.{u, v, w} F] [K : IsFilter.{y, v, z} G] :
+      IsFilter.{max u y, v, max u (max y (max (succ v) (max w z)))} (filter_prod F G) :=
+    IsFilter_mk (isprefilter_prod F G {{H.filter_prefilter}} {{K.filter_prefilter}})
+      (fun P => truncRecProp isPropTrunc (fun (e : Sigma (A : X -> HProp.{v}) * (Sigma (B : Y -> HProp.{v}) *
+          ((fst (F A) * fst (G B)) * (Pi (x : X) (y : Y) -> fst (A x) -> fst (B y) -> fst (P (x, y)))))) =>
+        truncRecProp isPropTrunc (fun (a : Sigma (x : X) * fst (fst e x)) =>
+          truncRecProp isPropTrunc (fun (b : Sigma (y : Y) * fst (fst (snd e) y)) =>
+            inTrunc ((fst a, fst b), snd (snd (snd e)) (fst a) (fst b) (snd a) (snd b)))
+            (K.filter_inhabited (fst (snd e)) (snd (fst (snd (snd e))))))
+          (H.filter_inhabited (fst e) (fst (fst (snd (snd e)))))))
+
+  def filterlim_fst [K : IsPreFilter.{y, v, z} G] : filterlim (fun (p : X * Y) => fst p) (filter_prod F G) F :=
+    fun A a => inTrunc (A, (top_subset.{y, v}, ((a, K.filter_top), fun x _ u _ => u)))
+
+  def filterlim_snd [H : IsPreFilter.{u, v, w} F] : filterlim (fun (p : X * Y) => snd p) (filter_prod F G) G :=
+    fun B b => inTrunc (top_subset.{u, v}, (B, ((H.filter_top, b), fun _ y _ v => v)))
+end Product
+
+theorem filter_le_prod_image.{u, y, v, w} {X : U u} {Y : U y} (F : (X * Y -> HProp.{v}) -> HProp.{w})
+    [H : IsPreFilter.{max u y, v, w} F] :
+    filter_le F (filter_prod (filter_image (fun (p : X * Y) => fst p) F) (filter_image (fun (p : X * Y) => snd p) F)) :=
+  fun P => truncRecProp (snd (F P)) (fun (e : Sigma (A : X -> HProp.{v}) * (Sigma (B : Y -> HProp.{v}) *
+      ((fst (F (preimage (fun (p : X * Y) => fst p) A)) * fst (F (preimage (fun (p : X * Y) => snd p) B))) *
+        (Pi (x : X) (y : Y) -> fst (A x) -> fst (B y) -> fst (P (x, y)))))) =>
+    H.filter_imply (meet_subset (preimage (fun (p : X * Y) => fst p) (fst e))
+        (preimage (fun (p : X * Y) => snd p) (fst (snd e)))) P
+      (fun z w => snd (snd (snd e)) (fst z) (snd z) (fst w) (snd w))
+      (H.filter_meet (preimage (fun (p : X * Y) => fst p) (fst e)) (preimage (fun (p : X * Y) => snd p) (fst (snd e)))
+        (fst (fst (snd (snd e)))) (snd (fst (snd (snd e))))))
