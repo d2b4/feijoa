@@ -995,4 +995,104 @@ def mkEquivTy (A B : ETm) : ETm :=
   .sigma ['f'] (.pi .explicit ['x'] A (B.tshift 0 1)) (isEquiv (A.tshift 0 1) (B.tshift 0 1) (.lvar 0))
 
 
+/-! ## A `let` whose arguments are not all known -/
+
+/-- The name of the unused binder in the type of a `let` that `openLet` keeps. No source file can write it.
+    `annotated` is whether the `let` had a type in the text. -/
+def openLetName (annotated : Bool) : Name :=
+  if annotated then ['_', 'l', 'e', 't', ':', '?'] else ['_', 'l', 'e', 't', '?']
+
+/-- `let x : A := v in b` for a body `b` that still has metavariables, as a marked β-redex (issue #721).
+    Every metavariable has the variables in scope as arguments. Putting `v` in the place of `x` would copy it
+    into each of them, and with `m` metavariables in each value a chain of `n` `let`s would grow like
+    `(m + 1) ^ n`. When they are solved, those arguments are gone, and `ETm.closeLets` does the
+    replacement. Evaluation reads the redex as it stands. -/
+def openLet (annotated : Bool) (x : Name) (A v b T : ETm) : ETm :=
+  .binOp .app (.binOp .ann (.lam x A b) (.pi .explicit (openLetName annotated) A T)) v
+
+/-- `.binOp op f v`, or what it stands for if it is a `let` that `openLet` kept. -/
+def closeLet (op : EBinOp) (f v : ETm) : ETm :=
+  match op, f with
+  | .app, .binOp .ann (.lam _ A b) (.pi _ nm _ _) =>
+      if nameEq nm (openLetName true) then b.tsubst1 0 (.binOp .ann v A)
+      else if nameEq nm (openLetName false) then b.tsubst1 0 v
+      else .binOp op f v
+  | _, _ => .binOp op f v
+
+mutual
+  def ETm.closeLetsList (es : List ETm) : List ETm :=
+    match es with
+    | [] => []
+    | x :: xs => x.closeLets :: ETm.closeLetsList xs
+  termination_by structural es
+
+  /-- `t` with each `let` that `openLet` kept replaced by its body, with the value in place of the variable. -/
+  def ETm.closeLets (t : ETm) : ETm :=
+    match t with
+    | .leaf l => .leaf l
+    | .unOp op a => .unOp op a.closeLets
+    | .binOp op a b => closeLet op a.closeLets b.closeLets
+    | .lvar idx => .lvar idx
+    | .loop r => .loop r
+    | .squash x y r => .squash x.closeLets y.closeLets r
+    | .pi m x A B => .pi m x A.closeLets B.closeLets
+    | .sigma x A B => .sigma x A.closeLets B.closeLets
+    | .pathP i A a0 a1 => .pathP i A.closeLets a0.closeLets a1.closeLets
+    | .cPi x a b => .cPi x a.closeLets b.closeLets
+    | .cSigma x a b => .cSigma x a.closeLets b.closeLets
+    | .cPathP i a a0 a1 => .cPathP i a.closeLets a0.closeLets a1.closeLets
+    | .id A a0 a1 => .id A.closeLets a0.closeLets a1.closeLets
+    | .cId a a0 a1 => .cId a.closeLets a0.closeLets a1.closeLets
+    | .idIn φ p => .idIn φ p.closeLets
+    | .quot A x y R => .quot A.closeLets x y R.closeLets
+    | .cQuot a x y r => .cQuot a.closeLets x y r.closeLets
+    | .quotEq a0 a1 rel r => .quotEq a0.closeLets a1.closeLets rel.closeLets r
+    | .quotTrunc x y p q r s => .quotTrunc x.closeLets y.closeLets p.closeLets q.closeLets r s
+    | .pushout A B C f g =>
+        .pushout A.closeLets B.closeLets C.closeLets f.closeLets g.closeLets
+    | .cPushout a b cp f g =>
+        .cPushout a.closeLets b.closeLets cp.closeLets f.closeLets g.closeLets
+    | .glueP f g cp r => .glueP f.closeLets g.closeLets cp.closeLets r
+    | .lam x A b => .lam x A.closeLets b.closeLets
+    | .plam i b => .plam i b.closeLets
+    | .papp p r => .papp p.closeLets r
+    | .split φ a ψ b => .split φ a.closeLets ψ b.closeLets
+    | .glue φ T e B => .glue φ T.closeLets e.closeLets B.closeLets
+    | .cGlue φ a e b => .cGlue φ a.closeLets e.closeLets b.closeLets
+    | .glueTm φ T e u B a => .glueTm φ T.closeLets e.closeLets u.closeLets B.closeLets a.closeLets
+    | .unglue φ e B g => .unglue φ e.closeLets B.closeLets g.closeLets
+    | .com i A r r' φ j u b => .com i A.closeLets r r' φ j u.closeLets b.closeLets
+    | .fhcom A r r' φ j u b => .fhcom A.closeLets r r' φ j u.closeLets b.closeLets
+    | .coe i A r r' b => .coe i A.closeLets r r' b.closeLets
+    | .coeTrunc i A r r' b => .coeTrunc i A.closeLets r r' b.closeLets
+    | .coeId i A a0 a1 r r' b =>
+        .coeId i A.closeLets a0.closeLets a1.closeLets r r' b.closeLets
+    | .coeQuot i A x y R r r' b =>
+        .coeQuot i A.closeLets x y R.closeLets r r' b.closeLets
+    | .coePushout i A B C f g r r' b =>
+        .coePushout i A.closeLets B.closeLets C.closeLets
+          f.closeLets g.closeLets r r' b.closeLets
+    | .hcom A r r' φ j u b => .hcom A.closeLets r r' φ j u.closeLets b.closeLets
+    | .emptyRec x C u => .emptyRec x C.closeLets u.closeLets
+    | .boolRec x C u u0 u1 => .boolRec x C.closeLets u.closeLets u0.closeLets u1.closeLets
+    | .natRec x C z k' r s u => .natRec x C.closeLets z.closeLets k' r s.closeLets u.closeLets
+    | .sumRec x C a u0 b v u =>
+        .sumRec x C.closeLets a u0.closeLets b v.closeLets u.closeLets
+    | .listRec x C z h t' r col xs =>
+        .listRec x C.closeLets z.closeLets h t' r col.closeLets xs.closeLets
+    | .s1Rec x C b i l sc => .s1Rec x C.closeLets b.closeLets i l.closeLets sc.closeLets
+    | .truncRec x C a f sq sc =>
+        .truncRec x C.closeLets a f.closeLets sq.closeLets sc.closeLets
+    | .idRec y p C A a0 d e =>
+        .idRec y p C.closeLets A.closeLets a0.closeLets d.closeLets e.closeLets
+    | .quotRec x C a f eq tr sc =>
+        .quotRec x C.closeLets a f.closeLets eq.closeLets tr.closeLets sc.closeLets
+    | .pushoutRec x M a fl b fr cp i fg sc =>
+        .pushoutRec x M.closeLets a fl.closeLets b fr.closeLets
+          cp i fg.closeLets sc.closeLets
+    | .emeta mid ds ts => .emeta mid ds (ETm.closeLetsList ts)
+
+  termination_by structural t
+end
+
 end Feijoa.Frontend.Surface

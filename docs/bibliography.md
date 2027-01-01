@@ -606,6 +606,24 @@ The Rocq development team. Hashes and sharing of terms in the kernel of Rocq 9.1
 
 A comment in the first file says why Rocq computes the hash of a term together with its shared form, and neither stops at a depth nor stores a hash in each term. The second makes a table of a term for the type checker, where equal parts are shared and compared by address, and each variable stands with its type. [Work beside an evaluation](design/checker-cost.md#work-beside-an-evaluation) weighs these ways. Read: the comment "hash-consing" and the function `hash` in the first file; the comments and the types in the second, without the functions that fill the table. No copy is stored.
 
+### Lean 4 auxiliary definitions
+
+The Lean developers. [`Lean/Meta/Closure.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Meta/Closure.lean) and [`Lean/Meta/AbstractNestedProofs.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Meta/AbstractNestedProofs.lean) in Lean 4.36.0
+
+The first makes an auxiliary definition of an open term by abstracting its free variables, and explains when a variable with a value can be a parameter. The second does so for the proofs inside a definition. The model for [naming the value of a `let`](design/let-values.md#what-others-do). Read: the introduction of the first; `abstractProof` with its comments in the second. For the same comparison we read `infer_let` in the [kernel](#lean-4-kernel-evaluator). No copy is stored.
+
+### Rocq typing of a let
+
+The Rocq development team. The type checker of the kernel of Rocq 9.1.0, [`kernel/typeops.ml`](https://github.com/rocq-prover/rocq/blob/V9.1.0/kernel/typeops.ml)
+
+For a `LetIn` it checks the body in a context that holds the variable with its value, and substitutes the value into the resulting type ([comparison](design/let-values.md#what-others-do)). Read: the case `LetIn` of `execute`. No copy is stored.
+
+### Agda let and where
+
+The Agda team. *Local Definitions: let and where,* in the user manual of Agda 2.8.0. [Source](https://github.com/agda/agda/blob/v2.8.0/doc/user-manual/language/let-and-where.lagda.rst)
+
+Says that a `let` is substituted and "cannot be used to introduce sharing", and that a `where` can be attached to a clause ([comparison](design/let-values.md#what-others-do)). Read: the sections on `let` expressions, and those on `where` up to the examples. No copy is stored.
+
 ### Agda terms
 
 The Agda team. The internal syntax of Agda 2.8.0, `Agda.Syntax.Internal`. [Source](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/Syntax/Internal.hs)
