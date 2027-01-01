@@ -61,3 +61,37 @@ def sum_squares (n : Nat) : Nat := total n (square n)
 -- No value repeats, so neither search stops early.
 def repeat_squares (n : Nat) : Bool := repeats Nat eqn n (square n)
 def repeat_fin (n : Nat) : Bool := repeats (Fin (succ n)) (eq_fin (succ n)) n (fun x => inl x)
+
+-- `slow k` is `2 * k`, one turn at a time.
+def slow (k : Nat) : Nat := match k with | zero => zero | succ j => succ (succ (slow j)) end
+
+-- 3, after `k` turns
+def small (k : Nat) : Nat := match slow k with | zero => 3 | succ _ => 3 end
+
+def sum_below (n : Nat) (c : Nat -> Nat) : Nat := match n with | zero => 0 | succ k => add (sum_below k c) (c k) end
+
+-- A sum that is made once and used `j` times. Its number of terms takes `k` turns to compute, and that happens once.
+def reuse (j k : Nat) : Nat :=
+  let t : (Fin (small k) -> Nat) -> Nat := total (small k) in
+  sum_below j (fun i => t (fun x => i))
+
+-- The sum of `c` over `Fin n`, from `slow v` on. The start is computed when the function is made.
+def total_from (v : Nat) (n : Nat) : (Fin n -> Nat) -> Nat :=
+  match n return (k. (Fin k -> Nat) -> Nat) with
+  | zero => let w : Nat := slow v in fun c => w
+  | succ k => fun c => add (total_from v k (fun x => c (inl x))) (c (inr tt))
+  end
+
+def reuse_from (j k : Nat) : Nat :=
+  let t : (Fin 3 -> Nat) -> Nat := total_from k 3 in
+  sum_below j (fun i => t (fun x => i))
+
+-- It stops at the first number that `c` does not exceed, which is the first one that it looks at if `c < n`. The branch
+-- stands inside `succ`, so a loop would not stop there.
+def steps_down (n : Nat) : Nat -> Nat :=
+  match n return (k. Nat -> Nat) with
+  | zero => fun c => 0
+  | succ k => fun c => succ (match sub c k with | zero => 0 | succ _ => steps_down k c end)
+  end
+
+def stops_early (j n : Nat) : Nat := sum_below j (steps_down (add n j))

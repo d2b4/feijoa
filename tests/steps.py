@@ -74,6 +74,11 @@ CASES = [
     (FIN, "Surface.FinLoops.sum_squares", lambda n: [n], 50, 1, 65),
     (FIN, "Surface.FinLoops.repeat_squares", lambda n: [n], 50, 2, 72),
     (FIN, "Surface.FinLoops.repeat_fin", lambda n: [n], 50, 2, 34),
+    # A loop that replaces a recursion may not repeat work: the number of turns, or the start, computed at each use, would
+    # take the second power here. So would a loop that runs on where the recursion stops (#756).
+    (FIN, "Surface.FinLoops.reuse", lambda n: [n, n], 50, 1, 43),
+    (FIN, "Surface.FinLoops.reuse_from", lambda n: [n, n], 50, 1, 47),
+    (FIN, "Surface.FinLoops.stops_early", lambda n: [n, n], 50, 1, 17),
     # Services on bytes (#715). A queue of n times that is turned round to look at the first one takes the second
     # power.
     (SERVICES, "ServiceExamples.Runs.day_tree", lambda n: [n], 25, 1, 10600),

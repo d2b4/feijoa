@@ -704,13 +704,20 @@ theorem IRExpr.eval_foldPass1 {Γ : List IRTy} {A B : IRTy} (z : IRExpr Γ (.arr
   split
   · rfl
   · rename_i s' hs
-    simp only [eval]
-    funext a
-    rw [eval_foldFrom]
-    simp only [eval]
-    rw [eval_weaken1 z, eval_weaken1 n]
-    refine (natFoldFunHost_pass _ _ _ a (fun k ih => ?_) _).symm
-    exact eval_passOn (isCall1_ok (X := .nat) a ih (k, ρ)) s .base (passed_ok (C := .arr _ _) a ih k (ih a) ρ) rfl hs
+    split
+    · rw [eval_letS, eval_letS, eval_weaken1 z]
+      have hr : ∀ (x : Nat) (f : A.denote → B.denote) (a : A.denote) (k : Nat) (b : B.denote),
+          (s'.rename (IRRen.lift (IRRen.lift (IRRen.lift fun {_} m => .there (B := .arr A B) (.there (B := .nat) m))))).eval
+            (b, k, a, f, x, ρ) = s'.eval (b, k, a, ρ) := fun x f a k b =>
+        s'.eval_rename _ fun
+          | .here | .there .here | .there (.there .here) | .there (.there (.there _)) => rfl
+      simp only [eval]
+      funext a
+      rw [eval_foldFrom]
+      simp only [eval, EnvIR.get, hr]
+      refine (natFoldFunHost_pass _ _ _ a (fun k ih => ?_) _).symm
+      exact eval_passOn (isCall1_ok (X := .nat) a ih (k, ρ)) s .base (passed_ok (C := .arr _ _) a ih k (ih a) ρ) rfl hs
+    · rfl
 
 theorem IRExpr.eval_foldPass {Γ : List IRTy} {A B : IRTy} (z : IRExpr Γ (.arr A B))
     (s : IRExpr (A :: .arr A B :: .nat :: Γ) B) (n : IRExpr Γ .nat) (ρ : EnvIR Γ) :
@@ -725,23 +732,33 @@ theorem IRExpr.eval_foldPass {Γ : List IRTy} {A B : IRTy} (z : IRExpr Γ (.arr 
       split
       · exact eval_foldPass1 z s n ρ
       · rename_i s' hs
-        have hb := lamBody?_some hb
-        subst hb
-        simp only [eval]
-        funext a a2
-        rw [eval_foldFrom]
-        simp only [eval]
-        rw [eval_weaken1 z.weaken1, eval_weaken1 z, eval_weaken1 n.weaken1, eval_weaken1 n, natFoldFunHost_eq]
-        have h : ∀ m, natFoldHost (z.eval ρ) (fun k ih a => (fun x => b.eval (x, a, ih, k, ρ))) m a a2 =
-            natFoldHost (z.eval ρ a a2) (fun k ih => s'.eval (ih, k, a2, a, ρ)) m := by
-          intro m
-          induction m with
-          | zero => rfl
-          | succ k ih =>
-              rw [natFoldHost_succ, natFoldHost_succ, ← ih]
-              exact (eval_passOn (isCall2_ok (X := .nat) a a2 _ (k, ρ)) b .base
-                (passed2_ok (C := .arr _ (.arr _ _)) a a2 _ k _ ρ) rfl hs).symm
-        exact (h _).symm
+        split
+        · have hb := lamBody?_some hb
+          subst hb
+          rw [eval_letS, eval_letS, eval_weaken1 z]
+          have hr : ∀ (x : Nat) (f : A.denote → A2.denote → B.denote) (a : A.denote) (a2 : A2.denote) (k : Nat) (b : B.denote),
+              (s'.rename (IRRen.lift (IRRen.lift (IRRen.lift (IRRen.lift fun {_} m =>
+                .there (B := .arr A (.arr A2 B)) (.there (B := .nat) m)))))).eval (b, k, a2, a, f, x, ρ) =
+                  s'.eval (b, k, a2, a, ρ) := fun x f a a2 k b =>
+            s'.eval_rename _ fun
+              | .here | .there .here | .there (.there .here) | .there (.there (.there .here))
+              | .there (.there (.there (.there _))) => rfl
+          simp only [eval]
+          funext a a2
+          rw [eval_foldFrom]
+          simp only [eval, EnvIR.get, hr]
+          rw [natFoldFunHost_eq]
+          have h : ∀ m, natFoldHost (z.eval ρ) (fun k ih a => (fun x => b.eval (x, a, ih, k, ρ))) m a a2 =
+              natFoldHost (z.eval ρ a a2) (fun k ih => s'.eval (ih, k, a2, a, ρ)) m := by
+            intro m
+            induction m with
+            | zero => rfl
+            | succ k ih =>
+                rw [natFoldHost_succ, natFoldHost_succ, ← ih]
+                exact (eval_passOn (isCall2_ok (X := .nat) a a2 _ (k, ρ)) b .base
+                  (passed2_ok (C := .arr _ (.arr _ _)) a a2 _ k _ ρ) rfl hs).symm
+          exact (h _).symm
+        · exact eval_foldPass1 z s n ρ
   | _ => exact eval_foldPass1 z s n ρ
 
 theorem IRExpr.eval_optIndex {Γ : List IRTy} {A : IRTy} :
@@ -797,10 +814,5 @@ theorem IRExpr.eval_optIndex {Γ : List IRTy} {A : IRTy} :
   | .letIn e body, ρ => by
       simp only [optIndex, eval, eval_optIndex e ρ]
       exact eval_optIndex body (e.eval ρ, ρ)
-
-
-theorem IRExpr.eval_optAll {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) (ρ : EnvIR Γ) :
-    e.optAll.eval ρ = e.eval ρ := by
-  simp only [optAll, eval_optDemand, eval_simp, eval_optIndex, eval_optNat, eval_optCase]
 
 end Feijoa.Extract

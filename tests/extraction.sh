@@ -1258,6 +1258,22 @@ PY
 "$feijoa_bin" extract "$scratch/Chain.fj" --entry Chain.pick --output "$scratch/chain.lean" > /dev/null
 (( $(wc -c < "$scratch/chain.lean") < 100000 )) \
   || { echo "ERROR: the program Chain.pick has $(wc -c < "$scratch/chain.lean") characters, and may have 100,000" >&2; exit 1; }
+# A chain of 800 `let`s, all of which stay. Extraction took 93 s while each `let` counted the uses of its variable by itself,
+# and takes 3 s since one walk counts them all. Before there were passes for loops it took 1.7 s.
+python3 - "$feijoa_bin" "$scratch/Lets.fj" <<'PY'
+import os, subprocess, sys
+
+feijoa, src = sys.argv[1:]
+n = 800
+lets = "".join(f"  let x{i} : Nat := g x{i - 1} a in\n" for i in range(1, n + 1))
+def sum_of(lo, hi): return f"(g x{lo} x{lo})" if hi - lo == 1 else f"(g {sum_of(lo, (lo + hi) // 2)} {sum_of((lo + hi) // 2, hi)})"
+with open(src, "w") as f:
+    f.write(f"module Lets\ndef go (a : Nat) (g : Nat -> Nat -> Nat) : Nat :=\n  let x0 : Nat := g a a in\n{lets}  {sum_of(0, n + 1)}\n"
+            "def add (x y : Nat) : Nat := match x with | zero => y | succ k => succ (add k y) end\ndef pick (a : Nat) : Nat := go a add\n")
+subprocess.run([feijoa, "extract", src, "--fuel", "100000000", "--entry", "Lets.pick", "--output", src + ".lean"], check=True, stdout=subprocess.DEVNULL)
+took = os.times().children_user
+if took > 25: sys.exit(f"ERROR: extraction of {n} lets took {took:.0f} s")
+PY
 
 echo "  -> Testing decoded erased-input-preconditions across direct & El/code spellings (M4.7b)"
 cat > "$scratch/ReviewPrecond.fj" <<'FJ'

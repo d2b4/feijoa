@@ -87,10 +87,34 @@ def IRExpr.isAtom {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
   | .var _ | .unitLit | .bLit _ | .nLit _ | .nil => true
   | _ => false
 
-/-- An atom, or the number after one. -/
-def IRExpr.isCheap {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
+/-- The number after an atom. -/
+def IRExpr.isNext {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
   | .succ e => e.isAtom
-  | e => e.isAtom
+  | _ => false
+
+/-- How many `succ` may stand above a variable when a value that begins with `succ` is copied there. -/
+notation "succRoom" => (1 : Nat)
+
+/-- Whether one more `succ` fits at each place of the variable `i`, where at most `succRoom` of them follow each other.
+    `k` is what the `succ` right above leave of it. -/
+def IRExpr.hasRoom {Γ : List IRTy} {A : IRTy} (i k : Nat) : IRExpr Γ A → Bool
+  | .var m => if k = 0 then !m.isAt i else true
+  | .unitLit | .bLit _ | .nLit _ | .nil => true
+  | .succ e => e.hasRoom i (k - 1)
+  | .fst e | .snd e | .inl e | .inr e => e.hasRoom i succRoom
+  | .natOp _ a b | .pair a b | .cons a b | .app a b => a.hasRoom i succRoom && b.hasRoom i succRoom
+  | .ite c t e => c.hasRoom i succRoom && t.hasRoom i succRoom && e.hasRoom i succRoom
+  | .natCase z s n | .natFoldStop z s n =>
+      z.hasRoom i succRoom && s.hasRoom (i + 1) succRoom && n.hasRoom i succRoom
+  | .natFold z s n => z.hasRoom i succRoom && s.hasRoom (i + 2) succRoom && n.hasRoom i succRoom
+  | .natFoldFun z s n => z.hasRoom i succRoom && s.hasRoom (i + 3) succRoom && n.hasRoom i succRoom
+  | .sumCase u v s => u.hasRoom (i + 1) succRoom && v.hasRoom (i + 1) succRoom && s.hasRoom i succRoom
+  | .listCase z c xs | .listFoldStop z c xs =>
+      z.hasRoom i succRoom && c.hasRoom (i + 2) succRoom && xs.hasRoom i succRoom
+  | .listFold z c xs => z.hasRoom i succRoom && c.hasRoom (i + 3) succRoom && xs.hasRoom i succRoom
+  | .listFoldFun z c xs => z.hasRoom i succRoom && c.hasRoom (i + 4) succRoom && xs.hasRoom i succRoom
+  | .lam b => b.hasRoom (i + 1) succRoom
+  | .letIn e b => e.hasRoom i succRoom && b.hasRoom (i + 1) succRoom
 
 /-- The size, up to a limit. -/
 def IRExpr.fits {Γ : List IRTy} {A : IRTy} : Nat → IRExpr Γ A → Bool
@@ -116,12 +140,13 @@ def IRExpr.direct {Γ : List IRTy} {A : IRTy} (i : Nat) : IRExpr Γ A → Bool
   | .letIn e b => e.direct i || b.direct (i + 1)
   | .unitLit | .bLit _ | .nLit _ | .nil | .lam _ | .natFoldFun _ _ _ | .listFoldFun _ _ _ => false
 
-/-- Whether `e` can stand in `b` in place of the variable `i`, with no more work and no copy that is larger than the
-    variable after `succ`. A function or a pair is not copied: in a chain of functions that each call the one before
-    twice, the program would double at each step. -/
+/-- Whether `e` can stand in `b` in place of the variable `i`, with no more work. Only an atom and the number after one are
+    copied, and the second only where no `succ` stands already: a chain of numbers that each are one more than the number
+    before would become a program of the square of its size. A function or a pair is not copied: in a chain of functions
+    that each call the one before twice, the program would double at each step. -/
 def IRExpr.goesIn {Γ Δ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr Δ A) (i : Nat) : Bool :=
   let u := b.uses i
-  u = 0 || e.isCheap || (u = 1 && (e.isValue || b.direct i))
+  u = 0 || e.isAtom || (u = 1 && (e.isValue || b.direct i)) || (e.isNext && b.hasRoom i succRoom)
 
 /-- `let x := e in b`, with `e` put in place of `x` where it can go. -/
 def IRExpr.letS {Γ : List IRTy} {X A : IRTy} (e : IRExpr Γ X) (b : IRExpr (X :: Γ) A) : IRExpr Γ A :=
@@ -384,12 +409,108 @@ def IRExpr.foldFrom {Γ : List IRTy} {A : IRTy} (z : IRExpr Γ A) (s : IRExpr (A
       (.natOp .sub (.var .here) (.natOp .sub (.var .here) m.weaken1)))
   | none => .natFold z s n
 
+/-! ### When the recursive result is needed -/
+
+/-- Whether an expression needs a value: not at all, on every way through it, or in some of its branches. `hidden` means that
+    it needs the value on some ways only, and that the branches stand inside something else. -/
+inductive Need where
+  | no
+  | always
+  | inBranches
+  | hidden
+
+/-- Of an operation on two values. -/
+def Need.both : Need → Need → Need
+  | .no, .no => .no
+  | .always, _ | _, .always => .always
+  | _, _ => .hidden
+
+/-- Of a choice between `a` and `b` that `c` decides. -/
+def Need.choose : (c a b : Need) → Need
+  | .no, .no, .no => .no
+  | .always, _, _ | _, .always, .always => .always
+  | .no, .hidden, _ | .no, _, .hidden => .hidden
+  | .no, _, _ => .inBranches
+  | _, _, _ => .hidden
+
+/-- Of something that is computed if it is used anywhere. -/
+def Need.strict : Need → Need
+  | .no => .no
+  | _ => .always
+
+/-- Of something that may leave parts of what it uses out. -/
+def Need.hide : Need → Need
+  | .no => .no
+  | _ => .hidden
+
+/-- A set of variables. -/
+abbrev IRSet (Γ : List IRTy) := ∀ {A : IRTy}, IRMem Γ A → Bool
+
+def IRSet.cons {Γ : List IRTy} {X : IRTy} (b : Bool) (r : IRSet Γ) : IRSet (X :: Γ)
+  | _, .here => b
+  | _, .there m => r m
+
+/-- Whether the expression is a function that is written here, after some `let`s. -/
+def IRExpr.isFn {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
+  | .lam _ => true
+  | .letIn _ b => b.isFn
+  | _ => false
+
+/-- Whether an expression for a pair does not build it. -/
+def IRExpr.isGiven {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → Bool
+  | .var _ | .app _ _ | .fst _ | .snd _ => true
+  | _ => false
+
+/-- How an expression needs the variables in `r`. `optDemand` computes the value of a `let` only in the branches that use it.
+    So the variable of a `let` joins `r` if its value needs `r`. -/
+def IRExpr.need {Γ : List IRTy} {A : IRTy} (r : IRSet Γ) : IRExpr Γ A → Need
+  | .var m => if r m then .always else .no
+  | .unitLit | .bLit _ | .nLit _ | .nil => .no
+  | .succ e | .inl e | .inr e => (e.need r).both .no
+  | .fst p | .snd p => if p.isGiven then p.need r else (p.need r).hide
+  | .natOp _ a b | .pair a b | .cons a b => (a.need r).both (b.need r)
+  | .app f a => if f.isFn then ((f.need r).both (a.need r)).hide else (f.need r).both (a.need r)
+  | .ite c t e => (c.need r).choose (t.need r) (e.need r)
+  | .natCase z s n => (n.need r).choose (z.need r) (s.need (IRSet.cons false r))
+  | .sumCase u v s => (s.need r).choose (u.need (IRSet.cons false r)) (v.need (IRSet.cons false r))
+  | .listCase z c xs => (xs.need r).choose (z.need r) (c.need (IRSet.cons false (IRSet.cons false r)))
+  | .natFold z s n => (((z.need r).both (n.need r)).both (s.need (IRSet.cons false (IRSet.cons false r)))).strict
+  | .natFoldFun z s n =>
+      (((z.need r).both (n.need r)).both (s.need (IRSet.cons false (IRSet.cons false (IRSet.cons false r))))).strict
+  | .natFoldStop z s n => (((z.need r).both (n.need r)).both (s.need (IRSet.cons false r))).strict
+  | .listFold z c xs =>
+      (((z.need r).both (xs.need r)).both (c.need (IRSet.cons false (IRSet.cons false (IRSet.cons false r))))).strict
+  | .listFoldFun z c xs =>
+      (((z.need r).both (xs.need r)).both
+        (c.need (IRSet.cons false (IRSet.cons false (IRSet.cons false (IRSet.cons false r)))))).strict
+  | .listFoldStop z c xs => (((z.need r).both (xs.need r)).both (c.need (IRSet.cons false (IRSet.cons false r)))).strict
+  | .lam b => (b.need (IRSet.cons false r)).strict
+  | .letIn e b => match e.need r with
+    | .no => b.need (IRSet.cons false r)
+    | .always => b.need (IRSet.cons true r)
+    | _ => (b.need (IRSet.cons true r)).hide
+
+/-- Whether a loop with the step `s` does no more turns than the recursion that it comes from. That one computes the recursive
+    result, variable `0`, where it needs it. A loop computes it before the step, or it stops where the step has a branch
+    without it (`optDemand`). It does not find such a branch inside something else. -/
+def IRExpr.canLoop {Γ : List IRTy} {A B : IRTy} (s : IRExpr (B :: Γ) A) : Bool :=
+  match s.need (IRSet.cons true fun _ => false) with
+  | .hidden => false
+  | _ => true
+
+/-- A recursion to functions, as a function that runs a loop. The number of turns and the base case are computed once, when
+    the function is made, because it may be called many times. -/
 def IRExpr.foldPass1 {Γ : List IRTy} {A B : IRTy} (z : IRExpr Γ (.arr A B))
     (s : IRExpr (A :: .arr A B :: .nat :: Γ) B) (n : IRExpr Γ .nat) : IRExpr Γ (.arr A B) :=
   match s.passOn (B := B) isCall1 IRPRen.passed 0 .here with
   | none => .natFoldFun z s n
-  | some s' => .lam (foldFrom (.app z.weaken1 (.var .here)) s' n.weaken1)
+  | some s' =>
+      if s'.canLoop then
+        letS n (letS z.weaken1 (.lam (foldFrom (.app (.var (.there .here)) (.var .here))
+          (s'.rename (IRRen.lift (IRRen.lift (IRRen.lift fun m => .there (.there m))))) (.var (.there (.there .here))))))
+      else .natFoldFun z s n
 
+/-- The same for a recursion to functions of two arguments. -/
 def IRExpr.foldPass {Γ : List IRTy} : {A B : IRTy} → IRExpr Γ (.arr A B) →
     IRExpr (A :: .arr A B :: .nat :: Γ) B → IRExpr Γ .nat → IRExpr Γ (.arr A B)
   | _, .arr _ B, z, s, n =>
@@ -397,8 +518,12 @@ def IRExpr.foldPass {Γ : List IRTy} : {A B : IRTy} → IRExpr Γ (.arr A B) →
       | none => foldPass1 z s n
       | some b => match b.passOn (B := B) isCall2 IRPRen.passed2 0 .here with
         | none => foldPass1 z s n
-        | some s' => .lam (.lam (foldFrom (.app (.app z.weaken1.weaken1 (.var (.there .here))) (.var .here))
-            s' n.weaken1.weaken1))
+        | some s' =>
+            if s'.canLoop then
+              letS n (letS z.weaken1 (.lam (.lam (foldFrom (.app (.app (.var (.there (.there .here))) (.var (.there .here)))
+                (.var .here)) (s'.rename (IRRen.lift (IRRen.lift (IRRen.lift (IRRen.lift fun m => .there (.there m))))))
+                (.var (.there (.there (.there .here))))))))
+            else foldPass1 z s n
   | _, _, z, s, n => foldPass1 z s n
 
 def IRExpr.optIndex {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
@@ -428,8 +553,5 @@ def IRExpr.optIndex {Γ : List IRTy} {A : IRTy} : IRExpr Γ A → IRExpr Γ A
   | .lam b => .lam b.optIndex
   | .app f u => .app f.optIndex u.optIndex
   | .letIn e b => .letIn e.optIndex b.optIndex
-
-def IRExpr.optAll {Γ : List IRTy} {A : IRTy} (e : IRExpr Γ A) : IRExpr Γ A :=
-  e.optCase.simp.simp.simp.optCase.optNat.simp.optIndex.simp.simp.optNat.optIndex.simp.optDemand
 
 end Feijoa.Extract

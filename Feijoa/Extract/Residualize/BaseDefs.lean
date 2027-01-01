@@ -1,4 +1,4 @@
-import Feijoa.Extract.CoreIR.Loops
+import Feijoa.Extract.CoreIR.SimpFast
 import Feijoa.Extract.Reduce.Defs
 import Feijoa.Syntax.Room
 
