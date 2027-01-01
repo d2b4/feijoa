@@ -16,3 +16,7 @@ Numbers.CutsConstructiveReals.islimit_cut_lim name-argument-0
 # The elaborator looks for a value of `?e` in `fst ?e x = equivFun f x`. It unfolds the right side too far, and takes the
 # function on the outside of the unfolded `f` for `?e`.
 Hierarchy.FinEquiv.isequiv_fin_equiv name-argument-1
+
+# The named type stands for a code in which `Nat` has a code in `U 1`. An equation between numbers then gets its code in
+# `U 1`, where `U 0` is asked for (#783).
+CheckerExamples.ShortestPaths.Walk name-type

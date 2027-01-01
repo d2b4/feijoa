@@ -20,6 +20,8 @@ I tried 15 kinds of type, and 11 were refused. Now none is. An author could alwa
 
 **Two exceptions.** All rewrites together found two more refusals in the library. In one, a named pair has no expected type, and the elaborator then takes the type without a dependency. In the other, unification unfolds one side too far and guesses the wrong function. Both are in `tests/rewrites_refused.txt`.
 
+**A wrong refusal in a newer example (2027-01-01).** `CheckerExamples.ShortestPaths` came into the repository after this test was written, and the test found a defect with it. With `def T : U 1 := Nat -> U 0`, the kernel refuses `def equal : T := fun u => u = u`, because the equation gets its code in `U 1`. That is #783. Until it is repaired, it is the last line of `tests/rewrites_refused.txt`.
+
 The core of all 212 library modules is the same as before, but for the digest of the program that wrote it. Elaborating them takes 86.2 s of processor time (85.8 s before).
 
 ## Cost
