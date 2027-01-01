@@ -500,6 +500,36 @@ theorem leq_nat_min_r (n : Nat) : Pi (m : Nat) -> leq (nat_min n m) m :=
   | succ k => fun m => match m with | zero => tt | succ j => leq_nat_min_r k j end
   end
 
+def nat_max (n m : Nat) : Nat :=
+  match n with
+  | zero => m
+  | succ k =>
+      match m with
+      | zero => succ k
+      | succ j => succ (nat_max k j)
+      end
+  end
+
+theorem leq_nat_max_l (n : Nat) : Pi (m : Nat) -> leq n (nat_max n m) :=
+  match n with
+  | zero => fun _ => tt
+  | succ k => fun m =>
+      match m with
+      | zero => leq_refl k
+      | succ j => leq_nat_max_l k j
+      end
+  end
+
+theorem leq_nat_max_r (n : Nat) : Pi (m : Nat) -> leq m (nat_max n m) :=
+  match n with
+  | zero => fun m => leq_refl m
+  | succ k => fun m =>
+      match m with
+      | zero => tt
+      | succ j => leq_nat_max_r k j
+      end
+  end
+
 -- The length of a list without its `n`-th entry (Coq-HoTT's `nat_sub_l_add_r` and
 -- `nat_sub_succ_r` at the one instance that `length_remove` uses).
 theorem nat_add_sub_succ (n : Nat) : Pi (m : Nat) -> lt n m -> add n (sub m (succ n)) = pred m :=
