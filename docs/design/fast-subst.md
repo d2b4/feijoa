@@ -230,7 +230,7 @@ end
 
 ```
 
-Since [ADR-44](../decisions/adr-44-conversion-table.md) the checker runs the same steps with a table of answers, and `convTyWith`, `convTmWith` and `convNeutWith` are their specification ([design](conversion-table.md)). `convTy` and `convTm` are the versions with the table. The steps therefore take their recursive calls in any type that can pass on an outcome (the class `Steps`).
+Since [ADR-44](../decisions/adr-44-conversion-table.md) the checker runs the same steps memoized, and `convTyWith`, `convTmWith` and `convNeutWith` are their specification ([design](conversion-table.md)). `convTy` and `convTm` are the versions with the table. The steps therefore take their recursive calls in any type that can pass on an outcome (the class `Steps`).
 
 Since `D18`, the step functions take a `tryFast` flag and a second, non-fast recursive call for each judgment form (`Feijoa/Kernel/Conv/Core.lean`); `convTy` answers what `convTyWith true` answers.
 

@@ -206,8 +206,9 @@ private theorem stored_counted [cmp : GlueCmp] (S : Sig) : ∀ fuel,
 
 end Stored
 
-/-- **All steps of a comparison together are few.** The questions whose answers it keeps are all different. Each pays for
-    16 steps, and for one more for each 16 of its nodes (`Stored.paid`). `T.large` is the limit that the last question
+/-- **All steps of a comparison together are bounded by the different questions that it keeps,** with further terms for
+    questions that were too large to keep and for answers that the table already had. The kept questions are all
+    different. Each pays for 16 steps, and for one more for each 16 of its nodes (`Stored.paid`). `T.large` is the limit that the last question
     did not meet whose answer it could not keep, and 0 if it could keep all. So a large question can be asked again until
     the steps reach the square of its size, divided by 256, and not longer. `T.again` counts the answers that it did not
     keep because the question was answered inside itself.

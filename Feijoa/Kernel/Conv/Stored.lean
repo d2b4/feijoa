@@ -3,12 +3,12 @@ import Feijoa.Kernel.Question
 import Feijoa.Syntax.Trim
 
 /-!
-# Comparing each pair once (`Feijoa.Kernel.Conv.Stored`)
+# The memoized comparison of terms (`Feijoa.Kernel.Conv.Stored`)
 
 `convTyWith`, `convTmWith` and `convNeutWith` say what the comparison answers. They ask the same question again
 wherever a part occurs again, and two ways of going on after a failure ask it twice at each level, so their time can
-double with each definition (#677). `convTy` and `convTm` give the same answers and keep them in a table
-(`docs/design/conversion-table.md`, ADR-44).
+double with each definition (#677). `convTy` and `convTm` give the same answers and memoize them in a hash
+table (`docs/design/conversion-table.md`, ADR-44).
 
 A step of the comparison (`convTyStep` and the others) does not say where it runs (`Steps`). Here it runs in `Stored`,
 which hands the table from each call to the next.

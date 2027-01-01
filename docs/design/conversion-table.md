@@ -1,8 +1,8 @@
-# Comparing Each Pair Once
+# Memoizing the Comparison of Terms
 
 **Status:** built, for issues [677](https://github.com/d2b4/feijoa/issues/677) and [720](https://github.com/d2b4/feijoa/issues/720). [ADR-44](../decisions/adr-44-conversion-table.md) records the decision. The figures are in the [log](../research-log/2026-12-31-conversion-table.md).
 
-**In short.** To check a definition, the kernel often has to decide whether two terms are equal after computing. It splits this question into questions about the parts, and used to answer the same question again wherever a part came up again. Now it keeps answers in a table. We prove that the table changes no answer, and that all its steps together are bounded by the different questions and their written-out sizes, with [further terms](#what-is-proved). A question that is very large when written out can still be asked again ([#752](https://github.com/d2b4/feijoa/issues/752)).
+**In short.** To check a definition, the kernel often has to decide whether two terms are equal after computing. It splits this question into questions about the parts, and used to answer the same question again wherever a part came up again. Now the comparison is memoized with a hash table. The key is the question without the variables that it does not use. We prove that memoization changes no answer, and that all steps together are bounded by the different questions and their written-out sizes, with [further terms](#what-is-proved). A question that is very large when written out can still be asked again ([#752](https://github.com/d2b4/feijoa/issues/752)).
 
 ## The problem
 
@@ -21,7 +21,7 @@ A question also came up again after a failure. The kernel first tries to compare
 
 - **No bound in the size of the terms exists that would be of use.** The comparison runs the user's program, and already for simply typed terms its cost can grow as a tower of exponentials ([Courant and Leroy](../bibliography.md#courant-and-leroy-2026), §9).
 - **For two terms that are fully computed, linear time is possible,** also in the size with sharing, where a part that is used twice counts once ([Condoluci et al.](../bibliography.md#condoluci-et-al-2019)). That algorithm needs terms with addresses, so that it can see that two parts are one object. Feijoa's kernel works on plain terms, and its evaluator produces them step by step.
-- **What remains is the standard way to stop repeated questions: a table,** as in dynamic programming. The cost is then the number of different questions times the cost of one. This is what we build and prove. It does not say that the different questions are few. That depends on the program, and we test it on families that grow.
+- **What remains is the standard way to stop repeated questions: memoization,** as in dynamic programming. The cost is then the number of different questions times the cost of one. This is what we build and prove. It does not say that the different questions are few. That depends on the program, and we test it on families that grow.
 
 ## The design
 
@@ -32,7 +32,7 @@ A question also came up again after a failure. The kernel first tries to compare
 - `convTyWith`, `convTmWith` and `convNeutWith` answer each question by its step. This is the comparison as it was. It is the specification now.
 - `convTy` and `convTm`, which the checker calls, look a question up first, and carry the table from one step to the next ([`Conv/Stored.lean`](../../Feijoa/Kernel/Conv/Stored.lean)). A table lives as long as one comparison.
 
-**The table** is a tree. A hash of the question leads to its place, and the question itself is stored there and compared, so a hash that two questions share costs time and never gives a wrong answer. The hash reads all of the question: its terms and types, with their levels, dimensions and faces. The first version left out most of what the types of the variables say. Then all questions that differ only there had one hash, and comparing 65,536 of them took 657 s in place of 2 s.
+**The hash table** is a tree. A hash of the question leads to its place, and the question itself is stored there and compared, so a hash that two questions share costs time and never gives a wrong answer. The hash reads all of the question: its terms and types, with their levels, dimensions and faces. The first version left out most of what the types of the variables say. Then all questions that differ only there had one hash, and comparing 65,536 of them took 657 s in place of 2 s.
 
 **Unused variables are left out.** Before a look-up, `Question.trim` finds the variables that the terms use and those that the types of these variables use. It drops all others from the list and numbers the rest again. This is right because no rule of the comparison looks at a variable that the terms don't mention, and none depends on a variable's number. The first is a fact about our rules and not about type theory: `convTm` decides from the terms alone whether a type has at most one element, and does not search the variables in scope for a proof of `Empty`. The proof goes through every rule of the evaluator and of the comparison ([`Eval/Rename.lean`](../../Feijoa/Kernel/Eval/Rename.lean), [`Conv/Rename.lean`](../../Feijoa/Kernel/Conv/Rename.lean) and the files beside them), so a new rule that breaks it does not compile. The used variables are the bits of one number. The program reads it 31 bits at a time (`Ctx.trimFast`, `rankFast`), which is proved to give the same as one at a time. Questions about two terms whose type is to be found keep their variables, because the answer is a type in these variables.
 
