@@ -297,3 +297,4 @@ import Analysis.ConvexFunction
 import Analysis.ConvexSet
 import Analysis.ConvexTangent
 import Analysis.RealPower
+import Analysis.PowerContinuity

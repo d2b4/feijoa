@@ -1,0 +1,102 @@
+-- Ported from Quince: theories/Analysis/PowerContinuity.v at b351c18
+-- Upstream source: FormalML module utils/RealAdd, `derivable_pt_lim_power'` (the module names no author; IBM's FormalML project), commit 8ee433dc802fca35f6bceb6dacb69d3c1315e886, reproved in Quince (license: Apache-2.0; notice in lib/licenses/FormalML.md)
+-- Changes: Quince proved continuity directly from the epsilon-delta form, through the continuity of
+-- `exp` and `ln`, rather than from derivatives; zero is a point of continuity, which upstream's
+-- derivative does not cover. Upstream's lemma is the derivative `y * power x (y - 1)` at `0 < x`
+-- for every exponent `y`; here it is continuity only, for a positive exponent. Feijoa translates
+-- Quince's statements and proves them again.
+--
+-- Continuity of the real power `b ^ e` in `b` for a positive exponent `e`: at a positive point it
+-- agrees nearby with `exp (e * ln b)`; at a negative point it is zero nearby; at zero,
+-- `b < eps ^ (1 / e)` gives `power b e < eps`.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). Both declarations are `Qed` proofs in Quince, so
+-- `theorem`s here.
+
+module Analysis.PowerContinuity
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Reals.Dedekind
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.MinMax
+import Reals.Dist
+import Analysis.Continuity
+import Analysis.Exp
+import Analysis.Ln
+import Analysis.RealPower
+import Analysis.ExpDerivative
+import Analysis.LnDerivative
+
+theorem continuity_power (lem : ExcludedMiddle.{1}) (e : R) (he : Rlt R0 e) (x : R) :
+    continuity_pt lem (fun b => power lem b e) x :=
+  let T : R -> U 1 := fun (eps : R) =>
+    Sigma (d : R) * (Rlt R0 d * (Pi (b : R) -> Rlt (Rdist lem b x) d ->
+      Rlt (Rdist lem (power lem b e) (power lem x e)) eps)) in
+  continuity_pt_of_full lem (fun b => power lem b e) x
+    (fun eps heps =>
+      match Rle_lt_dec lem x R0 return (_. Trunc (T eps)) with
+      | inl hx =>
+          match hx return (_. Trunc (T eps)) with
+          | inl xn =>
+              let m : R := Ropp x in
+              let close : Pi (b : R) -> Rlt (Rdist lem b x) m ->
+                  Rlt (Rdist lem (power lem b e) (power lem x e)) eps :=
+                fun b hb =>
+                  let hb0 : Rlt b R0 := Rlt_rewrite_r (Rplus_opp_r x) (snd (Rdist_lt_bounds lem b x m hb)) in
+                  Rlt_rewrite_l
+                    (sym (trans (ap011 (Rdist lem) (power_nonpos_base lem b e (Rlt_le_incl b R0 hb0))
+                      (power_nonpos_base lem x e hx)) (Rdist_eq lem R0))) heps in
+              inTrunc (m, (Ropp_lt_0 x xn, close))
+          | inr x0 =>
+              let r : R := power lem eps (Rinv lem e) in
+              let close : Pi (b : R) -> Rlt (Rdist lem b x) r ->
+                  Rlt (Rdist lem (power lem b e) (power lem x e)) eps :=
+                fun b hb =>
+                  let p : R := power lem b e in
+                  let hb1 : Rlt b r :=
+                    Rle_lt_trans b (Rabs lem b) r (Rle_abs lem b)
+                      (Rlt_rewrite_l (trans (ap (Rdist lem b) x0) (Rdist_0_r lem b)) hb) in
+                  let small : Rlt p eps :=
+                    match Rle_lt_dec lem b R0 return (_. Rlt p eps) with
+                    | inl l => Rlt_rewrite_l (sym (power_nonpos_base lem b e l)) heps
+                    | inr l =>
+                        Rlt_rewrite_r (power_cancel_inv lem eps e (Rlt_le_incl R0 eps heps) he)
+                          (power_lt_base lem b r e (Rlt_le_incl R0 b l) hb1 he)
+                    end in
+                  Rlt_rewrite_l
+                    (sym (trans (ap (Rdist lem p) (power_nonpos_base lem x e hx))
+                      (trans (Rdist_0_r lem p) (Rabs_pos_eq lem p (power_nonneg lem b e))))) small in
+              inTrunc (r, (power_pos lem eps (Rinv lem e) heps, close))
+          end
+      | inr hx =>
+          let g : R -> R := fun (b : R) => exp lem (Rmult e (ln lem b)) in
+          let l : R := ln lem x in
+          let cg : continuity_pt lem g x :=
+            continuity_pt_comp lem (ln lem) (fun t => exp lem (Rmult e t)) x (continuity_ln lem x hx)
+              (continuity_pt_comp lem (fun t => Rmult e t) (exp lem) l
+                (continuity_pt_scal lem e (fun t => t) l (continuity_pt_id lem l)) (continuity_exp lem (Rmult e l))) in
+          truncRecProp.{1, 1} isPropTrunc.{1}
+            (fun (w : Sigma (d : R) * (Rlt R0 d * (Pi (b : R) -> Rlt (Rdist lem b x) d ->
+                Rlt (Rdist lem (g b) (g x)) eps))) =>
+              let d : R := fst w in
+              let m : R := Rmin lem d x in
+              let close : Pi (b : R) -> Rlt (Rdist lem b x) m ->
+                  Rlt (Rdist lem (power lem b e) (power lem x e)) eps :=
+                fun b hb =>
+                  let lo : Rlt (Rplus x (Ropp x)) b :=
+                    fst (Rdist_lt_bounds lem b x x (Rlt_le_trans (Rdist lem b x) m x hb (Rmin_r lem d x))) in
+                  let hb0 : Rlt R0 b := Rlt_rewrite_l (Rplus_opp_r x) lo in
+                  Rlt_rewrite_l
+                    (sym (ap011 (Rdist lem) (power_pos_base lem b e hb0) (power_pos_base lem x e hx)))
+                    (snd (snd w) b (Rlt_le_trans (Rdist lem b x) m d hb (Rmin_l lem d x))) in
+              inTrunc (m, (Rmin_pos lem d x (fst (snd w)) hx, close)))
+            (continuity_pt_full lem g x cg eps heps)
+      end)
+
+theorem continuity_power_one (lem : ExcludedMiddle.{1}) (x : R) : continuity_pt lem (fun b => power lem b R1) x :=
+  continuity_power lem R1 Rlt_0_1 x
