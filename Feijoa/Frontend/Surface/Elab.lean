@@ -878,6 +878,21 @@ def ETm.isWorkFree : ETm → Bool
   | .lvar _ | .leaf _ | .lam .. => true
   | _ => false
 
+/-- Whether `let x : A := v in b` stays a β-redex, which shares `v`, rather than `b` with `v` for `x`. It does if the
+    type checker need not see `v` in the place of `x`, and `x` is not used once where that costs nothing. All terms are
+    zonked, `T` is the type of `b`, and `lctx` is the context without `x`. -/
+def sharesLet (fuel : Nat) (globals : List GlobalInfo) (st : ElabState) (lctx : List LocalEntry) (x : Name)
+    (A v T b : ETm) : Bool :=
+  let use := scanVarUsage fuel globals st ({ name := x, ty := A, val? := none } :: lctx) 0 b (some T)
+  let synthTyClean := match use.ty? with | some tyS => tyS.countVar 0 == 0 | none => true
+  let canBeta := !A.hasAnyMeta && !T.hasAnyMeta && T.countVar 0 == 0 && !use.depUse && synthTyClean
+  (use.count != 1 || (b.runsAgain 0 && !v.isWorkFree)) && canBeta
+
+/-- Whether `b` has an open metavariable that was made since `st1`. Such a metavariable has every variable among its
+    arguments that was in scope where it was made. `metas` is newest first. -/
+def ElabState.isOpenSince (st st1 : ElabState) (b : ETm) : Bool :=
+  b.hasAnyMeta && (st.metas.takeWhile (st1.nextId ≤ ·.id)).any fun m => m.sol.isNone && b.occursMeta m.id
+
 /-- The tail of `.letIn` once the value and the body are elaborated (issues #97, #98, #100): zonk,
     then either keep the binding as a β-redex, sharing the value, or substitute the zonked value
     into the zonked body. Substituting is for a dependent use, and for a single use that runs at most
@@ -891,24 +906,19 @@ def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : Li
   -- Zonk before inspecting or substituting, into the body and into its type alike (issues #97, #98).
   -- Every metavariable allocated under this binder has it in its spine; zonking first removes solved
   -- metavariable spines so `scanVarUsage` judges actual uses of `x` in the elaborated term rather
-  -- than raw metavariable allocation (`st1`, `dctx` and `decl` stay in the signature because pinned theorems (#100)
+  -- than raw metavariable allocation (`dctx` and `decl` stay in the signature because pinned theorems (#100)
   -- name them).
-  let _ := (st1, dctx, decl)
+  let _ := (dctx, decl)
   let zk (t : ETm) : ETm := match zonk fuel st2 t with | .ok z => z | .outOfFuel => t
   let AZ := zk A'
   let eValZ := zk eVal'
   let bodyZ := zk body'
   let bodyTyZ := zk bodyTy
   let retTy := expected?.getD (bodyTyZ.tsubst1 0 eValZ)
-  let uBody := scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx) 0 bodyZ
-    (some bodyTyZ)
-  let uses := uBody.count
-  let usesInTy := bodyTyZ.countVar 0
-  let synthTyClean := match uBody.ty? with | some tyS => tyS.countVar 0 == 0 | none => true
-  let canBeta :=
-    !AZ.hasAnyMeta && !bodyTyZ.hasAnyMeta &&
-    usesInTy == 0 && !uBody.depUse && synthTyClean
-  if (uses != 1 || (bodyZ.runsAgain 0 && !eValZ.isWorkFree)) && canBeta then
+  -- A `let` that `openLet` kept in the body is going to be replaced, and `x` may reach a type that way. So the
+  -- question is asked about the body without such `let`s. A metavariable that was made in the body has `x` among its
+  -- arguments, which is a dependent use. Then the answer is no, and nothing is copied into those arguments.
+  if !st2.isOpenSince st1 bodyZ && sharesLet fuel globals st2 lctx x AZ eValZ bodyTyZ bodyZ.closeLets then
     (.binOp .app (.binOp .ann (.lam x A' body') (.pi .explicit (letName size) A' bodyTy)) eVal', retTy)
   else if bodyZ.hasAnyMeta then
     (openLet annotated x A' eVal' body' bodyTy, retTy)

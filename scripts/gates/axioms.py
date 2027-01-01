@@ -279,6 +279,7 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Frontend.Surface.scanVarUsage_depUse_eq_false",
     "Feijoa.Frontend.Surface.finishLetIn_zonked_all",
     "Feijoa.Frontend.Surface.finishLetIn_shares_size_eq",
+    "Feijoa.Frontend.Surface.finishLetIn_shares_closed",
     "Feijoa.Frontend.Surface.finishLetIn_open_size_eq",
     "Feijoa.Frontend.Surface.ETm.tshift_steps_le",
     "Feijoa.Frontend.Surface.ETm.dshift_steps_le",

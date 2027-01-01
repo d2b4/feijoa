@@ -21,10 +21,13 @@ Proved about the production `scanVarUsage` and `finishLetIn` of `Feijoa.Frontend
 - `finishLetIn_zonked_all` (#98): when `finishLetIn` receives `zonk`-produced `(A', eVal', body',
   bodyTy)` (as guaranteed by `elabSurfaceTerm`'s `.letIn` case), its returned term contains no solved
   term metavariable of `st2` on **both** the β-sharing branch and the zeta-expansion branch.
+- `finishLetIn_shares_closed` (#721): a `let` is shared only if it would be with the kept `let`s of its body
+  replaced.
 - `finishLetIn_shares_size_eq` (#98): whenever the zonked body uses `.lvar 0` at least twice in
   non-dependent positions (`depUse = false`, clean return/synthesized type, meta-free domain and
-  return type), `finishLetIn` takes the β-sharing branch and emits a term of strictly linear size
-  `body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4` (representing `eVal'` once).
+  return type) once its kept `let`s are replaced, and no metavariable made in the body is open,
+  `finishLetIn` takes the β-sharing branch and emits a term of strictly linear size `body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4`
+  (representing `eVal'` once).
 
 This module belongs to the `FeijoaCost` library. Only `Feijoa/Audit.lean` imports it, so it never
 reaches `Feijoa` or the `feijoa` binary.
@@ -253,45 +256,61 @@ theorem finishLetIn_open_size_eq (fuel : Nat) (st1 st2 : ElabState) (dctx : List
   rw [hb]
   exact hM
 
-/-- Whenever the zonked body uses `.lvar 0` at least twice in non-dependent positions
-    (`depUse = false`, clean return/synthesized type, meta-free domain and return type),
-    `finishLetIn` takes the β-sharing branch and emits a term of strictly linear size
+/-- A `let` is shared only if it would be with every kept `let` of its body replaced. So the binder of `x` never hides
+    a place where the type checker has to see the value, also if `x` gets there through a kept `let`. -/
+theorem finishLetIn_shares_closed (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
+    (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
+    (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) (AZ vZ bZ tZ : ETm)
+    (hA : zonk fuel st2 A' = .ok AZ) (hv : zonk fuel st2 eVal' = .ok vZ)
+    (hb : zonk fuel st2 body' = .ok bZ) (hT : zonk fuel st2 bodyTy = .ok tZ)
+    (hS : sharesLet fuel globals st2 lctx x AZ vZ tZ bZ.closeLets = false) :
+    (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body' bodyTy expected?).1 =
+      if bZ.hasAnyMeta then openLet annotated x A' eVal' body' bodyTy
+      else bZ.tsubst1 0 (if annotated then .binOp .ann vZ AZ else vZ) := by
+  unfold finishLetIn
+  simp only [hA, hv, hb, hT, hS, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  split <;> rfl
+
+/-- Whenever the zonked body, with its kept `let`s replaced, uses `.lvar 0` at least twice in non-dependent positions
+    (`depUse = false`, clean return/synthesized type, meta-free domain and return type), and no metavariable made in the
+    body is open, `finishLetIn` takes the β-sharing branch and emits a term of strictly linear size
     `body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4` (issue #98). -/
 theorem finishLetIn_shares_size_eq (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name)
     (lctx : List LocalEntry) (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) (AZ bZ tZ : ETm)
     (hA : zonk fuel st2 A' = .ok AZ)
     (hb : zonk fuel st2 body' = .ok bZ) (hT : zonk fuel st2 bodyTy = .ok tZ)
-    (hCnt : 2 ≤ bZ.countVar 0)
+    (hCnt : 2 ≤ bZ.closeLets.countVar 0)
     (hAM : AZ.hasAnyMeta = false) (hTM : tZ.hasAnyMeta = false) (hTC : tZ.countVar 0 = 0)
+    (hOpen : st2.isOpenSince st1 bZ = false)
     (hDep : (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
-      0 bZ (some tZ)).depUse = false)
+      0 bZ.closeLets (some tZ)).depUse = false)
     (hSynth : (match (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
-       0 bZ (some tZ)).ty? with | some tyS => tyS.countVar 0 == 0 | none => true) = true) :
+       0 bZ.closeLets (some tZ)).ty? with | some tyS => tyS.countVar 0 == 0 | none => true) = true) :
     (finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal' body' bodyTy
       expected?).1.size = body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 := by
   have hCountEq :
-      (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ
-        (some tZ)).count = bZ.countVar 0 :=
-    scanVarUsage_count_eq_countVar fuel globals st2 _ 0 bZ (some tZ)
+      (scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ.closeLets
+        (some tZ)).count = bZ.closeLets.countVar 0 :=
+    scanVarUsage_count_eq_countVar fuel globals st2 _ 0 bZ.closeLets (some tZ)
   have hTCb : (tZ.countVar 0 == 0) = true := by rw [hTC]; rfl
+  have hShare (v : ETm) : sharesLet fuel globals st2 lctx x AZ v tZ bZ.closeLets = true := by
+    refine Bool.and_eq_true_iff.mpr ⟨?_, ?_⟩
+    · rw [hCountEq]
+      obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le' hCnt
+      rw [hk]
+      rfl
+    · rw [hAM, hTM, hTCb, hDep]
+      exact hSynth
   unfold finishLetIn
   refine ite_fst_elim
     (P := fun (t : ETm) => t.size = body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4)
     (fun _ => letBetaAnn_size_eq A' eVal' body' bodyTy x _)
     (fun hNot => False.elim (hNot ?_))
-  refine Bool.and_eq_true_iff.mpr ⟨?_, ?_⟩
-  · dsimp only []
-    rw [hA, hb, hT]
-    dsimp only []
-    rw [hCountEq]
-    obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le' hCnt
-    rw [hk]
-    rfl
-  · dsimp only []
-    rw [hA, hb, hT]
-    dsimp only []
-    rw [hAM, hTM, hTCb, hDep]
-    exact hSynth
+  dsimp only []
+  rw [hA, hb, hT]
+  dsimp only []
+  rw [hOpen, hShare]
+  rfl
 
 end Feijoa.Frontend.Surface

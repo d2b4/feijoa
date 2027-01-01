@@ -8,16 +8,18 @@
 
 ## The problem
 
-[`chain.py`](../experiments/let-values/chain.py) writes the chain of the issue. Time and memory of `feijoa check` at `60b7086`, the middle one of three runs:
+[`chain.py`](../experiments/let-values/chain.py) writes the chain of the issue. Time and memory of `feijoa check` on 2027-01-01, with the repair of #721 on top of `7e4701c`, the middle one of three runs:
 
 | Values in the chain | Written as | Time | Memory |
 | ---: | --- | ---: | ---: |
-| 14 | `let` | 0.20 s | 37 MB |
-| 16 | `let` | 0.80 s | 109 MB |
-| 18 | `let` | 3.4 s | 371 MB |
-| 18 | definitions | 0.00 s | 17 MB |
+| 14 | `let` | 0.7 s | 100 MB |
+| 16 | `let` | 3.3 s | 327 MB |
+| 18 | `let` | 15 s | 1,175 MB |
+| 18 | definitions | 0.01 s | 18 MB |
 | 200 | definitions | 0.01 s | 17 MB |
-| 2,000 | definitions | 0.18 s | 33 MB |
+| 2,000 | definitions | 0.15 s | 34 MB |
+
+At `60b7086`, where this proposal was first measured, the `let`s took 0.20 s, 0.80 s and 3.4 s. The matcher of pull request [#689](https://github.com/d2b4/feijoa/pull/689) made this chain slower ([#754](https://github.com/d2b4/feijoa/issues/754)).
 
 The rows with definitions are what this proposal would generate, written by hand. In them the kernel also has to unfold the last value once. A chain of `let`s in which it has to do that takes the same time as the first three rows.
 
@@ -70,17 +72,17 @@ So Feijoa works like Agda today. We adopt the auxiliary definitions of Lean and 
 ## The costs
 
 - Core is no longer one definition for each one of the source. The object files, the interfaces and the commands that list declarations have to know which ones the elaborator added.
-- The matcher gets a case, and its theorems a premise about the added definitions.
+- The matcher gets a case, and its theorems a premise about the added definitions. The [specification](specification.md) promises for the matcher that "the proposed core has the same declarations as the source, in the same order". The second step changes that row, and with it a promise to users, so its pull request has to show the change under the rules for the specification.
 - An edit that moves a `let` across the limit `C` changes the form of core, and with it the text of goals that print it.
 - The elaborator keeps `let`s in its terms longer. That could change what the unifier sees. For the `let`s with an open metavariable it changed nothing in the library and the examples.
 
 ## What to build
 
-1. The decision at the end of the declaration, with today's rule. The check is that the core of the library stays the same. **Half built** (2026-12-31, [#721](https://github.com/d2b4/feijoa/issues/721)): a `let` whose body still has a metavariable stays as a marked redex, and is copied at the end (`openLet` and `ETm.closeLets`; [elaborator](elaborator.md#62-local-let-bindings-without-changing-core-syntax)). The core of the library is the same, byte for byte. What is left is to choose there, and to hold back the other `let`s too.
+1. The decision at the end of the declaration, with today's rule. The check is that the core of the library stays the same. **Half built** (2026-12-31, [#721](https://github.com/d2b4/feijoa/issues/721)): a `let` whose body still has a metavariable stays as a marked redex, and is copied at the end (`openLet` and `ETm.closeLets`; [elaborator](elaborator.md#62-local-let-bindings-without-changing-core-syntax)). The core of the library is the same, byte for byte. A `let` around a kept one is decided on its body without the kept one, as it was before (`finishLetIn_shares_closed`): the first version asked about the body with it, and refused a correct program whose outer variable reached a type only through the inner one. [`random_lets.py`](../experiments/let-values/random_lets.py) compares two builds on such programs. What is left is to choose there, and to hold back the other `let`s too.
 2. Names, the limit `C` and the case in the matcher, with the chains of `chain.py` as a test of growth. `C` is chosen by trying values on the library.
 3. The theorem on the size.
 
-This waits for pull request [#689](https://github.com/d2b4/feijoa/pull/689) (the matcher) and for the repair of [#681](https://github.com/d2b4/feijoa/issues/681) (the elaborator), which change the same functions.
+The rest waits for the repair of [#681](https://github.com/d2b4/feijoa/issues/681) (the elaborator), which changes the same functions.
 
 ## What is open, and what would change this
 

@@ -1405,19 +1405,38 @@ example :
       Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ →
       Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ →
       Feijoa.Frontend.Surface.zonk fuel st2 bodyTy = .ok tZ →
-      2 ≤ bZ.countVar 0 →
+      2 ≤ bZ.closeLets.countVar 0 →
       AZ.hasAnyMeta = false →
       tZ.hasAnyMeta = false →
       tZ.countVar 0 = 0 →
+      st2.isOpenSince st1 bZ = false →
       (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
-        0 bZ (some tZ)).depUse = false →
+        0 bZ.closeLets (some tZ)).depUse = false →
       (match (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2
-        ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ (some tZ)).ty? with
+        ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ.closeLets (some tZ)).ty? with
         | some tyS => tyS.countVar 0 == 0 | none => true) = true →
       (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
         body' bodyTy expected?).1.size =
         body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 :=
   Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
+
+-- Issue #721: a `let` is shared only if it would be with every kept `let` of its body replaced.
+example :
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (size : Nat)
+      (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm) (expected? : Option Feijoa.Frontend.Surface.ETm)
+      (AZ vZ bZ tZ : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ →
+      Feijoa.Frontend.Surface.zonk fuel st2 eVal' = .ok vZ →
+      Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ →
+      Feijoa.Frontend.Surface.zonk fuel st2 bodyTy = .ok tZ →
+      Feijoa.Frontend.Surface.sharesLet fuel globals st2 lctx x AZ vZ tZ bZ.closeLets = false →
+      (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
+        body' bodyTy expected?).1 =
+        if bZ.hasAnyMeta then Feijoa.Frontend.Surface.openLet annotated x A' eVal' body' bodyTy
+        else bZ.tsubst1 0 (if annotated then .binOp .ann vZ AZ else vZ) :=
+  Feijoa.Frontend.Surface.finishLetIn_shares_closed
 
 -- Issue #721: a `let` whose body has open metavariables is not substituted into their arguments.
 example :
@@ -1686,6 +1705,7 @@ example :
 #print axioms Feijoa.Frontend.Surface.scanVarUsage_depUse_eq_false
 #print axioms Feijoa.Frontend.Surface.finishLetIn_zonked_all
 #print axioms Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
+#print axioms Feijoa.Frontend.Surface.finishLetIn_shares_closed
 #print axioms Feijoa.Frontend.Surface.finishLetIn_open_size_eq
 #print axioms Feijoa.Frontend.Surface.ETm.tshift_steps_le
 #print axioms Feijoa.Frontend.Surface.ETm.dshift_steps_le
