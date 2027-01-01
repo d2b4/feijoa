@@ -292,6 +292,8 @@ abbrev T4 : Type := (Sum Unit T3)
 
 Smaller types stay as they are, and a program without larger ones is printed as before. With `--verify`, each name also gets a `@[reducible] def T0.ir` for the `IRTy` in `exportedIR`. Both forms are transparent to Lean, so nothing else in the file changes. An `abbrev T0.ir` would be too much for Lean's code generator: it puts the body of an `abbrev` in its place, and gave up at names nested about 30 deep.
 
+A file with names lifts two limits of Lean first, `set_option maxRecDepth 100000` and `set_option maxHeartbeats 0`. To see that two types are equal, Lean goes through the names one by one and then through the type, so a chain of 170 names was too deep for its default limit, where the type in full was accepted up to 240 values. The limits stop Lean in code that a person writes by mistake. This text comes from a program that Feijoa has checked, and a user can stop Lean by hand.
+
 Finding equal types is the standard problem of *hash-consing* ([Filliâtre and Conchon](../bibliography.md#filliâtre-and-conchon-2006)): each different type gets a number, and a type made of two others is looked up by its constructor and their two numbers, without comparing them. The table is a binary tree over the bits of these numbers and not a hash table. So the bound holds for every program, and not only when the hash function spreads its values well. Comparing each new type with all earlier ones would be simpler, but it takes the square of their number.
 
 **What is proved** (`[propext, Quot.sound]` at most)
@@ -299,14 +301,14 @@ Finding equal types is the standard problem of *hash-consing* ([Filliâtre and C
 - The names mean what they should (`nameTypes_sound`). They stand for different types, each of them is a type of the program or a part of one, a definition uses earlier names only, and what is written for a type stands for that type. A type that the program has is written with at most eight constructors.
 - The printed program, `def exported` with the names before it, is short (`emitExported_size_le`), and so is `def exportedIR` (`emitExportedIR_size_le`): the bytes are at most the nodes of the program and its different types, times the logarithm of their number, beside the digits of its numbers. The term for `--verify` also has the positions of the variables, which it writes in unary as before. The signature, `def exportSig`, has no such bound (see what is left).
 - Naming is fast (`TyTable.addAll_steps_le`, `TyTable.ref_steps_le`, `IRExpr.types_steps_le`): at most five searches for each node of a type in the program, and a search takes logarithmic time.
-- Printing takes for each node of the program one step for each level of its height, five times what one type takes, and ten more (`emitIRExprAcc_steps_le`, and `emitIRExprASTAcc_steps_le` for `--verify`). The height is there because the name of a variable is looked up in a list.
+- Printing is fast (`ExtractedProg.print_steps_le`, and `ExtractedProg.printAST_steps_le` for `--verify`): for each node of the program ten steps and one for each level of its height, and for each node of a type at most six searches in the table and 174 steps. The height is there because the name of a variable is looked up in a list. The types take time because the printer finds the name of a type by reading the type in full, at each place where it writes one. So printing takes about as long as naming.
 
 These are theorems about the text's parts, not about Lean reading it. Lean's front end is still trusted ([native-tcb.md](native-tcb.md)).
 
 **What is left.**
 
 - The signature still writes the types of the inputs and the result in full, once each ([#765](https://github.com/d2b4/feijoa/issues/765)). That is 9 KB of the 129 KB for 80 values. For a pair of a type with itself, 17 levels deep, it is 14.4 MB, and the rest of the file has 24 KB.
-- Lean refuses the emitted program for an enumeration from 140 values on, because it reaches its maximum recursion depth, and with `--verify` from 120 on ([#763](https://github.com/d2b4/feijoa/issues/763)).
+- Lean takes long for a large enumeration ([#763](https://github.com/d2b4/feijoa/issues/763)). A function by cases on 200 values compiles in 18 s and 1.8 GB, and one on 320 in 70 s and 4.7 GB.
 - Naming goes through every type of the program in full, and so do the passes before it. For the enumeration that still takes time with the third power of `n`, though little of it: 320 values take 4.5 to 16 s to extract on two machines. On the slower one, 3 s of them are for naming, and almost all the rest is the elaborator. A compiler that keeps equal types once in memory has no such cost ([Shao, League and Monnier](../bibliography.md#shao-league-and-monnier-1998)). That would mean another `IRTy`, over which all theorems about extraction are stated.
 
 | Enumeration of | Lean text before | now | Lean compiles before | now | With `--verify` before | now |

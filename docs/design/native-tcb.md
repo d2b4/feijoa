@@ -28,7 +28,7 @@ The `feijoa` binary itself is outside this list but is already trusted by every 
 
 ### What `--verify` covers and what it does not
 
-`--verify` adds `exportedIR`, printed by `emitIRExprAST`, and the theorem `exported_matches_ir : exported = IRExpr.eval exportedIR ()`, which the Lean kernel checks as an `Eq.refl` (`kernel_rfl`, `Feijoa/Extract/KernelRfl.lean`; emitted by `emitLeanModuleWith`). It leaves four gaps:
+`--verify` adds `exportedIR`, printed by `emitIRExprAST`, before it the names for its types (`T0.ir` and so on), printed by `emitTypeDefsAcc` and `emitTyRefAST`, and the theorem `exported_matches_ir : exported = IRExpr.eval exportedIR ()`, which the Lean kernel checks as an `Eq.refl` (`kernel_rfl`, `Feijoa/Extract/KernelRfl.lean`; emitted by `emitLeanModuleWith`). It leaves four gaps:
 
 | Gap | What is unchecked |
 | --- | --- |
@@ -59,7 +59,7 @@ Three independent steps, each closing one gap:
 - **B3, tie `exportedIR` to the source (G3).** This needs kernel replay of extraction fast enough to run per program. No issue tracks that speed-up; #54 records the related cost of kernel-evaluated tests. Cost: open-ended.
 
 - **Leaves the trusted base after B1 and B2:** `emitIRExpr`, which is then checked for every shipped program rather than only under `--verify`, and most of the wrapper text.
-- **Stays:** `emitIRExprAST` and Lean's elaborator on the `exportedIR` and theorem text (G3); the wrapper's I/O; Lean's compiler and runtime, `leanc`, the OS (G4).
+- **Stays:** `emitIRExprAST`, `emitTypeDefsAcc` and `emitTyRefAST`, and Lean's elaborator on the `exportedIR` and theorem text (G3); the wrapper's I/O; Lean's compiler and runtime, `leanc`, the OS (G4).
 - **Prerequisites:** none for B1 and B2; much faster kernel replay for B3.
 
 ### Route C: emit code for a verified compiler (CakeML)

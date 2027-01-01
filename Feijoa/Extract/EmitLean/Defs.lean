@@ -563,6 +563,8 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
       "verify (Lean kernel checks printed `exported = IRExpr.eval exportedIR ()` by Eq.refl, via kernel_rfl)"
     else
       "standalone (zero-import; embeds verified Feijoa/Extract/Runtime.lean verbatim; printer, lean -c/leanc, and OS runtime in TCB)"
+  -- To see that two types are equal, Lean goes through the chain of names, and then through the type.
+  let limits := if types.named = 0 then "" else "set_option maxRecDepth 100000\nset_option maxHeartbeats 0\n\n"
   let header :=
     preamble ++
     "/-!\n" ++
@@ -572,6 +574,7 @@ def emitLeanModuleWith (info : EmitMeta) (verify : Bool) (prog : ExtractedProg) 
     s!"- erased-input-preconditions: {precondStr}\n" ++
     s!"- mode: {modeStr}\n" ++
     "-/\n\n" ++
+    limits ++
     emitExported verify types prog
   let verifyBlock :=
     if verify then

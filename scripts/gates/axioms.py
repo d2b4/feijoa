@@ -503,8 +503,8 @@ REQUIRED_THEOREMS = RFL_SHAPE_THEOREMS | {
     "Feijoa.Extract.IRExpr.types_steps_le",
     "Feijoa.Extract.TyTable.addAll_steps_le",
     "Feijoa.Extract.TyTable.ref_steps_le",
-    "Feijoa.Extract.emitIRExprAcc_steps_le",
-    "Feijoa.Extract.emitIRExprASTAcc_steps_le",
+    "Feijoa.Extract.ExtractedProg.print_steps_le",
+    "Feijoa.Extract.ExtractedProg.printAST_steps_le",
     # Incremental LSP prefix-checking & accepting-snapshot soundness (Issue #138)
     "Feijoa.LSP.SurfaceDecl.beqNoSpan_eq",
     "Feijoa.LSP.SurfaceImportSpecs.beqNoSpan_eq",

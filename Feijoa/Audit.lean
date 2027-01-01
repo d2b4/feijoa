@@ -4650,17 +4650,21 @@ example : ∀ (As : List Feijoa.Extract.IRTy) (A : Feijoa.Extract.IRTy),
       sizeOf A * (2 * Nat.log2 (4 * Feijoa.Extract.TyTable.total As + 15) + 8) + 1 :=
   @Feijoa.Extract.TyTable.ref_steps_le
 
-example : ∀ (ty : Feijoa.Extract.IRTy → String) (ty_steps : Feijoa.Extract.IRTy → Nat) {s N : Nat},
-    (∀ B, ty_steps B ≤ s) → ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A)
-    (depth : Nat) (names : Feijoa.Extract.EnvNames Γ) (k : List String), Γ.length + e.height ≤ N →
-      Feijoa.Extract.emitIRExprAcc.steps ty ty_steps depth names e k ≤ e.nodes * (N + 5 * s + 10) :=
-  @Feijoa.Extract.emitIRExprAcc_steps_le
+example : ∀ (ast : Bool) (prog : Feijoa.Extract.ExtractedProg),
+    let t := Feijoa.Extract.TyTable.addAll (prog.types ast) {}
+    Feijoa.Extract.emitIRExprAcc.steps (fun A => Feijoa.Extract.emitTyRef (t.ref A))
+      (fun A => Feijoa.Extract.TyTable.ref.steps t A + Feijoa.Extract.emitTyRef.steps (t.ref A) + 1) 0 .nil prog.ir [] ≤
+        prog.ir.nodes * (prog.ir.height + 10) + Feijoa.Extract.TyTable.total (prog.types ast) *
+          (6 * Nat.log2 (4 * Feijoa.Extract.TyTable.total (prog.types ast) + 15) + 174) :=
+  @Feijoa.Extract.ExtractedProg.print_steps_le
 
-example : ∀ (ty : Feijoa.Extract.IRTy → String) (ty_steps : Feijoa.Extract.IRTy → Nat) {s N : Nat},
-    (∀ B, ty_steps B ≤ s) → ∀ {Γ : List Feijoa.Extract.IRTy} {A : Feijoa.Extract.IRTy} (e : Feijoa.Extract.IRExpr Γ A)
-    (k : List String), Γ.length + e.height ≤ N →
-      Feijoa.Extract.emitIRExprASTAcc.steps ty ty_steps e k ≤ e.nodes * (N + 5 * s + 10) :=
-  @Feijoa.Extract.emitIRExprASTAcc_steps_le
+example : ∀ prog : Feijoa.Extract.ExtractedProg,
+    let t := Feijoa.Extract.TyTable.addAll (prog.types true) {}
+    Feijoa.Extract.emitIRExprASTAcc.steps (fun A => Feijoa.Extract.emitTyRefAST (t.ref A))
+      (fun A => Feijoa.Extract.TyTable.ref.steps t A + Feijoa.Extract.emitTyRefAST.steps (t.ref A) + 1) prog.ir [] ≤
+        prog.ir.nodes * (prog.ir.height + 10) + Feijoa.Extract.TyTable.total (prog.types true) *
+          (6 * Nat.log2 (4 * Feijoa.Extract.TyTable.total (prog.types true) + 15) + 174) :=
+  @Feijoa.Extract.ExtractedProg.printAST_steps_le
 
 #print axioms Feijoa.Extract.lookupVarName_ne_fresh_ge
 #print axioms Feijoa.Extract.lookupVarName_idx_injective
@@ -4673,8 +4677,8 @@ example : ∀ (ty : Feijoa.Extract.IRTy → String) (ty_steps : Feijoa.Extract.I
 #print axioms Feijoa.Extract.IRExpr.types_steps_le
 #print axioms Feijoa.Extract.TyTable.addAll_steps_le
 #print axioms Feijoa.Extract.TyTable.ref_steps_le
-#print axioms Feijoa.Extract.emitIRExprAcc_steps_le
-#print axioms Feijoa.Extract.emitIRExprASTAcc_steps_le
+#print axioms Feijoa.Extract.ExtractedProg.print_steps_le
+#print axioms Feijoa.Extract.ExtractedProg.printAST_steps_le
 
 /-! ## Incremental LSP Prefix-Checking & Accepting-Snapshot Soundness (Issue #138) -/
 
