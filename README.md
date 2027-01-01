@@ -1,10 +1,10 @@
 # Feijoa
 
-Feijoa is an experiment in certified programming. We are investigating whether coding agents can build practical software at scale and produce machine-checked proofs that it meets its specifications.
+Feijoa is an ongoing experiment in certified programming. We are investigating whether coding agents can build practical software at scale and produce machine-checked proofs that it meets its specifications.
 
-The environment combines a proof assistant for Cartesian cubical type theory, a program extractor, and a library of verified data structures, algorithms, and mathematical results.
+We are developing a proof assistant for Cartesian cubical type theory, a program extractor, and a library of verified data structures, algorithms, and mathematical results. Coding agents extend the library as they use it, and the difficulties they encounter guide further work on the tools.
 
-Coding agents extend the library and use it to build programs. In the [ledger example](#an-example), a single proof about account balances applies to any implementation of the library’s finite map interface. As the programs grow in scope, we examine which definitions and proofs the agents can reuse and where the library or the tools fall short.
+The [ledger example](#an-example) illustrates one kind of reuse. A single proof about account balances applies to any implementation of the library’s finite map interface. We have yet to establish how well agents can build on results like this as applications grow and their specifications change.
 
 Feijoa supports univalence, function extensionality, and set quotients without additional axioms. Proofs of equality can carry computational content, which the extractor must preserve. For example, the [winding number calculation](#the-type-theory) uses univalence to associate one turn around the circle with the successor function on the integers.
 
