@@ -60,7 +60,7 @@ The limit starts at 2,048. Whenever the steps reach the square of the limit, div
 
 **Not proved:**
 
-- **That a program leads to few different questions, or to small ones.** Six families are tested in `tests/boundaries.sh`.
+- **That a program leads to few different questions, or to small ones.** Seven families are tested in `tests/boundaries.sh`.
 - **The time of one step.** A step evaluates terms, and it can compare two terms for being written the same, which reads them to the first difference.
 - **The depth of the tree.** A look-up passes the questions on its path, and compares those with the same hash. The hash is a number below 2⁶⁴ that reads every node, and no theorem says that different questions have different ones. A file written to make them collide would be checked slowly, and its answer would be right.
 
