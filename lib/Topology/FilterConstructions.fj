@@ -29,8 +29,8 @@ def filter_principal.{u, a, v} {X : U u} (A : X -> HProp.{a}) : (X -> HProp.{v})
 def filter_point.{u, v} {X : U u} (x : X) : (X -> HProp.{v}) -> HProp.{v} := fun P => P x
 
 theorem filter_principal_at.{u, a, v} {X : U u} (A : X -> HProp.{a}) (P : X -> HProp.{v}) :
-    fst (filter_principal A P) =[U (max u (max a v))] (Pi (x : X) -> fst (A x) -> fst (P x)) :=
-  <i> fst (filter_principal A P)
+    filter_principal A P =[HProp.{max u (max a v)}] (Pi (x : X) -> fst (A x) -> fst (P x), snd (filter_principal A P)) :=
+  <i> filter_principal A P
 
 theorem filter_point_at.{u, v} {X : U u} (x : X) (P : X -> HProp.{v}) : filter_point x P = P x := <i> P x
 
