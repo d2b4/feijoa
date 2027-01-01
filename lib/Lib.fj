@@ -289,3 +289,4 @@ import Analysis.UniformDerivative
 import Analysis.PowerSeries
 import Analysis.LnModel
 import Analysis.Ln
+import Analysis.LnDerivative
