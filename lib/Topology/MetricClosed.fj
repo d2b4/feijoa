@@ -1,0 +1,176 @@
+-- Ported from Quince: theories/Topology/MetricClosed.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Closed subsets of a metric space: level sets, sublevel sets and superlevel sets of a continuous
+-- real-valued function are closed, and closed subsets are closed under intersections, implications from
+-- a fixed proposition and binary intersections. `Univalence` is dropped (Feijoa proves it).
+
+module Topology.MetricClosed
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.HPropLattice
+import Hierarchy.Subsets
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.Dist
+import Topology.Space
+import Topology.Compact
+import Topology.Metric
+import Topology.RealMetric
+import Topology.RealContinuous
+
+-- The steps of `closed_level_eq`, `closed_sublevel` and `closed_superlevel` about real numbers alone;
+-- in Quince they are inside those proofs.
+
+theorem eq_of_sub_zero (s t : R) (p : Rplus s (Ropp t) = R0) : s = t :=
+  let a : Rplus (Rplus s (Ropp t)) t = s := by { ring R_cring } in
+  trans (sym a) (trans (ap (fun (z : R) => Rplus z t) p) (Rplus_0_l t))
+
+theorem far_above (lem : ExcludedMiddle.{1}) (s t c : R) (p : Rle t c)
+    (h : Rlt (Rabs lem (Rplus t (Ropp s))) (Rplus s (Ropp c))) : Empty :=
+  let a : Rlt (Ropp (Rplus s (Ropp c))) (Rplus t (Ropp s)) :=
+    snd (Rabs_def2 lem (Rplus t (Ropp s)) (Rplus s (Ropp c)) h) in
+  let q : Rlt c t := by { linarith (R_ordered_field lem) } in
+  Rlt_not_le c t q p
+
+theorem far_below (lem : ExcludedMiddle.{1}) (s t c : R) (p : Rle c t)
+    (h : Rlt (Rabs lem (Rplus t (Ropp s))) (Rplus c (Ropp s))) : Empty :=
+  let a : Rlt (Rplus t (Ropp s)) (Rplus c (Ropp s)) := fst (Rabs_def2 lem (Rplus t (Ropp s)) (Rplus c (Ropp s)) h) in
+  let q : Rlt t c := by { linarith (R_ordered_field lem) } in
+  Rlt_not_le t c q p
+
+section MetricClosed
+  universe u
+  variable {X : U u} (d : X -> X -> R)
+  include d
+
+  -- 1. Closed sets from balls
+
+  -- A point outside a closed set has a ball outside it.
+  theorem closed_ball_out [M : IsMetric d] (K : X -> HProp.{1}) (cK : closed (open_metric d) K) (x : X)
+      (nk : fst (K x) -> Empty) :
+      Trunc (Sigma (e : R) * (Rlt R0 e * (Pi (y : X) -> Rlt (d x y) e -> fst (K y) -> Empty))) :=
+    fst (open_metric_iff d (complement K)) cK x nk
+
+  theorem closed_of_ball [M : IsMetric d] (K : X -> HProp.{1})
+      (h : Pi (x : X) -> (fst (K x) -> Empty) ->
+        Trunc (Sigma (e : R) * (Rlt R0 e * (Pi (y : X) -> Rlt (d x y) e -> fst (K y) -> Empty)))) :
+      closed (open_metric d) K :=
+    snd (open_metric_iff d (complement K)) h
+
+  -- A subset whose complement lies near each of its points in the complement of a closed subset is closed.
+  -- Not in Quince: the shared part of the proofs below.
+  theorem closed_of_closed [M : IsMetric d] (L : X -> HProp.{1})
+      (h : Pi (x : X) -> (fst (L x) -> Empty) ->
+        Trunc (Sigma (K : X -> HProp.{1}) * (closed (open_metric d) K * ((fst (K x) -> Empty) * subset L K)))) :
+      closed (open_metric d) L :=
+    closed_of_ball d L (fun x nl =>
+      truncRecProp.{max u 2, max u 1} isPropTrunc.{max u 1}
+        (fun (a : Sigma (K : X -> HProp.{1}) * (closed (open_metric d) K * ((fst (K x) -> Empty) * subset L K))) =>
+          truncRecProp.{max u 1, max u 1} isPropTrunc.{max u 1}
+            (fun (b : Sigma (e : R) * (Rlt R0 e * (Pi (y : X) -> Rlt (d x y) e -> fst (fst a y) -> Empty))) =>
+              inTrunc (fst b, (fst (snd b), fun y q l => snd (snd b) y q (snd (snd (snd a)) y l))))
+            (closed_ball_out d (fst a) (fst (snd a)) x (fst (snd (snd a))))) (h x nl))
+
+  -- A predicate equivalent to a closed one is closed.
+  theorem closed_iff [M : IsMetric d] (K L : X -> HProp.{1}) (cK : closed (open_metric d) K)
+      (h : Pi (x : X) -> (fst (K x) -> fst (L x)) * (fst (L x) -> fst (K x))) : closed (open_metric d) L :=
+    closed_of_closed d L (fun x nl => inTrunc (K, (cK, (fun k => nl (fst (h x) k), fun y => snd (h y)))))
+
+  -- 2. Level sets and intersections
+
+  -- If the distance of `f x` from each value that `K` allows is at least `e`, a ball around `x` misses
+  -- `K`. Not in Quince: the shared part of the next three proofs.
+  theorem closed_of_far (lem : ExcludedMiddle.{1}) [M : IsMetric d] (f : X -> R)
+      (cf : IsContinuous (open_metric d) (open_R lem) f) (K : X -> HProp.{1})
+      (h : Pi (x : X) -> (fst (K x) -> Empty) -> Sigma (e : R) * (Rlt R0 e *
+        (Pi (y : X) -> fst (K y) -> Rlt (Rabs lem (Rplus (f y) (Ropp (f x)))) e -> Empty))) :
+      closed (open_metric d) K :=
+    closed_of_ball d K (fun x nk =>
+      let e : R := fst (h x nk) in
+      truncRecProp.{max u 1, max u 1} isPropTrunc.{max u 1}
+        (fun (b : Sigma (r : R) * (Rlt R0 r *
+            (Pi (y : X) -> Rlt (d x y) r -> Rlt (Rabs lem (Rplus (f y) (Ropp (f x)))) e))) =>
+          inTrunc (fst b, (fst (snd b), fun y q k => snd (snd (h x nk)) y k (snd (snd b) y q))))
+        (fst (continuous_real_iff d lem f) cf x e (fst (snd (h x nk)))))
+
+  theorem closed_level_eq (lem : ExcludedMiddle.{1}) [M : IsMetric d] (f : X -> R)
+      (cf : IsContinuous (open_metric d) (open_R lem) f) (c : R) :
+      closed (open_metric d) (fun x => (f x = c, R_ishset (f x) c)) :=
+    closed_of_far d lem f cf (fun x => (f x = c, R_ishset (f x) c)) (fun x nx =>
+      (Rabs lem (Rplus c (Ropp (f x))),
+        (Rabs_pos_lt lem (Rplus c (Ropp (f x))) (fun p => nx (sym (eq_of_sub_zero c (f x) p))),
+         fun y (p : f y = c) a => Rlt_irrefl (Rabs lem (Rplus c (Ropp (f x))))
+           (transport (fun (t : R) => Rlt (Rabs lem (Rplus t (Ropp (f x)))) (Rabs lem (Rplus c (Ropp (f x))))) p a))))
+
+  theorem closed_sublevel (lem : ExcludedMiddle.{1}) [M : IsMetric d] (f : X -> R)
+      (cf : IsContinuous (open_metric d) (open_R lem) f) (c : R) :
+      closed (open_metric d) (fun x => (Rle (f x) c, Rle_ishprop (f x) c)) :=
+    closed_of_far d lem f cf (fun x => (Rle (f x) c, Rle_ishprop (f x) c)) (fun x nx =>
+      match Rle_lt_dec lem (f x) c with
+      | inl k => emptyRec _ (nx k)
+      | inr k => (Rplus (f x) (Ropp c), (Rlt_minus_pos c (f x) k, fun y p a => far_above lem (f x) (f y) c p a))
+      end)
+
+  theorem closed_superlevel (lem : ExcludedMiddle.{1}) [M : IsMetric d] (f : X -> R)
+      (cf : IsContinuous (open_metric d) (open_R lem) f) (c : R) :
+      closed (open_metric d) (fun x => (Rle c (f x), Rle_ishprop c (f x))) :=
+    closed_of_far d lem f cf (fun x => (Rle c (f x), Rle_ishprop c (f x))) (fun x nx =>
+      match Rle_lt_dec lem c (f x) with
+      | inl k => emptyRec _ (nx k)
+      | inr k => (Rplus c (Ropp (f x)), (Rlt_minus_pos (f x) c k, fun y p a => far_below lem (f x) (f y) c p a))
+      end)
+
+  theorem closed_forall (lem : ExcludedMiddle.{1}) [M : IsMetric d] {I : U 1} (K : I -> X -> HProp.{1})
+      (cK : Pi (i : I) -> closed (open_metric d) (K i)) :
+      closed (open_metric d) (fun x =>
+        (Pi (i : I) -> fst (K i x), fun p q => <j> fun i => (snd (K i x) (p i) (q i)) @ j)) :=
+    closed_of_closed d (fun x => (Pi (i : I) -> fst (K i x), fun p q => <j> fun i => (snd (K i x) (p i) (q i)) @ j))
+      (fun x nx =>
+      match lem (Trunc (Sigma (i : I) * (fst (K i x) -> Empty))) isPropTrunc with
+      | inl m => truncRecProp.{1, max u 2} isPropTrunc.{max u 2} (fun (a : Sigma (i : I) * (fst (K i x) -> Empty)) =>
+          inTrunc (K (fst a), (cK (fst a), (snd a, fun y l => l (fst a))))) m
+      | inr n => emptyRec _ (nx (fun i =>
+          match lem (fst (K i x)) (snd (K i x)) with
+          | inl k => k
+          | inr k => emptyRec _ (n (inTrunc (i, k)))
+          end))
+      end)
+
+  theorem closed_imp (lem : ExcludedMiddle.{1}) [M : IsMetric d] (P : HProp.{1}) (K : X -> HProp.{1})
+      (cK : closed (open_metric d) K) :
+      closed (open_metric d) (fun x => (fst P -> fst (K x), fun p q => <j> fun a => (snd (K x) (p a) (q a)) @ j)) :=
+    closed_of_closed d (fun x => (fst P -> fst (K x), fun p q => <j> fun a => (snd (K x) (p a) (q a)) @ j)) (fun x nx =>
+      match lem (fst P) (snd P) with
+      | inl p => inTrunc (K, (cK, (fun k => nx (fun _ => k), fun y l => l p)))
+      | inr n => emptyRec _ (nx (fun p => emptyRec _ (n p)))
+      end)
+
+  theorem closed_and (lem : ExcludedMiddle.{1}) [M : IsMetric d] (K L : X -> HProp.{1})
+      (cK : closed (open_metric d) K) (cL : closed (open_metric d) L) :
+      closed (open_metric d) (fun x => hprop_and.{1} (K x) (L x)) :=
+    closed_of_closed d (fun x => hprop_and.{1} (K x) (L x)) (fun x nx =>
+      match lem (fst (K x)) (snd (K x)) with
+      | inl k => inTrunc (L, (cL, (fun l => nx (k, l), fun y a => snd a)))
+      | inr n => inTrunc (K, (cK, (n, fun y a => fst a)))
+      end)
+end MetricClosed
+
+-- 3. Examples
+
+theorem closed_sublevel_R (lem : ExcludedMiddle.{1}) (c : R) :
+    closed (open_R lem) (fun x => (Rle x c, Rle_ishprop x c)) :=
+  closed_sublevel (Rdist lem) lem {{ismetric_Rdist lem}} (fun x => x) (continuous_idmap (open_R lem)) c
+
+theorem closed_superlevel_R (lem : ExcludedMiddle.{1}) (c : R) :
+    closed (open_R lem) (fun x => (Rle c x, Rle_ishprop c x)) :=
+  closed_superlevel (Rdist lem) lem {{ismetric_Rdist lem}} (fun x => x) (continuous_idmap (open_R lem)) c
