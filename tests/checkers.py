@@ -24,8 +24,8 @@ ROOTS = ["--root", "lib", "--root", "examples/checkers"]
 YES, NO = {"inr": True}, {"inr": False}
 
 
-def feijoa(binary, entry, args):
-    r = subprocess.run([binary, "extract", *ROOTS, RUNS, "--entry", f"CheckerExamples.Runs.{entry}", "--run", "-"],
+def feijoa(binary, entry, args, *flags):
+    r = subprocess.run([binary, "extract", *ROOTS, RUNS, "--entry", f"CheckerExamples.Runs.{entry}", *flags, "--run", "-"],
                        input=json.dumps(args), capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, (entry, r.returncode, r.stderr[:500])
     return json.loads(r.stdout)
@@ -133,6 +133,35 @@ def check_sat(binary, solver):
     kinds = [sum(b == x for b in said) for x in (YES, NO)]
     assert min(*kinds, refused) >= 20, (kinds, refused)
     print(f"     SAT: {kinds[0]} assignments and {kinds[1]} proofs accepted, {refused} damaged answers refused, as in Python")
+
+
+def proved_bound(formula, steps):
+    """`list_bound` in examples/checkers/RefutationBound.fj."""
+    added = [s["inl"] for s in steps if "inl" in s]
+    width = {i + 1: len(c) for i, c in enumerate(formula)}
+    for i, (c, _) in added:
+        width[i] = max(width.get(i, 0), len(c))
+    size = max([len(formula) + len(added)] + [len(c) + len(hints) for _, (c, hints) in added])
+    work = sum(1 + len(c) + sum(2 + width.get(h, 0) for h in hints) for _, (c, hints) in added)
+    work += sum(1 + len(s["inr"]) for s in steps if "inr" in s)
+    return (1 + len(formula) + work) * (116 + 34 * size)
+
+
+def check_bound(binary, solver):
+    r = random.Random(734)
+    formulas = [random_formula(r, 8, 60) for _ in range(3)] + [pigeons(3), pigeons(4)]
+    cases = [(f, sat.ask(f, solver)["inr"]) for f in formulas] + [(f, a["inr"]) for f, a in (chain(5), chain(40), long_clause(30))]
+    cases += [(f, damaged(r, f, {"inr": p})[1]["inr"]) for f, p in cases[:4]]
+    with ThreadPoolExecutor() as pool:
+        ran = list(pool.map(lambda c: feijoa(binary, "refute_list", list(c), "--steps"), cases))
+    # `four_bound`, in the same file, computes this number.
+    four = [[[True, 1], [True, 2]], [[True, 1], [False, 2]], [[False, 1], [True, 2]], [[False, 1], [False, 2]]]
+    assert proved_bound(four, [{"inl": [5, [[[True, 1]], [1, 2]]]}, {"inl": [6, [[], [5, 3, 4]]]}]) == 8640
+    shares = [proved_bound(*case) / out["steps"] for case, out in zip(cases, ran)]
+    assert min(shares) >= 1, shares
+    accepted = [s for s, out in zip(shares, ran) if out["result"] == {"inr": None}]
+    assert len(accepted) >= 8, ran
+    print(f"     steps: the proved bound is {min(accepted):.1f} to {max(accepted):.1f} times the steps of {len(accepted)} proofs")
 
 
 # Colours
@@ -260,9 +289,15 @@ def chain(n):
     return [formula, {"inr": steps + [{"inl": [2 * n + 3, [[], [1, *range(2, n + 3)]]]}]}]
 
 
+def long_clause(n):
+    """One clause with n literals that the only step of the proof names n times, so that the work is the square of n."""
+    formula = [[[True, i] for i in range(n)]] + [[[False, i]] for i in range(1, n)] + [[[False, 0]]]
+    return [formula, {"inr": [{"inl": [n + 2, [[], [*range(2, n + 1), *[1] * n, n + 1]]]}]}]
+
+
 if __name__ == "__main__":
     binary, solver = sys.argv[1], sat.find_solver()
     assert feijoa(binary, "sat", chain(5)) == NO
     with ThreadPoolExecutor() as pool:
-        for done in [pool.submit(check_sat, binary, solver), pool.submit(check_colours, binary, solver), pool.submit(check_shortest, binary)]:
+        for done in [pool.submit(check_sat, binary, solver), pool.submit(check_bound, binary, solver), pool.submit(check_colours, binary, solver), pool.submit(check_shortest, binary)]:
             done.result()

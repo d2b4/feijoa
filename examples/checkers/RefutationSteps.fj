@@ -1,0 +1,357 @@
+module CheckerExamples.RefutationSteps
+
+import Foundations.Naturals
+import Programs.Steps
+
+-- The steps of `CheckerExamples.Runs.refute_list` and its result. `feijoa extract --steps-module` wrote this file: do not edit it.
+
+def refute_list_steps_loop1 (x0 : List (List (Bool * Nat))) : Nat * Bool :=
+  listRec (_. Nat * Bool)
+    (1, false)
+    (x1 x2 x3. @tick Bool 1 (@bnd (Sum Bool (Sum Unit (Bool -> (Nat * Bool)))) Bool (@tick (Sum Bool (Sum Unit (Bool -> (Nat * Bool)))) 2 (listRec (_. Nat * (Sum Bool (Sum Unit (Bool -> (Nat * Bool)))))
+      (2, (inl true : Sum Bool (Sum Unit (Bool -> (Nat * Bool)))))
+      (x4 x5 x6. (3, (inr (inl tt : Sum Unit (Bool -> (Nat * Bool))) : Sum Bool (Sum Unit (Bool -> (Nat * Bool))))))
+      x1)) (fun (x4 : Sum Bool (Sum Unit (Bool -> (Nat * Bool)))) =>
+    sumRec (_. Nat * Bool)
+      (x5. (0, x5))
+      (x5. sumRec (_. Nat * Bool)
+        (x6. x3)
+        (x6. @bnd Bool Bool x3 (fun (x7 : Bool) =>
+        @tick Bool 1 (x6 x7)))
+        x5)
+      x4)))
+    x0
+
+def refute_list_steps_loop2 (x0 : Nat) (x1 : (Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit))) (x2 : Nat -> (Nat * (Nat -> (Nat * Bool)))) (x3 : List (Nat * (List (Bool * Nat)))) : Nat * (List (Nat * (List (Bool * Nat)))) :=
+  listRec (_. Nat * (List (Nat * (List (Bool * Nat)))))
+    (@tick (List (Nat * (List (Bool * Nat)))) 5 (@bnd (Sum (List (Bool * Nat)) Unit) (List (Nat * (List (Bool * Nat)))) (x1 (inr tt : Sum (List (Bool * Nat)) Unit)) (fun (x4 : Sum (List (Bool * Nat)) Unit) =>
+    @tick (List (Nat * (List (Bool * Nat)))) 2 (((fun (x5 : List (Nat * (List (Bool * Nat)))) =>
+    @tick (List (Nat * (List (Bool * Nat)))) 2 (sumRec (_. Nat * (List (Nat * (List (Bool * Nat)))))
+      (x6. @tick (List (Nat * (List (Bool * Nat)))) 6 (@bnd Nat (List (Nat * (List (Bool * Nat)))) (1, x0) (fun (x7 : Nat) =>
+      (0, cons (x7, x6) x5))))
+      (x6. (1, x5))
+      x4)) : (List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))) (nil : List (Nat * (List (Bool * Nat))))))))
+    (x4 x5 x6. @tick (List (Nat * (List (Bool * Nat)))) 1 (@bnd (Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))) (List (Nat * (List (Bool * Nat)))) (@tick (Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))) 3 (@bnd Bool (Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))) (@tick Bool 6 (@bnd (Nat -> (Nat * Bool)) Bool (x2 x0) (fun (x7 : Nat -> (Nat * Bool)) =>
+    x7 (fst x4)))) (fun (x7 : Bool) =>
+    boolRec (_. Nat * (Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat))))))))) x7
+      (@tick (Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))) 6 (@bnd (Sum (List (Bool * Nat)) Unit) (Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))) (((fun (x8 : List (Bool * Nat)) =>
+      (2, (inl x8 : Sum (List (Bool * Nat)) Unit))) : (List (Bool * Nat)) -> (Nat * (Sum (List (Bool * Nat)) Unit))) (snd x4)) (fun (x8 : Sum (List (Bool * Nat)) Unit) =>
+      @bnd (Sum (List (Bool * Nat)) Unit) (Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))) (x1 x8) (fun (x9 : Sum (List (Bool * Nat)) Unit) =>
+      @tick (Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))) 4 (sumRec (_. Nat * (Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))))
+        (x10. @tick (Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))) 7 (@bnd Nat (Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))) (1, x0) (fun (x11 : Nat) =>
+        (0, (inl (cons (x11, x10) x5) : Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat))))))))))))
+        (x10. (2, (inl x5 : Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat))))))))))
+        x9)))))
+      (3, (inr (inr (fun (x8 : List (Nat * (List (Bool * Nat)))) =>
+      (3, cons x4 x8)) : Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat))))))) : Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))))))) (fun (x7 : Sum (List (Nat * (List (Bool * Nat)))) (Sum Unit ((List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat)))))))) =>
+    sumRec (_. Nat * (List (Nat * (List (Bool * Nat)))))
+      (x8. (0, x8))
+      (x8. sumRec (_. Nat * (List (Nat * (List (Bool * Nat)))))
+        (x9. x6)
+        (x9. @bnd (List (Nat * (List (Bool * Nat)))) (List (Nat * (List (Bool * Nat)))) x6 (fun (x10 : List (Nat * (List (Bool * Nat)))) =>
+        @tick (List (Nat * (List (Bool * Nat)))) 1 (x9 x10)))
+        x8)
+      x7)))
+    x3
+
+def refute_list_steps_loop3 (x0 : List (Nat * (Sum (List (Bool * Nat)) Unit))) : (List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat))))) :=
+  listRec (_. (List (Nat * (List (Bool * Nat)))) -> (Nat * (List (Nat * (List (Bool * Nat))))))
+    (fun (x1 : List (Nat * (List (Bool * Nat)))) =>
+    (1, x1))
+    (x1 x2 x3. (fun (x4 : List (Nat * (List (Bool * Nat)))) =>
+    @tick (List (Nat * (List (Bool * Nat)))) 6 (@bnd (List (Nat * (List (Bool * Nat)))) (List (Nat * (List (Bool * Nat)))) (((fun (x5 : Nat) =>
+    @tick (List (Nat * (List (Bool * Nat)))) 2 (((fun (x6 : (Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit))) =>
+    @tick (List (Nat * (List (Bool * Nat)))) 5 (@bnd (Nat -> (Nat * (Nat -> (Nat * Bool)))) (List (Nat * (List (Bool * Nat)))) (((fun (x7 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
+    (1, x7)) : (Nat -> (Nat * (Nat -> (Nat * Bool)))) -> (Nat * (Nat -> (Nat * (Nat -> (Nat * Bool)))))) (fun (x7 : Nat) =>
+    @tick (Nat -> (Nat * Bool)) 4 (((fun (x8 : Nat -> (Nat * Bool)) =>
+    (1, (fun (x9 : Nat) =>
+    @tick Bool 4 (natRec (_. Nat * Bool)
+      (@tick Bool 5 (x8 (sub x9 x7)))
+      (x10 x11. (1, false))
+      (sub x7 x9))))) : (Nat -> (Nat * Bool)) -> (Nat * (Nat -> (Nat * Bool)))) (fun (x8 : Nat) =>
+    @tick Bool 2 (natRec (_. Nat * Bool)
+      (1, true)
+      (x9 x10. (1, false))
+      x8))))) (fun (x7 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
+    @tick (List (Nat * (List (Bool * Nat)))) 8 (refute_list_steps_loop2 x5 x6 x7 x4)))) : ((Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit))) -> (Nat * (List (Nat * (List (Bool * Nat)))))) (fun (x6 : Sum (List (Bool * Nat)) Unit) =>
+    (2, snd x1)))) : Nat -> (Nat * (List (Nat * (List (Bool * Nat)))))) (fst x1)) (fun (x5 : List (Nat * (List (Bool * Nat)))) =>
+    x3 x5))))
+    x0
+
+def refute_list_steps_loop4 (x0 : (Bool * Nat) -> (Nat * (Bool * Nat))) (x1 : List (Bool * Nat)) : Nat * (List (Bool * Nat)) :=
+  listRec (_. Nat * (List (Bool * Nat)))
+    (0, (nil : List (Bool * Nat)))
+    (x2 x3 x4. @tick (List (Bool * Nat)) 1 (@bnd (List (Bool * Nat)) (List (Bool * Nat)) x4 (fun (x5 : List (Bool * Nat)) =>
+    @tick (List (Bool * Nat)) 5 (@bnd (Bool * Nat) (List (Bool * Nat)) (x0 x2) (fun (x6 : Bool * Nat) =>
+    (0, cons x6 x5))))))
+    x1
+
+def refute_list_steps_loop5 (x0 : Nat) (x1 : Nat -> (Nat * (Nat -> (Nat * Bool)))) (x2 : List (Nat * (List (Bool * Nat)))) : Nat * (Sum (List (Bool * Nat)) Unit) :=
+  listRec (_. Nat * (Sum (List (Bool * Nat)) Unit))
+    (2, (inr tt : Sum (List (Bool * Nat)) Unit))
+    (x3 x4 x5. @tick (Sum (List (Bool * Nat)) Unit) 1 (@bnd (Sum (Sum (List (Bool * Nat)) Unit) (Sum Unit ((Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit))))) (Sum (List (Bool * Nat)) Unit) (@tick (Sum (Sum (List (Bool * Nat)) Unit) (Sum Unit ((Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit))))) 3 (@bnd Bool (Sum (Sum (List (Bool * Nat)) Unit) (Sum Unit ((Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit))))) (@tick Bool 6 (@bnd (Nat -> (Nat * Bool)) Bool (x1 x0) (fun (x6 : Nat -> (Nat * Bool)) =>
+    x6 (fst x3)))) (fun (x6 : Bool) =>
+    boolRec (_. Nat * (Sum (Sum (List (Bool * Nat)) Unit) (Sum Unit ((Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit)))))) x6
+      (@tick (Sum (Sum (List (Bool * Nat)) Unit) (Sum Unit ((Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit))))) 3 (((fun (x7 : List (Bool * Nat)) =>
+      (3, (inl (inl x7 : Sum (List (Bool * Nat)) Unit) : Sum (Sum (List (Bool * Nat)) Unit) (Sum Unit ((Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit))))))) : (List (Bool * Nat)) -> (Nat * (Sum (Sum (List (Bool * Nat)) Unit) (Sum Unit ((Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit))))))) (snd x3)))
+      (3, (inr (inl tt : Sum Unit ((Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit)))) : Sum (Sum (List (Bool * Nat)) Unit) (Sum Unit ((Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit))))))))) (fun (x6 : Sum (Sum (List (Bool * Nat)) Unit) (Sum Unit ((Sum (List (Bool * Nat)) Unit) -> (Nat * (Sum (List (Bool * Nat)) Unit))))) =>
+    sumRec (_. Nat * (Sum (List (Bool * Nat)) Unit))
+      (x7. (0, x7))
+      (x7. sumRec (_. Nat * (Sum (List (Bool * Nat)) Unit))
+        (x8. x5)
+        (x8. @bnd (Sum (List (Bool * Nat)) Unit) (Sum (List (Bool * Nat)) Unit) x5 (fun (x9 : Sum (List (Bool * Nat)) Unit) =>
+        @tick (Sum (List (Bool * Nat)) Unit) 1 (x8 x9)))
+        x7)
+      x6)))
+    x2
+
+def refute_list_steps_loop6 (x0 : Nat) (x1 : (Sum Bool Unit) -> (Nat * (Sum Bool Unit))) (x2 : Nat -> (Nat * (Nat -> (Nat * Bool)))) (x3 : List (Nat * Bool)) : Nat * (List (Nat * Bool)) :=
+  listRec (_. Nat * (List (Nat * Bool)))
+    (@tick (List (Nat * Bool)) 5 (@bnd (Sum Bool Unit) (List (Nat * Bool)) (x1 (inr tt : Sum Bool Unit)) (fun (x4 : Sum Bool Unit) =>
+    @tick (List (Nat * Bool)) 2 (((fun (x5 : List (Nat * Bool)) =>
+    @tick (List (Nat * Bool)) 2 (sumRec (_. Nat * (List (Nat * Bool)))
+      (x6. @tick (List (Nat * Bool)) 6 (@bnd Nat (List (Nat * Bool)) (1, x0) (fun (x7 : Nat) =>
+      (0, cons (x7, x6) x5))))
+      (x6. (1, x5))
+      x4)) : (List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))) (nil : List (Nat * Bool))))))
+    (x4 x5 x6. @tick (List (Nat * Bool)) 1 (@bnd (Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))) (List (Nat * Bool)) (@tick (Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))) 3 (@bnd Bool (Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))) (@tick Bool 6 (@bnd (Nat -> (Nat * Bool)) Bool (x2 x0) (fun (x7 : Nat -> (Nat * Bool)) =>
+    x7 (fst x4)))) (fun (x7 : Bool) =>
+    boolRec (_. Nat * (Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool))))))) x7
+      (@tick (Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))) 6 (@bnd (Sum Bool Unit) (Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))) (((fun (x8 : Bool) =>
+      (2, (inl x8 : Sum Bool Unit))) : Bool -> (Nat * (Sum Bool Unit))) (snd x4)) (fun (x8 : Sum Bool Unit) =>
+      @bnd (Sum Bool Unit) (Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))) (x1 x8) (fun (x9 : Sum Bool Unit) =>
+      @tick (Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))) 4 (sumRec (_. Nat * (Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))))
+        (x10. @tick (Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))) 7 (@bnd Nat (Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))) (1, x0) (fun (x11 : Nat) =>
+        (0, (inl (cons (x11, x10) x5) : Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool))))))))))
+        (x10. (2, (inl x5 : Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool))))))))
+        x9)))))
+      (3, (inr (inr (fun (x8 : List (Nat * Bool)) =>
+      (3, cons x4 x8)) : Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool))))) : Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))))))) (fun (x7 : Sum (List (Nat * Bool)) (Sum Unit ((List (Nat * Bool)) -> (Nat * (List (Nat * Bool)))))) =>
+    sumRec (_. Nat * (List (Nat * Bool)))
+      (x8. (0, x8))
+      (x8. sumRec (_. Nat * (List (Nat * Bool)))
+        (x9. x6)
+        (x9. @bnd (List (Nat * Bool)) (List (Nat * Bool)) x6 (fun (x10 : List (Nat * Bool)) =>
+        @tick (List (Nat * Bool)) 1 (x9 x10)))
+        x8)
+      x7)))
+    x3
+
+def refute_list_steps_loop7 (x0 : List (Bool * Nat)) : (List (Nat * Bool)) -> (Nat * (List (Nat * Bool))) :=
+  listRec (_. (List (Nat * Bool)) -> (Nat * (List (Nat * Bool))))
+    (fun (x1 : List (Nat * Bool)) =>
+    (1, x1))
+    (x1 x2 x3. (fun (x4 : List (Nat * Bool)) =>
+    @tick (List (Nat * Bool)) 6 (@bnd (List (Nat * Bool)) (List (Nat * Bool)) (((fun (x5 : Nat) =>
+    @tick (List (Nat * Bool)) 3 (((fun (x6 : Bool) =>
+    @tick (List (Nat * Bool)) 6 (((fun (x7 : (Sum Bool Unit) -> (Nat * (Sum Bool Unit))) =>
+    @tick (List (Nat * Bool)) 5 (@bnd (Nat -> (Nat * (Nat -> (Nat * Bool)))) (List (Nat * Bool)) (((fun (x8 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
+    (1, x8)) : (Nat -> (Nat * (Nat -> (Nat * Bool)))) -> (Nat * (Nat -> (Nat * (Nat -> (Nat * Bool)))))) (fun (x8 : Nat) =>
+    @tick (Nat -> (Nat * Bool)) 4 (((fun (x9 : Nat -> (Nat * Bool)) =>
+    (1, (fun (x10 : Nat) =>
+    @tick Bool 4 (natRec (_. Nat * Bool)
+      (@tick Bool 5 (x9 (sub x10 x8)))
+      (x11 x12. (1, false))
+      (sub x8 x10))))) : (Nat -> (Nat * Bool)) -> (Nat * (Nat -> (Nat * Bool)))) (fun (x9 : Nat) =>
+    @tick Bool 2 (natRec (_. Nat * Bool)
+      (1, true)
+      (x10 x11. (1, false))
+      x9))))) (fun (x8 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
+    @tick (List (Nat * Bool)) 8 (refute_list_steps_loop6 x5 x7 x8 x4)))) : ((Sum Bool Unit) -> (Nat * (Sum Bool Unit))) -> (Nat * (List (Nat * Bool)))) (fun (x7 : Sum Bool Unit) =>
+    (4, (inl x6 : Sum Bool Unit))))) : Bool -> (Nat * (List (Nat * Bool)))) (fst x1))) : Nat -> (Nat * (List (Nat * Bool)))) (snd x1)) (fun (x5 : List (Nat * Bool)) =>
+    x3 x5))))
+    x0
+
+def refute_list_steps_loop8 (x0 : Nat) (x1 : Nat -> (Nat * (Nat -> (Nat * Bool)))) (x2 : List (Nat * Bool)) : Nat * (Sum Bool Unit) :=
+  listRec (_. Nat * (Sum Bool Unit))
+    (2, (inr tt : Sum Bool Unit))
+    (x3 x4 x5. @tick (Sum Bool Unit) 1 (@bnd (Sum (Sum Bool Unit) (Sum Unit ((Sum Bool Unit) -> (Nat * (Sum Bool Unit))))) (Sum Bool Unit) (@tick (Sum (Sum Bool Unit) (Sum Unit ((Sum Bool Unit) -> (Nat * (Sum Bool Unit))))) 3 (@bnd Bool (Sum (Sum Bool Unit) (Sum Unit ((Sum Bool Unit) -> (Nat * (Sum Bool Unit))))) (@tick Bool 6 (@bnd (Nat -> (Nat * Bool)) Bool (x1 x0) (fun (x6 : Nat -> (Nat * Bool)) =>
+    x6 (fst x3)))) (fun (x6 : Bool) =>
+    boolRec (_. Nat * (Sum (Sum Bool Unit) (Sum Unit ((Sum Bool Unit) -> (Nat * (Sum Bool Unit)))))) x6
+      (@tick (Sum (Sum Bool Unit) (Sum Unit ((Sum Bool Unit) -> (Nat * (Sum Bool Unit))))) 3 (((fun (x7 : Bool) =>
+      (3, (inl (inl x7 : Sum Bool Unit) : Sum (Sum Bool Unit) (Sum Unit ((Sum Bool Unit) -> (Nat * (Sum Bool Unit))))))) : Bool -> (Nat * (Sum (Sum Bool Unit) (Sum Unit ((Sum Bool Unit) -> (Nat * (Sum Bool Unit))))))) (snd x3)))
+      (3, (inr (inl tt : Sum Unit ((Sum Bool Unit) -> (Nat * (Sum Bool Unit)))) : Sum (Sum Bool Unit) (Sum Unit ((Sum Bool Unit) -> (Nat * (Sum Bool Unit))))))))) (fun (x6 : Sum (Sum Bool Unit) (Sum Unit ((Sum Bool Unit) -> (Nat * (Sum Bool Unit))))) =>
+    sumRec (_. Nat * (Sum Bool Unit))
+      (x7. (0, x7))
+      (x7. sumRec (_. Nat * (Sum Bool Unit))
+        (x8. x5)
+        (x8. @bnd (Sum Bool Unit) (Sum Bool Unit) x5 (fun (x9 : Sum Bool Unit) =>
+        @tick (Sum Bool Unit) 1 (x8 x9)))
+        x7)
+      x6)))
+    x2
+
+def refute_list_steps_loop9 (x0 : List (Nat * Bool)) (x1 : List (Bool * Nat)) : (Sum (Sum (Bool * Nat) Unit) Unit) -> (Nat * (Sum (Sum (Bool * Nat) Unit) Unit)) :=
+  listRec (_. (Sum (Sum (Bool * Nat) Unit) Unit) -> (Nat * (Sum (Sum (Bool * Nat) Unit) Unit)))
+    (fun (x2 : Sum (Sum (Bool * Nat) Unit) Unit) =>
+    (1, x2))
+    (x2 x3 x4. (fun (x5 : Sum (Sum (Bool * Nat) Unit) Unit) =>
+    @tick (Sum (Sum (Bool * Nat) Unit) Unit) 4 (@bnd Bool (Sum (Sum (Bool * Nat) Unit) Unit) (@tick Bool 6 (@bnd (Sum Bool Unit) Bool (((fun (x6 : Nat) =>
+    @tick (Sum Bool Unit) 5 (@bnd (Nat -> (Nat * (Nat -> (Nat * Bool)))) (Sum Bool Unit) (((fun (x7 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
+    (1, x7)) : (Nat -> (Nat * (Nat -> (Nat * Bool)))) -> (Nat * (Nat -> (Nat * (Nat -> (Nat * Bool)))))) (fun (x7 : Nat) =>
+    @tick (Nat -> (Nat * Bool)) 4 (((fun (x8 : Nat -> (Nat * Bool)) =>
+    (1, (fun (x9 : Nat) =>
+    @tick Bool 4 (natRec (_. Nat * Bool)
+      (@tick Bool 5 (x8 (sub x9 x7)))
+      (x10 x11. (1, false))
+      (sub x7 x9))))) : (Nat -> (Nat * Bool)) -> (Nat * (Nat -> (Nat * Bool)))) (fun (x8 : Nat) =>
+    @tick Bool 2 (natRec (_. Nat * Bool)
+      (1, true)
+      (x9 x10. (1, false))
+      x8))))) (fun (x7 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
+    @tick (Sum Bool Unit) 6 (refute_list_steps_loop8 x6 x7 x0)))) : Nat -> (Nat * (Sum Bool Unit))) (snd x2)) (fun (x6 : Sum Bool Unit) =>
+    sumRec (_. Nat * Bool)
+      (x7. @tick Bool 4 (@bnd Bool Bool (((fun (x8 : Bool) =>
+      @tick Bool 4 (boolRec (_. Nat * Bool) x8
+        (1, x7)
+        (@tick Bool 4 (boolRec (_. Nat * Bool) x7
+          (1, false)
+          (1, true))))) : Bool -> (Nat * Bool)) (fst x2)) (fun (x8 : Bool) =>
+      @tick Bool 2 (boolRec (_. Nat * Bool) x8
+        (1, false)
+        (1, true)))))
+      (x7. (1, false))
+      x6))) (fun (x6 : Bool) =>
+    boolRec (_. Nat * (Sum (Sum (Bool * Nat) Unit) Unit)) x6
+      (@tick (Sum (Sum (Bool * Nat) Unit) Unit) 3 (x4 x5))
+      (@tick (Sum (Sum (Bool * Nat) Unit) Unit) 2 (sumRec (_. Nat * (Sum (Sum (Bool * Nat) Unit) Unit))
+        (x7. @tick (Sum (Sum (Bool * Nat) Unit) Unit) 2 (sumRec (_. Nat * (Sum (Sum (Bool * Nat) Unit) Unit))
+          (x8. @tick (Sum (Sum (Bool * Nat) Unit) Unit) 3 (@bnd Bool (Sum (Sum (Bool * Nat) Unit) Unit) (@tick Bool 6 (@bnd Bool Bool (((fun (x9 : Nat) =>
+          @tick Bool 5 (((fun (x10 : Nat) =>
+          @tick Bool 4 (natRec (_. Nat * Bool)
+            (@tick Bool 6 (@bnd (Nat -> (Nat * Bool)) Bool (((fun (x11 : Nat -> (Nat * Bool)) =>
+            (1, x11)) : (Nat -> (Nat * Bool)) -> (Nat * (Nat -> (Nat * Bool)))) (fun (x11 : Nat) =>
+            @tick Bool 2 (natRec (_. Nat * Bool)
+              (1, true)
+              (x12 x13. (1, false))
+              x11))) (fun (x11 : Nat -> (Nat * Bool)) =>
+            x11 (sub x10 x9))))
+            (x11 x12. (1, false))
+            (sub x9 x10))) : Nat -> (Nat * Bool)) (snd x2))) : Nat -> (Nat * Bool)) (snd x8)) (fun (x9 : Bool) =>
+          @tick Bool 2 (boolRec (_. Nat * Bool) x9
+            (@tick Bool 4 (@bnd Bool Bool (((fun (x10 : Bool) =>
+            @tick Bool 3 (((fun (x11 : Bool) =>
+            @tick Bool 2 (boolRec (_. Nat * Bool) x10
+              (1, x11)
+              (@tick Bool 4 (boolRec (_. Nat * Bool) x11
+                (1, false)
+                (1, true))))) : Bool -> (Nat * Bool)) (fst x2))) : Bool -> (Nat * Bool)) (fst x8)) (fun (x10 : Bool) =>
+            (1, x10))))
+            (1, false))))) (fun (x9 : Bool) =>
+          boolRec (_. Nat * (Sum (Sum (Bool * Nat) Unit) Unit)) x9
+            (@tick (Sum (Sum (Bool * Nat) Unit) Unit) 4 (@bnd (Sum (Sum (Bool * Nat) Unit) Unit) (Sum (Sum (Bool * Nat) Unit) Unit) (@tick (Sum (Sum (Bool * Nat) Unit) Unit) 3 (@bnd (Sum (Bool * Nat) Unit) (Sum (Sum (Bool * Nat) Unit) Unit) (2, (inl x8 : Sum (Bool * Nat) Unit)) (fun (x10 : Sum (Bool * Nat) Unit) =>
+            (2, (inl x10 : Sum (Sum (Bool * Nat) Unit) Unit))))) (fun (x10 : Sum (Sum (Bool * Nat) Unit) Unit) =>
+            x4 x10)))
+            (@tick (Sum (Sum (Bool * Nat) Unit) Unit) 3 (((fun (x10 : Sum (Bool * Nat) Unit) =>
+            (2, (inl x10 : Sum (Sum (Bool * Nat) Unit) Unit))) : (Sum (Bool * Nat) Unit) -> (Nat * (Sum (Sum (Bool * Nat) Unit) Unit))) (inr tt : Sum (Bool * Nat) Unit))))))
+          (x8. @tick (Sum (Sum (Bool * Nat) Unit) Unit) 3 (((fun (x9 : Sum (Bool * Nat) Unit) =>
+          (2, (inl x9 : Sum (Sum (Bool * Nat) Unit) Unit))) : (Sum (Bool * Nat) Unit) -> (Nat * (Sum (Sum (Bool * Nat) Unit) Unit))) (inr tt : Sum (Bool * Nat) Unit)))
+          x7))
+        (x7. @tick (Sum (Sum (Bool * Nat) Unit) Unit) 4 (@bnd (Sum (Sum (Bool * Nat) Unit) Unit) (Sum (Sum (Bool * Nat) Unit) Unit) (@tick (Sum (Sum (Bool * Nat) Unit) Unit) 3 (@bnd (Sum (Bool * Nat) Unit) (Sum (Sum (Bool * Nat) Unit) Unit) (2, (inl x2 : Sum (Bool * Nat) Unit)) (fun (x8 : Sum (Bool * Nat) Unit) =>
+        (2, (inl x8 : Sum (Sum (Bool * Nat) Unit) Unit))))) (fun (x8 : Sum (Sum (Bool * Nat) Unit) Unit) =>
+        x4 x8)))
+        x5))))))
+    x1
+
+def refute_list_steps_loop10 (x0 : List (Nat * (List (Bool * Nat)))) (x1 : List Nat) : (List (Bool * Nat)) -> (Nat * ((List (Nat * Bool)) -> (Nat * Bool))) :=
+  listRec (_. (List (Bool * Nat)) -> (Nat * ((List (Nat * Bool)) -> (Nat * Bool))))
+    (fun (x2 : List (Bool * Nat)) =>
+    (1, (fun (x3 : List (Nat * Bool)) =>
+    (1, false))))
+    (x2 x3 x4. (fun (x5 : List (Bool * Nat)) =>
+    (2, (fun (x6 : List (Nat * Bool)) =>
+    @tick Bool 3 (@bnd (Sum (List (Bool * Nat)) Unit) Bool (@tick (Sum (List (Bool * Nat)) Unit) 5 (@bnd (Nat -> (Nat * (Nat -> (Nat * Bool)))) (Sum (List (Bool * Nat)) Unit) (((fun (x7 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
+    (1, x7)) : (Nat -> (Nat * (Nat -> (Nat * Bool)))) -> (Nat * (Nat -> (Nat * (Nat -> (Nat * Bool)))))) (fun (x7 : Nat) =>
+    @tick (Nat -> (Nat * Bool)) 4 (((fun (x8 : Nat -> (Nat * Bool)) =>
+    (1, (fun (x9 : Nat) =>
+    @tick Bool 4 (natRec (_. Nat * Bool)
+      (@tick Bool 5 (x8 (sub x9 x7)))
+      (x10 x11. (1, false))
+      (sub x7 x9))))) : (Nat -> (Nat * Bool)) -> (Nat * (Nat -> (Nat * Bool)))) (fun (x8 : Nat) =>
+    @tick Bool 2 (natRec (_. Nat * Bool)
+      (1, true)
+      (x9 x10. (1, false))
+      x8))))) (fun (x7 : Nat -> (Nat * (Nat -> (Nat * Bool)))) =>
+    @tick (Sum (List (Bool * Nat)) Unit) 6 (refute_list_steps_loop5 x2 x7 x0)))) (fun (x7 : Sum (List (Bool * Nat)) Unit) =>
+    sumRec (_. Nat * Bool)
+      (x8. @tick Bool 3 (@bnd (List (Nat * Bool)) Bool (@tick (List (Nat * Bool)) 5 (refute_list_steps_loop7 x5 x6)) (fun (x9 : List (Nat * Bool)) =>
+      @tick Bool 3 (@bnd (Sum (Sum (Bool * Nat) Unit) Unit) Bool (@tick (Sum (Sum (Bool * Nat) Unit) Unit) 8 (refute_list_steps_loop9 x9 x8 (inr tt : Sum (Sum (Bool * Nat) Unit) Unit))) (fun (x10 : Sum (Sum (Bool * Nat) Unit) Unit) =>
+      sumRec (_. Nat * Bool)
+        (x11. @tick Bool 2 (sumRec (_. Nat * Bool)
+          (x12. @tick Bool 7 (@bnd ((List (Nat * Bool)) -> (Nat * Bool)) Bool (x4 (cons x12 (nil : List (Bool * Nat)))) (fun (x13 : (List (Nat * Bool)) -> (Nat * Bool)) =>
+          x13 x9)))
+          (x12. (1, false))
+          x11))
+        (x11. (1, true))
+        x10)))))
+      (x8. (1, false))
+      x7))))))
+    x1
+
+def refute_list_steps_loop11 (x0 : Nat -> (Nat * (Nat * (Sum (List (Bool * Nat)) Unit)))) (x1 : List Nat) : Nat * (List (Nat * (Sum (List (Bool * Nat)) Unit))) :=
+  listRec (_. Nat * (List (Nat * (Sum (List (Bool * Nat)) Unit))))
+    (0, (nil : List (Nat * (Sum (List (Bool * Nat)) Unit))))
+    (x2 x3 x4. @tick (List (Nat * (Sum (List (Bool * Nat)) Unit))) 1 (@bnd (List (Nat * (Sum (List (Bool * Nat)) Unit))) (List (Nat * (Sum (List (Bool * Nat)) Unit))) x4 (fun (x5 : List (Nat * (Sum (List (Bool * Nat)) Unit))) =>
+    @tick (List (Nat * (Sum (List (Bool * Nat)) Unit))) 5 (@bnd (Nat * (Sum (List (Bool * Nat)) Unit)) (List (Nat * (Sum (List (Bool * Nat)) Unit))) (x0 x2) (fun (x6 : Nat * (Sum (List (Bool * Nat)) Unit)) =>
+    (0, cons x6 x5))))))
+    x1
+
+def refute_list_steps_loop12 (x0 : List (Sum (Nat * ((List (Bool * Nat)) * (List Nat))) (List Nat))) : Nat -> (Nat * ((List (Nat * (Sum (List (Bool * Nat)) Unit))) -> (Nat * ((List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit)))))) :=
+  listRec (_. Nat -> (Nat * ((List (Nat * (Sum (List (Bool * Nat)) Unit))) -> (Nat * ((List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit)))))))
+    (fun (x1 : Nat) =>
+    (1, (fun (x2 : List (Nat * (Sum (List (Bool * Nat)) Unit))) =>
+    (1, (fun (x3 : List (Nat * (List (Bool * Nat)))) =>
+    (4, (inl x1 : Sum Nat Unit)))))))
+    (x1 x2 x3. (fun (x4 : Nat) =>
+    (2, (fun (x5 : List (Nat * (Sum (List (Bool * Nat)) Unit))) =>
+    (1, (fun (x6 : List (Nat * (List (Bool * Nat)))) =>
+    @tick (Sum Nat Unit) 3 (@bnd (List (Nat * (List (Bool * Nat)))) (Sum Nat Unit) (@tick (List (Nat * (List (Bool * Nat)))) 5 (refute_list_steps_loop3 x5 x6)) (fun (x7 : List (Nat * (List (Bool * Nat)))) =>
+    @tick (Sum Nat Unit) 2 (sumRec (_. Nat * (Sum Nat Unit))
+      (x8. @tick (Sum Nat Unit) 3 (@bnd Bool (Sum Nat Unit) (@tick Bool 4 (((fun (x9 : List Nat) =>
+      @tick Bool 8 (@bnd (List (Bool * Nat)) Bool (((fun (x10 : (Bool * Nat) -> (Nat * (Bool * Nat))) =>
+      @tick (List (Bool * Nat)) 4 (((fun (x11 : List (Bool * Nat)) =>
+      @tick (List (Bool * Nat)) 3 (refute_list_steps_loop4 x10 x11)) : (List (Bool * Nat)) -> (Nat * (List (Bool * Nat)))) (fst (snd x8)))) : ((Bool * Nat) -> (Nat * (Bool * Nat))) -> (Nat * (List (Bool * Nat)))) (fun (x10 : Bool * Nat) =>
+      @tick (Bool * Nat) 6 (@bnd Bool (Bool * Nat) (((fun (x11 : Bool) =>
+      @tick Bool 2 (boolRec (_. Nat * Bool) x11
+        (1, false)
+        (1, true))) : Bool -> (Nat * Bool)) (fst x10)) (fun (x11 : Bool) =>
+      (0, (x11, snd x10)))))) (fun (x10 : List (Bool * Nat)) =>
+      @bnd ((List (Nat * Bool)) -> (Nat * Bool)) Bool (refute_list_steps_loop10 x7 x9 x10) (fun (x11 : (List (Nat * Bool)) -> (Nat * Bool)) =>
+      x11 (nil : List (Nat * Bool)))))) : (List Nat) -> (Nat * Bool)) (snd (snd x8)))) (fun (x9 : Bool) =>
+      boolRec (_. Nat * (Sum Nat Unit)) x9
+        (@tick (Sum Nat Unit) 4 (listRec (_. Nat * (Sum Nat Unit))
+          (2, (inr tt : Sum Nat Unit))
+          (x10 x11 x12. @tick (Sum Nat Unit) 16 (@bnd ((List (Nat * (Sum (List (Bool * Nat)) Unit))) -> (Nat * ((List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))))) (Sum Nat Unit) (x3 (succ x4)) (fun (x13 : (List (Nat * (Sum (List (Bool * Nat)) Unit))) -> (Nat * ((List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))))) =>
+          @bnd (Sum (List (Bool * Nat)) Unit) (Sum Nat Unit) (((fun (x14 : List (Bool * Nat)) =>
+          (2, (inl x14 : Sum (List (Bool * Nat)) Unit))) : (List (Bool * Nat)) -> (Nat * (Sum (List (Bool * Nat)) Unit))) (cons x10 x11)) (fun (x14 : Sum (List (Bool * Nat)) Unit) =>
+          @bnd ((List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))) (Sum Nat Unit) (x13 (cons (fst x8, x14) (nil : List (Nat * (Sum (List (Bool * Nat)) Unit))))) (fun (x15 : (List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))) =>
+          x15 x7)))))
+          (fst (snd x8))))
+        (4, (inl x4 : Sum Nat Unit)))))
+      (x8. @tick (Sum Nat Unit) 9 (@bnd ((List (Nat * (Sum (List (Bool * Nat)) Unit))) -> (Nat * ((List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))))) (Sum Nat Unit) (x3 (succ x4)) (fun (x9 : (List (Nat * (Sum (List (Bool * Nat)) Unit))) -> (Nat * ((List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))))) =>
+      @bnd (List (Nat * (Sum (List (Bool * Nat)) Unit))) (Sum Nat Unit) (((fun (x10 : Nat -> (Nat * (Nat * (Sum (List (Bool * Nat)) Unit)))) =>
+      @tick (List (Nat * (Sum (List (Bool * Nat)) Unit))) 5 (refute_list_steps_loop11 x10 x8)) : (Nat -> (Nat * (Nat * (Sum (List (Bool * Nat)) Unit)))) -> (Nat * (List (Nat * (Sum (List (Bool * Nat)) Unit))))) (fun (x10 : Nat) =>
+      (4, (x10, (inr tt : Sum (List (Bool * Nat)) Unit))))) (fun (x10 : List (Nat * (Sum (List (Bool * Nat)) Unit))) =>
+      @bnd ((List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))) (Sum Nat Unit) (x9 x10) (fun (x11 : (List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))) =>
+      x11 x7)))))
+      x1)))))))))
+    x0
+
+def refute_list_steps_loop13 (x0 : List (List (Bool * Nat))) : Nat -> (Nat * (List (Nat * (Sum (List (Bool * Nat)) Unit)))) :=
+  listRec (_. Nat -> (Nat * (List (Nat * (Sum (List (Bool * Nat)) Unit)))))
+    (fun (x1 : Nat) =>
+    (1, (nil : List (Nat * (Sum (List (Bool * Nat)) Unit)))))
+    (x1 x2 x3. (fun (x4 : Nat) =>
+    @tick (List (Nat * (Sum (List (Bool * Nat)) Unit))) 10 (@bnd (Sum (List (Bool * Nat)) Unit) (List (Nat * (Sum (List (Bool * Nat)) Unit))) (2, (inl x1 : Sum (List (Bool * Nat)) Unit)) (fun (x5 : Sum (List (Bool * Nat)) Unit) =>
+    @bnd (List (Nat * (Sum (List (Bool * Nat)) Unit))) (List (Nat * (Sum (List (Bool * Nat)) Unit))) (x3 (succ x4)) (fun (x6 : List (Nat * (Sum (List (Bool * Nat)) Unit))) =>
+    (0, cons (x4, x5) x6))))))
+    x0
+
+def refute_list_steps (x0 : List (List (Bool * Nat))) (x1 : List (Sum (Nat * ((List (Bool * Nat)) * (List Nat))) (List Nat))) : Nat * (Sum Nat Unit) :=
+  @tick (Sum Nat Unit) 9 (@bnd Bool (Sum Nat Unit) (@tick Bool 2 (refute_list_steps_loop1 x0)) (fun (x2 : Bool) =>
+  boolRec (_. Nat * (Sum Nat Unit)) x2
+    (2, (inr tt : Sum Nat Unit))
+    (@tick (Sum Nat Unit) 14 (@bnd ((List (Nat * (Sum (List (Bool * Nat)) Unit))) -> (Nat * ((List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))))) (Sum Nat Unit) (refute_list_steps_loop12 x1 0) (fun (x3 : (List (Nat * (Sum (List (Bool * Nat)) Unit))) -> (Nat * ((List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))))) =>
+    @bnd (List (Nat * (Sum (List (Bool * Nat)) Unit))) (Sum Nat Unit) (@tick (List (Nat * (Sum (List (Bool * Nat)) Unit))) 5 (refute_list_steps_loop13 x0 1)) (fun (x4 : List (Nat * (Sum (List (Bool * Nat)) Unit))) =>
+    @bnd ((List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))) (Sum Nat Unit) (x3 x4) (fun (x5 : (List (Nat * (List (Bool * Nat)))) -> (Nat * (Sum Nat Unit))) =>
+    x5 (nil : List (Nat * (List (Bool * Nat)))))))))))
