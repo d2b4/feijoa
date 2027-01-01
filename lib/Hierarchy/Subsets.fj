@@ -71,8 +71,9 @@ section Operations
   theorem preimage_at.{w} {Y : U w} (f : X -> Y) (V : Y -> HProp.{v}) (x : X) : preimage f V x = V (f x) :=
     <i> V (f x)
 
-  theorem complement_at (G : X -> HProp.{v}) (x : X) : fst (complement G x) =[U v] (fst (G x) -> Empty) :=
-    <i> fst (complement G x)
+  theorem complement_at (G : X -> HProp.{v}) (x : X) :
+      complement G x =[HProp.{v}] (fst (G x) -> Empty, snd (complement G x)) :=
+    <i> complement G x
 
   theorem singleton_self (hX : isSet.{u} X) (x : X) : fst (singleton hX x x) := <i> x
 
