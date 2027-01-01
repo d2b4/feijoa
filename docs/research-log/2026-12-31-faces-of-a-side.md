@@ -14,4 +14,4 @@
   Before [#722](https://github.com/d2b4/feijoa/pull/722), two loops did not end within 250 s with the first repair.
 - **Against `main` on generated programs:** [`compare.py`](../experiments/stuck-compositions/compare.py) with 1,500 programs and seed 517. All 948 that `main` at `4cf8559` accepts are still accepted, and so are 18 more. The other 534 are refused with the same error.
 - **Tried and dropped:** trying every face without asking `faceUnsticks`. It gives the same answers on these programs in the same time, but nested compositions that are stuck on a variable would try their faces again at each level.
-- **Not done:** the cost still grows about eightfold with each loop.
+- **Not done:** bringing the cost down. Each loop multiplies it, by 6, then 11, then 19: four loops take 309 s and 5.8 GB. `main` at `bd744b2` refuses them after 14 s with 1.5 GB (measured in the review of [#761](https://github.com/d2b4/feijoa/pull/761)).
