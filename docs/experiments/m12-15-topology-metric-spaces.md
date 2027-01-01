@@ -46,7 +46,7 @@ Line counts leave out blank and comment lines. `Decls` is the gate's count, in w
 | **3** | **Compactness and completeness (5 files)** | **505** | **653** | **1.29** | **66** | **55** | **11** | |
 | | **Stage (17 files)** | **1,764** | **2,082** | **1.18** | **356** | **315** | **13** | |
 
-Checking `Topology.RealContinuous`, the slowest module, takes 1.7 s over its checked imports. Nearly all of it is in the six estimates about real numbers at the start of the file, which call `linarith` 13 times and `ring` twice.
+Checking `Topology.RealContinuous`, the slowest module, takes 1.7 s over its checked imports. More than four fifths of it is in the five estimates about real numbers at the start of the file, which call `linarith` 13 times and `ring` twice.
 
 ## 2. Stop conditions
 
