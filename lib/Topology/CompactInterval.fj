@@ -1,0 +1,148 @@
+-- Ported from Quince: theories/Topology/CompactInterval.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The Heine-Borel theorem: a closed interval of `R` is compact. The proof takes the least upper bound `c`
+-- of the points `x` of `[a, b]` such that finitely many of the opens cover `[a, x]`; the open that holds
+-- `c` extends such a cover past `c`, unless `c` is `b`. A closed interval is therefore closed, and a
+-- continuous function on it is bounded. `Univalence` is dropped (Feijoa proves it).
+
+module Topology.CompactInterval
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Equivalences
+import Hierarchy.Lists
+import Hierarchy.HPropLattice
+import Hierarchy.Subsets
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.Dist
+import Reals.MinMax
+import Reals.Completeness
+import Analysis.Sequences
+import Analysis.Continuity
+import Analysis.IntervalCover
+import Topology.Compact
+import Topology.Metric
+import Topology.RealMetric
+import Topology.MetricCompact
+import Topology.RealContinuous
+
+-- 1. Closed intervals
+
+def closed_interval (a b : R) : R -> HProp.{1} :=
+  fun x => hprop_and.{1} (Rle a x, Rle_ishprop a x) (Rle x b, Rle_ishprop x b)
+
+theorem closed_interval_at (a b x : R) :
+    closed_interval a b x =[HProp.{1}] hprop_and.{1} (Rle a x, Rle_ishprop a x) (Rle x b, Rle_ishprop x b) :=
+  <i> closed_interval a b x
+
+-- 2. Heine-Borel
+
+-- The start: one open holding `a` covers `[a, a]`.
+theorem cover_point.{i, v} {I : U i} (G : I -> R -> HProp.{v}) (a : R) (i : I) (g : fst (G i a)) :
+    covers_list G (cons i nil) (closed_interval a a) :=
+  fun y k =>
+    let e : a = y := Rle_antisym a y (fst k) (snd k) in
+    let c : Sigma (j : I) * (InList j (cons i nil) * fst (G j y)) :=
+      (i, (inl (<_> i), transport (fun (w : R) => fst (G i w)) e g)) in
+    inTrunc c
+
+-- The step: a cover of `[a, x]`, with `x` within `r` below `c`, and an open holding the ball of radius
+-- `r` around `c`, cover `[a, t]` for `t` up to `c + r / 2`.
+theorem cover_extend.{i, v} (lem : ExcludedMiddle.{1}) {I : U i} (G : I -> R -> HProp.{v}) (a c r x t : R) (i : I)
+    (l : List I) (pr : Rlt R0 r) (sr : subset (ball (Rdist lem) c r) (G i)) (cx : Rlt (Rplus c (Ropp r)) x)
+    (hl : covers_list G l (closed_interval a x)) (tc : Rle t (Rplus c (Rmult r (Rinv lem (Rplus R1 R1))))) :
+    covers_list G (cons i l) (closed_interval a t) :=
+  fun y k =>
+    match Rle_lt_dec lem y x with
+    | inl yx => Trunc_functor
+        (fun (e : Sigma (j : I) * (InList j l * fst (G j y))) =>
+          let c1 : Sigma (j : I) * (InList j (cons i l) * fst (G j y)) := (fst e, (inr (fst (snd e)), snd (snd e))) in
+          c1) (hl y (fst k, yx))
+    | inr xy =>
+        let yt : Rle y t := snd k in
+        let h : Rlt y (Rplus c r) := by { linarith (R_ordered_field lem) } in
+        let b : Rlt (Rdist lem c y) r := Rlt_rewrite_l (Rdist_sym lem y c)
+          (Rdist_lt_of_bounds lem y c r (Rlt_trans (Rplus c (Ropp r)) x y cx xy) h) in
+        let c1 : Sigma (j : I) * (InList j (cons i l) * fst (G j y)) := (i, (inl (<_> i), sr y b)) in
+        inTrunc c1
+    end
+
+-- The end: a point `min b (c + s)` of the set below its supremum `c` is `b`.
+theorem Rmin_shift_left (lem : ExcludedMiddle.{1}) (b c s : R) (hs : Rlt R0 s) (h : Rle (Rmin lem b (Rplus c s)) c) :
+    Rmin lem b (Rplus c s) = b :=
+  match Rle_lt_dec lem b (Rplus c s) with
+  | inl k => Rmin_left lem b (Rplus c s) k
+  | inr k => emptyRec _ (Rlt_not_le c (Rplus c s) (Rlt_plus_pos c s hs)
+      (Rle_rewrite_l (Rmin_right lem b (Rplus c s) (Rlt_le_incl (Rplus c s) b k)) h))
+  end
+
+theorem compact_interval (lem : ExcludedMiddle.{1}) (a b : R) : IsCompact (open_R lem) (closed_interval a b) :=
+  fun I G oG cov =>
+    let T : U 1 := Trunc (Sigma (l : List I) * covers_list G l (closed_interval a b)) in
+    match Rle_lt_dec lem a b return (_. T) with
+    | inl hab =>
+        let C : R -> U 1 := fun x => Trunc (Sigma (l : List I) * covers_list G l (closed_interval a x)) in
+        let S : R -> HProp.{1} := fun x =>
+          hprop_and.{1} (closed_interval a b x) (C x, isPropTrunc) in
+        let ka : fst (closed_interval a b a) := (Rle_refl a, hab) in
+        let Sa : fst (S a) := (ka, Trunc_functor
+          (fun (j : Sigma (i : I) * fst (G i a)) =>
+            let c0 : Sigma (l : List I) * covers_list G l (closed_interval a a) :=
+              (cons (fst j) nil, cover_point G a (fst j) (snd j)) in c0) (cov a ka)) in
+        let hb : bound S := inTrunc (b, fun x sx => snd (fst sx)) in
+        let m : Sigma (c : R) * is_lub S c := completeness lem lem S hb (inTrunc (a, Sa)) in
+        let c : R := fst m in
+        let ub : is_upper_bound S c := fst (snd m) in
+        let cb : Rle c b := snd (snd m) b (fun x sx => snd (fst sx)) in
+        truncRecProp isPropTrunc (fun (j : Sigma (i : I) * fst (G i c)) =>
+          truncRecProp isPropTrunc
+            (fun (q : Sigma (r : R) * (Rlt R0 r * subset (ball (Rdist lem) c r) (G (fst j)))) =>
+              let r : R := fst q in
+              truncRecProp isPropTrunc (fun (z : Sigma (x : R) * (fst (S x) * Rlt (Rplus c (Ropp r)) x)) =>
+                truncRecProp isPropTrunc
+                  (fun (w : Sigma (l : List I) * covers_list G l (closed_interval a (fst z))) =>
+                    let s : R := Rmult r (Rinv lem (Rplus R1 R1)) in
+                    let hs : Rlt R0 s := Rhalf_pos lem r (fst (snd q)) in
+                    let t : R := Rmin lem b (Rplus c s) in
+                    let act : Rle a (Rplus c s) :=
+                      Rle_trans a c (Rplus c s) (ub a Sa) (Rlt_le_incl c (Rplus c s) (Rlt_plus_pos c s hs)) in
+                    let ct : Sigma (l : List I) * covers_list G l (closed_interval a t) :=
+                      (cons (fst j) (fst w), cover_extend lem G a c r (fst z) t (fst j) (fst w) (fst (snd q)) (snd (snd q))
+                        (snd (snd z)) (snd w) (Rmin_r lem b (Rplus c s))) in
+                    let St : fst (S t) :=
+                      ((Rmin_glb lem b (Rplus c s) a hab act, Rmin_l lem b (Rplus c s)), inTrunc ct) in
+                    transport C (Rmin_shift_left lem b c s hs (ub t St)) (snd St)) (snd (fst (snd z))))
+                (lub_approx lem lem S c r (snd m) (fst (snd q))))
+            (fst (open_metric_iff (Rdist lem) {{ismetric_Rdist lem}} (G (fst j))) (oG (fst j)) c (snd j)))
+          (cov c (ub a Sa, cb))
+    | inr hba =>
+        let c0 : Sigma (l : List I) * covers_list G l (closed_interval a b) :=
+          (nil, fun x k => emptyRec _ (Rlt_not_le b a hba (Rle_trans a x b (fst k) (snd k)))) in
+        inTrunc c0
+    end
+
+-- 3. Consequences
+
+theorem closed_closed_interval (lem : ExcludedMiddle.{1}) (a b : R) : closed (open_R lem) (closed_interval a b) :=
+  compact_closed (Rdist lem) lem {{ismetric_Rdist lem}} (closed_interval a b) (compact_interval lem a b)
+
+-- The boundedness theorem again, now from compactness, by `Topology.RealContinuous.continuous_bounded_on`
+-- at `[a, b]`.
+theorem continuous_bounded_interval (lem : ExcludedMiddle.{1}) (f : R -> R) (cf : Pi (x : R) -> continuity_pt lem f x)
+    (a b : R) : Trunc (Sigma (M : R) * (Pi (x : R) -> Rle a x -> Rle x b -> Rlt (Rabs lem (f x)) M)) :=
+  truncRecProp isPropTrunc
+    (fun (e : Sigma (M : R) * (Pi (x : R) -> fst (closed_interval a b x) -> Rle (Rabs lem (f x)) M)) =>
+      inTrunc (Rplus (fst e) R1, fun x ax xb =>
+        Rle_lt_trans (Rabs lem (f x)) (fst e) (Rplus (fst e) R1) (snd e x (ax, xb)) (Rlt_plus_pos (fst e) R1 Rlt_0_1)))
+    (continuous_bounded_on (Rdist lem) lem f (fst (continuity_iff lem f) cf) (closed_interval a b)
+      (compact_interval lem a b))
