@@ -135,19 +135,6 @@ theorem listBeq_self {d n : Nat} (l : List (Ty d n)) : listBeq l l = true := by
   | nil => rfl
   | cons A As ih => simp only [listBeq, Ty.beqFast_eq, decide_true, ih]
 
-theorem EShape.beqFast_self (s : EShape) : s.beqFast s = true := by
-  induction s <;> simp only [EShape.beqFast, *]
-
-theorem EShape.beqFast_eq : ∀ {s t : EShape}, s.beqFast t = true → s = t := by
-  intro s
-  induction s <;> intro t h <;> cases t <;> simp only [EShape.beqFast, Bool.false_eq_true] at h <;>
-    first
-    | rfl
-    | (split at h
-       · cases h
-       next h1 => rename_i i1 i2 _ _ _; rw [i1 h1, i2 h])
-    | (rename_i i1 _; rw [i1 h])
-
 theorem optionBeq_self {n : Nat} (A : Option (Expected n)) : Expected.optionBeq A A = true := by
   cases A with
   | none => rfl

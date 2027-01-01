@@ -1,0 +1,223 @@
+-- Ported from Quince: theories/Topology/Compact.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Compactness by open covers. A family `G : I -> X -> HProp` covers a subset `K` when each point of `K`
+-- lies in some `G i`, and a list of indices covers `K` when each point of `K` lies in some `G i` with
+-- `i` in the list. `K` is compact when every cover of `K` by opens has a finite subcover, given as a
+-- list of indices. The empty subset and the points are compact, the join of two compact subsets is
+-- compact, and so is the image of a compact subset under a continuous map. A subset is closed when its
+-- complement is open; under excluded middle the meet of a compact subset with a closed one is compact.
+--
+-- The covers are indexed by types of the level `v` of the opens' values, as the unions of
+-- `Topology.Space` are. `K` may have its values at another level. Quince's family `U` is `G` here,
+-- because `U` is the universe in Feijoa. `Funext` is dropped (Feijoa proves it).
+
+module Topology.Compact
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Sums
+import Hierarchy.Operations
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Hierarchy.HPropLattice
+import Hierarchy.Subsets
+import Topology.Space
+
+-- 1. Covers and compact subsets
+
+def covers.{u, i, v, k} {X : U u} {I : U i} (G : I -> X -> HProp.{v}) (K : X -> HProp.{k}) :
+    U (max u (max k (max i v))) :=
+  Pi (x : X) -> fst (K x) -> Trunc (Sigma (i : I) * fst (G i x))
+
+def covers_list.{u, i, v, k} {X : U u} {I : U i} (G : I -> X -> HProp.{v}) (l : List I) (K : X -> HProp.{k}) :
+    U (max u (max k (max i v))) :=
+  Pi (x : X) -> fst (K x) -> Trunc (Sigma (i : I) * (InList i l * fst (G i x)))
+
+def IsCompact.{u, v, o, k} {X : U u} (is_open : Open.{u, v, o} X) (K : X -> HProp.{k}) :
+    U (max u (max k (max (succ v) o))) :=
+  Pi (I : U v) (G : I -> X -> HProp.{v}) -> (Pi (i : I) -> is_open (G i)) -> covers G K ->
+    Trunc (Sigma (l : List I) * covers_list G l K)
+
+theorem covers_at.{u, i, v, k} {X : U u} {I : U i} (G : I -> X -> HProp.{v}) (K : X -> HProp.{k}) :
+    covers G K =[U (max u (max k (max i v)))] (Pi (x : X) -> fst (K x) -> Trunc (Sigma (i : I) * fst (G i x))) :=
+  <i> covers G K
+
+theorem covers_list_nil.{u, i, v, k} {X : U u} {I : U i} (G : I -> X -> HProp.{v}) (K : X -> HProp.{k}) :
+    covers_list G nil K =[U (max u (max k (max i v)))]
+      (Pi (x : X) -> fst (K x) -> Trunc (Sigma (i : I) * (cEmpty i * fst (G i x)))) :=
+  <i> covers_list G nil K
+
+theorem covers_list_cons.{u, i, v, k} {X : U u} {I : U i} (G : I -> X -> HProp.{v}) (i : I)
+    (K : X -> HProp.{k}) :
+    covers_list G (cons i nil) K =[U (max u (max k (max i v)))]
+      (Pi (x : X) -> fst (K x) -> Trunc (Sigma (j : I) * (Sum (i = j) (cEmpty i) * fst (G j x)))) :=
+  <j> covers_list G (cons i nil) K
+
+theorem iscompact_at.{u, v, o, k} {X : U u} (is_open : Open.{u, v, o} X) (K : X -> HProp.{k}) :
+    IsCompact is_open K =[U (max u (max k (max (succ v) o)))]
+      (Pi (I : U v) (G : I -> X -> HProp.{v}) -> (Pi (i : I) -> is_open (G i)) -> covers G K ->
+        Trunc (Sigma (l : List I) * covers_list G l K)) :=
+  <i> IsCompact is_open K
+
+theorem ishprop_iscompact.{u, v, o, k} {X : U u} (is_open : Open.{u, v, o} X) (K : X -> HProp.{k}) :
+    isProp.{max u (max k (max (succ v) o))} (IsCompact is_open K) :=
+  fun p q => <i> fun I G o c => (isPropTrunc (p I G o c) (q I G o c)) @ i
+
+-- A list of indices covering a subset covers each smaller one.
+def covers_list_subset.{u, i, v, k, m} {X : U u} {I : U i} (G : I -> X -> HProp.{v}) (l : List I)
+    (K : X -> HProp.{k}) (L : X -> HProp.{m}) (p : subset L K) (c : covers_list G l K) : covers_list G l L :=
+  fun x w => c x (p x w)
+
+-- 2. Closed subsets
+
+def closed.{u, v, o} {X : U u} (is_open : Open.{u, v, o} X) (K : X -> HProp.{v}) : U o := is_open (complement K)
+
+theorem closed_at.{u, v, o} {X : U u} (is_open : Open.{u, v, o} X) (K : X -> HProp.{v}) :
+    closed is_open K =[U o] is_open (fun x => (fst (K x) -> Empty, snd (complement K x))) :=
+  <i> is_open (complement K)
+
+-- 3. Small compact subsets and joins
+
+section Compact
+  universe u v o k
+  variable {X : U u} (is_open : Open.{u, v, o} X)
+
+  def compact_bot : IsCompact is_open bot_subset.{u, k} :=
+    fun I G _ _ => inTrunc (nil, fun x e => emptyRec _ e)
+
+  theorem compact_point (x : X) : IsCompact is_open (fun (y : X) => (Trunc (y = x), isPropTrunc.{u})) :=
+    fun I G _ c =>
+      truncRecProp isPropTrunc
+        (fun (s : Sigma (i : I) * fst (G i x)) =>
+          let one : covers_list G (cons (fst s) nil) (fun (y : X) => (Trunc (y = x), isPropTrunc.{u})) :=
+            fun y p => truncRecProp isPropTrunc (fun (q : y = x) =>
+              inTrunc (fst s, (inl (<i> fst s),
+                transport (fun (z : X) => fst (G (fst s) z)) (sym q) (snd s)))) p in
+          inTrunc (cons (fst s) nil, one))
+        (c x (inTrunc (<i> x)))
+
+  theorem compact_join (K L : X -> HProp.{k}) (cK : IsCompact is_open K) (cL : IsCompact is_open L) :
+      IsCompact is_open (join_subset K L) :=
+    fun I G oG c =>
+      truncRecProp isPropTrunc
+        (fun (a : Sigma (l : List I) * covers_list G l K) =>
+          truncRecProp isPropTrunc
+            (fun (b : Sigma (m : List I) * covers_list G m L) =>
+              let both : covers_list G (app (fst a) (fst b)) (join_subset K L) :=
+                fun x w => truncRecProp isPropTrunc (fun (z : Sum (fst (K x)) (fst (L x))) =>
+                  match z with
+                  | inl y => truncRecProp isPropTrunc (fun (e : Sigma (i : I) * (InList i (fst a) * fst (G i x))) =>
+                      inTrunc (fst e, (equivFun (equiv_inlist_app (fst a) (fst b) (fst e)) (inl (fst (snd e))),
+                        snd (snd e)))) (snd a x y)
+                  | inr y => truncRecProp isPropTrunc (fun (e : Sigma (i : I) * (InList i (fst b) * fst (G i x))) =>
+                      inTrunc (fst e, (equivFun (equiv_inlist_app (fst a) (fst b) (fst e)) (inr (fst (snd e))),
+                        snd (snd e)))) (snd b x y)
+                  end) w in
+              inTrunc (app (fst a) (fst b), both))
+            (cL I G oG (fun x y => c x (inTrunc (inr y)))))
+        (cK I G oG (fun x y => c x (inTrunc (inl y))))
+end Compact
+
+-- 4. Continuous images
+
+def subset_image.{u, w, k} {X : U u} {Y : U w} (f : X -> Y) (K : X -> HProp.{k}) : Y -> HProp.{max u (max k w)} :=
+  fun y => (Trunc (Sigma (x : X) * (fst (K x) * (f x = y))), isPropTrunc)
+
+theorem subset_image_at.{u, w, k} {X : U u} {Y : U w} (f : X -> Y) (K : X -> HProp.{k}) (y : Y) :
+    subset_image f K y =[HProp.{max u (max k w)}] (Trunc (Sigma (x : X) * (fst (K x) * (f x = y))), isPropTrunc) :=
+  <i> subset_image f K y
+
+theorem compact_image.{u, w, v, o, l, k} {X : U u} {Y : U w} {openX : Open.{u, v, o} X} {openY : Open.{w, v, l} Y}
+    (f : X -> Y) (cf : IsContinuous openX openY f) (K : X -> HProp.{k}) (cK : IsCompact openX K) :
+    IsCompact openY (subset_image f K) :=
+  fun I V oV c =>
+    truncRecProp isPropTrunc
+      (fun (a : Sigma (l : List I) * covers_list (fun i => preimage f (V i)) l K) =>
+        let image : covers_list V (fst a) (subset_image f K) :=
+          fun y w => truncRecProp isPropTrunc (fun (s : Sigma (x : X) * (fst (K x) * (f x = y))) =>
+            transport (fun (z : Y) => Trunc (Sigma (i : I) * (InList i (fst a) * fst (V i z)))) (snd (snd s))
+              (snd a (fst s) (fst (snd s)))) w in
+        inTrunc (fst a, image))
+      (cK I (fun i => preimage f (V i)) (fun i => cf (V i) (oV i))
+        (fun x y => c (f x) (inTrunc (x, (y, <i> f x)))))
+
+-- 5. Closed parts of compact subsets
+
+-- The left entries of a list of a sum type.
+def list_lefts.{a, b} {A : U a} {B : U b} (l : List (Sum A B)) : List A :=
+  match l with
+  | nil => nil
+  | cons s t => match s with | inl a => cons a (list_lefts t) | inr _ => list_lefts t end
+  end
+
+theorem list_lefts_example :
+    @list_lefts.{0, 0} Nat Unit (cons (inl 1) (cons (inr tt) (cons (inl 2) nil))) = cons 1 (cons 2 nil) :=
+  <i> cons 1 (cons 2 nil)
+
+theorem inlist_lefts.{a, b} {A : U a} {B : U b} (a : A) (l : List (Sum A B)) :
+    @InList (Sum A B) (inl a) l -> InList a (list_lefts l) :=
+  match l return (m. @InList (Sum A B) (inl a) m -> InList a (list_lefts m)) with
+  | nil => fun h => h
+  | cons s t =>
+      match s return (r. @InList (Sum A B) (inl a) (cons r t) -> InList a (list_lefts (cons r t))) with
+      | inl b => fun (h : Sum (Path (Sum A B) (inl b) (inl a)) (@InList (Sum A B) (inl a) t)) => match h with
+          | inl p => inl (path_sum_inl p)
+          | inr q => inr (inlist_lefts a t q)
+          end
+      | inr b => fun (h : Sum (Path (Sum A B) (inr b) (inl a)) (@InList (Sum A B) (inl a) t)) => match h with
+          | inl p => emptyRec _ (inr_ne_inl a b p)
+          | inr q => inlist_lefts a t q
+          end
+      end
+  end
+
+-- The complement of the closed subset covers what the cover misses; deciding which points it is needed
+-- for takes excluded middle.
+theorem compact_meet_closed.{u, v, o} (lem : ExcludedMiddle.{v}) {X : U u} (is_open : Open.{u, v, o} X)
+    (K C : X -> HProp.{v}) (cK : IsCompact is_open K) (oC : closed is_open C) :
+    IsCompact is_open (meet_subset K C) :=
+  fun I G oG c =>
+    let H : Sum I (cUnit v) -> X -> HProp.{v} :=
+      fun (j : Sum I (cUnit v)) => match j with | inl i => G i | inr _ => complement C end in
+    let cov : covers H K := fun x k =>
+      match lem (fst (C x)) (snd (C x)) with
+      | inl p => truncRecProp isPropTrunc (fun (e : Sigma (i : I) * fst (G i x)) =>
+          inTrunc (inl (fst e), snd e)) (c x (k, p))
+      | inr n => inTrunc (inr tt, n)
+      end in
+    truncRecProp isPropTrunc
+      (fun (a : Sigma (l : List (Sum I (cUnit v))) * covers_list H l K) =>
+        let left : Pi (x : X) (i : I) -> @InList (Sum I (cUnit v)) (inl i) (fst a) -> fst (G i x) ->
+            Trunc (Sigma (r : I) * (InList r (list_lefts.{v, v} (fst a)) * fst (G r x))) :=
+          fun x i m g => inTrunc (i, (inlist_lefts.{v, v} i (fst a) m, g)) in
+        let lefts : covers_list G (list_lefts.{v, v} (fst a)) (meet_subset K C) := fun x w =>
+          truncRecProp isPropTrunc (fun (e : Sigma (j : Sum I (cUnit v)) * (InList j (fst a) * fst (H j x))) =>
+            (match fst e return (j. InList j (fst a) -> fst (H j x) -> Trunc (Sigma (i : I) *
+                (InList i (list_lefts.{v, v} (fst a)) * fst (G i x)))) with
+            | inl i => fun m g => left x i m g
+            | inr _ => fun _ n => emptyRec _ (n (snd w))
+            end) (fst (snd e)) (snd (snd e))) (snd a x (fst w)) in
+        inTrunc (list_lefts.{v, v} (fst a), lefts))
+      (cK (Sum I (cUnit v)) H (fun (j : Sum I (cUnit v)) => match j return (r. is_open (H r)) with
+        | inl i => oG i
+        | inr _ => oC
+        end) cov)
+
+-- 6. Examples
+
+-- In the discrete topology on `Bool` the whole space is compact: the two points are covered by two
+-- members of any cover.
+theorem compact_bool.{v} : IsCompact (open_discrete.{0, v} Bool) top_subset.{0, 0} :=
+  fun I G _ c =>
+    truncRecProp isPropTrunc (fun (a : Sigma (i : I) * fst (G i true)) =>
+      truncRecProp isPropTrunc (fun (b : Sigma (i : I) * fst (G i false)) =>
+        let both : covers_list G (cons (fst a) (cons (fst b) nil)) top_subset.{0, 0} :=
+          fun (x : Bool) _ => match x return (y. Trunc (Sigma (i : I) *
+              (InList i (cons (fst a) (cons (fst b) nil)) * fst (G i y)))) with
+            | true => inTrunc (fst a, (inl (<i> fst a), snd a))
+            | false => inTrunc (fst b, (inr (inl (<i> fst b)), snd b))
+            end in
+        inTrunc (cons (fst a) (cons (fst b) nil), both)) (c false tt)) (c true tt)

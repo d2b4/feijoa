@@ -12,6 +12,7 @@ import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
 import Feijoa.Cost.Evaluator
 import Feijoa.Cost.ElabLet
+import Feijoa.Cost.ETmSteps
 import Feijoa.Cost.Tables
 import Feijoa.Cost.StoredConv
 import Feijoa.Cost.Trim
@@ -1135,9 +1136,9 @@ example : ∀ (failed : Feijoa.Extract.Failed) {n : Nat} (Γ : Ctx 0 n) (t : Tm 
   @Feijoa.Extract.Failed.add_steps_le
 
 -- Issues #690 and #703: the whole search. It asks for so many terms, and no problem is in a table twice.
-example : ∀ (liftBool : Bool) (fuel : Nat) (S : Sig) (tr : Feijoa.Extract.Trail) {n : Nat} {Γ : Ctx 0 n}
+example : ∀ (liftBool fin : Bool) (fuel : Nat) (S : Sig) (tr : Feijoa.Extract.Trail) {n : Nat} {Γ : Ctx 0 n}
     {irΓ : List Feijoa.Extract.IRTy} (ec : Feijoa.Extract.ECtx n Γ irΓ) (t : Tm 0 n) (A : Option (Feijoa.Extract.Expected n)),
-    let s := (Feijoa.Extract.lowerTm liftBool fuel S tr ec t A {}).2
+    let s := (Feijoa.Extract.lowerTm liftBool fin fuel S tr ec t A {}).2
     s.asked ≤ 3 * s.parts + (9 * s.largest + 3) * s.failures + 1 ∧ s.Distinct ∧
       s.missed ≤ Feijoa.Extract.Search.maxMissed + 2 * fuel :=
   @Feijoa.Extract.lowerTm_asked_le
@@ -1163,6 +1164,12 @@ example : ∀ {d n : Nat} (t : Tm d n), Feijoa.Extract.isTypeVar.steps t ≤ t.s
 example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.isFixedLine.steps A ≤ 10 * A.size :=
   @Feijoa.Extract.isFixedLine_steps_le
 
+example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.finIndex?.steps A ≤ 8 :=
+  @Feijoa.Extract.finIndex?_steps_le
+
+example : ∀ (fin : Bool) {d n : Nat} (A : Ty d n), Feijoa.Extract.isNormTy.steps fin A ≤ 20 * A.size :=
+  @Feijoa.Extract.isNormTy_steps_le
+
 example : ∀ {d n : Nat} (A : Ty d n), Feijoa.Extract.holdsType.steps A ≤ A.size :=
   @Feijoa.Extract.holdsType_steps_le
 
@@ -1172,6 +1179,15 @@ example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasProof.steps 
 example : ∀ (s : Feijoa.Extract.EShape) (inPart : Bool) (s' : Feijoa.Extract.EShape),
     Feijoa.Extract.EShape.agrees.steps inPart s s' ≤ s.size + s'.size + 1 :=
   @Feijoa.Extract.EShape.agrees_steps_le
+
+example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasFin.steps s ≤ s.size :=
+  @Feijoa.Extract.EShape.hasFin_steps_le
+
+example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasErased.steps s ≤ s.size :=
+  @Feijoa.Extract.EShape.hasErased_steps_le
+
+example : ∀ (s : Feijoa.Extract.EShape), Feijoa.Extract.EShape.hasErasedInput.steps s ≤ s.size :=
+  @Feijoa.Extract.EShape.hasErasedInput_steps_le
 
 example : ∀ (T : Feijoa.Extract.IRTy) {Γ : List Feijoa.Extract.IRTy}, Feijoa.Extract.dflt.steps (Γ := Γ) T ≤ T.size :=
   @Feijoa.Extract.dflt_steps_le
@@ -1395,6 +1411,18 @@ example :
           body' bodyTy expected?).1.occursMeta id = false :=
   Feijoa.Frontend.Surface.finishLetIn_zonked_all
 
+-- Issue #711: the scan reads the type of a variable without the metavariables that are solved by now, if `zonk` ends
+-- within its fuel on that type.
+example :
+    ∀ (fuel : Nat) (globals : List Feijoa.Frontend.Surface.GlobalInfo) (st : Feijoa.Frontend.Surface.ElabState)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (target i : Nat)
+      (exp? : Thunk (Option Feijoa.Frontend.Surface.ETm)) (A : Feijoa.Frontend.Surface.ETm),
+      (∀ e, lctx[i]? = some e → ∃ Z, Feijoa.Frontend.Surface.zonk fuel st e.ty = .ok Z) →
+      (Feijoa.Frontend.Surface.scanVarUsage fuel globals st lctx target (.lvar i) exp?).ty? = some A →
+      ∀ (id : Nat) (m : Feijoa.Frontend.Surface.MetaEntry) (sol : Feijoa.Frontend.Surface.ETm),
+        Feijoa.Frontend.Surface.lookupMeta st id = some m → m.sol = some sol → A.occursMeta id = false :=
+  Feijoa.Frontend.Surface.scanVarUsage_var_ty_zonked
+
 -- Issue #98: multi-use non-dependent `let` bindings take the β-sharing branch with strictly linear
 -- output size `body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4`.
 example :
@@ -1406,19 +1434,70 @@ example :
       Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ →
       Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ →
       Feijoa.Frontend.Surface.zonk fuel st2 bodyTy = .ok tZ →
-      2 ≤ bZ.countVar 0 →
+      2 ≤ bZ.closeLets.countVar 0 →
       AZ.hasAnyMeta = false →
       tZ.hasAnyMeta = false →
       tZ.countVar 0 = 0 →
+      st2.isOpenSince st1 bZ = false →
       (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2 ({ name := x, ty := AZ, val? := none } :: lctx)
-        0 bZ (some tZ)).depUse = false →
+        0 bZ.closeLets (some tZ)).depUse = false →
       (match (Feijoa.Frontend.Surface.scanVarUsage fuel globals st2
-        ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ (some tZ)).ty? with
+        ({ name := x, ty := AZ, val? := none } :: lctx) 0 bZ.closeLets (some tZ)).ty? with
         | some tyS => tyS.countVar 0 == 0 | none => true) = true →
       (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
         body' bodyTy expected?).1.size =
         body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 :=
   Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
+
+-- Issue #721: a `let` is shared only if it would be with every kept `let` of its body replaced.
+example :
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (size : Nat)
+      (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm) (expected? : Option Feijoa.Frontend.Surface.ETm)
+      (AZ vZ bZ tZ : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.zonk fuel st2 A' = .ok AZ →
+      Feijoa.Frontend.Surface.zonk fuel st2 eVal' = .ok vZ →
+      Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ →
+      Feijoa.Frontend.Surface.zonk fuel st2 bodyTy = .ok tZ →
+      Feijoa.Frontend.Surface.sharesLet fuel globals st2 lctx x AZ vZ tZ bZ.closeLets = false →
+      (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
+        body' bodyTy expected?).1 =
+        if bZ.hasAnyMeta then Feijoa.Frontend.Surface.openLet annotated x A' eVal' body' bodyTy
+        else bZ.tsubst1 0 (if annotated then .binOp .ann vZ AZ else vZ) :=
+  Feijoa.Frontend.Surface.finishLetIn_shares_closed
+
+-- Issue #721: a `let` whose body has open metavariables is not substituted into their arguments.
+example :
+    ∀ (fuel : Nat) (st1 st2 : Feijoa.Frontend.Surface.ElabState) (dctx : List Feijoa.Frontend.Name)
+      (lctx : List Feijoa.Frontend.Surface.LocalEntry) (globals : List Feijoa.Frontend.Surface.GlobalInfo)
+      (decl x : Feijoa.Frontend.Name) (annotated : Bool) (size : Nat)
+      (A' eVal' body' bodyTy : Feijoa.Frontend.Surface.ETm) (expected? : Option Feijoa.Frontend.Surface.ETm)
+      (bZ : Feijoa.Frontend.Surface.ETm),
+      Feijoa.Frontend.Surface.zonk fuel st2 body' = .ok bZ →
+      bZ.hasAnyMeta = true →
+      (Feijoa.Frontend.Surface.finishLetIn fuel st1 st2 dctx lctx globals decl x annotated size A' eVal'
+        body' bodyTy expected?).1.size =
+        body'.size + eVal'.size + 2 * A'.size + bodyTy.size + 4 :=
+  Feijoa.Frontend.Surface.finishLetIn_open_size_eq
+
+-- Substitution in the elaborator's terms, and closing the `let`s that were kept.
+example : ∀ (t : Feijoa.Frontend.Surface.ETm) (c k : Nat),
+    Feijoa.Frontend.Surface.ETm.tshift.steps t c k + 1 ≤ 3 * t.weight :=
+  Feijoa.Frontend.Surface.ETm.tshift_steps_le
+
+example : ∀ (t : Feijoa.Frontend.Surface.ETm) (c k : Nat),
+    Feijoa.Frontend.Surface.ETm.dshift.steps t c k + 1 ≤ 4 * t.weight :=
+  Feijoa.Frontend.Surface.ETm.dshift_steps_le
+
+example : ∀ (t : Feijoa.Frontend.Surface.ETm) (c : Nat) (val : Feijoa.Frontend.Surface.ETm),
+    Feijoa.Frontend.Surface.ETm.tsubst1.steps t c val + 1 ≤ t.weight * (11 * val.weight + 6) :=
+  Feijoa.Frontend.Surface.ETm.tsubst1_steps_le
+
+example : ∀ {M : Nat} (t : Feijoa.Frontend.Surface.ETm),
+    (∀ u, Feijoa.Frontend.Surface.ETm.Within u t → u.closeLets.weight ≤ M) →
+      Feijoa.Frontend.Surface.ETm.closeLets.steps t + 1 ≤ t.size * (M * (22 * M + 17) + 21) :=
+  @Feijoa.Frontend.Surface.ETm.closeLets_steps_le
 
 example :
     ∀ {k d m n : Nat} (σ : Feijoa.Syntax.DSub k d) (γ : Feijoa.Syntax.TSub d m n)
@@ -1629,9 +1708,14 @@ example :
 #print axioms Feijoa.Extract.isShaped_steps_le
 #print axioms Feijoa.Extract.isTypeVar_steps_le
 #print axioms Feijoa.Extract.isFixedLine_steps_le
+#print axioms Feijoa.Extract.finIndex?_steps_le
+#print axioms Feijoa.Extract.isNormTy_steps_le
 #print axioms Feijoa.Extract.holdsType_steps_le
 #print axioms Feijoa.Extract.EShape.hasProof_steps_le
 #print axioms Feijoa.Extract.EShape.agrees_steps_le
+#print axioms Feijoa.Extract.EShape.hasFin_steps_le
+#print axioms Feijoa.Extract.EShape.hasErased_steps_le
+#print axioms Feijoa.Extract.EShape.hasErasedInput_steps_le
 #print axioms Feijoa.Extract.dflt_steps_le
 #print axioms Feijoa.Extract.EShape.recast_steps_le
 #print axioms Feijoa.Extract.IRTy.counted_steps_le
@@ -1653,8 +1737,15 @@ example :
 #print axioms Feijoa.Frontend.Surface.finishLetIn_size_le
 #print axioms Feijoa.Frontend.Surface.scanVarUsage_count_eq_countVar
 #print axioms Feijoa.Frontend.Surface.scanVarUsage_depUse_eq_false
+#print axioms Feijoa.Frontend.Surface.scanVarUsage_var_ty_zonked
 #print axioms Feijoa.Frontend.Surface.finishLetIn_zonked_all
 #print axioms Feijoa.Frontend.Surface.finishLetIn_shares_size_eq
+#print axioms Feijoa.Frontend.Surface.finishLetIn_shares_closed
+#print axioms Feijoa.Frontend.Surface.finishLetIn_open_size_eq
+#print axioms Feijoa.Frontend.Surface.ETm.tshift_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.dshift_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.tsubst1_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.closeLets_steps_le
 #print axioms Feijoa.Syntax.Lvl.leDec_iff
 #print axioms Feijoa.Syntax.Lvl.eqDec_iff
 #print axioms Feijoa.Syntax.Lvl.ltDec_iff

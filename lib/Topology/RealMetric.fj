@@ -1,0 +1,88 @@
+-- Ported from Quince: theories/Topology/RealMetric.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The real line as a metric space. The distance `Rdist` is a metric, and `open_R` is the topology that it
+-- generates. A sequence converges to `l` in the sense of `Un_cv` exactly when it tends to `l` along
+-- `eventually`; a function is continuous at `x0` in the sense of `continuity_pt` exactly when it is
+-- continuous there as a map of spaces; and it is continuous at every point exactly when the preimage of
+-- every open is open.
+--
+-- Everything here takes excluded middle, `lem`, because `Rdist` does. An equivalence of two statements is
+-- a pair of maps. `Univalence` is dropped (Feijoa proves it).
+
+module Topology.RealMetric
+
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.Subsets
+import Reals.Dedekind
+import Reals.Inequalities
+import Reals.Dist
+import Analysis.Sequences
+import Analysis.Continuity
+import Topology.Space
+import Topology.FilterConstructions
+import Topology.FilterLimit
+import Topology.Metric
+import Topology.MetricLimit
+
+-- 1. `Rdist`, a metric
+
+theorem ismetric_Rdist (lem : ExcludedMiddle.{1}) : IsMetric (Rdist lem) :=
+  IsMetric_mk (Rdist_eq lem) (fun x y => fst (Rdist_refl lem x y)) (Rdist_sym lem) (fun x y z => Rdist_tri lem x z y)
+
+def open_R (lem : ExcludedMiddle.{1}) : Open.{1, 1, 1} R := open_metric (Rdist lem)
+
+theorem open_R_at (lem : ExcludedMiddle.{1}) (G : R -> HProp.{1}) :
+    open_R lem G =[U 1] (Pi (x : R) -> fst (G x) ->
+      Trunc (Sigma (j : R * R) * (lift (Rlt (Rdist lem (fst j) x) (snd j)) *
+        subset (ball (Rdist lem) (fst j) (snd j)) G))) :=
+  <i> open_R lem G
+
+-- 2. Sequences
+
+theorem Un_cv_iff (lem : ExcludedMiddle.{1}) (u : Nat -> R) (l : R) :
+    (Un_cv lem u l -> is_lim (open_R lem) u eventually.{1} l) *
+      (is_lim (open_R lem) u eventually.{1} l -> Un_cv lem u l) :=
+  let I := is_lim_sequence_metric_iff (Rdist lem) {{ismetric_Rdist lem}} u l in
+  (fun h => snd I (fun e p => truncRecProp isPropTrunc
+      (fun (n : Sigma (N : Nat) * (Pi (k : Nat) -> leq N k -> Rlt (Rdist lem (u k) l) e)) =>
+        inTrunc (fst n, fun k q => Rlt_rewrite_l (Rdist_sym lem (u k) l) (snd n k q))) (h e p)),
+   fun h e p => truncRecProp isPropTrunc
+      (fun (n : Sigma (N : Nat) * (Pi (k : Nat) -> leq N k -> Rlt (Rdist lem l (u k)) e)) =>
+        inTrunc (fst n, fun k q => Rlt_rewrite_l (Rdist_sym lem l (u k)) (snd n k q))) (fst I h e p))
+
+-- 3. Continuity
+
+theorem continuity_pt_iff (lem : ExcludedMiddle.{1}) (f : R -> R) (x0 : R) :
+    (continuity_pt lem f x0 -> continuous_at (open_R lem) (open_R lem) f x0) *
+      (continuous_at (open_R lem) (open_R lem) f x0 -> continuity_pt lem f x0) :=
+  let I := continuous_at_metric_iff (Rdist lem) {{ismetric_Rdist lem}} (Rdist lem) {{ismetric_Rdist lem}} lem f x0 in
+  (fun c => snd I (fun e p => truncRecProp isPropTrunc
+      (fun (b : Sigma (r : R) * (Rlt R0 r * (Pi (x : R) -> Rlt (Rdist lem x x0) r -> Rlt (Rdist lem (f x) (f x0)) e))) =>
+        inTrunc (fst b, (fst (snd b), fun y w =>
+          Rlt_rewrite_l (Rdist_sym lem (f y) (f x0))
+            (snd (snd b) y (Rlt_rewrite_l (Rdist_sym lem x0 y) w))))) (continuity_pt_full lem f x0 c e p)),
+   fun h => continuity_pt_of_full lem f x0 (fun e p => truncRecProp isPropTrunc
+      (fun (b : Sigma (r : R) * (Rlt R0 r * (Pi (x : R) -> Rlt (Rdist lem x0 x) r -> Rlt (Rdist lem (f x0) (f x)) e))) =>
+        inTrunc (fst b, (fst (snd b), fun y w =>
+          Rlt_rewrite_l (Rdist_sym lem (f x0) (f y))
+            (snd (snd b) y (Rlt_rewrite_l (Rdist_sym lem y x0) w))))) (fst I h e p)))
+
+theorem continuity_iff (lem : ExcludedMiddle.{1}) (f : R -> R) :
+    ((Pi (x : R) -> continuity_pt lem f x) -> IsContinuous (open_R lem) (open_R lem) f) *
+      (IsContinuous (open_R lem) (open_R lem) f -> Pi (x : R) -> continuity_pt lem f x) :=
+  let I := continuous_metric_iff (Rdist lem) {{ismetric_Rdist lem}} (open_R lem) f in
+  (fun c => snd I (fun x => fst (continuity_pt_iff lem f x) (c x)),
+   fun c x => snd (continuity_pt_iff lem f x) (fst I c x))
+
+-- 4. Examples
+
+-- The function `x ↦ 2 x + 1` is continuous as a map of spaces, by the algebra of continuous functions.
+theorem continuous_affine (lem : ExcludedMiddle.{1}) :
+    IsContinuous (open_R lem) (open_R lem) (fun (x : R) => Rplus (Rmult (Rplus R1 R1) x) R1) :=
+  fst (continuity_iff lem (fun (x : R) => Rplus (Rmult (Rplus R1 R1) x) R1)) (fun x =>
+    continuity_pt_plus lem (fun x => Rmult (Rplus R1 R1) x) (fun _ => R1) x
+      (continuity_pt_scal lem (Rplus R1 R1) (fun x => x) x (continuity_pt_id lem x)) (continuity_pt_const lem R1 x))

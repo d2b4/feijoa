@@ -47,7 +47,7 @@ theorem IRTy.same_steps_le (A : IRTy) : ∀ B, same.steps A B ≤ B.size := by
 theorem EShape.itemTy_size_le (s : EShape) : (Recast.itemTy s).size ≤ s.size := by
   unfold Recast.itemTy
   induction s with
-  | erased | unit | proof | bool | nat => exact Nat.le_refl _
+  | erased | unit | proof | bool | nat | fin => exact Nat.le_refl _
   | list s ih => exact Nat.succ_le_succ ih
   | sum s1 s2 ih1 ih2 => exact Nat.succ_le_succ (Nat.add_le_add ih1 ih2)
   | sigL s ih | sigR s ih | piDrop s ih => exact Nat.le_succ_of_le ih

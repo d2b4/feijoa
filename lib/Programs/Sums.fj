@@ -1,0 +1,168 @@
+-- Origin: written for Feijoa. Inequalities between sums of natural numbers, by computation.
+--
+-- A proof of cost ends in inequalities such as `a + (3 + b) <= (c + 10) + d`, which follow from others by adding
+-- them up and moving terms around. `sums` proves them. You give the unknown numbers as a list `env`, and write each
+-- side with `plus`, `lit` and `at`, where `at i` is the number at place `i` of `env`. Each side carries its normal form,
+-- which is a constant and how many times each unknown occurs, and a proof that this is its value. So the check compares
+-- closed numbers, and the terms of the inequality can be in any order.
+--
+-- The constants must stay small. With the usual fuel (1,024) the check works when they add up to 500 on each side, and
+-- stops with OUT_OF_FUEL from about 510, because comparing two numbers takes fuel for each unit (#595) and these come
+-- from a recursion (#635). For larger ones run `feijoa check` with more fuel: `--fuel 10000` is enough for 3,830.
+--
+-- No argument is implicit. When this was written, the elaborator took exponential time on chains of `let`s that leave out
+-- `env` (#721).
+--
+-- The rule is this. Add up the left sides of what is known on the right, and the right sides on the left. If the goal
+-- then holds unknown by unknown, it holds. It finds no factors: to use a fact twice, give it twice.
+
+module Programs.Sums
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Combinatorics.NatSum
+import Hierarchy.Lists
+import Programs.BoolTest
+
+-- 1. Normal forms
+
+def dot (ks : List Nat) : List Nat -> Nat :=
+  match ks with
+  | nil => fun _ => 0
+  | cons k t => fun env => match env with | nil => 0 | cons x xs => add (mul k x) (dot t xs) end
+  end
+
+def add_each (ks : List Nat) : List Nat -> List Nat :=
+  match ks with
+  | nil => fun js => js
+  | cons k t => fun js => match js with | nil => cons k t | cons j s => cons (add k j) (add_each t s) end
+  end
+
+def leq_each (ks : List Nat) : List Nat -> Bool :=
+  match ks with
+  | nil => fun _ => true
+  | cons k t => fun js => match js with | nil => false | cons j s => andb (nat_leqb k j) (leq_each t s) end
+  end
+
+theorem dot_add (ks : List Nat) : Pi (js env : List Nat) -> dot (add_each ks js) env = add (dot ks env) (dot js env) :=
+  match ks with
+  | nil => fun js env => <i> dot js env
+  | cons k t => fun js env =>
+      match js return (js0. dot (add_each (cons k t) js0) env = add (dot (cons k t) env) (dot js0 env)) with
+      | nil => sym (nat_add_zero_r (dot (cons k t) env))
+      | cons j s =>
+          match env return (env0. dot (add_each (cons k t) (cons j s)) env0 = add (dot (cons k t) env0) (dot (cons j s) env0)) with
+          | nil => <i> 0
+          | cons x xs =>
+              trans (<i> add (nat_dist_r k j x @ i) (dot_add t s xs @ i))
+                (nat_add_interchange (mul k x) (mul j x) (dot t xs) (dot s xs))
+          end
+      end
+  end
+
+theorem dot_leq (ks : List Nat) : Pi (js env : List Nat) -> leq_each ks js = true -> leq (dot ks env) (dot js env) :=
+  match ks with
+  | nil => fun js env _ => tt
+  | cons k t => fun js env =>
+      match js return (js0. leq_each (cons k t) js0 = true -> leq (dot (cons k t) env) (dot js0 env)) with
+      | nil => fun e => emptyRec _ (false_ne_true e)
+      | cons j s => fun e =>
+          match env return (env0. leq (dot (cons k t) env0) (dot (cons j s) env0)) with
+          | nil => tt
+          | cons x xs =>
+              leq_add_mono (mul k x) (mul j x) (dot t xs) (dot s xs)
+                (leq_mul_mono_l k j x (nat_leqb_leq k j (andb_left (nat_leqb k j) (leq_each t s) e)))
+                (dot_leq t s xs (andb_right (nat_leqb k j) (leq_each t s) e))
+          end
+      end
+  end
+
+-- 2. Sums with their normal forms
+
+def Term : U 0 := Sigma (n : List Nat -> Nat) * Sigma (c : Nat) * Sigma (ks : List Nat) *
+  Pi (env : List Nat) -> n env = add c (dot ks env)
+
+-- The constant and the coefficients. They are two parts and not a pair, so that the checker computes each once.
+def constant (s : Term) : Nat := fst (snd s)
+def coeffs (s : Term) : List Nat := fst (snd (snd s))
+
+def lit (n : Nat) : Term := (fun _ => n, (n, (nil, fun _ => sym (nat_add_zero_r n))))
+
+theorem plus_is_sum (s t : Term) (env : List Nat) : add (fst s env) (fst t env)
+    = add (add (constant s) (constant t)) (dot (add_each (coeffs s) (coeffs t)) env) :=
+  let c : Nat := add (constant s) (constant t) in
+  let x : Nat := dot (coeffs s) env in
+  let y : Nat := dot (coeffs t) env in
+  let p : add (add (constant s) x) (add (constant t) y) = add c (dot (add_each (coeffs s) (coeffs t)) env) :=
+    trans (nat_add_interchange (constant s) x (constant t) y) (<i> add c (sym (dot_add (coeffs s) (coeffs t) env) @ i)) in
+  trans (<i> add (snd (snd (snd s)) env @ i) (snd (snd (snd t)) env @ i)) p
+
+def plus (s t : Term) : Term :=
+  (fun env => add (fst s env) (fst t env), (add (constant s) (constant t), (add_each (coeffs s) (coeffs t), plus_is_sum s t)))
+
+def one_at (i : Nat) : List Nat := match i with | zero => cons 1 nil | succ j => cons 0 (one_at j) end
+
+def number_at (i : Nat) : List Nat -> Nat :=
+  match i with
+  | zero => fun env => match env with | nil => 0 | cons x _ => x end
+  | succ j => fun env => match env with | nil => 0 | cons _ xs => number_at j xs end
+  end
+
+theorem dot_one (i : Nat) : Pi (env : List Nat) -> number_at i env = dot (one_at i) env :=
+  match i with
+  | zero => fun env =>
+      match env return (env0. number_at 0 env0 = dot (one_at 0) env0) with
+      | nil => <i> 0
+      | cons x xs => sym (trans (nat_add_zero_r (add x 0)) (nat_add_zero_r x))
+      end
+  | succ j => fun env =>
+      match env return (env0. number_at (succ j) env0 = dot (one_at (succ j)) env0) with
+      | nil => <i> 0
+      | cons x xs => dot_one j xs
+      end
+  end
+
+-- The number at place `i`.
+def at (i : Nat) : Term := (number_at i, (0, (one_at i, dot_one i)))
+
+-- 3. Inequalities
+
+def terms_leqb (s t : Term) : Bool := andb (nat_leqb (constant s) (constant t)) (leq_each (coeffs s) (coeffs t))
+
+theorem terms_leq (env : List Nat) (s t : Term) (e : terms_leqb s t = true) : leq (fst s env) (fst t env) :=
+  let c : Bool := nat_leqb (constant s) (constant t) in
+  let d : Bool := leq_each (coeffs s) (coeffs t) in
+  let v : leq (add (constant s) (dot (coeffs s) env)) (add (constant t) (dot (coeffs t) env)) :=
+    leq_add_mono (constant s) (constant t) (dot (coeffs s) env) (dot (coeffs t) env)
+      (nat_leqb_leq (constant s) (constant t) (andb_left c d e)) (dot_leq (coeffs s) (coeffs t) env (andb_right c d e)) in
+  coe (i. leq (snd (snd (snd s)) env @ i) (snd (snd (snd t)) env @ i)) 1 0 v
+
+-- What is known: two sums, and a proof that the first one is not larger. `both` adds two such facts.
+def Fact (env : List Nat) : U 0 := Sigma (l : Term) * Sigma (r : Term) * leq (fst l env) (fst r env)
+
+def fact (env : List Nat) (l r : Term) (h : leq (fst l env) (fst r env)) : Fact env := (l, (r, h))
+
+theorem both_leq (env : List Nat) (f g : Fact env) :
+    leq (add (fst (fst f) env) (fst (fst g) env)) (add (fst (fst (snd f)) env) (fst (fst (snd g)) env)) :=
+  leq_add_mono (fst (fst f) env) (fst (fst (snd f)) env) (fst (fst g) env) (fst (fst (snd g)) env) (snd (snd f)) (snd (snd g))
+
+def both (env : List Nat) (f g : Fact env) : Fact env :=
+  (plus (fst f) (fst g), (plus (fst (snd f)) (fst (snd g)), both_leq env f g))
+
+theorem sums (env : List Nat) (f : Fact env) (l r : Term)
+    (e : terms_leqb (plus (fst (snd f)) l) (plus (fst f) r) = true) : leq (fst l env) (fst r env) :=
+  let L : Nat := fst (fst f) env in
+  let R : Nat := fst (fst (snd f)) env in
+  leq_add_cancel R (fst l env) (fst r env)
+    (leq_trans (add R (fst l env)) (add L (fst r env)) (add R (fst r env))
+      (terms_leq env (plus (fst (snd f)) l) (plus (fst f) r) e) (leq_add_mono_r L R (fst r env) (snd (snd f))))
+
+-- An example: `a <= 3 + b` and `b <= c` give `a + (1 + b) <= c + (c + 5)`.
+theorem sums_example (a b c : Nat) (p : leq a (add 3 b)) (q : leq b c) : leq (add a (add 1 b)) (add c (add c 5)) :=
+  let env : List Nat := cons a (cons b (cons c nil)) in
+  let A : Term := at 0 in
+  let B : Term := at 1 in
+  let C : Term := at 2 in
+  let h : Fact env := both env (fact env A (plus (lit 3) B) p) (both env (fact env B C q) (fact env B C q)) in
+  sums env h (plus A (plus (lit 1) B)) (plus C (plus C (lit 5))) (<i> true)

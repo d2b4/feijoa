@@ -208,6 +208,11 @@ import Programs.Service
 import Programs.Wire
 import Programs.Steps
 import Programs.StepBounds
+import Programs.Sums
+import Programs.Credits
+import Programs.QueueCost
+import Programs.AssocListCost
+import Programs.ServiceCost
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean
@@ -252,3 +257,15 @@ import LinearAlgebra.DotProduct
 import LinearAlgebra.InnerProduct
 import LinearAlgebra.InnerProductNorm
 import LinearAlgebra.EuclideanNorm
+import Hierarchy.HPropLattice
+import Hierarchy.CompleteLattice
+import Hierarchy.Subsets
+import Topology.Space
+import Topology.Base
+import Topology.Compact
+import Topology.Filter
+import Topology.FilterConstructions
+import Topology.FilterLimit
+import Topology.Metric
+import Topology.MetricLimit
+import Topology.RealMetric

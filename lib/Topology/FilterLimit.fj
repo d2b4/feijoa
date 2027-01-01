@@ -1,0 +1,210 @@
+-- Ported from Quince: theories/Topology/FilterLimit.v at b351c18
+-- Upstream source: UniMath module UniMath.Topology.Topology (locally, is_filter_lim, is_lim, continuous_at and continuous_comp), commit 5ed6c6b707c5e5841f62a77c2d46d6103e1f1d94, reproved in Quince (license: UniMath MIT-style; notice in lib/licenses/UniMath.md)
+--
+-- Limits along filters in a topological space. The filter `locally is_open x` holds of the
+-- neighbourhoods of `x`. A filter converges to `x` when it is finer than that one, and a map `f` tends to
+-- `x` along `F` when its image filter does. For sequences, along `eventually`, this is the usual
+-- definition. A map is continuous at `x` when it tends to `f x` along the neighbourhoods of `x`. A
+-- continuous map is continuous at every point. In a Hausdorff space a filter converges to at most one
+-- point: two limits are not distinct, and equal when paths are decidable.
+--
+-- That a map continuous at every point is continuous needs the union of the opens inside the preimage of
+-- an open, a family indexed by subsets, and is not stated, as in Quince. The opens of each space are
+-- explicit arguments, since `f` and `x` do not determine them. Quince's open `U` is `G` here, because `U`
+-- is the universe in Feijoa.
+
+module Topology.FilterLimit
+
+import Foundations.Prelude
+import Foundations.Equiv
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Foundations.Sums
+import Hierarchy.Subsets
+import Topology.Space
+import Topology.Filter
+import Topology.FilterConstructions
+
+-- 1. The neighbourhood filter
+
+def locally.{u, v, o} {X : U u} (is_open : Open.{u, v, o} X) (x : X) :
+    (X -> HProp.{v}) -> HProp.{max u (max (succ v) o)} :=
+  fun P => (neighborhood is_open x P, isPropTrunc)
+
+theorem locally_discrete.{u, v} {X : U u} (x : X) (P : X -> HProp.{v}) (p : fst (P x)) :
+    fst (locally (open_discrete.{u, v} X) x P) :=
+  inTrunc (P, ((tt, p), subset_refl P))
+
+def locally_open.{u, v, o} {X : U u} (is_open : Open.{u, v, o} X) (G : X -> HProp.{v}) (oG : is_open G) (x : X)
+    (g : fst (G x)) : fst (locally is_open x G) :=
+  open_neighborhood is_open G oG x g
+
+theorem locally_point.{u, v, o} {X : U u} (is_open : Open.{u, v, o} X) (x : X) :
+    filter_le (filter_point.{u, v} x) (locally is_open x) :=
+  fun P n => truncRecProp (snd (P x))
+    (fun (e : Sigma (G : X -> HProp.{v}) * ((is_open G * fst (G x)) * subset G P)) =>
+      snd (snd e) x (snd (fst (snd e)))) n
+
+theorem isfilter_locally.{u, v, o} {X : U u} (is_open : Open.{u, v, o} X) [T : IsTopology.{u, v, o} is_open]
+    (x : X) : IsFilter.{u, v, max u (max (succ v) o)} (locally is_open x) :=
+  IsFilter_mk
+    (IsPreFilter_mk
+      (fun P Q s => truncRecProp (snd (locally is_open x Q))
+        (fun (e : Sigma (G : X -> HProp.{v}) * ((is_open G * fst (G x)) * subset G P)) =>
+          inTrunc (fst e, (fst (snd e), subset_trans (fst e) P Q (snd (snd e)) s))))
+      (locally_open is_open top_subset.{u, v} T.open_top x tt)
+      (fun P Q p q => truncRecProp (snd (locally is_open x (meet_subset P Q)))
+        (fun (a : Sigma (G : X -> HProp.{v}) * ((is_open G * fst (G x)) * subset G P)) =>
+          truncRecProp (snd (locally is_open x (meet_subset P Q)))
+            (fun (b : Sigma (V : X -> HProp.{v}) * ((is_open V * fst (V x)) * subset V Q)) =>
+              inTrunc (meet_subset (fst a) (fst b),
+                ((T.open_meet (fst a) (fst b) (fst (fst (snd a))) (fst (fst (snd b))),
+                  (snd (fst (snd a)), snd (fst (snd b)))),
+                 subset_meet P Q (meet_subset (fst a) (fst b))
+                   (subset_trans (meet_subset (fst a) (fst b)) (fst a) P (subset_meet_l (fst a) (fst b))
+                     (snd (snd a)))
+                   (subset_trans (meet_subset (fst a) (fst b)) (fst b) Q (subset_meet_r (fst a) (fst b))
+                     (snd (snd b)))))) q) p))
+    (fun P n => inTrunc (x, locally_point is_open x P n))
+
+-- 2. Limits of filters and of maps
+
+def is_filter_lim.{u, v, o, w} {X : U u} (is_open : Open.{u, v, o} X) (F : (X -> HProp.{v}) -> HProp.{w}) (x : X) :
+    U (max u (max (succ v) (max o w))) :=
+  filter_le F (locally is_open x)
+
+def is_lim.{a, u, v, o, w} {A : U a} {X : U u} (is_open : Open.{u, v, o} X) (f : A -> X)
+    (F : (A -> HProp.{v}) -> HProp.{w}) (x : X) : U (max u (max (succ v) (max o w))) :=
+  filterlim f F (locally is_open x)
+
+theorem is_lim_at.{a, u, v, o, w} {A : U a} {X : U u} (is_open : Open.{u, v, o} X) (f : A -> X)
+    (F : (A -> HProp.{v}) -> HProp.{w}) (x : X) :
+    is_lim is_open f F x =[U (max u (max (succ v) (max o w)))] is_filter_lim is_open (filter_image f F) x :=
+  <i> is_lim is_open f F x
+
+section Limits
+  universe a u v o w
+  variable {A : U a} {X : U u} (is_open : Open.{u, v, o} X)
+
+  def is_filter_lim_point (x : X) : is_filter_lim is_open (filter_point.{u, v} x) x := locally_point is_open x
+
+  def is_filter_lim_le.{z} (F : (X -> HProp.{v}) -> HProp.{w}) (G : (X -> HProp.{v}) -> HProp.{z}) (x : X)
+      (p : filter_le G F) (l : is_filter_lim is_open F x) : is_filter_lim is_open G x :=
+    filter_le_trans G F (locally is_open x) p l
+
+  -- A map tends to `x` along `F` exactly when `F` holds of the preimage of each open containing `x`.
+
+  def is_lim_open (f : A -> X) (F : (A -> HProp.{v}) -> HProp.{w}) (x : X) (l : is_lim is_open f F x)
+      (G : X -> HProp.{v}) (oG : is_open G) (g : fst (G x)) : fst (F (preimage f G)) :=
+    l G (locally_open is_open G oG x g)
+
+  theorem is_lim_of_open (f : A -> X) (F : (A -> HProp.{v}) -> HProp.{w}) [H : IsPreFilter.{a, v, w} F] (x : X)
+      (h : Pi (G : X -> HProp.{v}) -> is_open G -> fst (G x) -> fst (F (preimage f G))) : is_lim is_open f F x :=
+    fun P n => truncRecProp (snd (F (preimage f P)))
+      (fun (e : Sigma (G : X -> HProp.{v}) * ((is_open G * fst (G x)) * subset G P)) =>
+        H.filter_imply (preimage f (fst e)) (preimage f P) (fun a => snd (snd e) (f a))
+          (h (fst e) (fst (fst (snd e))) (snd (fst (snd e))))) n
+
+  def is_lim_const (F : (A -> HProp.{v}) -> HProp.{w}) [H : IsPreFilter.{a, v, w} F] (x : X) :
+      is_lim is_open (fun _ => x) F x :=
+    fun P n => filter_forall F (fun _ => P x) (fun _ => locally_point is_open x P n)
+end Limits
+
+-- For a sequence, the limit along `eventually` is the usual one.
+
+section Sequences
+  universe u v o
+  variable {X : U u} (is_open : Open.{u, v, o} X)
+
+  def is_lim_sequence (u : Nat -> X) (x : X) (l : is_lim is_open u eventually.{v} x) (G : X -> HProp.{v})
+      (oG : is_open G) (v : fst (G x)) : Trunc (Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> fst (G (u n)))) :=
+    is_lim_open is_open u eventually.{v} x l G oG v
+
+  def is_lim_of_sequence (u : Nat -> X) (x : X)
+      (h : Pi (G : X -> HProp.{v}) -> is_open G -> fst (G x) ->
+        Trunc (Sigma (N : Nat) * (Pi (n : Nat) -> leq N n -> fst (G (u n))))) : is_lim is_open u eventually.{v} x :=
+    is_lim_of_open is_open u eventually.{v} {{isfilter_eventually.{v}.filter_prefilter}} x h
+end Sequences
+
+theorem is_lim_sequence_bool :
+    is_lim (open_discrete.{0, 0} Bool) (fun (n : Nat) => match n with | zero => false | succ _ => true end)
+      eventually.{0} true :=
+  fun P n => inTrunc (1, fun (k : Nat) => match k return (m. leq 1 m ->
+      fst (P (match m with | zero => false | succ _ => true end))) with
+    | zero => fun h => emptyRec _ h
+    | succ _ => fun _ => locally_point (open_discrete.{0, 0} Bool) true P n
+    end)
+
+-- 3. Continuity at a point
+
+def continuous_at.{u, y, v, o, k} {X : U u} {Y : U y} (openX : Open.{u, v, o} X) (openY : Open.{y, v, k} Y)
+    (f : X -> Y) (x : X) : U (max u (max y (max (succ v) (max o k)))) :=
+  is_lim openY f (locally openX x) (f x)
+
+section ContinuousAt
+  universe a u y v o k w
+  variable {A : U a} {X : U u} {Y : U y} (openX : Open.{u, v, o} X) (openY : Open.{y, v, k} Y)
+
+  theorem continuous_at_of_continuous (f : X -> Y) (cf : IsContinuous openX openY f) (x : X) :
+      continuous_at openX openY f x :=
+    fun P n => truncRecProp (snd (locally openX x (preimage f P)))
+      (fun (e : Sigma (V : Y -> HProp.{v}) * ((openY V * fst (V (f x))) * subset V P)) =>
+        inTrunc (preimage f (fst e), ((cf (fst e) (fst (fst (snd e))), snd (fst (snd e))),
+          fun a w => snd (snd e) (f a) w))) n
+
+  def is_lim_compose (f : A -> X) (g : X -> Y) (F : (A -> HProp.{v}) -> HProp.{w}) (x : X)
+      (l : is_lim openX f F x) (c : continuous_at openX openY g x) : is_lim openY (fun (a : A) => g (f a)) F (g x) :=
+    filterlim_compose f g F (locally openX x) (locally openY (g x)) l c
+
+  def continuous_at_idmap (x : X) : continuous_at openX openX (fun (y : X) => y) x :=
+    filterlim_idmap (locally openX x)
+
+  def continuous_at_compose.{z, l} {Z : U z} (openZ : Open.{z, v, l} Z) (f : X -> Y) (g : Y -> Z) (x : X)
+      (c : continuous_at openX openY f x) (d : continuous_at openY openZ g (f x)) :
+      continuous_at openX openZ (fun (y : X) => g (f y)) x :=
+    filterlim_compose f g (locally openX x) (locally openY (f x)) (locally openZ (g (f x))) c d
+end ContinuousAt
+
+-- 4. Hausdorff spaces and uniqueness of limits
+
+def IsHausdorff.{u, v, o} {X : U u} (is_open : Open.{u, v, o} X) : U (max u (max (succ v) o)) :=
+  Pi (x y : X) -> (x = y -> Empty) ->
+    Trunc (Sigma (G : X -> HProp.{v}) * (Sigma (V : X -> HProp.{v}) *
+      ((((is_open G * is_open V) * fst (G x)) * fst (V y)) * (Pi (z : X) -> fst (G z) -> fst (V z) -> Empty))))
+
+section Hausdorff
+  universe a u v o w
+  variable {A : U a} {X : U u} {is_open : Open.{u, v, o} X} (hausdorff : IsHausdorff is_open)
+  include hausdorff
+
+  theorem filter_lim_unique (F : (X -> HProp.{v}) -> HProp.{w}) [H : IsFilter.{u, v, w} F] (x y : X)
+      (lx : is_filter_lim is_open F x) (ly : is_filter_lim is_open F y) (ne : x = y -> Empty) : Empty :=
+    truncRecProp.{max u (max (succ v) o), 0} isPropEmpty
+      (fun (h : Sigma (G : X -> HProp.{v}) * (Sigma (V : X -> HProp.{v}) *
+          ((((is_open G * is_open V) * fst (G x)) * fst (V y)) * (Pi (z : X) -> fst (G z) -> fst (V z) -> Empty)))) =>
+        let G := fst h in
+        let V := fst (snd h) in
+        let r := fst (snd (snd h)) in
+        truncRecProp.{max u v, 0} isPropEmpty (fun (e : Sigma (z : X) * (fst (G z) * fst (V z))) =>
+            snd (snd (snd h)) (fst e) (fst (snd e)) (snd (snd e)))
+          (H.filter_inhabited (meet_subset G V) (H.filter_prefilter.filter_meet G V
+            (lx G (locally_open is_open G (fst (fst (fst r))) x (snd (fst r))))
+            (ly V (locally_open is_open V (snd (fst (fst r))) y (snd r)))))) (hausdorff x y ne)
+
+  def is_lim_unique (f : A -> X) (F : (A -> HProp.{v}) -> HProp.{w}) [H : IsFilter.{a, v, w} F] (x y : X)
+      (lx : is_lim is_open f F x) (ly : is_lim is_open f F y) : (x = y -> Empty) -> Empty :=
+    filter_lim_unique.{u, v, o, w} hausdorff (filter_image f F) {{isfilter_image f F}} x y lx ly
+
+  theorem filter_lim_unique_dec (dX : DecidablePaths X) (F : (X -> HProp.{v}) -> HProp.{w})
+      [H : IsFilter.{u, v, w} F] (x y : X) (lx : is_filter_lim is_open F x) (ly : is_filter_lim is_open F y) :
+      x = y :=
+    match dX x y with
+    | inl p => p
+    | inr n => emptyRec _ (filter_lim_unique.{u, v, o, w} hausdorff F x y lx ly n)
+    end
+end Hausdorff
+
+def hausdorff_discrete.{u} {X : U u} (dX : DecidablePaths X) : IsHausdorff (open_discrete.{u, u} X) :=
+  fun x y ne => inTrunc (singleton (isSet_decpaths dX) x, (singleton (isSet_decpaths dX) y,
+    ((((tt, tt), <i> x), <i> y), fun z p q => ne (trans p (sym q)))))

@@ -20,9 +20,6 @@ branches 6109926e Feijoa.CLI.Json.Defs: Feijoa.CLI.parseJsonVal.parseJsonObj
 branches af967e1f Feijoa.Extract.CoreIR.Demand: Feijoa.Extract.IRExpr.small
 branches ab508205 Feijoa.Extract.CoreIR.Run: Feijoa.Extract.IRExpr.run
 branches bf930992 Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.IRExpr.evalSteps
-branches cf1636e2 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.extNormTyAux
-branches 43d3503e Feijoa.Extract.Residualize.LowerDefs: Feijoa.Extract.lowerTm
-branches 5e4cd19e Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.isCheap
 branches 40aecba1 Feijoa.Extract.Runtime: Feijoa.Extract.decodeJsonPrefixAux
 branches 602c8ae6 Feijoa.Extract.Runtime: Feijoa.Extract.encodeHalves
 branches dadff521 Feijoa.Extract.Runtime: Feijoa.Extract.encodeJsonChars
@@ -81,9 +78,6 @@ loops 81100cb4 Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.natFoldFunHostC
 loops 89cf42cb Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.natFoldStopLoopC
 loops 2c848b85 Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.natFoldStopTwiceC
 loops bc5f0460 Feijoa.Extract.CoreIR.Steps: Feijoa.Extract.resumeLoopC
-loops 3ee28355 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callHead
-loops f4ac2e22 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.callTy
-loops a0e292dc Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.headStep
 loops e5828281 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.spineTy
 loops 9634cb80 Feijoa.Extract.Runtime: Feijoa.Extract.decodeJsonListTail
 loops 6e0a60a6 Feijoa.Extract.Runtime: Feijoa.Extract.digitsValueFast
@@ -172,9 +166,7 @@ loops 321de507 Feijoa.Syntax.Lvl: Feijoa.Syntax.Lvl.ofNat
 written abd99a1a Feijoa.Extract.Counting.Defs: Feijoa.Extract.IRExpr.countFun
 written 8c07de05 Feijoa.Extract.Counting.Defs: Feijoa.Extract.IRExpr.flat
 written ffd7528c Feijoa.Extract.Reduce.Defs: Feijoa.Extract.holdsType
-written 5f0b72f0 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isFixedLine
 written 0b68b98f Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isRecHeaded
-written b0f6e888 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isShaped
 written eb673650 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isTypeVar
 written 1ccdad9a Feijoa.Extract.Reduce.Defs: Feijoa.Extract.isVarHeaded
 written f8003063 Feijoa.Extract.Reduce.Defs: Feijoa.Extract.proofForm
@@ -242,10 +234,6 @@ walks 22e901da Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.emitIRTyAcc
 walks 396cc757 Feijoa.Extract.EmitLean.Defs: Feijoa.Extract.lookupVarName
 walks 0d80927b Feijoa.Extract.Reduce.Defs: Feijoa.Extract.extCofSatIdBool
 walks 1bd12c35 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.ECtx.lookup
-walks d400136d Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.EShape.hasErased
-walks 664d88cd Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.EShape.hasErasedInput
-walks da60c8a1 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.eraseShape
-walks 806432b2 Feijoa.Extract.Residualize.BaseDefs: Feijoa.Extract.instDecidableEqEShape.decEq
 walks 4100650b Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToDataTy
 walks 0b09e9fb Feijoa.Extract.Residualize.EntryDefs: Feijoa.Extract.irTyToExportSig
 walks be352801 Feijoa.Extract.Residualize.PartOfCall: Feijoa.Extract.timesUsed
@@ -307,7 +295,6 @@ walks 3f6e8884 Feijoa.Frontend.Resolve.Link.View: Feijoa.Frontend.addIfaceDecls
 walks c7f4816c Feijoa.Frontend.Resolve.Link.View: Feijoa.Frontend.addInterfaces
 walks 2e37162e Feijoa.Frontend.Span: Feijoa.Frontend.FrontErr.withEofSpan
 walks e4c251f0 Feijoa.Frontend.Span: Feijoa.Frontend.modNameEq
-walks 97a3597c Feijoa.Frontend.Span: Feijoa.Frontend.nameEq
 walks dfb269c2 Feijoa.Frontend.Surface.AST: Feijoa.Frontend.Surface.SurfaceBranches.anyScoped
 walks 96fdd423 Feijoa.Frontend.Surface.AST: Feijoa.Frontend.Surface.SurfaceBranches.beq
 walks fe4ad526 Feijoa.Frontend.Surface.AST: Feijoa.Frontend.Surface.SurfaceBranches.foldAcc
@@ -371,7 +358,6 @@ walks 3ea6a0dc Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.isTypeForme
 walks 04d260f5 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.lookupDimIdx
 walks 6a4a8791 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.lookupLocalIdx
 walks ad839689 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.projChainBaseVar?
-walks 7d5d158d Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.scanVarUsage
 walks cc959fa6 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.splitSuffixRecParams.splitAtScrut
 walks 0b035691 Feijoa.Frontend.Surface.Elab: Feijoa.Frontend.Surface.stripElLift
 walks ea22c418 Feijoa.Frontend.Surface.ElabIR.Emit: Feijoa.Frontend.Surface.ELvl.firstMeta?
@@ -391,8 +377,6 @@ walks f540f35b Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.a
 walks 1942faa2 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.anyLeafList
 walks 30762dbb Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.countVar
 walks 9ede7c69 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.countVarList
-walks 4e5750dc Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.dshift
-walks 711a35cb Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.dshiftList
 walks ce474f35 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.dsubst1
 walks b8403981 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.dsubst1List
 walks aaed00fa Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.hasAnyMeta
@@ -402,12 +386,7 @@ walks eabadfba Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.l
 walks da3bf5b5 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.lsubstList
 walks 414cae00 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.occursMeta
 walks 550e25fc Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.occursMetaList
-walks de1eeabe Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.tshift
-walks a53db966 Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.tshiftList
-walks 0476349f Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.tsubst1
-walks 0fc9ad4b Feijoa.Frontend.Surface.ElabIR.Ops: Feijoa.Frontend.Surface.ETm.tsubst1List
 walks 87bf1c04 Feijoa.Frontend.Surface.ElabIR.Types: Feijoa.Frontend.Surface.ECof.applySpine
-walks 5a4dd9af Feijoa.Frontend.Surface.ElabIR.Types: Feijoa.Frontend.Surface.ECof.dshift
 walks a78eb112 Feijoa.Frontend.Surface.ElabIR.Types: Feijoa.Frontend.Surface.ECof.dsubst1
 walks 834ca7e7 Feijoa.Frontend.Surface.ElabIR.Types: Feijoa.Frontend.Surface.ECof.toCore
 walks e7d03616 Feijoa.Frontend.Surface.ElabIR.Types: Feijoa.Frontend.Surface.ELvl.hasAnyMeta

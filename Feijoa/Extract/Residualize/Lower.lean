@@ -262,10 +262,10 @@ theorem LowerRes.settle_sound (hSig : SigWf S) {out : LowerRes n irΓ} (hRes : L
     (h : res.settle = .ok out) : LowerSound S ec t T_true (some (.of res.ty)) out :=
   LowerRes.retype_sound hSig hRes hRes.2.1.sym (shapeOf_self hSig) h
 
-theorem finishLower_sound (hSig : SigWf S) {fuel : Nat} (expected : Option (Ty 0 n))
+theorem finishLower_sound (hSig : SigWf S) {fin : Bool} {fuel : Nat} (expected : Option (Ty 0 n))
     (hExp : ∀ E, expected = some E → T_true = E) {out : LowerRes n irΓ}
     (hRes : LowerRaw S ec t T_true res)
-    (hFin : finishLower fuel S Γ expected res = .ok out) :
+    (hFin : finishLower fin fuel S Γ expected res = .ok out) :
     LowerSound S ec t T_true (expected.map .of) out := by
   unfold finishLower at hFin
   cases expected with
@@ -293,7 +293,7 @@ theorem finishLower_sound (hSig : SigWf S) {fuel : Nat} (expected : Option (Ty 0
 theorem finishLower_gives (hSig : SigWf S) {fuel : Nat} (expected : Option (Ty 0 n))
     (hExp : ∀ E, expected = some E → T_true = E) {out : LowerRes n irΓ}
     (hRes : LowerRaw S ec t T_true res)
-    (hFin : LowerM.Gives (liftM (finishLower fuel S Γ expected res)) out) :
+    (hFin : LowerM.Gives (liftM (finishLower fin fuel S Γ expected res)) out) :
     LowerSound S ec t T_true (expected.map .of) out :=
   finishLower_sound hSig expected hExp hRes (LowerM.gives_lift hFin)
 

@@ -1,6 +1,6 @@
 # Running Programs over Finite Types
 
-**Status:** proposal, 2026-12-30. [ADR-35](../decisions/adr-35-finite-types-as-numbers.md) adopts it. Steps 1 and 2 of [what to build](#what-to-build) are built. "Today" on this page means before step 1.
+**Status:** proposal, 2026-12-30. [ADR-35](../decisions/adr-35-finite-types-as-numbers.md) adopts it. Steps 1 to 3 of [what to build](#what-to-build) are built. "Today" on this page means before step 1.
 
 **The question.** `Fin n`, the type with `n` elements, is the usual index type for sums, tuples and searches. How should the extractor run a program over it, so that `n` can be an input and the program is about as fast as an ordinary loop?
 
@@ -89,7 +89,7 @@ This is [built](extraction.md#deeply-nested-programs-617-632-661). The trial com
 - **Programs with assumptions.** If the file, or one that it imports, declares an `axiom`, an element of `Fin n` gets no number, and a value taken from an element of `Empty` is refused as today. The number, and the default value that a program gets in place of such an element, are right only if `Empty` has no elements, and an axiom could give it one. Leaving out types and proofs does not need that, so it happens in every file. Nothing in the library declares an axiom. The trial does not have this check yet.
 - **Other stuck types.** A type computed by recursion that is neither `Fin i` nor a proof stays refused.
 
-**The theorems about extraction keep their text.** They are stated with a relation between a term and its run-time value. Leaving out proofs does not change what that relation means. Inside a program, a proof whose type is a recursion gets a case of its own, and the theorems exclude that case (`EShape.hasProof`), because no entry has such a type. For `Fin n` the relation gets a case, so step 3 [below](#what-to-build) lists it as a changed statement. An earlier version of this page expected that step 2 changes the relation too.
+**The theorems about extraction keep their text.** They are stated with a relation between a term and its run-time value. Inside a program, a proof whose type is a recursion and an element of `Fin n` each get a case of their own. The theorems exclude both cases (`EShape.hasProof`, `EShape.hasFin`), because no entry has a type of the first kind, and one whose own type mentions `Fin n` is run in the old way. So what is promised about a program stays the same. An earlier version of this page expected that steps 2 and 3 change it.
 
 It promises no speed for programs in general. A program that counts up from 0 to find its element, as the library's `fin_nat` does, does that work at each use.
 
@@ -160,7 +160,7 @@ Both rest on Feijoa's consistency theorem and on Lean's `propext` and `Quot.soun
 
 Each of the passes needs a theorem that it keeps the value of a program, like the existing `eval_optNat`. The list of failures needs little: it can only turn an attempt into an error, and the theorems are about successful extraction. The new order of translation gives new successes, so it needs more. Each of them translates the body with the value in place of the variable, which is a case that the theorem has already, and that case does not use a translation of the value. We have written the proof for both, on top of the open fix for [#593](https://github.com/d2b4/feijoa/issues/593), and the text of the theorems stays the same.
 
-**Untested:** how long these proofs are. The existing ones for a new run-time type are the best guide.
+The proofs are now written, and [the costs](#the-costs) say how long they are.
 
 ## What other systems do
 
@@ -201,6 +201,7 @@ We compare them on what this design changes: how an element of a finite type run
 ## The costs
 
 - **About 650 more lines in the extractor** for `Fin n`, and their proofs. The passes are about 370 of them.
+- **Long proofs.** Step 3 as built adds about 1,300 lines, 750 of them proofs. The suspension type, the last run-time type that was removed, took about 40. We had said that much longer proofs would speak for defining the library's `Fin` as a pair, so we weighed it again and kept the number. The proofs are written, and they are a cost of the extractor alone. The pair would move the cost to authors, for the reasons in the [table](#the-alternatives): proofs about `Fin (succ n)` that hold by computation would need a step, and an author's own copy of the type would stay refused.
 - **A special case for one type.** The recognizer has to follow if the library's definition changes. A test with the library's `Fin` will fail then.
 - **Proofs of extraction wait for the model,** as said above. A change to the model rebuilds them.
 - **About 270 more lines for the list.** Comparing terms with the list takes time too, but only in programs in which an attempt failed.
@@ -214,7 +215,7 @@ After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same 
 
 1. **The list of what failed.** Fixes #617 and #632. Done, with [#593](extraction.md#arguments-computed-once-593).
 2. **Leave out types, elements of `Empty` and proofs computed by recursion.** Done ([how](extraction.md#types-and-proofs-by-recursion-are-left-out-adr-35)). `extraction.md` also has the new rules for [`Empty`](extraction.md#empty-refutations-and-decisions-410).
-3. **An element of `Fin n` as a number.** Fixes #589, and the size in #615. [extraction.md](extraction.md) and the layout of the code change here.
+3. **An element of `Fin n` as a number.** Fixes #589, and the size in #615. Done ([how](extraction.md#an-element-of-fin-n-is-a-number-adr-35)).
 4. **The three passes,** with a test that a sum and two searches stay near an ordinary program at 1,000 and 10,000.
 5. **Library functions that start from `n`,** so that its own search is fast.
 
@@ -222,7 +223,6 @@ After [PR 606](https://github.com/d2b4/feijoa/pull/606), which changes the same 
 
 ## What is open
 
-- **The length of the proofs.** If step 3 needs much more than an existing run-time type did, defining the library's `Fin` as a pair becomes the better choice, since it needs only step 2.
 - **Other families computed by recursion,** such as vectors as nested pairs. They stay refused. If authors ask for them, the untyped value is the first candidate.
 - **Entries whose own type is `Fin n` with `n` an input.** The program would have to check that the number it is given is below `n`.
 - **A general rule for proofs.** We have no proof that it is sound to leave out any type with at most one element. The proofs that step 2 leaves out are a small case of that.

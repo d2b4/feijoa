@@ -57,6 +57,7 @@ def ElabEq.holds? (fuel : Nat) (st : CheckState) (syms : List SymEntry) (mod : M
     (impMods : List ModName) (levelParams : List Name) (zk : ETm → ETm) (e : ElabEq) :
     Option (Bool × Bool) :=
   letI : GlueCmp := .evaluated
+  let zk (t : ETm) := (zk t).closeLets
   let found := zk e.found
   let expected := zk e.expected
   if found == expected then some (true, true)

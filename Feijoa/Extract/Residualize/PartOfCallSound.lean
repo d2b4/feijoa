@@ -39,9 +39,9 @@ theorem spineTy_sound {n : Nat} {Γ : Ctx 0 n} (f : Tm 0 n) :
   | case3 => intro T P _ h; cases h
   | case4 => intro T P _ h; cases h
 
-theorem tmEq_withSpineTy {fuel n : Nat} {Γ : Ctx 0 n} {f f' : Tm 0 n} {T : Ty 0 n}
+theorem tmEq_withSpineTy {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} {f f' : Tm 0 n} {T : Ty 0 n}
     (hf : HasType S [] Γ f T) (heq : TmEq S [] Γ f f' T) :
-    TmEq S [] Γ f (withSpineTy fuel S Γ f f') T := by
+    TmEq S [] Γ f (withSpineTy fin fuel S Γ f f') T := by
   unfold withSpineTy
   split
   · split
@@ -57,8 +57,8 @@ theorem tmEq_withSpineTy {fuel n : Nat} {Γ : Ctx 0 n} {f f' : Tm 0 n} {T : Ty 0
     · exact heq
   · exact heq
 
-theorem asPi_sound {fuel n : Nat} {Γ : Ctx 0 n} {P A : Ty 0 n} {B : Ty 0 (n + 1)}
-    (hP : TyWf S [] Γ P) (h : asPi fuel S Γ P = some (A, B)) : TyEq S [] Γ P (.pi A B) := by
+theorem asPi_sound {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} {P A : Ty 0 n} {B : Ty 0 (n + 1)}
+    (hP : TyWf S [] Γ P) (h : asPi fin fuel S Γ P = some (A, B)) : TyEq S [] Γ P (.pi A B) := by
   unfold asPi at h
   split at h
   · cases h; exact .refl hP
@@ -66,8 +66,8 @@ theorem asPi_sound {fuel n : Nat} {Γ : Ctx 0 n} {P A : Ty 0 n} {B : Ty 0 (n + 1
     · next hN => cases h; exact (extNormTy_sound hSig hN hP).1
     · cases h
 
-theorem asSigma_sound {fuel n : Nat} {Γ : Ctx 0 n} {P A : Ty 0 n} {B : Ty 0 (n + 1)}
-    (hP : TyWf S [] Γ P) (h : asSigma fuel S Γ P = some (A, B)) : TyEq S [] Γ P (.sigma A B) := by
+theorem asSigma_sound {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} {P A : Ty 0 n} {B : Ty 0 (n + 1)}
+    (hP : TyWf S [] Γ P) (h : asSigma fin fuel S Γ P = some (A, B)) : TyEq S [] Γ P (.sigma A B) := by
   unfold asSigma at h
   split at h
   · cases h; exact .refl hP
@@ -75,9 +75,9 @@ theorem asSigma_sound {fuel n : Nat} {Γ : Ctx 0 n} {P A : Ty 0 n} {B : Ty 0 (n 
     · next hN => cases h; exact (extNormTy_sound hSig hN hP).1
     · cases h
 
-theorem callTy_sound {fuel n : Nat} {Γ : Ctx 0 n} (t : Tm 0 n) :
-    ∀ {T P : Ty 0 n}, HasType S [] Γ t T → callTy fuel S Γ t = some P → TyEq S [] Γ P T := by
-  fun_induction callTy fuel S Γ t with
+theorem callTy_sound {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} (t : Tm 0 n) :
+    ∀ {T P : Ty 0 n}, HasType S [] Γ t T → callTy fin fuel S Γ t = some P → TyEq S [] Γ P T := by
+  fun_induction callTy fin fuel S Γ t with
   | case1 t A =>
       intro T P ht h
       cases h
@@ -112,8 +112,8 @@ theorem callTy_sound {fuel n : Nat} {Γ : Ctx 0 n} (t : Tm 0 n) :
   | case7 => intro T P _ h; cases h
   | case8 => intro T P ht h; exact spineTy_sound hSig _ ht h
 
-theorem sndTy_sound {fuel n : Nat} {Γ : Ctx 0 n} {p : Tm 0 n} {T C : Ty 0 n}
-    (hp : HasType S [] Γ p T) (h : sndTy fuel S Γ p = some C) :
+theorem sndTy_sound {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} {p : Tm 0 n} {T C : Ty 0 n}
+    (hp : HasType S [] Γ p T) (h : sndTy fin fuel S Γ p = some C) :
     ∃ A, TyEq S [] Γ (.sigma A C.tshift) T := by
   unfold sndTy at h
   split at h
@@ -153,8 +153,8 @@ theorem HeadStep.Sound.map {n : Nat} {Γ : Ctx 0 n} {t : Tm 0 n} {T U : Ty 0 n} 
   | part => trivial
   | whole => trivial
 
-theorem sndTy_eq {fuel n : Nat} {Γ : Ctx 0 n} {p : Tm 0 n} {T C : Ty 0 n}
-    (ht : HasType S [] Γ (.snd p) T) (hC : sndTy fuel S Γ p = some C) : TyEq S [] Γ C T := by
+theorem sndTy_eq {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} {p : Tm 0 n} {T C : Ty 0 n}
+    (ht : HasType S [] Γ (.snd p) T) (hC : sndTy fin fuel S Γ p = some C) : TyEq S [] Γ C T := by
   obtain ⟨A0, B0, hp, hEq⟩ := ht.inv_snd hSig
   obtain ⟨F, hF⟩ := sndTy_sound hSig hp hC
   have h := (hF.sigma_inj hSig).2.tsubst1 ht.ctxWf (.fst (.conv hp hF.sym))
@@ -163,8 +163,8 @@ theorem sndTy_eq {fuel n : Nat} {Γ : Ctx 0 n} {p : Tm 0 n} {T C : Ty 0 n}
 
 /-- If the type of `snd p` does not depend on `fst p`, it is the type of `snd q` for every `q` of the
     type of `p`. -/
-theorem hasType_snd_shift {fuel n : Nat} {Γ : Ctx 0 n} {p : Tm 0 n} {q : Tm 0 (n + 1)}
-    {A P T C : Ty 0 n} (hp : HasType S [] Γ p P) (hC : sndTy fuel S Γ p = some C)
+theorem hasType_snd_shift {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} {p : Tm 0 n} {q : Tm 0 (n + 1)}
+    {A P T C : Ty 0 n} (hp : HasType S [] Γ p P) (hC : sndTy fin fuel S Γ p = some C)
     (hq : HasType S [] (.snoc Γ A) q P.tshift) (ht : HasType S [] Γ (.snd p) T) :
     HasType S [] (.snoc Γ A) (.snd q) T.tshift := by
   have hA : TyWf S [] Γ A := by cases hq.ctxWf with | snoc _ h => exact h
@@ -176,8 +176,8 @@ theorem hasType_snd_shift {fuel n : Nat} {Γ : Ctx 0 n} {p : Tm 0 n} {q : Tm 0 (
     rw [h0, Ty.tsubst1_tshift]
   exact .conv (hE ▸ h) ((sndTy_eq hSig ht hC).tshift ht.ctxWf hA)
 
-theorem headStep_sound {fuel n : Nat} {Γ : Ctx 0 n} (t : Tm 0 n) :
-    ∀ {T : Ty 0 n}, HasType S [] Γ t T → (headStep fuel S Γ t).Sound S Γ t T := by
+theorem headStep_sound {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} (t : Tm 0 n) :
+    ∀ {T : Ty 0 n}, HasType S [] Γ t T → (headStep fin fuel S Γ t).Sound S Γ t T := by
   have hWf : ∀ {v A}, HasType S [] Γ v A → TyWf S [] Γ A := fun h => h.tyWf hSig
   -- A term equal to `b`, which has the type `A`, is equal to `b` with that annotation.
   have hAnn : ∀ {t b : Tm 0 n} {A T : Ty 0 n}, TmEq S [] Γ t b A → TyEq S [] Γ A T →
@@ -187,7 +187,7 @@ theorem headStep_sound {fuel n : Nat} {Γ : Ctx 0 n} (t : Tm 0 n) :
     fun h => (TmEq.ann_beta (h.inv_ann hSig).1 (h.inv_ann hSig).2.1).conv (h.inv_ann hSig).2.2
   -- What typing says about an annotated function that is applied
   have hBeta : ∀ {A P F : Ty 0 n} {b : Tm 0 (n + 1)} {B : Ty 0 (n + 1)} {u : Tm 0 n} {T : Ty 0 n},
-      HasType S [] Γ (.app (.ann (.lam A b) P) u) T → asPi fuel S Γ P = some (F, B) →
+      HasType S [] Γ (.app (.ann (.lam A b) P) u) T → asPi fin fuel S Γ P = some (F, B) →
       HasType S [] Γ u A ∧ HasType S [] (.snoc Γ A) b B ∧ TyEq S [] Γ (B.tsubst1 u) T ∧
         TmEq S [] Γ (.app (.ann (.lam A b) P) u) (b.tsubst1 u) (B.tsubst1 u) := by
     intro A P F b B u T ht hP
@@ -208,7 +208,7 @@ theorem headStep_sound {fuel n : Nat} {Γ : Ctx 0 n} (t : Tm 0 n) :
       TmEq S [] Γ (.fst (.ann p P)) (.fst p) T := fun h => tmEq_fst hSig h hUnann
   have hSndAnn : ∀ {p : Tm 0 n} {P T : Ty 0 n}, HasType S [] Γ (.snd (.ann p P)) T →
       TmEq S [] Γ (.snd (.ann p P)) (.snd p) T := fun h => tmEq_snd hSig h hUnann
-  fun_induction headStep fuel S Γ t with
+  fun_induction headStep fin fuel S Γ t with
   | case1 c ls A body u hl =>
       intro T ht
       obtain ⟨decl, hl', hlen, hEq⟩ := ht.inv_const hSig
@@ -314,23 +314,23 @@ theorem headStep_sound {fuel n : Nat} {Γ : Ctx 0 n} (t : Tm 0 n) :
       intro T ht
       obtain ⟨A0, B0, hp, hEq⟩ := ht.inv_snd hSig
       have h := ih hp
-      cases hr : headStep fuel S Γ p with
+      cases hr : headStep fin fuel S Γ p with
       | go t' => rw [hr] at h; exact (TmEq.snd_cong h).conv hEq
       | bind A q v => exact (hs A q v hr).elim
       | part => trivial
       | whole => trivial
 
-theorem callHead_sound {fuel n : Nat} {Γ : Ctx 0 n} {first : Bool} : ∀ (k : Nat) {t : Tm 0 n} {T : Ty 0 n},
-    HasType S [] Γ t T → (callHead fuel S Γ first k t).Sound S Γ t T
+theorem callHead_sound {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} {first : Bool} : ∀ (k : Nat) {t : Tm 0 n} {T : Ty 0 n},
+    HasType S [] Γ t T → (callHead fin fuel S Γ first k t).Sound S Γ t T
   | 0, _, _, _ => trivial
   | k + 1, t, T, ht => by
-      have h := headStep_sound hSig (fuel := fuel) t ht
+      have h := headStep_sound hSig (fin := fin) (fuel := fuel) t ht
       -- Going on with a term that `t` equals
-      have hGo : ∀ {p' : Tm 0 n}, TmEq S [] Γ t p' T → (callHead fuel S Γ first k p').Sound S Γ t T := by
+      have hGo : ∀ {p' : Tm 0 n}, TmEq S [] Γ t p' T → (callHead fin fuel S Γ first k p').Sound S Γ t T := by
         intro p' h
-        have h' := callHead_sound (fuel := fuel) (first := first) k (h.hasTypes hSig).2
+        have h' := callHead_sound (fin := fin) (fuel := fuel) (first := first) k (h.hasTypes hSig).2
         revert h'
-        cases callHead fuel S Γ first k p' with
+        cases callHead fin fuel S Γ first k p' with
         | go t' => exact fun h' => TmEq.trans h h'
         | bind A q v => exact fun ⟨hv, hq, hEq⟩ => ⟨hv, hq, TmEq.trans h hEq⟩
         | part => exact id
@@ -357,12 +357,12 @@ theorem tmEq_bindAt {n : Nat} {Γ : Ctx 0 n} {A C : Ty 0 n} {v : Tm 0 n} {t : Tm
   rw [bindAt, Ty.tshiftFast_eq]
   exact h
 
-theorem partOfCall_fst {fuel n : Nat} {Γ : Ctx 0 n} {p t : Tm 0 n} {T : Ty 0 n}
+theorem partOfCall_fst {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} {p t : Tm 0 n} {T : Ty 0 n}
     (ht : HasType S [] Γ (.fst p) T)
-    (h : partOfCall fuel S Γ true (callTy fuel S Γ (.fst p)) p = .shared t) :
+    (h : partOfCall fin fuel S Γ true (callTy fin fuel S Γ (.fst p)) p = .shared t) :
     TmEq S [] Γ (.fst p) t T := by
   obtain ⟨A0, B0, hp, hEq⟩ := ht.inv_fst hSig
-  have hs := callHead_sound hSig (fuel := fuel) (first := true) fuel hp
+  have hs := callHead_sound hSig (fin := fin) (fuel := fuel) (first := true) fuel hp
   unfold partOfCall at h
   split at h
   · next A q v hr =>
@@ -382,12 +382,12 @@ theorem partOfCall_fst {fuel n : Nat} {Γ : Ctx 0 n} {p t : Tm 0 n} {T : Ty 0 n}
   · cases h
   · split at h <;> cases h
 
-theorem partOfCall_snd {fuel n : Nat} {Γ : Ctx 0 n} {p t : Tm 0 n} {T : Ty 0 n}
+theorem partOfCall_snd {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} {p t : Tm 0 n} {T : Ty 0 n}
     (ht : HasType S [] Γ (.snd p) T)
-    (h : partOfCall fuel S Γ false (sndTy fuel S Γ p) p = .shared t) :
+    (h : partOfCall fin fuel S Γ false (sndTy fin fuel S Γ p) p = .shared t) :
     TmEq S [] Γ (.snd p) t T := by
   obtain ⟨A0, B0, hp, hEq⟩ := ht.inv_snd hSig
-  have hs := callHead_sound hSig (fuel := fuel) (first := false) fuel hp
+  have hs := callHead_sound hSig (fin := fin) (fuel := fuel) (first := false) fuel hp
   unfold partOfCall at h
   split at h
   · next A q v hr =>
@@ -407,9 +407,9 @@ theorem partOfCall_snd {fuel n : Nat} {Γ : Ctx 0 n} {p t : Tm 0 n} {T : Ty 0 n}
   · cases h
   · split at h <;> cases h
 
-theorem tmEq_partAt {fuel n : Nat} {Γ : Ctx 0 n} {C? : Option (Ty 0 n)} {a : Tm 0 n} {T : Ty 0 n}
+theorem tmEq_partAt {fin : Bool} {fuel n : Nat} {Γ : Ctx 0 n} {C? : Option (Ty 0 n)} {a : Tm 0 n} {T : Ty 0 n}
     (exp : Option (Ty 0 n)) (ha : HasType S [] Γ a T) (hC : ∀ C, C? = some C → TyEq S [] Γ C T) :
-    TmEq S [] Γ a (partAt fuel S Γ C? a exp) T := by
+    TmEq S [] Γ a (partAt fin fuel S Γ C? a exp) T := by
   unfold partAt
   split
   · next C =>

@@ -197,6 +197,9 @@ theorem leq_add_mono_r (a : Nat) : Pi (b c : Nat) -> leq a b -> leq (add a c) (a
       end
   end
 
+theorem leq_add_cancel (k a b : Nat) : leq (add k a) (add k b) -> leq a b :=
+  match k with | zero => fun h => h | succ m => fun h => leq_add_cancel m a b h end
+
 theorem leq_add_mono (a b c d : Nat) (h1 : leq a b) (h2 : leq c d) : leq (add a c) (add b d) :=
   leq_trans (add a c) (add b c) (add b d) (leq_add_mono_r a b c h1) (leq_add_mono_l b c d h2)
 
@@ -495,6 +498,36 @@ theorem leq_nat_min_r (n : Nat) : Pi (m : Nat) -> leq (nat_min n m) m :=
   match n with
   | zero => fun m => tt
   | succ k => fun m => match m with | zero => tt | succ j => leq_nat_min_r k j end
+  end
+
+def nat_max (n m : Nat) : Nat :=
+  match n with
+  | zero => m
+  | succ k =>
+      match m with
+      | zero => succ k
+      | succ j => succ (nat_max k j)
+      end
+  end
+
+theorem leq_nat_max_l (n : Nat) : Pi (m : Nat) -> leq n (nat_max n m) :=
+  match n with
+  | zero => fun _ => tt
+  | succ k => fun m =>
+      match m with
+      | zero => leq_refl k
+      | succ j => leq_nat_max_l k j
+      end
+  end
+
+theorem leq_nat_max_r (n : Nat) : Pi (m : Nat) -> leq m (nat_max n m) :=
+  match n with
+  | zero => fun m => leq_refl m
+  | succ k => fun m =>
+      match m with
+      | zero => tt
+      | succ j => leq_nat_max_r k j
+      end
   end
 
 -- The length of a list without its `n`-th entry (Coq-HoTT's `nat_sub_l_add_r` and

@@ -20,6 +20,7 @@ lean.graph(
         "FeijoaTests": ".",
         "FjGoals": "tools",
         "FjJoin": "tools",
+        "UnusedIncludes": "tools",
         "Main": ".",
         "OldTypes": "tools",
     },
