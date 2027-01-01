@@ -8,11 +8,13 @@ Feijoa combines a proof assistant for Cartesian cubical type theory with a progr
 
 Feijoa adopts established techniques and terminology where possible. The [bibliography](bibliography.md) records the sources, and the [terminology guide](terminology.md) relates the project's vocabulary to the literature.
 
-## Why homotopy type theory
+## Homotopy type theory in the library
 
-Univalence turns an equivalence between types into a path between them. This makes it possible to transport a theorem or a function from one representation of data to another. Feijoa uses [Cartesian cubical type theory](bibliography.md#angiuli-et-al-2021), in which transport along such a path computes. The theory also supports function extensionality and set quotients without extra axioms.
+Feijoa explores how homotopy type theory (HoTT) can help library authors reuse specifications and proofs across implementations. The [certified programming library](decisions/adr-34-program-library.md) is designed to let authors use univalence to relate equivalent representations in proofs. The program itself calls the chosen implementation's operations directly.
 
-Transporting an algorithm can introduce conversions on every call. In [experiment 6](experiments/poc6-ua-extract.md), adding 1,000 and 2,000 by transporting binary addition to unary numbers took 329.81 µs, compared with 2.61 µs for direct unary addition. Conversion dominated this particular benchmark. One alternative is to implement the algorithm directly on the target representation and use univalence in the correctness proof.
+Library authors can also choose a mathematical model for a proof without committing the program to that representation. For example, [`FiniteSubset.fj`](../lib/Combinatorics/FiniteSubset.fj) uses a quotient type to describe the equivalence classes of a finite set. The function `quot_card` counts an element only if no earlier element is equivalent to it. The proof shows that this count equals the cardinality of the quotient, which the program never needs to construct.
+
+The [HoTT Book](bibliography.md#hott-book-2013) gives the mathematical background. For the application of univalence to representation independence, see [Angiuli et al.](bibliography.md#angiuli-cavallo-mörtberg-and-zeuner-2021), especially Example 5.5 on finite multisets.
 
 ## Why build a new system
 
