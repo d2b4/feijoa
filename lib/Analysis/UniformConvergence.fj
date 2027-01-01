@@ -1,0 +1,165 @@
+-- Ported from Quince: theories/Analysis/UniformConvergence.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Uniform convergence on a closed interval. A sequence of functions converges uniformly to `f` on
+-- `[lo, hi]` when one index serves every point of the interval. A uniform limit of functions continuous
+-- at an interior point is continuous there, by the usual estimate with three terms. The Weierstrass
+-- M-test: if `|f_k x| <= M k` on the interval and `sum M` converges, the partial sums of `sum f_k x`
+-- converge uniformly to the pointwise sum, because the tail of `M` bounds every tail.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`, and
+-- `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`, `x / y` is
+-- `Rmult x (Rinv lem y)` and `merely` is `Trunc`. `Definition` is `def`; every `Qed` proof, the
+-- `Example` included, is a `theorem`.
+
+module Analysis.UniformConvergence
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Foundations.Naturals
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Hierarchy.RangeSum
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Derived
+import Reals.Inequalities
+import Reals.Abs
+import Reals.MinMax
+import Reals.Dist
+import Reals.PartSum
+import Analysis.Sequences
+import Analysis.LimitAlgebra
+import Analysis.LimitOrder
+import Analysis.Series
+import Analysis.Continuity
+import Analysis.AbsoluteSeries
+import Analysis.Rolle
+
+-- ============================================================================
+-- 1. Uniform convergence
+-- ============================================================================
+
+def cvu (lem : ExcludedMiddle.{1}) (fn : Nat -> R -> R) (f : R -> R) (lo hi : R) : U 1 :=
+  Pi (eps : R) -> Rlt R0 eps ->
+    Trunc (Sigma (N : Nat) *
+      (Pi (n : Nat) (x : R) -> leq N n -> Rle lo x -> Rle x hi -> Rlt (Rdist lem (fn n x) (f x)) eps))
+
+theorem cvu_const (lem : ExcludedMiddle.{1}) (f : R -> R) (lo hi : R) : cvu lem (fun _ => f) f lo hi :=
+  fun eps he => inTrunc (0, fun n x _ _ _ => Rlt_rewrite_l (sym (Rdist_eq lem (f x))) he)
+
+theorem cvu_pointwise (lem : ExcludedMiddle.{1}) (fn : Nat -> R -> R) (f : R -> R) (lo hi x : R)
+    (h : cvu lem fn f lo hi) (h1 : Rle lo x) (h2 : Rle x hi) : Un_cv lem (fun n => fn n x) (f x) :=
+  fun eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : Sigma (N : Nat) * (Pi (n : Nat) (x : R) -> leq N n -> Rle lo x -> Rle x hi ->
+          Rlt (Rdist lem (fn n x) (f x)) eps)) =>
+        inTrunc (fst w, fun (n : Nat) (hn : leq (fst w) n) => snd w n x hn h1 h2))
+      (h eps he)
+
+-- ============================================================================
+-- 2. Continuity of uniform limits
+-- ============================================================================
+
+theorem Rquarter_sum (lem : ExcludedMiddle.{1}) (eps : R) :
+    Rplus (Rmult (Rmult eps (Rinv lem (Rplus R1 R1))) (Rinv lem (Rplus R1 R1)))
+        (Rplus (Rmult eps (Rinv lem (Rplus R1 R1)))
+          (Rmult (Rmult eps (Rinv lem (Rplus R1 R1))) (Rinv lem (Rplus R1 R1))))
+      = eps :=
+  let h : R := Rmult eps (Rinv lem (Rplus R1 R1)) in
+  let q : R := Rmult h (Rinv lem (Rplus R1 R1)) in
+  let p : Rplus q (Rplus h q) = Rplus (Rplus q q) h := by { ring R_cring } in
+  trans p (trans (ap (fun (w : R) => Rplus w h) (Rhalf_sum lem h)) (Rhalf_sum lem eps))
+
+theorem cvu_continuity (lem : ExcludedMiddle.{1}) (fn : Nat -> R -> R) (f : R -> R) (lo hi : R) (h : cvu lem fn f lo hi)
+    (x : R) (hc : Pi (n : Nat) -> continuity_pt lem (fn n) x) (lx : Rlt lo x) (xh : Rlt x hi) : continuity_pt lem f x :=
+  continuity_pt_of_full lem f x (fun eps he =>
+    let e2 : R := Rmult eps (Rinv lem (Rplus R1 R1)) in
+    let e4 : R := Rmult e2 (Rinv lem (Rplus R1 R1)) in
+    let he2 : Rlt R0 e2 := Rhalf_pos lem eps he in
+    let he4 : Rlt R0 e4 := Rhalf_pos lem e2 he2 in
+    let r : R := Rmin lem (Rplus x (Ropp lo)) (Rplus hi (Ropp x)) in
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : Sigma (N : Nat) * (Pi (n : Nat) (x : R) -> leq N n -> Rle lo x -> Rle x hi ->
+          Rlt (Rdist lem (fn n x) (f x)) e4)) =>
+        let N : Nat := fst w in
+        truncRecProp.{1, 1} isPropTrunc.{1}
+          (fun (v : Sigma (d : R) * (Rlt R0 d * (Pi (y : R) -> Rlt (Rdist lem y x) d ->
+              Rlt (Rdist lem (fn N y) (fn N x)) e2))) =>
+            let d : R := fst v in
+            inTrunc (Rmin lem d r,
+              (Rmin_pos lem d r (fst (snd v))
+                (Rmin_pos lem (Rplus x (Ropp lo)) (Rplus hi (Ropp x)) (Rlt_minus_pos lo x lx) (Rlt_minus_pos x hi xh)),
+               fun y hy =>
+                 let b := dist_interior lem lo hi x y
+                   (Rlt_le_trans (Rdist lem y x) (Rmin lem d r) r hy (Rmin_r lem d r)) in
+                 let t1 : Rlt (Rdist lem (f y) (fn N y)) e4 :=
+                   Rlt_rewrite_l (Rdist_sym lem (fn N y) (f y))
+                     (snd w N y (leq_refl N) (Rlt_le_incl lo y (fst b)) (Rlt_le_incl y hi (snd b))) in
+                 let t2 : Rlt (Rdist lem (fn N y) (fn N x)) e2 :=
+                   snd (snd v) y (Rlt_le_trans (Rdist lem y x) (Rmin lem d r) d hy (Rmin_l lem d r)) in
+                 let t3 : Rlt (Rdist lem (fn N x) (f x)) e4 :=
+                   snd w N x (leq_refl N) (Rlt_le_incl lo x lx) (Rlt_le_incl x hi xh) in
+                 Rle_lt_trans (Rdist lem (f y) (f x)) (Rplus (Rdist lem (f y) (fn N y)) (Rdist lem (fn N y) (f x))) eps
+                   (Rdist_tri lem (f y) (f x) (fn N y))
+                   (Rlt_rewrite_r (Rquarter_sum lem eps)
+                     (Rplus_lt_compat (Rdist lem (f y) (fn N y)) e4 (Rdist lem (fn N y) (f x)) (Rplus e2 e4) t1
+                       (Rle_lt_trans (Rdist lem (fn N y) (f x))
+                         (Rplus (Rdist lem (fn N y) (fn N x)) (Rdist lem (fn N x) (f x))) (Rplus e2 e4)
+                         (Rdist_tri lem (fn N y) (f x) (fn N x))
+                         (Rplus_lt_compat (Rdist lem (fn N y) (fn N x)) e2 (Rdist lem (fn N x) (f x)) e4 t2 t3)))))))
+          (continuity_pt_full lem (fn N) x (hc N) e2 he2))
+      (h e4 he4))
+
+-- ============================================================================
+-- 3. Partial sums below the limit; the M-test
+-- ============================================================================
+
+theorem sum_le_limit (lem : ExcludedMiddle.{1}) (g : Nat -> R) (s : R) (hg0 : Pi (k : Nat) -> Rle R0 (g k))
+    (hg : infinite_sum lem g s) (n : Nat) : Rle (sum_f_R0 g n) s :=
+  sum_range_le_lim lem g hg0 s hg (succ n)
+
+-- Every tail of `sum f_k x` is bounded by the tail of `sum M`.
+theorem tail_bound (lem : ExcludedMiddle.{1}) (fk : Nat -> R -> R) (M : Nat -> R) (Ms x fx : R)
+    (hM : infinite_sum lem M Ms) (hb : Pi (k : Nat) -> Rle (Rabs lem (fk k x)) (M k))
+    (hf : infinite_sum lem (fun k => fk k x) fx) (n : Nat) :
+    Rle (Rdist lem (sum_f_R0 (fun k => fk k x) n) fx) (Rplus Ms (Ropp (sum_f_R0 M n))) :=
+  let f : Nat -> R := fun k => fk k x in
+  let s : R := sum_f_R0 f n in
+  let T : R := sum_f_R0 M n in
+  let hM0 : Pi (k : Nat) -> Rle R0 (M k) :=
+    fun k => Rle_trans R0 (Rabs lem (f k)) (M k) (Rabs_pos lem (f k)) (hb k) in
+  Un_cv_le_const lem (fun m => Rabs lem (Rplus s (Ropp (sum_f_R0 f (add m n))))) (Rabs lem (Rplus s (Ropp fx)))
+    (Rplus Ms (Ropp T))
+    (cv_cvabs lem (fun m => Rplus s (Ropp (sum_f_R0 f (add m n)))) (Rplus s (Ropp fx))
+      (CV_minus lem (fun _ => s) (fun m => sum_f_R0 f (add m n)) s fx (Un_cv_const lem s)
+        (Un_cv_shift lem (fun m => sum_f_R0 f m) fx n hf)))
+    (fun m =>
+      let b : R := block_sum M n m in
+      let hb0 : Rle R0 b := sum_range_nonneg R_ordered_ring (fun i => M (add (succ n) i)) m
+        (fun i _ => hM0 (add (succ n) i)) in
+      let e1 : Rdist lem T (sum_f_R0 M (add n m)) = b :=
+        trans (Rdist_block lem M n m) (Rabs_pos_eq lem b hb0) in
+      let e2 : sum_f_R0 M (add n m) = Rplus T b := sum_f_R0_block M n m in
+      let le1 : Rle (Rplus T b) Ms := Rle_rewrite_l e2 (sum_le_limit lem M Ms hM0 hM (add n m)) in
+      let le2 : Rle b (Rplus Ms (Ropp T)) := by { linarith (R_ordered_field lem) } in
+      Rle_trans (Rabs lem (Rplus s (Ropp (sum_f_R0 f (add m n))))) (Rdist lem T (sum_f_R0 M (add m n)))
+        (Rplus Ms (Ropp T))
+        (partial_sums_dist_le lem f M hb n (add m n))
+        (Rle_rewrite_l (trans (sym e1) (ap (fun (k : Nat) => Rdist lem T (sum_f_R0 M k)) (nat_add_comm n m))) le2))
+
+theorem weierstrass_m (lem : ExcludedMiddle.{1}) (fk : Nat -> R -> R) (M : Nat -> R) (lo hi Ms : R)
+    (hM : infinite_sum lem M Ms) (hb : Pi (k : Nat) (x : R) -> Rle lo x -> Rle x hi -> Rle (Rabs lem (fk k x)) (M k))
+    (f : R -> R) (hf : Pi (x : R) -> Rle lo x -> Rle x hi -> infinite_sum lem (fun k => fk k x) (f x)) :
+    cvu lem (fun n x => sum_f_R0 (fun k => fk k x) n) f lo hi :=
+  fun eps he =>
+    truncRecProp.{1, 1} isPropTrunc.{1}
+      (fun (w : cv_index lem (sum_f_R0 M) Ms eps) =>
+        inTrunc (fst w, fun (n : Nat) (x : R) (hn : leq (fst w) n) (h1 : Rle lo x) (h2 : Rle x hi) =>
+          let T : R := sum_f_R0 M n in
+          let g : R := Rplus Ms (Ropp T) in
+          Rle_lt_trans (Rdist lem (sum_f_R0 (fun k => fk k x) n) (f x)) g eps
+            (tail_bound lem fk M Ms x (f x) hM (fun k => hb k x h1 h2) (hf x h1 h2) n)
+            (Rle_lt_trans g (Rabs lem g) eps (Rle_abs lem g) (Rlt_rewrite_l (Rdist_sym lem T Ms) (snd w n hn)))))
+      (hM eps he)

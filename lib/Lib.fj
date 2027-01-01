@@ -284,3 +284,4 @@ import Topology.MetricClosed
 import Topology.CompleteMetric
 import Analysis.PowerSeriesTerms
 import Analysis.DerivativeBound
+import Analysis.UniformConvergence
