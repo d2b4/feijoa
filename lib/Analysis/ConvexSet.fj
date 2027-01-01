@@ -1,0 +1,174 @@
+-- Ported from Quince: theories/Analysis/ConvexSet.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Convex subsets of the reals. A subset `C` of the reals is convex when it contains
+-- `t * x + (1 - t) * y` for `x` and `y` in `C` and `t` in `[0, 1]`. Closed intervals and the
+-- half-lines `[0, oo)` and `(0, oo)` are convex. A convex subset contains every finite convex
+-- combination of its points, with non-negative weights `w 0, ..., w n` summing to `1`; the proof
+-- splits off the last weight and rescales the others by their sum. The statements follow Boyd and
+-- Vandenberghe, *Convex Optimization*, section 2.1.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`
+-- where Quince assumes it, and `Univalence` is dropped (Feijoa proves it). `x - y` is
+-- `Rplus x (Ropp y)`, `/ x` is `Rinv lem x`. A subset is a function to `HProp.{p}` for any `p`.
+-- `IsConvexReal`, which writes out the operations that Quince's `IsConvex R` finds by itself, is not
+-- in Quince.
+
+module Analysis.ConvexSet
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Hierarchy.RingTactic
+import Hierarchy.Field
+import Hierarchy.FieldTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Ring
+import Reals.Order
+import Reals.Inequalities
+import Reals.MinMax
+import Reals.PartSum
+import Foundations.Equiv
+import Hierarchy.OrderedSquares
+import Algebra.Module
+import Algebra.Convex
+
+-- ============================================================================
+-- 1. Convex subsets
+-- ============================================================================
+
+-- `IsConvex` of `Algebra.Convex` at the reals as a module over themselves, where `scalar t x` is
+-- `t * x`.
+def IsConvexReal.{p} (C : R -> HProp.{p}) : U (max 1 p) :=
+  IsConvex.{1, 1, p, 1} Rplus R0 R1 Ropp Rle Rplus (scalar_self.{1} Rmult) C
+
+theorem isconvex_real.{p} (C : R -> HProp.{p}) :
+    IsConvexReal.{p} C =[U (max 1 p)]
+      (Pi (x y t : R) -> fst (C x) -> fst (C y) -> Rle R0 t -> Rle t R1 ->
+        fst (C (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y)))) :=
+  <i> IsConvexReal.{p} C
+
+-- A convex subset of the reals at a combination, stated with the product of the reals.
+def convex_real.{p} {C : R -> HProp.{p}} (hC : IsConvexReal.{p} C) (x y t : R) :
+    fst (C x) -> fst (C y) -> Rle R0 t -> Rle t R1 ->
+      fst (C (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y))) :=
+  hC x y t
+
+-- A combination `t * x + (1 - t) * y` with `t` in `[0, 1]` lies between any common bounds of `x`
+-- and `y`.
+theorem combination_le (x y t b : R) (p : Rle R0 t) (q : Rle t R1) (hx : Rle x b) (hy : Rle y b) :
+    Rle (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y)) b :=
+  let s : R := Rplus R1 (Ropp t) in
+  let e : Rplus (Rmult t b) (Rmult (Rplus R1 (Ropp t)) b) = b := by { ring R_cring } in
+  Rle_rewrite_r e
+    (Rplus_le_compat (Rmult t x) (Rmult t b) (Rmult s y) (Rmult s b) (Rmult_le_compat_l t x b p hx)
+      (Rmult_le_compat_l s y b (sub_nonneg_of_le.{1, 1} t R1 q) hy))
+
+theorem le_combination (x y t a : R) (p : Rle R0 t) (q : Rle t R1) (hx : Rle a x) (hy : Rle a y) :
+    Rle a (Rplus (Rmult t x) (Rmult (Rplus R1 (Ropp t)) y)) :=
+  let s : R := Rplus R1 (Ropp t) in
+  let e : Rplus (Rmult t a) (Rmult (Rplus R1 (Ropp t)) a) = a := by { ring R_cring } in
+  Rle_rewrite_l e
+    (Rplus_le_compat (Rmult t a) (Rmult t x) (Rmult s a) (Rmult s y) (Rmult_le_compat_l t a x p hx)
+      (Rmult_le_compat_l s a y (sub_nonneg_of_le.{1, 1} t R1 q) hy))
+
+-- The closed interval `[a, b]`.
+def convex_interval_closed (a b : R) :
+    IsConvexReal.{1} (fun x => (Rle a x * Rle x b, isPropProd (Rle_ishprop a x) (Rle_ishprop x b))) :=
+  fun x y t cx cy p q =>
+    (le_combination x y t a p q (fst cx) (fst cy), combination_le x y t b p q (snd cx) (snd cy))
+
+-- The half-lines `[0, oo)` and `(0, oo)`, where powers and the Gamma function are convex.
+def convex_nonneg : IsConvexReal.{1} (fun x => (Rle R0 x, Rle_ishprop R0 x)) :=
+  fun x y t cx cy p q => le_combination x y t R0 p q cx cy
+
+theorem convex_pos (lem : ExcludedMiddle.{1}) : IsConvexReal.{0} (fun x => (Rlt R0 x, Rlt_ishprop R0 x)) :=
+  fun x y t cx cy p q =>
+    let s : R := Rplus R1 (Ropp t) in
+    let m : R := Rmin lem x y in
+    Rlt_le_trans R0 m (Rplus (Rmult t x) (Rmult s y)) (Rmin_pos lem x y cx cy)
+      (le_combination x y t m p q (Rmin_l lem x y) (Rmin_r lem x y))
+
+-- ============================================================================
+-- 2. Weights
+-- ============================================================================
+
+theorem sum_zero_weights (w g : Nat -> R) (hw : Pi (i : Nat) -> Rle R0 (w i)) (n : Nat) (z : sum_f_R0 w n = R0) :
+    sum_f_R0 (fun i => Rmult (w i) (g i)) n = R0 :=
+  let c : R := INR (succ n) in
+  let q : Rmult R0 c = R0 := by { ring R_cring } in
+  trans
+    (sum_eq (fun i => Rmult (w i) (g i)) (fun _ => R0) n
+      (fun i p =>
+        let v : R := g i in
+        let r : Rmult R0 v = R0 := by { ring R_cring } in
+        trans (ap (fun (u : R) => Rmult u v) (sum_nonneg_zero_le w n (fun j _ => hw j) z i p)) r))
+    (trans (sum_cte R0 n) q)
+
+-- Rescaling the weights by a non-zero `s`.
+theorem sum_rescale (lem : ExcludedMiddle.{1}) (w g : Nat -> R) (n : Nat) (s : R) (ps : s = R0 -> Empty) :
+    sum_f_R0 (fun i => Rmult (w i) (g i)) n
+      = Rmult s (sum_f_R0 (fun i => Rmult (Rmult (Rinv lem s) (w i)) (g i)) n) :=
+  trans
+    (sum_eq (fun i => Rmult (w i) (g i)) (fun i => Rmult s (Rmult (Rmult (Rinv lem s) (w i)) (g i))) n
+      (fun i _ =>
+        let a : R := w i in
+        let b : R := g i in
+        let e : Rmult a b = Rmult s (Rmult (Rmult (Rinv lem s) a) b) := by { ring (R_decfield lem), ps } in
+        e))
+    (sum_f_R0_scal (fun i => Rmult (Rmult (Rinv lem s) (w i)) (g i)) n s)
+
+theorem sum_rescale_one (lem : ExcludedMiddle.{1}) (w : Nat -> R) (n : Nat) (ps : Rlt R0 (sum_f_R0 w n)) :
+    sum_f_R0 (fun i => Rmult (Rinv lem (sum_f_R0 w n)) (w i)) n = R1 :=
+  let s : R := sum_f_R0 w n in
+  trans (sum_f_R0_scal w n (Rinv lem s)) (Rinv_l_left lem s (Rlt_neq s ps))
+
+-- ============================================================================
+-- 3. Finite convex combinations
+-- ============================================================================
+
+theorem convex_combination.{p} (lem : ExcludedMiddle.{1}) (C : R -> HProp.{p}) (hC : IsConvexReal.{p} C) (n : Nat) :
+    Pi (w x : Nat -> R) (hw : Pi (i : Nat) -> Rle R0 (w i)) (s1 : sum_f_R0 w n = R1)
+      (hx : Pi (i : Nat) -> leq i n -> fst (C (x i))) ->
+      fst (C (sum_f_R0 (fun i => Rmult (w i) (x i)) n)) :=
+  match n with
+  | zero => fun w x hw s1 hx =>
+      let P : R -> U p := fun (u : R) => fst (C u) in
+      let a : R := w 0 in
+      let b : R := x 0 in
+      let e : a = R1 := trans (sym (Rplus_0_l a)) s1 in
+      let q : b = Rplus R0 (Rmult R1 b) := by { ring R_cring } in
+      transport P (trans q (ap (fun (u : R) => Rplus R0 (Rmult u b)) (sym e))) (hx 0 (leq_refl 0))
+  | succ m => fun w x hw s1 hx =>
+      let P : R -> U p := fun (u : R) => fst (C u) in
+      let s : R := sum_f_R0 w m in
+      let a : R := w (succ m) in
+      let b : R := x (succ m) in
+      let t : R := sum_f_R0 (fun i => Rmult (w i) (x i)) m in
+      let s2 : Rplus s a = R1 := s1 in
+      let r : a = Rplus (Rplus s a) (Ropp s) := by { ring R_cring } in
+      let t1 : a = Rplus R1 (Ropp s) := trans r (ap (fun (u : R) => Rplus u (Ropp s)) s2) in
+      let cb : P b := hx (succ m) (leq_refl (succ m)) in
+      match cond_pos_sum w m hw with
+      | inl pos =>
+          let v : Nat -> R := fun i => Rmult (Rinv lem s) (w i) in
+          let y : R := sum_f_R0 (fun i => Rmult (v i) (x i)) m in
+          let cy : P y :=
+            convex_combination.{p} lem C hC m v x
+              (fun i => Rmult_le_pos (Rinv lem s) (w i) (Rlt_le_incl R0 (Rinv lem s) (Rinv_pos lem s pos)) (hw i))
+              (sum_rescale_one lem w m pos) (fun i h => hx i (leq_succ_r i m h)) in
+          transport P
+            (sym (ap011 Rplus (sum_rescale lem w x m s (Rlt_neq s pos)) (ap (fun (u : R) => Rmult u b) t1)))
+            (convex_real.{p} hC y b s cy cb (Rlt_le_incl R0 s pos)
+              (Rle_rewrite_r s2 (Rle_plus_nonneg s a (hw (succ m)))))
+      | inr z =>
+          let e : t = R0 := sum_zero_weights w x hw m (sym z) in
+          let e1 : Rplus R1 (Ropp R0) = R1 := by { ring R_cring } in
+          let e2 : a = R1 := trans t1 (trans (ap (fun (u : R) => Rplus R1 (Ropp u)) (sym z)) e1) in
+          let q : b = Rplus R0 (Rmult R1 b) := by { ring R_cring } in
+          transport P (trans q (sym (ap011 (fun (u c : R) => Rplus u (Rmult c b)) e e2))) cb
+      end
+  end
