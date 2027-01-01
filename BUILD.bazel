@@ -465,6 +465,15 @@ fj_counted_test(
     module = "//examples:ServiceExamples.LimiterCost",
 )
 
+# The same for the checker for proofs of examples/checkers, over a map that is a list.
+fj_counted_test(
+    name = "refutation_counted_test",
+    size = "small",
+    counter = "CheckerExamples.RefutationSteps.refute_list_steps",
+    entry = "CheckerExamples.Runs.refute_list",
+    module = "//examples:CheckerExamples.RefutationBound",
+)
+
 # The counting functions that `feijoa extract --steps-module` writes, and which ones `--counted-by` refuses.
 gate_test(
     name = "counted_test",

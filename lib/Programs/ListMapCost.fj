@@ -1,0 +1,106 @@
+-- Origin: written for Feijoa. What the map of lists costs when its keys are numbers.
+--
+-- The constants are those of the extracted program, which has the whole test of two keys at each place where the map is
+-- used. `Programs.AssocListCost` has the bounds for other keys.
+
+module Programs.ListMapCost
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.ListMap
+import Programs.Steps
+import Programs.AssocListCost
+import Programs.MapCost
+
+-- 1. The test of two numbers
+
+def zero_c (n : Nat) : Nat * Bool := tick 2 (match n with | zero => (1, true) | succ _ => (1, false) end)
+
+def nat_eq_c (j : Nat) : Nat * (Nat -> Nat * Bool) :=
+  tick 4 (1, fun k => tick 4 (match sub j k with | zero => tick 5 (zero_c (sub k j)) | succ _ => (1, false) end))
+
+-- The test when `d` and `f` are the two differences.
+def nat_eq_rest (d f : Nat) : Nat * Bool := tick 15 (match d with | zero => tick 5 (zero_c f) | succ _ => (1, false) end)
+
+theorem zero_c_cost (n : Nat) : leq (fst (zero_c n)) 3 := match n with | zero => tt | succ _ => tt end
+
+theorem nat_eq_cost (k j : Nat) : leq (fst (test_c nat_eq_c k j)) 23 :=
+  match sub k j return (d. leq (fst (nat_eq_rest d (sub j k))) 23) with
+  | zero => zero_c_cost (sub j k)
+  | succ _ => tt
+  end
+
+def nat_eq_answer (d f : Nat) : Bool :=
+  match d with | zero => (match f with | zero => true | succ _ => false end) | succ _ => false end
+
+theorem nat_eq_answer_right (k : Nat) : Pi (j : Nat) -> nat_eq_answer (sub k j) (sub j k) = nat_eqb k j :=
+  match k with
+  | zero => fun j => match j with | zero => <i> true | succ _ => <i> false end
+  | succ k0 => fun j => match j with | zero => <i> false | succ j0 => nat_eq_answer_right k0 j0 end
+  end
+
+theorem nat_eq_right (k j : Nat) : snd (test_c nat_eq_c k j) = nat_keys.eqb k j :=
+  let p : snd (test_c nat_eq_c k j) = nat_eq_answer (sub k j) (sub j k) :=
+    match sub k j return (d. snd (nat_eq_rest d (sub j k)) = nat_eq_answer d (sub j k)) with
+    | zero => match sub j k return (f. snd (zero_c f) = nat_eq_answer 0 f) with | zero => <i> true | succ _ => <i> false end
+    | succ _ => <i> false
+    end in
+  trans p (nat_eq_answer_right k j)
+
+-- 2. The map
+
+section Map
+variable {V : U 0}
+include V
+
+def list_find_c (k : Nat) (l : List (Nat * V)) : Nat * Option V :=
+  tick 5 (bnd (1, nat_eq_c) (fun (e : Nat -> Nat * (Nat -> Nat * Bool)) => tick 6 (look_c e k l)))
+
+def list_alter_c (k : Nat) (f : Option V -> Nat * Option V) (l : List (Nat * V)) : Nat * List (Nat * V) :=
+  tick 5 (bnd (1, nat_eq_c) (fun (e : Nat -> Nat * (Nat -> Nat * Bool)) => tick 8 (alter_c e f k l)))
+end Map
+
+section Costs
+variable {V : U 0}
+include V
+
+theorem list_find_cost (n k : Nat) (l : List (Nat * V)) (h : leq (size l) n) :
+    leq (fst (list_find_c k l)) (add 30 (mul n 34)) :=
+  let M : Nat := mul (length l) 33 in
+  let p : leq (fst (look_c nat_eq_c k l)) (add 2 M) :=
+    transport (fun (z : Nat) => leq (fst (look_c nat_eq_c k l)) z) (nat_add_comm M 2) (look_cost nat_eq_c 23 nat_eq_cost k l) in
+  let q : leq M (mul n 34) :=
+    leq_trans M (mul n 33) (mul n 34) (leq_mul_mono_l (length l) n 33 h) (leq_mul_mono_r n 33 34 tt) in
+  leq_trans (add 12 (fst (look_c nat_eq_c k l))) (add 14 M) (add 30 (mul n 34)) p (leq_add_mono 14 30 M (mul n 34) tt q)
+
+theorem list_alter_cost (n c k : Nat) (f : Option V -> Nat * Option V) (l : List (Nat * V))
+    (small : Pi (r : Option V) -> leq (fst (f r)) c) (h : leq (size l) n) :
+    leq (fst (list_alter_c k f l)) (add c (add 30 (mul n 34))) :=
+  let M : Nat := mul (length l) 34 in
+  let s : add M (add 16 c) = add 16 (add c M) := trans (nat_add_swap M 16 c) (<i> add 16 (nat_add_comm M c @ i)) in
+  let p : leq (fst (alter_c nat_eq_c f k l)) (add 16 (add c M)) :=
+    transport (fun (z : Nat) => leq (fst (alter_c nat_eq_c f k l)) z) s (alter_cost nat_eq_c f 23 c nat_eq_cost small k l) in
+  let q : leq (add c M) (add c (mul n 34)) := leq_add_mono_l c M (mul n 34) (leq_mul_mono_l (length l) n 34 h) in
+  transport (fun (z : Nat) => leq (add 14 (fst (alter_c nat_eq_c f k l))) z) (nat_add_swap 30 c (mul n 34))
+    (leq_trans (add 14 (fst (alter_c nat_eq_c f k l))) (add 30 (add c M)) (add 30 (add c (mul n 34))) p q)
+end Costs
+
+def counted_list_map : CountedMap (list_map_of nat_keys) := CountedMap_mk
+  (fun V => List (Nat * V))
+  (fun V l m => l = fst m)
+  (fun V => nil)
+  (fun V => list_find_c)
+  (fun V => list_alter_c)
+  (fun V => <i> nil)
+  (fun V k l m s => trans (look_c_right nat_keys nat_eq_c nat_eq_right k l) (<i> look nat_keys k (s @ i)))
+  (fun V k f l m s => trans (alter_c_right nat_keys nat_eq_c f nat_eq_right k l) (<i> alter nat_keys k (fun o => snd (f o)) (s @ i)))
+  (fun n => add 30 (mul n 34))
+  (fun V n k l m s h => list_find_cost n k l (transport (fun (z : List (Nat * V)) => leq (size z) n) (sym s) h))
+  (fun V n c k f l m s h small => list_alter_cost n c k f l small (transport (fun (z : List (Nat * V)) => leq (size z) n) (sym s) h))

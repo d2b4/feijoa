@@ -1,0 +1,65 @@
+-- Origin: written for Feijoa. How many steps the checker for proofs takes over a map that is a list.
+--
+-- `RefutationSteps.fj` is the counting function that Feijoa wrote for `refute_list` in `Runs.fj`. This file shows that it
+-- is the counted checker of `Programs.RefutationCost`, and takes the bound from there.
+
+module CheckerExamples.RefutationBound
+
+import Foundations.Prelude
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.ListMap
+import Programs.Clauses
+import Programs.Refutation
+import Programs.Steps
+import Programs.AssocListCost
+import Programs.MapCost
+import Programs.ListMapCost
+import Programs.RefutationCost
+import CheckerExamples.Runs
+import CheckerExamples.RefutationSteps
+
+-- 1. The two programs are the same
+
+theorem turn_same (s : Step) (t : List Step) :
+    refute_list_steps_loop12 (cons s t) = run_turn_c counted_list_map (refute_list_steps_loop12 t) s :=
+  <i> run_turn_c counted_list_map (refute_list_steps_loop12 t) s
+
+theorem run_same (p : List Step) : refute_list_steps_loop12 p = run_c counted_list_map p :=
+  match p with
+  | nil => <i> run_c counted_list_map nil
+  | cons s t => trans (turn_same s t) (<i> run_turn_c counted_list_map (run_same t @ i) s)
+  end
+
+theorem refute_same (f : Formula) (p : List Step) : refute_list_steps f p = refute_c counted_list_map f p :=
+  let q : refute_list_steps f p = refute_by_c counted_list_map (refute_list_steps_loop12 p) f :=
+    <i> refute_by_c counted_list_map (refute_list_steps_loop12 p) f in
+  trans q (<i> refute_by_c counted_list_map (run_same p @ i) f)
+
+-- 2. The bound
+
+-- `most_entries f p` is the largest of two numbers: the clauses in the formula and the proof together, and the most literals
+-- and hints that one step has. The work is one for each clause of the formula. A step that deletes clauses is one, and one
+-- more for each clause. A step that adds a clause is one, and one more for each literal, and for each hint 2 and the length
+-- of the longest clause that ever has the number in the hint.
+def list_bound (f : Formula) (p : List Step) : Nat :=
+  mul (succ (add (length f) (work (clause_width f p) p))) (add 116 (mul (most_entries f p) 34))
+
+theorem refute_list_cost (f : Formula) (p : List Step) : leq (fst (refute_list_steps f p)) (list_bound f p) :=
+  transport (fun (z : Nat * Option Nat) => leq (fst z) (list_bound f p)) (sym (refute_same f p)) (refute_bound counted_list_map f p)
+
+-- Here it is for the proof that the four clauses over two variables contradict each other: by clauses 1 and 2 the first
+-- variable is true, and that is impossible by 3 and 4. So the checker takes at most 27 * (116 + 34 * 6) = 8,640 steps.
+def four : Formula :=
+  cons (cons (true, 1) (cons (true, 2) nil)) (cons (cons (true, 1) (cons (false, 2) nil))
+    (cons (cons (false, 1) (cons (true, 2) nil)) (cons (cons (false, 1) (cons (false, 2) nil)) nil)))
+def four_refuted : List Step :=
+  cons (inl (5, (cons (true, 1) nil, cons 1 (cons 2 nil)))) (cons (inl (6, (nil, cons 5 (cons 3 (cons 4 nil))))) nil)
+
+theorem four_bound : list_bound four four_refuted = 8640 := <i> 8640
+theorem four_cost : leq (fst (refute_list_steps four four_refuted)) (list_bound four four_refuted) := refute_list_cost four four_refuted
