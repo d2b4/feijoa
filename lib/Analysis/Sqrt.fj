@@ -1,0 +1,194 @@
+-- Ported from Quince: theories/Analysis/Sqrt.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- The square root, defined by cases on the trichotomy of the order: `exp (ln x / 2)` on the positive
+-- reals and `0` elsewhere. It is non-negative, squares to its argument on the non-negative reals, and
+-- fixes `0` and `1`; on the positive reals it halves the logarithm and is multiplicative. It is
+-- monotone, bounds `|a|` when `a * a <= b`, and is the only non-negative root, so it is
+-- multiplicative on the non-negative reals.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x / y` is `Rmult x (Rinv lem y)` and `2` is
+-- `Rplus R1 R1`. `sqrt_at` is the match inside `sqrt` with its decision as an argument, which the
+-- proofs match on. Every declaration but `sqrt` is a `Qed` proof or an `Example` in Quince, so a
+-- `theorem` here. `sqrt_at`, `sqrt_off`, `Rlt_sqr` and `Rabs_sqr` are not in Quince.
+
+module Analysis.Sqrt
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.RingTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+import Analysis.Sequences
+import Analysis.Exp
+import Analysis.Ln
+import Hierarchy.DecField
+
+-- ============================================================================
+-- 1. The definition
+-- ============================================================================
+
+def sqrt_at (lem : ExcludedMiddle.{1}) (x : R) (d : Sum (Sum (Rlt R0 x) (R0 = x)) (Rlt x R0)) : R :=
+  match d with
+  | inl s =>
+      match s with
+      | inl _ => exp lem (Rmult (ln lem x) (Rinv lem (Rplus R1 R1)))
+      | inr _ => R0
+      end
+  | inr _ => R0
+  end
+
+def sqrt (lem : ExcludedMiddle.{1}) (x : R) : R := sqrt_at lem x (Rlt_trichotomy lem R0 x)
+
+-- ============================================================================
+-- 2. Values
+-- ============================================================================
+
+theorem sqrt_exp_ln (lem : ExcludedMiddle.{1}) (x : R) :
+    Rlt R0 x -> sqrt lem x = exp lem (Rmult (ln lem x) (Rinv lem (Rplus R1 R1))) :=
+  fun hx =>
+    let y : R := exp lem (Rmult (ln lem x) (Rinv lem (Rplus R1 R1))) in
+    match Rlt_trichotomy lem R0 x return (d. sqrt_at lem x d = y) with
+    | inl s =>
+        match s return (s. sqrt_at lem x (inl s) = y) with
+        | inl _ => <i> y
+        | inr e => emptyRec _ (Rlt_neq x hx (sym e))
+        end
+    | inr h => emptyRec _ (Rlt_asym R0 x hx h)
+    end
+
+-- Off the positive reals the root is `0`.
+theorem sqrt_off (lem : ExcludedMiddle.{1}) (x : R) : Rle x R0 -> sqrt lem x = R0 :=
+  fun h =>
+    match Rlt_trichotomy lem R0 x return (d. sqrt_at lem x d = R0) with
+    | inl s =>
+        match s return (s. sqrt_at lem x (inl s) = R0) with
+        | inl hx => emptyRec _ (Rlt_not_le R0 x hx h)
+        | inr _ => <i> R0
+        end
+    | inr _ => <i> R0
+    end
+
+theorem sqrt_lt_pos (lem : ExcludedMiddle.{1}) (x : R) : Rlt R0 x -> Rlt R0 (sqrt lem x) :=
+  fun hx =>
+    Rlt_rewrite_r (sym (sqrt_exp_ln lem x hx)) (exp_pos lem (Rmult (ln lem x) (Rinv lem (Rplus R1 R1))))
+
+theorem sqrt_pos (lem : ExcludedMiddle.{1}) (x : R) : Rle R0 (sqrt lem x) :=
+  match Rle_lt_dec lem x R0 return (_. Rle R0 (sqrt lem x)) with
+  | inl h => inr (sym (sqrt_off lem x h))
+  | inr h => inl (sqrt_lt_pos lem x h)
+  end
+
+theorem sqrt_0 (lem : ExcludedMiddle.{1}) : sqrt lem R0 = R0 := sqrt_off lem R0 (Rle_refl R0)
+
+theorem sqrt_sqrt (lem : ExcludedMiddle.{1}) (x : R) : Rle R0 x -> Rmult (sqrt lem x) (sqrt lem x) = x :=
+  fun hx =>
+    match hx return (_. Rmult (sqrt lem x) (sqrt lem x) = x) with
+    | inl h =>
+        let l : R := ln lem x in
+        let y : R := Rmult l (Rinv lem (Rplus R1 R1)) in
+        let e : sqrt lem x = exp lem y := sqrt_exp_ln lem x h in
+        trans (ap011 Rmult e e)
+          (trans (sym (exp_plus lem y y)) (trans (ap (exp lem) (Rhalf_sum lem l)) (exp_ln lem x h)))
+    | inr e =>
+        let q : Rmult R0 R0 = R0 := by { ring R_cring } in
+        let z : sqrt lem x = R0 := sqrt_off lem x (inr (sym e)) in
+        trans (ap011 Rmult z z) (trans q e)
+    end
+
+theorem sqrt_1 (lem : ExcludedMiddle.{1}) : sqrt lem R1 = R1 :=
+  let h : R := Rinv lem (Rplus R1 R1) in
+  let q : Rmult R0 h = R0 := by { ring R_cring } in
+  trans (sqrt_exp_ln lem R1 Rlt_0_1)
+    (trans (ap (exp lem) (trans (ap (fun (w : R) => Rmult w h) (ln_1 lem)) q)) (exp_0 lem))
+
+theorem ln_sqrt (lem : ExcludedMiddle.{1}) (x : R) :
+    Rlt R0 x -> ln lem (sqrt lem x) = Rmult (ln lem x) (Rinv lem (Rplus R1 R1)) :=
+  fun hx => trans (ap (ln lem) (sqrt_exp_ln lem x hx)) (ln_exp lem (Rmult (ln lem x) (Rinv lem (Rplus R1 R1))))
+
+theorem sqrt_mult (lem : ExcludedMiddle.{1}) (x y : R) :
+    Rlt R0 x -> Rlt R0 y -> sqrt lem (Rmult x y) = Rmult (sqrt lem x) (sqrt lem y) :=
+  fun hx hy =>
+    let h : R := Rinv lem (Rplus R1 R1) in
+    let a : R := ln lem x in
+    let b : R := ln lem y in
+    let q : Rmult (Rplus a b) h = Rplus (Rmult a h) (Rmult b h) := by { ring R_cring } in
+    trans (sqrt_exp_ln lem (Rmult x y) (Rmult_lt_0_compat x y hx hy))
+      (trans (ap (exp lem) (trans (ap (fun (w : R) => Rmult w h) (ln_mult lem x y hx hy)) q))
+        (trans (exp_plus lem (Rmult a h) (Rmult b h))
+          (sym (ap011 Rmult (sqrt_exp_ln lem x hx) (sqrt_exp_ln lem y hy)))))
+
+theorem inv_sqrt_pos (lem : ExcludedMiddle.{1}) (y : R) (hy : Rlt R0 y) : Rlt R0 (Rinv lem (sqrt lem y)) :=
+  Rinv_pos lem (sqrt lem y) (sqrt_lt_pos lem y hy)
+
+theorem inv_sqrt_mul (lem : ExcludedMiddle.{1}) (y : R) (hy : Rlt R0 y) :
+    Rmult (Rinv lem (sqrt lem y)) (Rinv lem (sqrt lem y)) = Rinv lem y :=
+  let s : R := sqrt lem y in
+  let n : s = R0 -> Empty := Rlt_neq s (sqrt_lt_pos lem y hy) in
+  trans (sym (decfield_inv_mult (R_decfield lem) s s n n)) (ap (Rinv lem) (sqrt_sqrt lem y (Rlt_le_incl R0 y hy)))
+
+-- ============================================================================
+-- 3. The order: monotone, the only non-negative root
+-- ============================================================================
+
+-- Squares of non-negative reals keep a strict order.
+theorem Rlt_sqr (a b : R) (ha : Rle R0 a) (h : Rlt a b) : Rlt (Rmult a a) (Rmult b b) :=
+  Rle_lt_trans (Rmult a a) (Rmult a b) (Rmult b b) (Rmult_le_compat_l a a b ha (Rlt_le_incl a b h))
+    (Rmult_lt_compat_r b a b (Rle_lt_trans R0 a b ha h) h)
+
+theorem sqrt_le_mono (lem : ExcludedMiddle.{1}) (x y : R) (hx : Rle R0 x) (hxy : Rle x y) :
+    Rle (sqrt lem x) (sqrt lem y) :=
+  match Rle_lt_dec lem (sqrt lem x) (sqrt lem y) return (_. Rle (sqrt lem x) (sqrt lem y)) with
+  | inl h => h
+  | inr h =>
+      emptyRec _
+        (Rlt_not_le y x
+          (Rlt_rewrite_l (sqrt_sqrt lem y (Rle_trans R0 x y hx hxy))
+            (Rlt_rewrite_r (sqrt_sqrt lem x hx) (Rlt_sqr (sqrt lem y) (sqrt lem x) (sqrt_pos lem y) h))) hxy)
+  end
+
+theorem Rabs_sqr (lem : ExcludedMiddle.{1}) (a : R) : Rmult (Rabs lem a) (Rabs lem a) = Rmult a a :=
+  trans (sym (Rabs_mult lem a a)) (Rabs_pos_eq lem (Rmult a a) (Rle_0_sqr lem a))
+
+theorem abs_le_sqrt (lem : ExcludedMiddle.{1}) (a b : R) (h : Rle (Rmult a a) b) : Rle (Rabs lem a) (sqrt lem b) :=
+  match Rle_lt_dec lem (Rabs lem a) (sqrt lem b) return (_. Rle (Rabs lem a) (sqrt lem b)) with
+  | inl k => k
+  | inr k =>
+      emptyRec _
+        (Rlt_not_le b (Rmult a a)
+          (Rlt_rewrite_l (sqrt_sqrt lem b (Rle_trans R0 (Rmult a a) b (Rle_0_sqr lem a) h))
+            (Rlt_rewrite_r (Rabs_sqr lem a) (Rlt_sqr (sqrt lem b) (Rabs lem a) (sqrt_pos lem b) k))) h)
+  end
+
+-- A non-negative `r` with `r * r = x` is `sqrt x`.
+theorem sqrt_unique (lem : ExcludedMiddle.{1}) (x r : R) (hr : Rle R0 r) (e : Rmult r r = x) : sqrt lem x = r :=
+  let s : R := sqrt lem x in
+  let ss : Rmult s s = x := sqrt_sqrt lem x (Rle_rewrite_r e (Rle_0_sqr lem r)) in
+  match Rlt_trichotomy lem s r return (_. s = r) with
+  | inl d =>
+      match d return (_. s = r) with
+      | inl l => emptyRec _ (Rlt_irrefl x (Rlt_rewrite_l ss (Rlt_rewrite_r e (Rlt_sqr s r (sqrt_pos lem x) l))))
+      | inr q => q
+      end
+  | inr g => emptyRec _ (Rlt_irrefl x (Rlt_rewrite_l e (Rlt_rewrite_r ss (Rlt_sqr r s hr g))))
+  end
+
+theorem sqrt_square (lem : ExcludedMiddle.{1}) (x : R) (hx : Rle R0 x) : sqrt lem (Rmult x x) = x :=
+  sqrt_unique lem (Rmult x x) x hx (<i> Rmult x x)
+
+theorem sqrt_mult_nonneg (lem : ExcludedMiddle.{1}) (x y : R) (hx : Rle R0 x) (hy : Rle R0 y) :
+    sqrt lem (Rmult x y) = Rmult (sqrt lem x) (sqrt lem y) :=
+  let a : R := sqrt lem x in
+  let b : R := sqrt lem y in
+  let q : Rmult (Rmult a b) (Rmult a b) = Rmult (Rmult a a) (Rmult b b) := by { ring R_cring } in
+  sqrt_unique lem (Rmult x y) (Rmult a b) (Rmult_le_pos a b (sqrt_pos lem x) (sqrt_pos lem y))
+    (trans q (ap011 Rmult (sqrt_sqrt lem x hx) (sqrt_sqrt lem y hy)))
+
+theorem sqrt_one (lem : ExcludedMiddle.{1}) : sqrt lem R1 = R1 := sqrt_1 lem

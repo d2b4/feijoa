@@ -1,0 +1,124 @@
+-- Ported from Quince: theories/Analysis/Rpower.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Real powers, defined as `Rpower x y = exp (y * ln x)`, with the exponent laws, negative exponents
+-- and reciprocal bases, agreement with the natural-number power on the positive reals, and
+-- monotonicity in the exponent and the base.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`,
+-- and `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)`, `/ x` is
+-- `Rinv lem x` and `2` is `Rplus R1 R1`. Every declaration but `Rpower` is a `Qed` proof or an
+-- `Example` in Quince, so a `theorem` here.
+
+module Analysis.Rpower
+
+import Foundations.Prelude
+import Foundations.Logic
+import Hierarchy.RingTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Inequalities
+import Reals.Pow
+import Analysis.Exp
+import Analysis.Ln
+
+-- ============================================================================
+-- 1. The definition
+-- ============================================================================
+
+def Rpower (lem : ExcludedMiddle.{1}) (x y : R) : R := exp lem (Rmult y (ln lem x))
+
+theorem Rpower_unfold (lem : ExcludedMiddle.{1}) (x y : R) : Rpower lem x y = exp lem (Rmult y (ln lem x)) :=
+  <i> Rpower lem x y
+
+theorem Rpower_pos (lem : ExcludedMiddle.{1}) (x y : R) : Rlt R0 (Rpower lem x y) :=
+  exp_pos lem (Rmult y (ln lem x))
+
+-- ============================================================================
+-- 2. The exponent laws
+-- ============================================================================
+
+theorem Rpower_plus (lem : ExcludedMiddle.{1}) (x y z : R) :
+    Rpower lem z (Rplus x y) = Rmult (Rpower lem z x) (Rpower lem z y) :=
+  let l : R := ln lem z in
+  let q : Rmult (Rplus x y) l = Rplus (Rmult x l) (Rmult y l) := by { ring R_cring } in
+  trans (ap (exp lem) q) (exp_plus lem (Rmult x l) (Rmult y l))
+
+theorem Rpower_mult (lem : ExcludedMiddle.{1}) (x y z : R) :
+    Rpower lem (Rpower lem x y) z = Rpower lem x (Rmult y z) :=
+  let l : R := ln lem x in
+  let q : Rmult z (Rmult y l) = Rmult (Rmult y z) l := by { ring R_cring } in
+  ap (exp lem) (trans (ap (Rmult z) (ln_exp lem (Rmult y l))) q)
+
+theorem Rpower_O (lem : ExcludedMiddle.{1}) (x : R) : Rpower lem x R0 = R1 :=
+  let l : R := ln lem x in
+  let q : Rmult R0 l = R0 := by { ring R_cring } in
+  trans (ap (exp lem) q) (exp_0 lem)
+
+theorem Rpower_1 (lem : ExcludedMiddle.{1}) (x : R) : Rlt R0 x -> Rpower lem x R1 = x :=
+  fun hx => trans (ap (exp lem) (Rmult_1_l (ln lem x))) (exp_ln lem x hx)
+
+theorem Rpower_pow (lem : ExcludedMiddle.{1}) (n : Nat) (x : R) : Rlt R0 x -> Rpower lem x (INR n) = pow x n :=
+  fun hx => trans (ap (exp lem) (sym (ln_pow lem x n hx))) (exp_ln lem (pow x n) (pow_lt x n hx))
+
+-- ============================================================================
+-- 3. The logarithm of a power, and the base
+-- ============================================================================
+
+theorem ln_Rpower (lem : ExcludedMiddle.{1}) (a b : R) : ln lem (Rpower lem a b) = Rmult b (ln lem a) :=
+  ln_exp lem (Rmult b (ln lem a))
+
+theorem Rpower_base_1 (lem : ExcludedMiddle.{1}) (s : R) : Rpower lem R1 s = R1 :=
+  let q : Rmult s R0 = R0 := by { ring R_cring } in
+  trans (ap (exp lem) (trans (ap (Rmult s) (ln_1 lem)) q)) (exp_0 lem)
+
+theorem Rpower_mult_base (lem : ExcludedMiddle.{1}) (a b z : R) (ha : Rlt R0 a) (hb : Rlt R0 b) :
+    Rpower lem (Rmult a b) z = Rmult (Rpower lem a z) (Rpower lem b z) :=
+  let u : R := ln lem a in
+  let v : R := ln lem b in
+  let q : Rmult z (Rplus u v) = Rplus (Rmult z u) (Rmult z v) := by { ring R_cring } in
+  trans (ap (exp lem) (trans (ap (Rmult z) (ln_mult lem a b ha hb)) q)) (exp_plus lem (Rmult z u) (Rmult z v))
+
+theorem Rpower_pred (lem : ExcludedMiddle.{1}) (x s : R) (hx : Rlt R0 x) :
+    Rpower lem x s = Rmult (Rpower lem x (Rplus s (Ropp R1))) x :=
+  let d : R := Rplus s (Ropp R1) in
+  let q : s = Rplus (Rplus s (Ropp R1)) R1 := by { ring R_cring } in
+  trans (ap (Rpower lem x) q)
+    (trans (Rpower_plus lem d R1 x) (ap (Rmult (Rpower lem x d)) (Rpower_1 lem x hx)))
+
+-- ============================================================================
+-- 4. A negative exponent, and a power of a reciprocal
+-- ============================================================================
+
+theorem Rpower_neg (lem : ExcludedMiddle.{1}) (x s : R) : Rpower lem x (Ropp s) = Rinv lem (Rpower lem x s) :=
+  let l : R := ln lem x in
+  let q : Rmult (Ropp s) l = Ropp (Rmult s l) := by { ring R_cring } in
+  trans (ap (exp lem) q) (exp_Ropp lem (Rmult s l))
+
+theorem Rpower_neg_one (lem : ExcludedMiddle.{1}) (x : R) (hx : Rlt R0 x) : Rpower lem x (Ropp R1) = Rinv lem x :=
+  trans (Rpower_neg lem x R1) (ap (Rinv lem) (Rpower_1 lem x hx))
+
+theorem Rpower_inv_base (lem : ExcludedMiddle.{1}) (x s : R) (hx : Rlt R0 x) :
+    Rpower lem (Rinv lem x) s = Rinv lem (Rpower lem x s) :=
+  let l : R := ln lem x in
+  let q : Rmult s (Ropp l) = Ropp (Rmult s l) := by { ring R_cring } in
+  trans (ap (exp lem) (trans (ap (Rmult s) (ln_Rinv lem x hx)) q)) (exp_Ropp lem (Rmult s l))
+
+-- ============================================================================
+-- 5. Monotonicity
+-- ============================================================================
+
+theorem Rpower_le_exponent (lem : ExcludedMiddle.{1}) (t u v : R) (ht : Rle R1 t) (uv : Rle u v) :
+    Rle (Rpower lem t u) (Rpower lem t v) :=
+  let l : R := ln lem t in
+  exp_le lem (Rmult u l) (Rmult v l)
+    (Rmult_le_compat_r l u v (Rle_rewrite_l (ln_1 lem) (ln_le lem R1 t Rlt_0_1 ht)) uv)
+
+theorem Rpower_le_base (lem : ExcludedMiddle.{1}) (a b e : R) (he : Rle R0 e) (ha : Rlt R0 a) (ab : Rle a b) :
+    Rle (Rpower lem a e) (Rpower lem b e) :=
+  exp_le lem (Rmult e (ln lem a)) (Rmult e (ln lem b))
+    (Rmult_le_compat_l e (ln lem a) (ln lem b) he (ln_le lem a b ha ab))
+
+theorem Rpower_base_1_at_2 (lem : ExcludedMiddle.{1}) : Rpower lem R1 (Rplus R1 R1) = R1 :=
+  Rpower_base_1 lem (Rplus R1 R1)
