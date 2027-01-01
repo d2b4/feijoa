@@ -1,8 +1,12 @@
 # Feijoa
 
-Feijoa is an experimental proof assistant for Cartesian cubical type theory. The project explores whether homotopy type theory can serve as a practical foundation for certified programming. We develop the prover alongside libraries of formalized mathematics and verified algorithms, using the demands of both to guide its design.
+Feijoa is an experiment in certified programming. We are investigating whether coding agents can build practical software at scale and produce machine-checked proofs that it meets its specifications.
 
-In Feijoa, univalence, function extensionality, and set quotients require no additional axioms. Proofs of equality can carry computational content, which the program extractor must preserve. For example, the [winding number calculation](#the-type-theory) uses univalence to associate one turn around the circle with the successor function on the integers.
+The environment combines a proof assistant for Cartesian cubical type theory, a program extractor, and a library of verified data structures, algorithms, and mathematical results.
+
+Coding agents extend the library and use it to build programs. In the [ledger example](#an-example), a single proof about account balances applies to any implementation of the library’s finite map interface. As the programs grow in scope, we examine which definitions and proofs the agents can reuse and where the library or the tools fall short.
+
+Feijoa supports univalence, function extensionality, and set quotients without additional axioms. Proofs of equality can carry computational content, which the extractor must preserve. For example, the [winding number calculation](#the-type-theory) uses univalence to associate one turn around the circle with the successor function on the integers.
 
 Feijoa’s type checker and program extractor are written in Lean 4, with correctness proofs for the implementations themselves. The soundness proofs cover the full language, though the checker and extractor still [reject some valid programs](#limitations). There are no packaged releases.
 
