@@ -510,7 +510,7 @@ def convNeutStep (fuel : Nat) (S : Sig) (cty : ConvTyFn) (ctm : ConvTmFn) (cneut
                   | some _ => .ok (some B1)
                   | none => .ok none
               else .ok none
-          | .evaluated | .bodyLevels =>
+          | .evaluated | .bodyLevels | .everyFace =>
               let checks :=
                 convAnd (sameEquivWith (fun Φ' t => headTm fuel true S Φ' Γ t) Φ φ1 e1 φ2 e2) fun _ =>
                   if B1 = B2 then .ok true else cty Φ Γ B1 B2
@@ -657,7 +657,7 @@ def inferCodeLvl (fuel : Nat) (S : Sig) :
         | none =>
             match cmp.glue with
             | .asWritten | .evaluated => .ok none
-            | .bodyLevels => inferBodyLvl fuel S 0 Φ Γ f
+            | .bodyLevels | .everyFace => inferBodyLvl fuel S 0 Φ Γ f
   | _, _, Φ, Γ, t => inferCodeLvlExact fuel S Φ Γ t
 termination_by structural _ _ _ _ t => t
 

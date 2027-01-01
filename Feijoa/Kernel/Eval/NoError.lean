@@ -50,21 +50,21 @@ theorem synthNeutralTyWith_noError (hw : ∀ A, (w A).NoError) (S : Sig) (Γ : C
 
 variable {v : FaceCtx d → Tm d n → CheckOutcome (Tm d n)}
 
-theorem whnfFacesWith_noError (hv : ∀ Φ t, (v Φ t).NoError) (k : DataKind) (Φ₀ Φ : FaceCtx d)
-    (u u' : Tm d n) : ∀ φ, (whnfFacesWith v k Φ₀ Φ u u' φ).NoError
+theorem whnfFacesWith_noError (hv : ∀ Φ t, (v Φ t).NoError) (all : Bool) (k : DataKind) (Φ₀ Φ : FaceCtx d)
+    (u u' : Tm d n) : ∀ φ, (whnfFacesWith v all k Φ₀ Φ u u' φ).NoError
   | .cor φ1 φ2 =>
-      .ite (whnfFacesWith_noError hv k Φ₀ Φ u u' φ2) <| .ite (whnfFacesWith_noError hv k Φ₀ Φ u u' φ1) <|
-        (whnfFacesWith_noError hv k Φ₀ Φ u u' φ1).bind fun
+      .ite (whnfFacesWith_noError hv all k Φ₀ Φ u u' φ2) <| .ite (whnfFacesWith_noError hv all k Φ₀ Φ u u' φ1) <|
+        (whnfFacesWith_noError hv all k Φ₀ Φ u u' φ1).bind fun
           | none => .ok _
-          | some _ => (whnfFacesWith_noError hv k Φ₀ Φ u u' φ2).bind fun _ => by
+          | some _ => (whnfFacesWith_noError hv all k Φ₀ Φ u u' φ2).bind fun _ => by
               split <;> exact .ok _
   | .ceq _ _ | .cand _ _ | .call _ => .ite ((hv _ _).bind fun _ => .ok _) (.ok _)
 
-theorem whnfSideWith_noError (hv : ∀ Φ t, (v Φ t).NoError) (k : DataKind) (Φ : FaceCtx d)
+theorem whnfSideWith_noError [cmp : GlueCmp] (hv : ∀ Φ t, (v Φ t).NoError) (k : DataKind) (Φ : FaceCtx d)
     (u : Tm d n) (φ : Cof d) : (whnfSideWith v k Φ u φ).NoError :=
   (hv _ _).bind fun _ => by
     split
-    · exact .ite (.ok _) ((whnfFacesWith_noError hv k _ Φ u _ _).bind fun _ => .ok _)
+    · exact .ite (.ok _) ((whnfFacesWith_noError hv _ k _ Φ u _ _).bind fun _ => .ok _)
     · exact .ok _
 
 theorem sameOnFace_noError (hv : ∀ Φ t, (v Φ t).NoError) (Φ : FaceCtx d) (e e' : Tm d n) :
