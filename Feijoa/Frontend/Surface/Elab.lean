@@ -485,7 +485,7 @@ def ElabEnv.zonk (env : ElabEnv) (st : ElabState) (t : ETm) : Except SurfaceElab
     take a step for each unit of a number, as for `leq 5000 6000` (#595). -/
 def ElabEnv.sameAsWritten (env : ElabEnv) (st : ElabState) (a b : ETm) : Bool :=
   a == b ||
-    (sameHeadSpines? env.globals env.mod env.impMods a b).isSome &&
+    (sameHeadSpines? st.annotate env.globals env.mod env.impMods a b).isSome &&
       match env.zonk st a, env.zonk st b with
       | .ok a', .ok b' =>
           a' == b' || qualifyGlobalRefs env.globals env.mod env.impMods a' ==

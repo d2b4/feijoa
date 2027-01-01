@@ -1280,19 +1280,20 @@ def transparentHead? (globals : List GlobalInfo) (curMod : ModName) (impMods : L
       | none => none
   | _ => none
 
-/-- `f` applied to `args`, with a `fun` at its head applied for each argument. -/
-def betaSpine : ETm → List ETm → ETm
-  | .lam _ _ b, u :: us => betaSpine (b.tsubst1 0 u) us
+/-- `f` applied to `args`, with a `fun` at its head applied for each argument. With `annotate`, an argument whose type the
+    kernel can't infer gets it from the `fun`, as in `ElabState.annotateArg`: `snd (a, b)` alone would be refused. -/
+def betaSpine (annotate : Bool) : ETm → List ETm → ETm
+  | .lam _ A b, u :: us => betaSpine annotate (b.tsubst1 0 (if annotate then annotateAt u A else u)) us
   | f, us => us.foldl (.binOp .app) f
 
 /-- `t` with the definition at its head replaced by its body, once, and `none` if no definition stands
     there. Unlike `eWhnf`, which goes on until nothing is left to unfold, this keeps the names inside. -/
-def unfoldHead? (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) (t : ETm) : Option ETm :=
+def unfoldHead? (annotate : Bool) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) (t : ETm) : Option ETm :=
   let (h, args) := eAppSpine t []
   match transparentHead? globals curMod impMods h with
   | some (g, ls) =>
       if ls.length == g.levelParams.length then
-        g.body?.map fun b => betaSpine (b.lsubst (g.levelParams.zip ls)) args
+        g.body?.map fun b => betaSpine annotate (b.lsubst (g.levelParams.zip ls)) args
       else none
   | none => none
 
@@ -1309,7 +1310,7 @@ def declaredAfter (g1 g2 : GlobalInfo) : List GlobalInfo → Bool
     other way round. So a name `T` for `IsGroup plus zero neg` meets `IsGroup ?p ?z ?n` at `IsGroup`
     (#670). Where no common definition is met, the pair is returned as it was.
     Lean's kernel also chooses which side to unfold, by the height of the two definitions (lazy delta reduction). -/
-def alignHeads (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) :
+def alignHeads (annotate : Bool) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) :
     Nat → ETm → ETm → Option (ETm × ETm)
   | 0, _, _ => none
   | n + 1, a, b =>
@@ -1318,19 +1319,19 @@ def alignHeads (globals : List GlobalInfo) (curMod : ModName) (impMods : List Mo
       | some (g1, _), some (g2, _) =>
           if modNameEq g1.mod g2.mod && nameEq g1.name g2.name then some (a, b)
           else if declaredAfter g1 g2 globals then
-            (unfoldHead? globals curMod impMods a).bind fun a' => alignHeads globals curMod impMods n a' b
-          else (unfoldHead? globals curMod impMods b).bind fun b' => alignHeads globals curMod impMods n a b'
+            (unfoldHead? annotate globals curMod impMods a).bind fun a' => alignHeads annotate globals curMod impMods n a' b
+          else (unfoldHead? annotate globals curMod impMods b).bind fun b' => alignHeads annotate globals curMod impMods n a b'
       | _, _ => none
 
 /-- The precondition of the first-order approximation, in one place. When `a` and `b`, looking through a
     shared `El`, apply the same transparent global to the same number of arguments, with at least
     one level or term argument, returns that global and both sides' level and term arguments. -/
-def sameHeadSpines? (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+def sameHeadSpines? (annotate : Bool) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (a b : ETm) : Option (GlobalInfo × (List ELvl × List ETm) × (List ELvl × List ETm)) :=
   let (a0, b0) := match a, b with
     | .unOp .el x, .unOp .el y => (x, y)
     | _, _ => (a, b)
-  let (a0, b0) := (alignHeads globals curMod impMods globals.length a0 b0).getD (a0, b0)
+  let (a0, b0) := (alignHeads annotate globals curMod impMods globals.length a0 b0).getD (a0, b0)
   let (h1, as1) := eAppSpine a0 []
   let (h2, as2) := eAppSpine b0 []
   match transparentHead? globals curMod impMods h1, transparentHead? globals curMod impMods h2 with
@@ -1342,9 +1343,9 @@ def sameHeadSpines? (globals : List GlobalInfo) (curMod : ModName) (impMods : Li
   | _, _ => none
 
 /-- Whether the first-order approximation applies to `a` and `b` (`sameHeadSpines?`). -/
-def isSameHeadPair (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+def isSameHeadPair (annotate : Bool) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (a b : ETm) : Bool :=
-  (sameHeadSpines? globals curMod impMods a b).isSome
+  (sameHeadSpines? annotate globals curMod impMods a b).isSome
 
 /-- **First-order approximation.** When `a` and `b`, looking through a shared `El`, apply the same
     transparent global to the same non-zero number of arguments, unify the level arguments and
@@ -1355,7 +1356,7 @@ def unifySameHeadArgs? (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
     (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName)
     (impMods : List ModName) (go : ElabState → ETm → ETm → Except SurfaceElabErr ElabState)
     (st : ElabState) (a b : ETm) : Except SurfaceElabErr (Option ElabState) :=
-  match sameHeadSpines? globals curMod impMods a b with
+  match sameHeadSpines? st.annotate globals curMod impMods a b with
   | some (_, (ls1, as1), (ls2, as2)) => do
       let st0 ← (ls1.zip ls2).foldlM
         (fun acc (x, y) => (unifyLvl fuel lparams acc x y).toExcept mod decl sp) st
@@ -1400,9 +1401,9 @@ def solveThroughLets (fuel : Nat) (st : ElabState) (lctx : List LocalEntry) (dPa
 
 /-- True iff `a` and `b` (peeling outer `El`) apply the exact same resolved declared `structure`
     head (`structMeta?.isSome`) with matching level and term arities (`M10.3` Criterion 1). -/
-def hasSameStructHead (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+def hasSameStructHead (annotate : Bool) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (a b : ETm) : Bool :=
-  match sameHeadSpines? globals curMod impMods a b with
+  match sameHeadSpines? annotate globals curMod impMods a b with
   | some (g, _, _) => g.structMeta?.isSome
   | none => false
 
@@ -1539,7 +1540,7 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
               -- argument by argument, but not after unfolding the structure (#670).
               if retries > 0
                   && (checkMetaFree || a.hasAnyMeta || b.hasAnyMeta || a.hasAnyLvlMeta || b.hasAnyLvlMeta)
-                  && hasSameStructHead globals curMod impMods a b then
+                  && hasSameStructHead st.annotate globals curMod impMods a b then
                 let retry := unifyWith fuel (retries - 1) true mod decl sp lparams globals curMod impMods d Φ lctx
                 unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b
               else .ok none
@@ -1772,7 +1773,7 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                 match ← unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b with
                 | some s => .ok s
                 | none => unfolded
-              let deferrable := !checkMetaFree && !st.eagerSameHead && isSameHeadPair globals curMod impMods a b
+              let deferrable := !checkMetaFree && !st.eagerSameHead && isSameHeadPair st.annotate globals curMod impMods a b
               match unfolded with
               | .ok s =>
                   if deferrable then

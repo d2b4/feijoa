@@ -61,6 +61,22 @@ private def named (body : String) : String := nameCode (namePrelude ++ body)
 #guard named "def t (f : (Nat -> Nat) -> Nat) : Nat := f (fun v => ends (refl v))\n" == "ok"
 #guard named "def g {n : Nat} (p : Pi (v : Nat) -> n = n) : Nat := n\ndef t : Nat := g (fun v => refl v)\n" == "META_SCOPE_ESCAPE"
 
+/-! ## A definition applied to a pair
+
+Its body takes the pair apart. The kernel can't infer the type of `snd (a, b)`, so the pair that takes the place of `x` has
+to keep its type. A version of this repair left it out, and refused the second program, which was accepted before. -/
+
+private def pairs : String :=
+  "def snd2 (x : Nat * Nat) : Nat := snd x\n\
+   structure Good (n : Nat) : U 0 where\n  good : n = n\nend\n\
+   def GoodSnd (x : Nat * Nat) : U 0 := Good (snd x)\n\
+   def GoodName (x : Nat * Nat) : U 0 := Good (snd2 x)\n\
+   def get {n : Nat} (p : Good n) : Nat := n\n"
+
+#guard named (pairs ++ "def t (a b : Nat) (p : Good b) : Nat := get p\n") == "ok"
+#guard named (pairs ++ "def t (a b : Nat) (p : GoodSnd (a, b)) : Nat := get p\n") == "ok"
+#guard named (pairs ++ "def t (a b : Nat) (p : GoodName (a, b)) : Nat := get p\n") == "ok"
+
 /-! ## An instance whose operations have names of their own
 
 The goal `Unital second 0` has nothing left to solve, and `unitalNamed` has it under other names. With `?A` or a

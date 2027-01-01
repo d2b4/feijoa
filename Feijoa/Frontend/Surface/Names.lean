@@ -70,13 +70,13 @@ def headDef? (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModN
 
 /-- If `a` unfolds to an application `u` of the definition that `b` applies, through definitions declared
     after that one, then unification compares the arguments of `u` with those of `b`. -/
-theorem alignHeads_left {globals : List GlobalInfo} {curMod : ModName} {impMods : List ModName} {b u : ETm}
+theorem alignHeads_left {annotate : Bool} {globals : List GlobalInfo} {curMod : ModName} {impMods : List ModName} {b u : ETm}
     {g : GlobalInfo} (hb : headDef? globals curMod impMods b = some g) (hu : headDef? globals curMod impMods u = some g) :
-    ∀ {k n : Nat} {a : ETm}, k < n → stepped (unfoldHead? globals curMod impMods) k a = some u →
-      (∀ j v, j < k → stepped (unfoldHead? globals curMod impMods) j a = some v →
+    ∀ {k n : Nat} {a : ETm}, k < n → stepped (unfoldHead? annotate globals curMod impMods) k a = some u →
+      (∀ j v, j < k → stepped (unfoldHead? annotate globals curMod impMods) j a = some v →
         ∃ g', headDef? globals curMod impMods v = some g' ∧ declaredAfter g' g globals = true ∧
           (modNameEq g'.mod g.mod && nameEq g'.name g.name) = false) →
-      alignHeads globals curMod impMods n a b = some (u, b)
+      alignHeads annotate globals curMod impMods n a b = some (u, b)
   | _, 0, _, hk, _, _ => absurd hk (Nat.not_lt_zero _)
   | 0, n + 1, a, _, hs, _ => by
       cases hs
@@ -93,7 +93,7 @@ theorem alignHeads_left {globals : List GlobalInfo} {curMod : ModName} {impMods 
       obtain ⟨⟨g1, l1⟩, h1, rfl⟩ := Option.map_eq_some_iff.mp hg'
       obtain ⟨⟨g2, l2⟩, h2, he⟩ := Option.map_eq_some_iff.mp hb
       cases he
-      cases ha : unfoldHead? globals curMod impMods a with
+      cases ha : unfoldHead? annotate globals curMod impMods a with
       | none => simp only [stepped, ha, Option.bind_none] at hs; cases hs
       | some a' =>
           simp only [stepped, ha, Option.bind_some] at hs

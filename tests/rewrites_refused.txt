@@ -29,6 +29,11 @@ Hierarchy.FinEquiv.isequiv_fin_equiv name-argument-1
 CheckerExamples.ShortestPaths.Walk name-type
 Hierarchy.Subsets.subset_true name-type
 
+# The type `leq n 8640` of this theorem, where `n` is the number of steps of a program, is compared after an evaluation that
+# runs out of fuel (#595). The theorem itself has the same type written twice, which is compared as it is written.
+CheckerExamples.RefutationBound.four_cost beta
+CheckerExamples.RefutationBound.four_cost name-type
+
 # The named argument agrees with the other side only after a computation. The elaborator does not compare two such
 # calls argument by argument, and so does not find the omitted argument beside them (#787).
 CheckerExamples.ShortestPaths.table_sound name-argument-0

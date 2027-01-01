@@ -1456,13 +1456,14 @@ example : ∀ {α β ε : Type} {step : α → Option α} {p : α → Except ε 
         ∀ j v, j < k → stepped step j t = some v → p v = .ok none :=
   @Feijoa.Frontend.Surface.firstUnfolded_eq_ok_some_iff
 
-example : ∀ {globals : List GlobalInfo} {curMod : ModName} {impMods : List ModName} {b u : ETm} {g : GlobalInfo},
+example : ∀ {annotate : Bool} {globals : List GlobalInfo} {curMod : ModName} {impMods : List ModName} {b u : ETm}
+    {g : GlobalInfo},
     headDef? globals curMod impMods b = some g → headDef? globals curMod impMods u = some g →
-    ∀ {k n : Nat} {a : ETm}, k < n → stepped (unfoldHead? globals curMod impMods) k a = some u →
-      (∀ j v, j < k → stepped (unfoldHead? globals curMod impMods) j a = some v →
+    ∀ {k n : Nat} {a : ETm}, k < n → stepped (unfoldHead? annotate globals curMod impMods) k a = some u →
+      (∀ j v, j < k → stepped (unfoldHead? annotate globals curMod impMods) j a = some v →
         ∃ g', headDef? globals curMod impMods v = some g' ∧ declaredAfter g' g globals = true ∧
           (modNameEq g'.mod g.mod && nameEq g'.name g.name) = false) →
-      alignHeads globals curMod impMods n a b = some (u, b) :=
+      alignHeads annotate globals curMod impMods n a b = some (u, b) :=
   @Feijoa.Frontend.Surface.alignHeads_left
 
 example : ∀ {α β ε : Type} {step : α → Option α} {step_steps : α → Nat} {p : α → Except ε (Option β)}

@@ -603,17 +603,17 @@ def firstUnfolded {α β ε : Type} (step : α → Option α) (p : α → Except
 
 /-- The type `t` with the definition at its head replaced by its body, once (`unfoldHead?`). The code of a
     path type becomes the path type. -/
-def TacticCtx.unfoldType? (ctx : TacticCtx) : ETm → Option ETm
+def TacticCtx.unfoldType? (ctx : TacticCtx) (annotate : Bool) : ETm → Option ETm
   | .unOp .el (.cPathP i A a b) => some (.pathP i (.unOp .el A) a b)
-  | .unOp .el t => (unfoldHead? ctx.globals ctx.mod ctx.impMods t).map (.unOp .el)
-  | t => unfoldHead? ctx.globals ctx.mod ctx.impMods t
+  | .unOp .el t => (unfoldHead? annotate ctx.globals ctx.mod ctx.impMods t).map (.unOp .el)
+  | t => unfoldHead? annotate ctx.globals ctx.mod ctx.impMods t
 
 /-- `t` unfolded until it mentions `u`, or `t` as it is if no unfolding does. `rewrite` reads its goal so. -/
-def TacticCtx.unfoldToSee (ctx : TacticCtx) (u t : ETm) : ETm :=
+def TacticCtx.unfoldToSee (ctx : TacticCtx) (annotate : Bool) (u t : ETm) : ETm :=
   let see (t : ETm) : Except Unit (Option ETm) :=
     let t := qualifyGlobalRefs ctx.globals ctx.mod ctx.impMods t
     .ok (if containsSubterm u t then some t else none)
-  match firstUnfolded ctx.unfoldType? see ctx.fuel t with
+  match firstUnfolded (ctx.unfoldType? annotate) see ctx.fuel t with
   | .ok (some t') => t'
   | _ => t
 
@@ -1068,7 +1068,7 @@ def runOneTactic
           let bZ := qual (← ctx.zonk st1 b)
           let fromTm := if rev then bZ else aZ
           let toTm := if rev then aZ else bZ
-          let targZ := ctx.unfoldToSee fromTm targZ
+          let targZ := ctx.unfoldToSee st1.annotate fromTm targZ
           let rStart : EDim := if rev then .zero else .one
           let rEnd : EDim := if rev then .one else .zero
           -- HoTT / No-UIP guard: rewriting by a self-loop `p : a = a` when `p` occurs in the goal
@@ -1091,7 +1091,7 @@ def runOneTactic
           let bZ := qual (← ctx.zonk st1 b)
           let fromTm := if rev then bZ else aZ
           let toTm := if rev then aZ else bZ
-          let targZ := ctx.unfoldToSee fromTm targZ
+          let targZ := ctx.unfoldToSee st1.annotate fromTm targZ
           -- HoTT / No-UIP guard: rewriting by a self-loop `p : Id A a a` when `p` occurs in the
           -- goal cannot form a valid `idRec` motive without UIP/K!
           if fromTm == toTm && containsSubterm pZ targZ then
@@ -1333,7 +1333,7 @@ def runOneTactic
                 else return none
             | _, _, _ => return none
           -- A type may name such a relation instead of writing it, as `Pos x` for `lt z x` (#670).
-          let classify (s : ElabState) (ty : ETm) := firstUnfolded ctx.unfoldType? (classify1 s) ctx.fuel ty
+          let classify (s : ElabState) (ty : ETm) := firstUnfolded (ctx.unfoldType? s.annotate) (classify1 s) ctx.fuel ty
           let targZ ← z st1 g.target
           -- A goal that only reduces to `Empty`, such as its code `El (cEmpty l)` under
           -- `truncRecProp isPropEmpty`, is read as `Empty` (issue #428).
