@@ -1,0 +1,151 @@
+-- Ported from Quince: theories/Analysis/PowerSeries.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Continuity and termwise differentiation of a power series inside a radius. Let `|a k| r^k` be bounded
+-- and let `f x` be the sum of `sum a k x^k` for `|x| < r`. On `[-rho, rho]` with `|x| < rho < r` the
+-- series is dominated by `sum |a k| rho^k`, which converges by Abel's lemma. So by the M-test the partial
+-- sums converge uniformly, and `f` is continuous at `x`. The derived series `sum (k + 1) a (k + 1) x^k`
+-- converges for `|x| < r`, dominated by a multiple of `sum (k + 1) (rho / r)^k`. If `g x` is its sum,
+-- then `f` has derivative `g x` at `x`, because the derivatives of the partial sums converge uniformly.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`, and
+-- `Univalence` is dropped (Feijoa proves it). `x / y` is `Rmult x (Rinv lem y)`. `Definition` is `def`;
+-- every `Qed` proof and the `Example` are `theorem`.
+
+module Analysis.PowerSeries
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Reals.Dedekind
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+import Reals.Pow
+import Reals.PartSum
+import Analysis.Sequences
+import Analysis.Series
+import Analysis.FunctionLimits
+import Analysis.Continuity
+import Analysis.Derivatives
+import Analysis.AbsoluteSeries
+import Analysis.CauchyComplete
+import Analysis.RatioTest
+import Analysis.Radius
+import Analysis.UniformConvergence
+import Analysis.UniformDerivative
+import Analysis.PowerSeriesTerms
+
+-- ============================================================================
+-- 1. The interval around `x`
+-- ============================================================================
+
+def ps_rho (lem : ExcludedMiddle.{1}) (r x : R) : R := Rmult (Rplus (Rabs lem x) r) (Rinv lem (Rplus R1 R1))
+
+theorem ps_rho_unfold (lem : ExcludedMiddle.{1}) (r x : R) :
+    ps_rho lem r x = Rmult (Rplus (Rabs lem x) r) (Rinv lem (Rplus R1 R1)) :=
+  <i> Rmult (Rplus (Rabs lem x) r) (Rinv lem (Rplus R1 R1))
+
+theorem ps_rho_bounds (lem : ExcludedMiddle.{1}) (r x : R) (hx : Rlt (Rabs lem x) r) :
+    ((Rlt (Rabs lem x) (ps_rho lem r x) * Rlt (ps_rho lem r x) r) * Rle R0 (ps_rho lem r x)) * Rlt R0 r :=
+  let h1 : Rlt (Rabs lem x) (ps_rho lem r x) := Rmid_gt lem (Rabs lem x) r hx in
+  (((h1, Rmid_lt lem (Rabs lem x) r hx),
+    Rle_trans R0 (Rabs lem x) (ps_rho lem r x) (Rabs_pos lem x) (Rlt_le_incl (Rabs lem x) (ps_rho lem r x) h1)),
+   Rle_lt_trans R0 (Rabs lem x) r (Rabs_pos lem x) hx)
+
+theorem in_interval (lem : ExcludedMiddle.{1}) (rho y : R) (h1 : Rle (Ropp rho) y) (h2 : Rle y rho) :
+    Rle (Rabs lem y) rho :=
+  Rabs_le lem y rho h1 h2
+
+-- ============================================================================
+-- 2. Continuity
+-- ============================================================================
+
+theorem ps_continuity (lem : ExcludedMiddle.{1}) (a : Nat -> R) (r : R) (hb : ps_bounded lem a r) (f : R -> R)
+    (hf : Pi (x : R) -> Rlt (Rabs lem x) r -> infinite_sum lem (fun k => Rmult (a k) (pow x k)) (f x)) (x : R)
+    (hx : Rlt (Rabs lem x) r) : continuity_pt lem f x :=
+  let rho : R := ps_rho lem r x in
+  let b := ps_rho_bounds lem r x hx in
+  let hrr : Rlt rho r := snd (fst (fst b)) in
+  let r0 : Rle R0 rho := snd (fst b) in
+  let d := Rabs_def2 lem x rho (fst (fst (fst b))) in
+  let M : Nat -> R := fun i => Rabs lem (Rmult (a i) (pow rho i)) in
+  let w : Sigma (s : R) * infinite_sum lem M s :=
+    abel_lemma lem a r rho hb (Rlt_rewrite_l (sym (Rabs_pos_eq lem rho r0)) hrr) in
+  let e : Pi (k : Nat) -> Rmult (Rabs lem (a k)) (pow rho k) = M k := fun k =>
+    sym (trans (Rabs_mult lem (a k) (pow rho k))
+      (ap (Rmult (Rabs lem (a k))) (Rabs_pos_eq lem (pow rho k) (pow_le rho k r0)))) in
+  cvu_continuity lem (ps_partial a) f (Ropp rho) rho
+    (weierstrass_m lem (fun k y => Rmult (a k) (pow y k)) M (Ropp rho) rho (fst w) (snd w)
+      (fun k y h1 h2 => Rle_rewrite_r (e k) (term_bound lem a rho y (in_interval lem rho y h1 h2) k)) f
+      (fun y h1 h2 => hf y (Rle_lt_trans (Rabs lem y) rho r (in_interval lem rho y h1 h2) hrr)))
+    x
+    (fun n => derivable_continuous_pt lem (ps_partial a n) x (sum_f_R0 (fun k => Rmult (a k) (dpow k x)) n)
+      (derivable_pt_lim_ps_partial_dpow lem a n x))
+    (snd d) (fst d)
+
+-- ============================================================================
+-- 3. The derived series and the derivative
+-- ============================================================================
+
+theorem ps_deriv_dominated (lem : ExcludedMiddle.{1}) (a : Nat -> R) (r x : R) (hx : Rlt (Rabs lem x) r) (M : R)
+    (hM : Pi (n : Nat) -> Rle (Rmult (Rabs lem (a n)) (pow r n)) M) :
+    Sigma (s : R) * infinite_sum lem
+      (fun k => Rmult (Rmult M (Rinv lem r)) (Rmult (INR (succ k)) (pow (Rmult (ps_rho lem r x) (Rinv lem r)) k))) s :=
+  let rho : R := ps_rho lem r x in
+  let b := ps_rho_bounds lem r x hx in
+  let rpos : Rlt R0 r := snd b in
+  let q : R := Rmult rho (Rinv lem r) in
+  let q0 : Rlt R0 q :=
+    Rdiv_pos lem rho r (Rle_lt_trans R0 (Rabs lem x) rho (Rabs_pos lem x) (fst (fst (fst b)))) rpos in
+  let q1 : Rlt q R1 :=
+    Rlt_rewrite_r (Rinv_l lem r (Rlt_neq r rpos))
+      (Rmult_lt_compat_r (Rinv lem r) rho r (Rinv_pos lem r rpos) (snd (fst (fst b)))) in
+  let w : Sigma (s : R) * infinite_sum lem (fun k => Rmult (INR (succ k)) (pow q k)) s := sum_n_geometric lem q q0 q1 in
+  let c : R := Rmult M (Rinv lem r) in
+  (Rmult c (fst w), infinite_sum_scal lem c (fun k => Rmult (INR (succ k)) (pow q k)) (fst w) (snd w))
+
+theorem ps_deriv_cv (lem : ExcludedMiddle.{1}) (a : Nat -> R) (r : R) (hb : ps_bounded lem a r) (x : R)
+    (hx : Rlt (Rabs lem x) r) : Sigma (s : R) * infinite_sum lem (fun k => Rmult (ps_deriv a k) (pow x k)) s :=
+  let f : Nat -> R := fun k => Rmult (ps_deriv a k) (pow x k) in
+  let rho : R := ps_rho lem r x in
+  let b := ps_rho_bounds lem r x hx in
+  let hy : Rle (Rabs lem x) rho := Rlt_le_incl (Rabs lem x) rho (fst (fst (fst b))) in
+  R_complete lem (fun n => sum_f_R0 f n)
+    (cauchy_merely lem (fun n => sum_f_R0 f n)
+      (truncRecProp.{1, 1} isPropTrunc.{1}
+        (fun (v : Sigma (M : R) * (Pi (n : Nat) -> Rle (Rmult (Rabs lem (a n)) (pow r n)) M)) =>
+          let M : R := fst v in
+          let w := ps_deriv_dominated lem a r x hx M (snd v) in
+          inTrunc (sum_cauchy_compare lem f
+            (fun k => Rmult (Rmult M (Rinv lem r)) (Rmult (INR (succ k)) (pow (Rmult rho (Rinv lem r)) k)))
+            (deriv_term_bound lem a r M rho x (snd b) (snd v) hy) (fst w) (snd w)))
+        hb))
+
+theorem ps_derivative (lem : ExcludedMiddle.{1}) (a : Nat -> R) (r : R) (hb : ps_bounded lem a r) (f : R -> R)
+    (hf : Pi (x : R) -> Rlt (Rabs lem x) r -> infinite_sum lem (fun k => Rmult (a k) (pow x k)) (f x)) (g : R -> R)
+    (hg : Pi (x : R) -> Rlt (Rabs lem x) r -> infinite_sum lem (fun k => Rmult (ps_deriv a k) (pow x k)) (g x)) (x : R)
+    (hx : Rlt (Rabs lem x) r) : derivable_pt_lim lem f x (g x) :=
+  let rho : R := ps_rho lem r x in
+  let b := ps_rho_bounds lem r x hx in
+  let hrr : Rlt rho r := snd (fst (fst b)) in
+  let d := Rabs_def2 lem x rho (fst (fst (fst b))) in
+  let inside : Pi (y : R) -> Rle (Ropp rho) y -> Rle y rho -> Rlt (Rabs lem y) r :=
+    fun y h1 h2 => Rle_lt_trans (Rabs lem y) rho r (in_interval lem rho y h1 h2) hrr in
+  truncRecProp.{1, 1} (ishprop_limit_pt lem (diff_quot lem f x) R0 (g x))
+    (fun (v : Sigma (M : R) * (Pi (n : Nat) -> Rle (Rmult (Rabs lem (a n)) (pow r n)) M)) =>
+      let M : R := fst v in
+      let w := ps_deriv_dominated lem a r x hx M (snd v) in
+      derivable_pt_lim_cvu lem (fun n => ps_partial a (succ n)) (fun n => ps_partial (ps_deriv a) n) f g (Ropp rho) rho
+        (fun n y _ _ => derivable_pt_lim_ps_partial lem a n y)
+        (fun y h1 h2 => Un_cv_shift_S lem (fun n => ps_partial a n y) (f y) (hf y (inside y h1 h2)))
+        (weierstrass_m lem (fun k y => Rmult (ps_deriv a k) (pow y k))
+          (fun k => Rmult (Rmult M (Rinv lem r)) (Rmult (INR (succ k)) (pow (Rmult rho (Rinv lem r)) k))) (Ropp rho) rho
+          (fst w) (snd w)
+          (fun k y h1 h2 => deriv_term_bound lem a r M rho y (snd b) (snd v) (in_interval lem rho y h1 h2) k) g
+          (fun y h1 h2 => hg y (inside y h1 h2)))
+        x (snd d) (fst d))
+    hb
