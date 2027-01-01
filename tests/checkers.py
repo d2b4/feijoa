@@ -136,7 +136,7 @@ def check_sat(binary, solver):
 
 
 def proved_bound(formula, steps):
-    """The bound of `refute_list_cost` in examples/checkers/RefutationBound.fj, with the smallest numbers that it allows."""
+    """`list_bound` in examples/checkers/RefutationBound.fj."""
     added = [s["inl"] for s in steps if "inl" in s]
     width = {i + 1: len(c) for i, c in enumerate(formula)}
     for i, (c, _) in added:
@@ -154,6 +154,9 @@ def check_bound(binary, solver):
     cases += [(f, damaged(r, f, {"inr": p})[1]["inr"]) for f, p in cases[:4]]
     with ThreadPoolExecutor() as pool:
         ran = list(pool.map(lambda c: feijoa(binary, "refute_list", list(c), "--steps"), cases))
+    # `four_bound`, in the same file, computes this number.
+    four = [[[True, 1], [True, 2]], [[True, 1], [False, 2]], [[False, 1], [True, 2]], [[False, 1], [False, 2]]]
+    assert proved_bound(four, [{"inl": [5, [[[True, 1]], [1, 2]]]}, {"inl": [6, [[], [5, 3, 4]]]}]) == 8640
     shares = [proved_bound(*case) / out["steps"] for case, out in zip(cases, ran)]
     assert min(shares) >= 1, shares
     accepted = [s for s, out in zip(shares, ran) if out["result"] == {"inr": None}]

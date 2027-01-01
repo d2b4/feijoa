@@ -1,12 +1,13 @@
 -- Origin: written for Feijoa. How many steps the checker for proofs of `Programs.Refutation` takes, over any finite map.
 --
--- `refute_c` is the checker with the steps of the extracted program. `refute_cost` says that it takes at most
+-- `refute_c` is the checker with the steps of the extracted program. `refute_bound` says that it takes at most
 -- `(1 + clauses + work) * (86 + cost N)` steps. `clauses` is how many clauses the formula has. `work` is what has to be read
--- of the proof: its literals, its hints, and for each hint the clause that it names. `cost N` is what the map takes for one
--- operation with `N` entries. So with a map whose operations take a time logarithmic in its size, the checker is linear in
--- what it has to read, up to the logarithm.
+-- of the proof: its literals, its hints, and for each hint the longest clause that ever has its number. `cost N` is what the
+-- map takes for one operation with `N` entries. So with a map whose operations take a time logarithmic in its size, the
+-- checker is linear in what it has to read, up to the logarithm.
 --
--- The bound holds for every proof, also for one that is refused. `Programs.ListMapCost` has the map of lists, and
+-- The bound holds for every proof, also for one that is refused. `refute_cost` is the same with any numbers that are large
+-- enough, for an author who knows some without the proof at hand. `Programs.ListMapCost` has the map of lists, and
 -- `examples/checkers/RefutationBound.fj` ties the two to the extracted program.
 
 module Programs.RefutationCost
@@ -756,3 +757,76 @@ theorem refute_cost (f : Formula) (p : List Step) (few : leq (add (length f) (ad
     (transport (fun (z : Nat) => leq z Y) (nat_dist_r n (work width p) u) (leq_refl Y))) in
   sums env k6 (plus (lit 9) (plus (plus (lit 2) (at 0)) (at 1))) (plus (plus (lit 86) (at 10)) (at 9)) (<i> true)
 end Run
+
+-- 8. The bound as a function of the formula and the proof
+
+-- The length of the longest clause that a list of changes gives the number `i`, and of the longest that a proof does
+def longest (c : List (Nat * Option Clause)) (i : Nat) : Nat :=
+  match c with
+  | nil => 0
+  | cons x t => match snd x with | inl d => nat_max (cond (nat_eqb (fst x) i) (length d) 0) (longest t i) | inr _ => longest t i end
+  end
+def longest_added (p : List Step) (i : Nat) : Nat :=
+  match p with
+  | nil => 0
+  | cons s t => match s with
+    | inl x => nat_max (cond (nat_eqb (fst x) i) (length (fst (snd x))) 0) (longest_added t i) | inr _ => longest_added t i end
+  end
+
+-- The length of the longest clause that ever has the number `i`. A proof may give a number again after it removed the clause.
+def clause_width (f : Formula) (p : List Step) (i : Nat) : Nat := nat_max (longest (numbered f 1) i) (longest_added p i)
+
+-- The most literals and hints that one step has
+def largest_step (p : List Step) : Nat :=
+  match p with
+  | nil => 0
+  | cons s t => match s with | inl x => nat_max (add (length (fst (snd x))) (length (snd (snd x)))) (largest_step t) | inr _ => largest_step t end
+  end
+
+-- No map of the checker ever has more entries.
+def most_entries (f : Formula) (p : List Step) : Nat := nat_max (add (length f) (adds p)) (largest_step p)
+
+theorem under_max (a b n : Nat) (h : leq (nat_max a b) n) : leq a n * leq b n :=
+  (leq_trans a (nat_max a b) n (leq_nat_max_l a b) h, leq_trans b (nat_max a b) n (leq_nat_max_r a b) h)
+
+theorem at_own_number (i a n : Nat) (h : leq (cond (nat_eqb i i) a 0) n) : leq a n :=
+  transport (fun (b : Bool) => leq (cond b a 0) n) (nat_eqb_refl i) h
+
+theorem longest_fits (width : Nat -> Nat) (c : List (Nat * Option Clause)) :
+    (Pi (i : Nat) -> leq (longest c i) (width i)) -> for_all (change_fits width) c :=
+  match c with
+  | nil => fun _ => tt
+  | cons x t =>
+      match snd x return (o. (Pi (i : Nat) -> leq (longest (cons (fst x, o) t) i) (width i)) -> for_all (change_fits width) (cons (fst x, o) t)) with
+      | inl d => fun h =>
+          let two : Pi (i : Nat) -> leq (cond (nat_eqb (fst x) i) (length d) 0) (width i) * leq (longest t i) (width i) :=
+            fun i => under_max (cond (nat_eqb (fst x) i) (length d) 0) (longest t i) (width i) (h i) in
+          (at_own_number (fst x) (length d) (width (fst x)) (fst (two (fst x))), longest_fits width t (fun i => snd (two i)))
+      | inr _ => fun h => (tt, longest_fits width t h)
+      end
+  end
+
+theorem steps_fit (width : Nat -> Nat) (N : Nat) (p : List Step) :
+    (Pi (i : Nat) -> leq (longest_added p i) (width i)) -> leq (largest_step p) N -> for_all (step_fits width N) p :=
+  match p with
+  | nil => fun _ _ => tt
+  | cons s t =>
+      match s return (s. (Pi (i : Nat) -> leq (longest_added (cons s t) i) (width i)) -> leq (largest_step (cons s t)) N ->
+          for_all (step_fits width N) (cons s t)) with
+      | inl x => fun h g =>
+          let l : Nat := length (fst (snd x)) in
+          let two : Pi (i : Nat) -> leq (cond (nat_eqb (fst x) i) l 0) (width i) * leq (longest_added t i) (width i) :=
+            fun i => under_max (cond (nat_eqb (fst x) i) l 0) (longest_added t i) (width i) (h i) in
+          let most : leq (add l (length (snd (snd x)))) N * leq (largest_step t) N := under_max (add l (length (snd (snd x)))) (largest_step t) N g in
+          ((at_own_number (fst x) l (width (fst x)) (fst (two (fst x))), fst most), steps_fit width N t (fun i => snd (two i)) (snd most))
+      | inr _ => fun h g => (tt, steps_fit width N t h g)
+      end
+  end
+
+theorem refute_bound {D : FiniteMap nat_keys} (C : CountedMap D) (f : Formula) (p : List Step) :
+    leq (fst (refute_c C f p)) (mul (succ (add (length f) (work (clause_width f p) p))) (add 86 (C.cost (most_entries f p)))) :=
+  let w : Nat -> Nat := clause_width f p in
+  let N : Nat := most_entries f p in
+  refute_cost C N w f p (leq_nat_max_l (add (length f) (adds p)) (largest_step p))
+    (longest_fits w (numbered f 1) (fun i => leq_nat_max_l (longest (numbered f 1) i) (longest_added p i)))
+    (steps_fit w N p (fun i => leq_nat_max_r (longest (numbered f 1) i) (longest_added p i)) (leq_nat_max_r (add (length f) (adds p)) (largest_step p)))

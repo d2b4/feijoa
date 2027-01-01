@@ -11,7 +11,7 @@ A program in any language can search for an answer, and a small program in Feijo
 - **What was added:** `Checker Right` in [`lib/Programs/Checker.fj`](../../lib/Programs/Checker.fj), which is a test with two proofs, and a checker for both answers of a SAT solver in [`SatChecker.fj`](../../lib/Programs/SatChecker.fj). Two example programs are in [`examples/checkers/`](../../examples/checkers/README.md): graph colouring, which asks the SAT solver, and shortest paths.
 - **What it makes possible:** an author turns a question into a formula, and proves that the formula says the same as the question. `through` then gives a checker for the question. The checker also works inside a proof: [`FourColours.fj`](../../examples/checkers/FourColours.fj) proves that a graph cannot be coloured with three colours from what the solver CaDiCaL said, in 4 s.
 - **How fast it is:** a proof with 4.3 million hints takes 6.3 s over the tree and 4.3 s over the hash map. The checker that comes with Lean, which is proved right too, takes 0.9 s, so the factor is 4 to 7.
-- **Size:** 874 lines and 145 declarations in five modules, without blank and comment lines. The bound on the steps has 781 more in three modules, and it is proved about 79 lines of program. The two examples are 588 lines with their proofs.
+- **Size:** 874 lines and 145 declarations in five modules, without blank and comment lines. The bound on the steps has 839 more in three modules, and it is proved about 79 lines of program. The two examples are 588 lines with their proofs.
 - **What it assumes:** nothing. No declaration has an axiom.
 - **What it costs:** at most a constant number of steps, and as many as one operation of the map, for each thing that has to be read: a clause of the formula, a literal, a hint, and a literal of a clause that a hint names. This is [proved](#the-bound) for the checker of SAT proofs over any finite map, and for the extracted program over a map that is a list.
 - **What is not proved:** the cost of the tree (#734), on which the programs in `Runs.fj` work, and how many steps the other checkers take.
@@ -33,7 +33,7 @@ A program in any language can search for an answer, and a small program in Feijo
 | A refusal names the step or the clause that is wrong | **Not proved.** `tests/checkers.py` compares 289 refusals with a checker in Python that was written from the description of the format |
 | The native programs do what the proofs say | Proved up to `CoreIR`, and [trusted from there](../design/extraction.md) |
 | **Time** | |
-| The steps of the checker for SAT proofs are at most `(1 + clauses + work) * (86 + cost N)`, where `cost N` bounds an operation of the map | Proved for every map: `refute_cost`. For a list `cost N` is `30 + 34 * N`, and `refute_list_cost` is about the extracted program. For the tree, `cost` is **not proved** (#734) |
+| The steps of the checker for SAT proofs are at most `(1 + clauses + work) * (86 + cost N)`, where `cost N` bounds an operation of the map | Proved for every map: `refute_bound`. For a list `cost N` is `30 + 34 * N`, and `refute_list_cost` is about the extracted program. For the tree, `cost` is **not proved** (#734) |
 | Over the tree, the time of `sat` grows with the literals of the clauses that the hints name, each clause counted once for each hint that names it | **Not proved.** `tests/steps.py` counts the steps for proofs with some 150, 300 and 600 hints to clauses of at most two literals |
 | The time of `shortest` grows with the number of edges | **Not proved.** `tests/steps.py` counts the steps for graphs with some 150, 300 and 600 edges |
 | Whoever writes the reason can slow the checker down by its shape: a short proof that names one long clause again and again takes the square of its length | The bound allows it, and so does every checker for this format that reads each clause that a hint names. With one clause of 800 literals named 800 times, formula and proof are 29 KB and `sat` takes 467 million steps. Compiled, 4,000 literals take 2.0 s. Lean's checker grows in the same way and takes 0.09 s, so our checker is further behind it on long clauses than on the proofs that we [timed](#times) |
@@ -53,13 +53,13 @@ A solver must search for these clauses. The hints spare the checker the search, 
 
 ### The bound
 
-[`refute_cost`](../../lib/Programs/RefutationCost.fj) says that the checker for SAT proofs takes at most
+[`refute_bound`](../../lib/Programs/RefutationCost.fj) says that the checker for SAT proofs takes at most
 
 ```text
 (1 + clauses + work) * (86 + cost N)
 ```
 
-steps. `clauses` is how many clauses the formula has. `work` counts what has to be read of the proof. A step that adds a clause counts one, one more for each of its literals, and for each hint 2 and the length of the clause that the hint names. A step that removes clauses counts one, and one more for each of them. `N` is at least the number of clauses in the formula and the proof together, and at least the number of literals and hints of each step that adds a clause. So neither map ever has more entries, and `cost N` is the most that one operation of the map takes then. The bound holds for every proof, also for one that is refused.
+steps. `clauses` is how many clauses the formula has. `work` counts what has to be read of the proof. A step that adds a clause counts one, one more for each of its literals, and for each hint 2 and the length of the clause that the hint names. If the proof gives one number to several clauses, one after the other, the length of the longest counts for each hint with this number. A step that removes clauses counts one, and one more for each of them. `N` is the larger of two numbers: the clauses in the formula and the proof together, and the most literals and hints that one step has. So neither map ever has more entries, and `cost N` is the most that one operation of the map takes then. `refute_bound` computes `work` and `N` from the formula and the proof, so the bound has no other condition. `refute_cost`, from which it follows, allows larger numbers, which an author may know without the proof at hand. The bound holds for every proof, also for one that is refused.
 
 So the list above is proved, up to a constant: nothing is looked at more often than it says. The proof is for any map whose costs are known (`CountedMap`, [Programs/MapCost.fj](../../lib/Programs/MapCost.fj)), and the cost of the map enters only through `cost`. The map that is a list has `cost N = 30 + 34 * N`. For it, [`RefutationBound.fj`](../../examples/checkers/RefutationBound.fj) shows that the counted checker is the function that `feijoa extract --steps-module` writes, and `//:refutation_counted_test` checks that this function counts the steps of the extracted program.
 
