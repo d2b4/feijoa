@@ -1,0 +1,365 @@
+-- Origin: written for Feijoa. A checker for proofs that a formula cannot be satisfied.
+--
+-- SAT solvers such as CaDiCaL write such a proof in the format LRAT. A step adds a clause and names earlier clauses
+-- that it follows from, or it says which clauses are not needed any more. To check an added clause, suppose that
+-- all its literals are false and go through the named clauses in order. In each, at most one literal may still be
+-- open. If one is, it must hold. If none is, there is a conflict, and the clause follows. The proof is complete when
+-- it has added the empty clause. This is called reverse unit propagation (Cruz-Filipe, Heule, Hunt, Kaufmann and
+-- Schneider-Kamp, "Efficient Certified RAT Verification", 2017).
+--
+-- LRAT has one more kind of step, called RAT, which adds a clause that need not follow. This checker refuses it.
+-- CaDiCaL does not use such steps with its usual settings.
+--
+-- The clauses are kept in a finite map by their numbers, and the values that are supposed in another, from the
+-- numbers of the variables. Any implementation of finite maps will do. Each look-up and each change stands at one
+-- place in the program, because the extracted program has a copy of the map's operation for each place.
+module Programs.Refutation
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.Clauses
+
+-- 1. The program
+
+-- A step adds a clause under a number, with the numbers of the clauses that it follows from, or removes clauses.
+def Step : U 0 := Sum (Nat * (Clause * List Nat)) (List Nat)
+
+-- How many literals of a clause are open: none, one, or several
+def Open : U 0 := Option (Option Literal)
+def opened (o : Option Literal) : Open := inl o
+def no_open : Open := inr tt
+def one_open (l : Literal) : Open := opened (some l)
+def more_open : Open := opened none
+
+def literal_eqb (k l : Literal) : Bool := andb (nat_eqb (snd k) (snd l)) (bool_eqb (fst k) (fst l))
+
+-- The clauses of a formula as changes to an empty map. LRAT numbers them from 1.
+def numbered (f : Formula) : Nat -> List (Nat * Option Clause) :=
+  match f with | nil => fun _ => nil | cons c t => fun n => cons (n, some c) (numbered t (succ n)) end
+
+def removal (i : Nat) : Nat * Option Clause := (i, none)
+
+-- Solvers write an empty proof for a formula with an empty clause.
+def has_empty (f : Formula) : Bool :=
+  match f with | nil => false | cons c t => match c with | nil => true | cons _ _ => has_empty t end end
+
+section Check
+variable (D : FiniteMap nat_keys)
+include D
+
+-- The marks `m` say which value a variable must have.
+def is_false (m : D.Map Bool) (l : Literal) : Bool :=
+  match D.find Bool (snd l) m with | inl b => notBool (bool_eqb (fst l) b) | inr _ => false end
+
+-- The open literals of a clause, after those that `s` has. A literal that occurs twice counts once.
+def open_after (m : D.Map Bool) (c : Clause) : Open -> Open :=
+  match c with
+  | nil => fun s => s
+  | cons l t => fun s =>
+      match is_false D m l with
+      | true => open_after D m t s
+      | false =>
+          match s with
+          | inl o => match o with
+              | inl k => match literal_eqb k l with | true => open_after D m t (one_open k) | false => more_open end
+              | inr _ => more_open
+              end
+          | inr _ => open_after D m t (one_open l)
+          end
+      end
+  end
+
+-- Mark the literals of a list as true.
+def mark (c : List Literal) : D.Map Bool -> D.Map Bool :=
+  match c with | nil => fun m => m | cons l t => fun m => mark D t (put D (snd l) (fst l) m) end
+
+-- Do the clauses with the numbers `hints` lead to a conflict? `new` has the literals to mark first.
+def conflict (db : D.Map Clause) (hints : List Nat) : List Literal -> D.Map Bool -> Bool :=
+  match hints with
+  | nil => fun _ _ => false
+  | cons h t => fun new m0 =>
+      match D.find Clause h db with
+      | inl c =>
+          let m : D.Map Bool := mark D new m0 in
+          match open_after D m c no_open with
+          | inl o => match o with
+              | inl l => conflict D db t (cons l nil) m
+              | inr _ => false
+              end
+          | inr _ => true
+          end
+      | inr _ => false
+      end
+  end
+
+-- Write and delete clauses.
+def write (c : List (Nat * Option Clause)) : D.Map Clause -> D.Map Clause :=
+  match c with | nil => fun db => db | cons x t => fun db => write D t (D.alter Clause (fst x) (fun _ => snd x) db) end
+
+-- `none` if the proof is accepted. Otherwise the place of the step that is refused, counted from 0, or the length of
+-- the proof if it ends without the empty clause. `new` has the changes that the step before asks for.
+def run (p : List Step) : Nat -> List (Nat * Option Clause) -> D.Map Clause -> Option Nat :=
+  match p with
+  | nil => fun n _ _ => some n
+  | cons s t => fun n new db0 =>
+      let db : D.Map Clause := write D new db0 in
+      match s with
+      | inl x =>
+          match conflict D db (snd (snd x)) (list_map opposite (fst (snd x))) (D.empty Bool) with
+          | true => match fst (snd x) with
+              | nil => none
+              | cons l k => run D t (succ n) (cons (fst x, some (cons l k)) nil) db
+              end
+          | false => some n
+          end
+      | inr ids => run D t (succ n) (list_map removal ids) db
+      end
+  end
+
+def refute (f : Formula) (p : List Step) : Option Nat :=
+  match has_empty f with
+  | true => none
+  | false => run D p 0 (numbered f 1) (D.empty Clause)
+  end
+
+end Check
+
+-- 2. Soundness
+
+-- One of the open literals holds, as far as is known. Nothing is known about several.
+def may_hold (a : Nat -> Bool) (s : Open) : Bool :=
+  match s with | inl o => match o with | inl l => holds a l | inr _ => true end | inr _ => false end
+
+theorem literal_eqb_path (k l : Literal) (e : literal_eqb k l = true) : k = l :=
+  let n : snd k = snd l := nat_eqb_path (snd k) (snd l) (andb_left (nat_eqb (snd k) (snd l)) (bool_eqb (fst k) (fst l)) e) in
+  let b : fst k = fst l := bool_eqb_path (fst k) (fst l) (andb_right (nat_eqb (snd k) (snd l)) (bool_eqb (fst k) (fst l)) e) in
+  <i> (b @ i, n @ i)
+
+-- One turn of `open_after`, for any answer of the test and any rest of the clause
+def turn (next : Open -> Open) (l : Literal) (s : Open) (b : Bool) : Open :=
+  match b with
+  | true => next s
+  | false =>
+      match s with
+      | inl o => match o with
+          | inl k => match literal_eqb k l with | true => next (one_open k) | false => more_open end
+          | inr _ => more_open
+          end
+      | inr _ => next (one_open l)
+      end
+  end
+
+-- If an open literal or one in the rest of the clause holds, then one that is open at the end holds.
+theorem may_turn (a : Nat -> Bool) (next : Open -> Open) (rest : Bool)
+    (ih : Pi (s : Open) -> orb (may_hold a s) rest = true -> may_hold a (next s) = true)
+    (l : Literal) (s : Open) (b : Bool) :
+    (b = true -> holds a l = false) -> orb (may_hold a s) (orb (holds a l) rest) = true -> may_hold a (turn next l s b) = true :=
+  match b return (b0. (b0 = true -> holds a l = false) -> orb (may_hold a s) (orb (holds a l) rest) = true ->
+      may_hold a (turn next l s b0) = true) with
+  | true => fun f h => ih s (trans (<i> orb (may_hold a s) (orb ((sym (f (<j> true))) @ i) rest)) h)
+  | false => fun _ =>
+      match s return (s0. orb (may_hold a s0) (orb (holds a l) rest) = true -> may_hold a (turn next l s0 false) = true) with
+      | inl o =>
+          match o return (o0. orb (may_hold a (opened o0)) (orb (holds a l) rest) = true -> may_hold a (turn next l (opened o0) false) = true) with
+          | inl k => fun h => by_test (literal_eqb k l)
+              (fun e =>
+                let same : orb (holds a k) (orb (holds a k) rest) = true :=
+                  trans (<i> orb (holds a k) (orb (holds a ((literal_eqb_path k l e) @ i)) rest)) h in
+                let once : orb (holds a k) rest = true :=
+                  (match holds a k return (x. orb x (orb x rest) = true -> orb x rest = true) with
+                   | true => fun _ => <i> true | false => fun z => z end) same in
+                trans (<i> may_hold a (match e @ i with | true => next (one_open k) | false => more_open end)) (ih (one_open k) once))
+              (fun e => <i> may_hold a (match e @ i with | true => next (one_open k) | false => more_open end))
+          | inr _ => fun _ => <i> true
+          end
+      | inr _ => fun h => ih (one_open l) h
+      end
+  end
+
+-- What `conflict` does after it has looked at a clause
+def after (next : List Literal -> Bool) (s : Open) : Bool :=
+  match s with | inl o => match o with | inl l => next (cons l nil) | inr _ => false end | inr _ => true end
+
+-- The clauses that a list of changes writes are true.
+def changes_true (a : Nat -> Bool) (c : List (Nat * Option Clause)) : Bool :=
+  match c with
+  | nil => true
+  | cons x t => andb (match snd x with | inl d => clause_true a d | inr _ => true end) (changes_true a t)
+  end
+theorem numbered_true (a : Nat -> Bool) (f : Formula) : Pi (n : Nat) -> formula_true a f = true -> changes_true a (numbered f n) = true :=
+  match f with
+  | nil => fun _ _ => <i> true
+  | cons c t => fun n h => andb_intro (clause_true a c) (changes_true a (numbered t (succ n)))
+      (andb_left (clause_true a c) (formula_true a t) h)
+      (numbered_true a t (succ n) (andb_right (clause_true a c) (formula_true a t) h))
+  end
+
+theorem removals_true (a : Nat -> Bool) (ids : List Nat) : changes_true a (list_map removal ids) = true :=
+  match ids with | nil => <i> true | cons i t => removals_true a t end
+
+theorem has_empty_right (a : Nat -> Bool) (f : Formula) : has_empty f = true -> formula_true a f = false :=
+  match f with
+  | nil => fun e => emptyRec _ (false_ne_true e)
+  | cons c t =>
+      match c return (c0. has_empty (cons c0 t) = true -> formula_true a (cons c0 t) = false) with
+      | nil => fun _ => <i> false
+      | cons l d => fun e => trans (<i> andb (clause_true a (cons l d)) ((has_empty_right a t e) @ i))
+          (match clause_true a (cons l d) return (b. andb b false = false) with | true => <i> false | false => <i> false end)
+      end
+  end
+
+-- What `run` does with a clause once the test has answered
+def added (next : Option Clause -> Option Nat) (n : Nat) (c : Clause) (b : Bool) : Option Nat :=
+  match b with
+  | true => match c with | nil => none | cons l k => next (some (cons l k)) end
+  | false => some n
+  end
+
+section Right
+variable (D : FiniteMap nat_keys)
+include D
+
+-- The assignment `a` has the values that are marked.
+def Agree (a : Nat -> Bool) (m : D.Map Bool) : U 0 :=
+  Pi (v : Nat) -> Pi (b : Bool) -> D.find Bool v m = some b -> a v = b
+
+-- All clauses of the map are true under `a`.
+def Entails (a : Nat -> Bool) (db : D.Map Clause) : U 0 :=
+  Pi (i : Nat) -> Pi (c : Clause) -> D.find Clause i db = some c -> clause_true a c = true
+
+theorem is_false_right (a : Nat -> Bool) (m : D.Map Bool) (g : Agree D a m) (l : Literal)
+    (e : is_false D m l = true) : holds a l = false :=
+  by_option (D.find Bool (snd l) m)
+    (fun b p =>
+      let q : notBool (bool_eqb (fst l) b) = true :=
+        trans (<i> match (sym p) @ i with | inl b0 => notBool (bool_eqb (fst l) b0) | inr _ => false end) e in
+      trans (<i> bool_eqb (fst l) ((g (snd l) b p) @ i))
+        (trans (sym (notInvol (bool_eqb (fst l) b))) (<i> notBool (q @ i))))
+    (fun p => emptyRec _ (false_ne_true
+      (trans (<i> match (sym p) @ i with | inl b0 => notBool (bool_eqb (fst l) b0) | inr _ => false end) e)))
+
+theorem open_after_right (a : Nat -> Bool) (m : D.Map Bool) (g : Agree D a m) (c : Clause) :
+    Pi (s : Open) -> orb (may_hold a s) (clause_true a c) = true -> may_hold a (open_after D m c s) = true :=
+  match c with
+  | nil => fun s h =>
+      (match may_hold a s return (x. orb x false = true -> x = true) with
+       | true => fun _ => <i> true | false => fun z => z end) h
+  | cons l t => fun s => may_turn a (open_after D m t) (clause_true a t) (open_after_right D a m g t) l s (is_false D m l)
+      (is_false_right D a m g l)
+  end
+
+theorem mark_right (a : Nat -> Bool) (c : List Literal) : Pi (m : D.Map Bool) -> Agree D a m -> all_hold a c = true ->
+    Agree D a (mark D c m) :=
+  match c with
+  | nil => fun m g _ => g
+  | cons l t => fun m g h => mark_right D a t (put D (snd l) (fst l) m)
+      (fun v b e =>
+        let f : cond (nat_eqb v (snd l)) (some (fst l)) (D.find Bool v m) = some b := trans (sym (find_put D v (snd l) (fst l) m)) e in
+        by_test (nat_eqb v (snd l))
+          (fun p =>
+            let x : fst l = b := isinj_some (trans (<i> cond ((sym p) @ i) (some (fst l)) (D.find Bool v m)) f) in
+            let y : fst l = a (snd l) := bool_eqb_path (fst l) (a (snd l)) (andb_left (holds a l) (all_hold a t) h) in
+            trans (<i> a (nat_eqb_path v (snd l) p @ i)) (trans (sym y) x))
+          (fun p => g v b (trans (<i> cond ((sym p) @ i) (some (fst l)) (D.find Bool v m)) f)))
+      (andb_right (holds a l) (all_hold a t) h)
+  end
+
+theorem empty_agrees (a : Nat -> Bool) : Agree D a (D.empty Bool) :=
+  fun v b e => emptyRec _ (some_ne_none (trans (sym e) (D.find_empty Bool v)))
+
+-- If all clauses hold, and the new literals too, there is no conflict.
+theorem conflict_right (a : Nat -> Bool) (db : D.Map Clause) (k : Entails D a db) (hints : List Nat) :
+    Pi (new : List Literal) -> Pi (m : D.Map Bool) -> Agree D a m -> all_hold a new = true ->
+    conflict D db hints new m = true -> Empty :=
+  match hints with
+  | nil => fun _ _ _ _ e => false_ne_true e
+  | cons h t => fun new m0 g n e =>
+      let m : D.Map Bool := mark D new m0 in
+      let g1 : Agree D a m := mark_right D a new m0 g n in
+      by_option (D.find Clause h db)
+        (fun c p =>
+          let e1 : after (fun (x : List Literal) => conflict D db t x m) (open_after D m c no_open) = true :=
+            trans (<i> match (sym p) @ i with
+              | inl c0 => after (fun (x : List Literal) => conflict D db t x m) (open_after D m c0 no_open) | inr _ => false end) e in
+          let o : may_hold a (open_after D m c no_open) = true := open_after_right D a m g1 c no_open (k h c p) in
+          (match open_after D m c no_open return (s. may_hold a s = true ->
+              after (fun (x : List Literal) => conflict D db t x m) s = true -> Empty) with
+           | inl q => match q return (q0. may_hold a (opened q0) = true ->
+                after (fun (x : List Literal) => conflict D db t x m) (opened q0) = true -> Empty) with
+               | inl l => fun y z => conflict_right D a db k t (cons l nil) m g1 (andb_intro (holds a l) true y (<i> true)) z
+               | inr _ => fun _ z => false_ne_true z
+               end
+           | inr _ => fun y _ => false_ne_true y
+           end) o e1)
+        (fun p => false_ne_true (trans (<i> match (sym p) @ i with
+              | inl c0 => after (fun (x : List Literal) => conflict D db t x m) (open_after D m c0 no_open) | inr _ => false end) e))
+  end
+
+-- A clause whose opposites lead to a conflict follows from the others.
+theorem derived_right (a : Nat -> Bool) (db : D.Map Clause) (k : Entails D a db) (hints : List Nat) (c : Clause)
+    (e : conflict D db hints (list_map opposite c) (D.empty Bool) = true) : clause_true a c = true :=
+  true_of_not (fun f => conflict_right D a db k hints (list_map opposite c) (D.empty Bool) (empty_agrees D a)
+    (trans (opposites_hold a c) (<i> notBool (f @ i))) e)
+
+theorem write_right (a : Nat -> Bool) (c : List (Nat * Option Clause)) : Pi (db : D.Map Clause) ->
+    Entails D a db -> changes_true a c = true -> Entails D a (write D c db) :=
+  match c with
+  | nil => fun db k _ => k
+  | cons x t => fun db k h =>
+      let now : Bool := match snd x with | inl d => clause_true a d | inr _ => true end in
+      write_right D a t (D.alter Clause (fst x) (fun _ => snd x) db)
+        (fun j d e =>
+          let f : cond (nat_eqb j (fst x)) (snd x) (D.find Clause j db) = some d :=
+            trans (sym (D.find_alter Clause j (fst x) (fun _ => snd x) db)) e in
+          by_test (nat_eqb j (fst x))
+            (fun p =>
+              let q : snd x = some d := trans (<i> cond ((sym p) @ i) (snd x) (D.find Clause j db)) f in
+              trans (<i> match (sym q) @ i with | inl d0 => clause_true a d0 | inr _ => true end) (andb_left now (changes_true a t) h))
+            (fun p => k j d (trans (<i> cond ((sym p) @ i) (snd x) (D.find Clause j db)) f)))
+        (andb_right now (changes_true a t) h)
+  end
+
+-- No assignment makes all clauses true if the proof is accepted.
+theorem run_right (a : Nat -> Bool) (p : List Step) : Pi (n : Nat) -> Pi (new : List (Nat * Option Clause)) -> Pi (db0 : D.Map Clause) ->
+    Entails D a db0 -> changes_true a new = true -> run D p n new db0 = none -> Empty :=
+  match p with
+  | nil => fun n _ _ _ _ e => some_ne_none e
+  | cons s t => fun n new db0 k h =>
+      let db : D.Map Clause := write D new db0 in
+      let k1 : Entails D a db := write_right D a new db0 k h in
+      match s return (s0. run D (cons s0 t) n new db0 = none -> Empty) with
+      | inl x => fun e =>
+          let c : Clause := fst (snd x) in
+          let next : Option Clause -> Option Nat := fun o => run D t (succ n) (cons (fst x, o) nil) db in
+          let test : Bool := conflict D db (snd (snd x)) (list_map opposite c) (D.empty Bool) in
+          by_test test
+            (fun y =>
+              let holds_c : clause_true a c = true := derived_right D a db k1 (snd (snd x)) c y in
+              let e1 : added next n c true = none := trans (<i> added next n c ((sym y) @ i)) e in
+              (match c return (c0. clause_true a c0 = true -> added next n c0 true = none -> Empty) with
+               | nil => fun z _ => false_ne_true z
+               | cons l d => fun z w => run_right D a t (succ n) (cons (fst x, some (cons l d)) nil) db k1
+                   (andb_intro (clause_true a (cons l d)) true z (<i> true)) w
+               end) holds_c e1)
+            (fun y =>
+              let z : some n = none := trans (<i> added next n c ((sym y) @ i)) e in
+              some_ne_none z)
+      | inr ids => fun e => run_right D a t (succ n) (list_map removal ids) db k1 (removals_true a ids) e
+      end
+  end
+
+-- If the proof is accepted, no assignment satisfies the formula.
+theorem refute_right (f : Formula) (p : List Step) (e : refute D f p = none) : Unsatisfiable f :=
+  fun a => by_test (has_empty f) (has_empty_right a f)
+    (fun y => false_of_not (fun h =>
+      run_right D a p 0 (numbered f 1) (D.empty Clause)
+        (fun i c z => emptyRec _ (some_ne_none (trans (sym z) (D.find_empty Clause i))))
+        (numbered_true a f 1 h)
+        (trans (<i> match (sym y) @ i with | true => none | false => run D p 0 (numbered f 1) (D.empty Clause) end) e)))
+end Right

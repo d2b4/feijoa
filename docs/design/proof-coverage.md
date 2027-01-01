@@ -179,18 +179,18 @@ Modules: `Feijoa.Kernel.Eval`, `Feijoa.Kernel.Outcome`
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Kernel.whnfTm_sound`, `Kernel.whnfTy_sound`, `Kernel.Shared.whnfTm_ok`, `Kernel.Shared.whnfTy_ok`, `Kernel.Shared.whnfTm_mono`, `Kernel.evalNatLit_sound` | `FeijoaTests/F4.lean`, `FeijoaTests/SharedEval.lean` | – |
-| Accepts | Partly | `Kernel.evalNatLit_complete`, `Kernel.litAll_complete`, `Kernel.Shared.whnfTm_of_ok` | `tests/boundaries.sh` | Complete for arithmetic on literals, and the evaluator that shares answers whatever the one that substitutes does. Some closed terms run out of fuel ([#635](https://github.com/d2b4/feijoa/issues/635)) or stop short ([#517](https://github.com/d2b4/feijoa/issues/517)) |
-| Fast | Partly | `Kernel.Shared.Env.get_steps_le`, `Kernel.Shared.Tree.find_steps_le`, `Kernel.Shared.Tree.insert_steps_le` | `tests/boundaries.sh` | It runs the user's program, so no bound in the size of the input exists. The aim is to repeat no work. An argument is stored and computed once, and a stuck composition at a sum or list type is evaluated once ([#700](https://github.com/d2b4/feijoa/issues/700)). Both are tested and not proved, and neither is a bound on a collection of the stored arguments ([#669](https://github.com/d2b4/feijoa/issues/669)). Numbers still copy ([#636](https://github.com/d2b4/feijoa/issues/636)) |
+| Accepts | Partly | `Kernel.evalNatLit_complete`, `Kernel.litAll_complete`, `Kernel.Shared.whnfTm_of_ok` | `tests/boundaries.sh` | Complete for arithmetic on literals, and the evaluator that shares answers whatever the one that substitutes does. Some closed terms run out of fuel ([#635](https://github.com/d2b4/feijoa/issues/635)). Which equal terms the evaluator leaves apart is not stated as a theorem ([#671](https://github.com/d2b4/feijoa/issues/671)) |
+| Fast | Partly | `Kernel.cofCases_steps_le`, `Kernel.Shared.Env.get_steps_le`, `Kernel.Shared.Tree.find_steps_le`, `Kernel.Shared.Tree.insert_steps_le` | `tests/boundaries.sh` | It runs the user's program, so no bound in the size of the input exists. The aim is to repeat no work. An argument is stored and computed once, and a stuck composition at a sum or list type is evaluated once ([#700](https://github.com/d2b4/feijoa/issues/700)). Both are tested and not proved, and neither is a bound on a collection of the stored arguments ([#669](https://github.com/d2b4/feijoa/issues/669)). Numbers still copy ([#636](https://github.com/d2b4/feijoa/issues/636)), and what is found on one face of a composition is not used on another ([#517](https://github.com/d2b4/feijoa/issues/517)) |
 
 ### Type checker
 
-Modules: `Feijoa.Kernel.Check`, `Feijoa.Kernel.Conv`
+Modules: `Feijoa.Kernel.Check`, `Feijoa.Kernel.Conv`, `Feijoa.Kernel.Question`
 
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Kernel.checkDecl_sound`, `Kernel.checkSig_sound`, `Kernel.convTy_sound`, `Kernel.convTm_sound` | `FeijoaTests/Negative.lean` | – |
-| Accepts | Partly | `Kernel.checkDecl_complete`, `Kernel.canonSig_complete`, `Kernel.convTm_closed` | `FeijoaTests/F3.lean` | Complete for annotated terms, given the comparison of types, which misses some equal types ([#671](https://github.com/d2b4/feijoa/issues/671)) |
-| Fast | Open | – | `tests/boundaries.sh` | It evaluates types, so the same limit holds as for the evaluator. The walk around the evaluator can be bounded ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Accepts | Partly | `Kernel.checkDecl_complete`, `Kernel.canonSig_complete`, `Kernel.convTm_closed`, `Kernel.convTyWith_le_convTy`, `Kernel.convTmWith_le_convTm` | `FeijoaTests/F3.lean` | Complete for annotated terms, given the comparison of types, which misses some equal types ([#671](https://github.com/d2b4/feijoa/issues/671)) |
+| Fast | Partly | `Kernel.Question.stored_steps_le`, `Kernel.Question.hash_steps_of_trim`, `Kernel.Question.trim_steps_le` | `tests/boundaries.sh` | It evaluates types, so the same limit holds as for the evaluator. All steps of a comparison together are bounded by the different questions and their written-out sizes, with further terms for questions that were too large and for answers that the table already had, and the work for one look-up by a limit that grows with the steps ([design](conversion-table.md#what-is-proved)). Written-out sizes can be exponential ([#752](https://github.com/d2b4/feijoa/issues/752)). Variables that a question does not use don't make it another question. The walk of `checkDecl` around it can be bounded ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Checking modules apart
 

@@ -388,7 +388,7 @@ private theorem codeBetaProjRed_convTmDirectCore {S : Sig} {d n : Nat} {Γ : Ctx
   have hwu1 := headTm_of_ok (whnfTm_mono_ok hle_u1 hfu1)
   have hwt2 := headTm_of_ok (whnfTm_mono_ok hle_t2 hft2)
   have hwu2 := headTm_of_ok (whnfTm_mono_ok hle_u2 hfu2)
-  simp only [convTmDirectCore, headTy_u, f, CheckOutcome.bind, convTmLazy]
+  simp only [convTmDirectCore, headTy_u, f, CheckOutcome.bind, convTmLazy, Steps.after_outcome, Steps.done_outcome]
   rw [show headTm (max (max ft1 fu1) (max ft2 fu2) + 1) false S [] Γ a1 = .ok t1 from hwt1]
   rw [show headTm (max (max ft1 fu1) (max ft2 fu2) + 1) false S [] Γ a2 = .ok u1 from hwu1]
   by_cases htu : t1 = u1
@@ -396,13 +396,13 @@ private theorem codeBetaProjRed_convTmDirectCore {S : Sig} {d n : Nat} {Γ : Ctx
   · simp only [htu, ↓reduceIte]
     rw [show headTm (max (max ft1 fu1) (max ft2 fu2) + 1) true S [] Γ t1 = .ok c from hwt2]
     rw [show headTm (max (max ft1 fu1) (max ft2 fu2) + 1) true S [] Γ u1 = .ok c from hwu2]
-    simp only [convTmCanon, ↓reduceIte]
+    simp only [convTmCanon, ↓reduceIte, Steps.done_outcome]
 
 private theorem codeRedN_convTm {S : Sig} {d n : Nat} {Γ : Ctx d n} {l : Lvl} {c : Tm d n} :
     ∀ (bound : Nat) {k1 k2 : Nat} {a1 a2 : Tm d n},
       k1 + k2 ≤ bound →
       CodeRedN S l k1 a1 c → CodeRedN S l k2 a2 c →
-      ∃ fuel, convTm fuel S [] Γ a1 a2 (.u l) = .ok true := by
+      ∃ fuel, convTmWith true fuel S [] Γ a1 a2 (.u l) = .ok true := by
   intro bound
   induction bound with
   | zero =>
@@ -414,27 +414,27 @@ private theorem codeRedN_convTm {S : Sig} {d n : Nat} {Γ : Ctx d n} {l : Lvl} {
       | ground hc1 =>
           cases h2 with
           | ground hc2 =>
-              exact ⟨1, convTm_refl 0 S [] Γ c (.u l)⟩
+              exact ⟨1, convTmWith_refl true 0 S [] Γ c (.u l)⟩
   | succ bound' ih =>
       intro k1 k2 a1 a2 hbound h1 h2
       by_cases heq : a1 = a2
-      · subst heq; exact ⟨1, convTm_refl 0 S [] Γ a1 (.u l)⟩
+      · subst heq; exact ⟨1, convTmWith_refl true 0 S [] Γ a1 (.u l)⟩
       · obtain ⟨k1', hk1', h1'⟩ := codeRedN_stripLazyHead h1
         obtain ⟨k2', hk2', h2'⟩ := codeRedN_stripLazyHead h2
         by_cases heq0 : stripLazyHead [] a1 = stripLazyHead [] a2
         · refine ⟨1, ?_⟩
-          simp only [convTm, convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
-            convTmDirect, heq0]
+          simp only [convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
+            convTmDirect, heq0, Steps.done_outcome]
         · have hsf : sameFastHead (stripLazyHead [] a1) (stripLazyHead [] a2) = false :=
             codeBetaProjRed_sameFastHead_false (codeRedN_ofN h1') (codeRedN_ofN h2') heq0
           obtain ⟨fCore, hCore⟩ := codeBetaProjRed_convTmDirectCore (Γ := Γ) (codeRedN_ofN h1') (codeRedN_ofN h2')
           have hStepCore :
               unfoldConstHeadOnce S (stripLazyHead [] a1) = none ∨
               unfoldConstHeadOnce S (stripLazyHead [] a2) = none →
-              ∃ fuel, convTm fuel S [] Γ a1 a2 (.u l) = .ok true := by
+              ∃ fuel, convTmWith true fuel S [] Γ a1 a2 (.u l) = .ok true := by
             intro hnone
             refine ⟨fCore + 1, ?_⟩
-            simp only [convTm, convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
+            simp only [convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
               convTmDirect, heq0, hsf, Bool.and_false, Bool.false_eq_true]
             rcases hnone with hu1 | hu2
             · rw [hu1]; exact hCore _ _
@@ -450,7 +450,7 @@ private theorem codeRedN_convTm {S : Sig} {d n : Nat} {Γ : Ctx d n} {l : Lvl} {
                   by_cases hgt1 : name1 > name2
                   · obtain ⟨fsub, hfsub⟩ := ih (by omega) hbody1 (.const_def hlook2 hl2 hbody2)
                     refine ⟨fsub + 1, ?_⟩
-                    simp only [convTm, convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
+                    simp only [convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
                       convTmDirect, ht0, hu0, heq0, hsf, Bool.and_false, Bool.false_eq_true]
                     simp only [unfoldConstHeadOnce, hlook1, hlook2, List.length_nil, ↓reduceIte,
                       Tm.closedShiftFast_eq, hgt1]
@@ -461,7 +461,7 @@ private theorem codeRedN_convTm {S : Sig} {d n : Nat} {Γ : Ctx d n} {l : Lvl} {
                       · exact absurd hgt hgt1
                     obtain ⟨fsub, hfsub⟩ := ih (by omega) (.const_def hlook1 hl1 hbody1) hbody2
                     refine ⟨fsub + 1, ?_⟩
-                    simp only [convTm, convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
+                    simp only [convTmWith, convTmStep, heq, ↓reduceIte, List.isEmpty_nil,
                       convTmDirect, ht0, hu0, heq0, hsf, Bool.and_false, Bool.false_eq_true]
                     simp only [unfoldConstHeadOnce, hlook1, hlook2, List.length_nil, ↓reduceIte,
                       Tm.closedShiftFast_eq, hgt1, hgt2]
@@ -478,7 +478,7 @@ private theorem codeRedN_convTm {S : Sig} {d n : Nat} {Γ : Ctx d n} {l : Lvl} {
 private theorem codeBetaProjRed_convTm {S : Sig} {d n : Nat} {Γ : Ctx d n}
     {l : Lvl} {a1 a2 c : Tm d n}
     (h1 : CodeBetaProjRed S l a1 c) (h2 : CodeBetaProjRed S l a2 c) :
-    ∃ fuel, convTm fuel S [] Γ a1 a2 (.u l) = .ok true := by
+    ∃ fuel, convTmWith true fuel S [] Γ a1 a2 (.u l) = .ok true := by
   obtain ⟨k1, hk1⟩ := codeBetaProjRed_toN h1
   obtain ⟨k2, hk2⟩ := codeBetaProjRed_toN h2
   exact codeRedN_convTm (k1 + k2) (Nat.le_refl _) hk1 hk2
@@ -510,13 +510,13 @@ private theorem headTy_el_cPi (k : Nat) (S : Sig) {d n : Nat}
 private theorem convTm_cPi_step (k : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n)
     (a1 a2 : Tm d n) (b1 b2 : Tm d (n + 1)) (l : Lvl)
     (hEq : Tm.cPi a1 b1 ≠ Tm.cPi a2 b2) :
-    convTm (k + 2) S [] Γ (.cPi a1 b1) (.cPi a2 b2) (.u l) =
+    convTmWith true (k + 2) S [] Γ (.cPi a1 b1) (.cPi a2 b2) (.u l) =
       convTmCanonCore (k + 1) S (convTmWith true (k + 1) S) (convNeutWith true (k + 1) S)
         [] Γ (.cPi a1 b1) (.cPi a2 b2) (.u l) := by
-  rw [convTm, convTmWith, convTmStep]
+  rw [convTmWith, convTmStep]
   simp only [hEq, ↓reduceIte, List.isEmpty_nil, convTmDirect, stripLazyHead_cPi,
     sameFastHead_cPi, Bool.and_false, Bool.false_eq_true, CheckOutcome.bind,
-    unfoldConstHeadOnce_cPi, convTmDirectCore, headTy_u, convTmLazy, headTm_cPi, convTmCanon]
+    unfoldConstHeadOnce_cPi, convTmDirectCore, headTy_u, convTmLazy, headTm_cPi, convTmCanon, Steps.after_outcome, Steps.done_outcome]
 
 /-- **Declarative `D16` Completeness (`cPi` term conversion, Issue #4):**
     Whenever two `cPi` codes have domains and codomains related by declarative
@@ -528,8 +528,11 @@ theorem convTm_cPi_codeRed_complete {S : Sig} {d n : Nat} {Γ : Ctx d n}
     (ha1 : CodeBetaProjRed S l1 a1 cA) (ha2 : CodeBetaProjRed S l1 a2 cA)
     (hb1 : CodeBetaProjRed S l2 b1 cB) (hb2 : CodeBetaProjRed S l2 b2 cB) :
     ∃ fuel, convTm fuel S [] Γ (.cPi a1 b1) (.cPi a2 b2) (.u (.lmax l1 l2)) = .ok true := by
+  suffices h : ∃ fuel, convTmWith true fuel S [] Γ (.cPi a1 b1) (.cPi a2 b2) (.u (.lmax l1 l2)) = .ok true from
+    let ⟨fuel, h⟩ := h
+    ⟨fuel, (convTmWith_le_convTm fuel S _ _ _ _ _).ok_eq h⟩
   by_cases hEq : Tm.cPi a1 b1 = Tm.cPi a2 b2
-  · rw [hEq]; exact ⟨1, convTm_refl 0 S [] Γ _ _⟩
+  · rw [hEq]; exact ⟨1, convTmWith_refl true 0 S [] Γ _ _⟩
   · obtain ⟨fla1, hfla1⟩ := codeBetaProjRed_inferCodeLvl (Γ := Γ) ha1
     obtain ⟨fla2, hfla2⟩ := codeBetaProjRed_inferCodeLvl (Γ := Γ) ha2
     obtain ⟨flb1, hflb1⟩ := codeBetaProjRed_inferCodeLvl (Γ := .snoc Γ (.el a1)) hb1
@@ -542,11 +545,11 @@ theorem convTm_cPi_codeRed_complete {S : Sig} {d n : Nat} {Γ : Ctx d n}
     have hla2' : inferCodeLvl (k + 1) S [] Γ a2 = .ok (some l1) := hfla2 (k + 1) (by omega)
     have hlb1' : inferCodeLvl (k + 1) S [] (.snoc Γ (.el a1)) b1 = .ok (some l2) := hflb1 (k + 1) (by omega)
     have hlb2' : inferCodeLvl (k + 1) S [] (.snoc Γ (.el a2)) b2 = .ok (some l2) := hflb2 (k + 1) (by omega)
-    have hfa' : convTm (k + 1) S [] Γ a1 a2 (.u l1) = .ok true := convTm_mono_ok (by omega) hfa
-    have hfb' : convTm (k + 1) S [] (.snoc Γ (.el a1)) b1 b2 (.u l2) = .ok true := convTm_mono_ok (by omega) hfb
+    have hfa' : convTmWith true (k + 1) S [] Γ a1 a2 (.u l1) = .ok true := convTmWith_mono_ok (by omega) hfa
+    have hfb' : convTmWith true (k + 1) S [] (.snoc Γ (.el a1)) b1 b2 (.u l2) = .ok true := convTmWith_mono_ok (by omega) hfb
     rw [convTm_cPi_step k S Γ a1 a2 b1 b2 (.lmax l1 l2) hEq]
     simp only [convTmCanonCore, hla1', hla2', hlb1', hlb2', CheckOutcome.bind,
-      lvl_eqDec_refl, Bool.and_true, ↓reduceIte, convAnd]
+      lvl_eqDec_refl, Bool.and_true, ↓reduceIte, convAnd, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome]
     rw [show convTmWith true (k + 1) S [] Γ a1 a2 (.u l1) = .ok true from hfa']
     rw [show convTmWith true (k + 1) S [] (.snoc Γ (.el a1)) b1 b2 (.u l2) = .ok true from hfb']
     rfl
@@ -588,9 +591,9 @@ private theorem groundCode_el_headTy {S : Sig} {d n : Nat} {Γ : Ctx d n}
 private theorem codeBetaProjRed_convTy_el {S : Sig} {d n : Nat} {Γ : Ctx d n}
     {l : Lvl} {a1 a2 c : Tm d n}
     (h1 : CodeBetaProjRed S l a1 c) (h2 : CodeBetaProjRed S l a2 c) :
-    ∃ fuel, convTy fuel S [] Γ (.el a1) (.el a2) = .ok true := by
+    ∃ fuel, convTyWith true fuel S [] Γ (.el a1) (.el a2) = .ok true := by
   by_cases hEq : Ty.el a1 = Ty.el a2
-  · rw [hEq]; exact ⟨1, convTy_refl 0 S [] Γ _⟩
+  · rw [hEq]; exact ⟨1, convTyWith_refl true 0 S [] Γ _⟩
   · obtain ⟨k1, hk1⟩ := codeBetaProjRed_toN h1
     obtain ⟨k2, hk2⟩ := codeBetaProjRed_toN h2
     obtain ⟨_, _, h1'⟩ := codeRedN_stripLazyHead hk1
@@ -603,13 +606,13 @@ private theorem codeBetaProjRed_convTy_el {S : Sig} {d n : Nat} {Γ : Ctx d n}
     subst hT
     let f := max f1 f2
     refine ⟨f + 1, ?_⟩
-    rw [convTy, convTyWith, convTyStep]
-    simp only [hEq, ↓reduceIte, List.isEmpty_nil, convTyDirect]
+    rw [convTyWith, convTyStep]
+    simp only [hEq, ↓reduceIte, List.isEmpty_nil, convTyDirect, Steps.bind_outcome, Steps.done_outcome]
     by_cases hEq0 : stripLazyHead [] a1 = stripLazyHead [] a2
     · simp only [hEq0, ↓reduceIte]
     · have hsf : sameFastHead (stripLazyHead [] a1) (stripLazyHead [] a2) = false :=
         codeBetaProjRed_sameFastHead_false (codeRedN_ofN h1') (codeRedN_ofN h2') hEq0
-      simp only [hEq0, hsf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, convTyDirectCore]
+      simp only [hEq0, hsf, Bool.and_false, Bool.false_eq_true, ↓reduceIte, convTyDirectCore, Steps.after_outcome, Steps.done_outcome]
       rw [headTy_mono_ok (Nat.le_max_left f1 f2) hw1, headTy_mono_ok (Nat.le_max_right f1 f2) hw2]
       simp only [CheckOutcome.bind, ↓reduceIte]
 
@@ -617,14 +620,14 @@ private theorem convTy_el_cPi_step (k : Nat) (S : Sig) {d n : Nat} (Γ : Ctx d n
     (a1 a2 : Tm d n) (b1 b2 : Tm d (n + 1))
     (hEq : Ty.el (.cPi a1 b1) ≠ Ty.el (.cPi a2 b2))
     (hEqTm : Tm.cPi a1 b1 ≠ Tm.cPi a2 b2) :
-    convTy (k + 3) S [] Γ (.el (.cPi a1 b1)) (.el (.cPi a2 b2)) =
+    convTyWith true (k + 3) S [] Γ (.el (.cPi a1 b1)) (.el (.cPi a2 b2)) =
       if Ty.pi (.el a1) (.el b1) = Ty.pi (.el a2) (.el b2) then .ok true
       else convAnd (convTyWith true (k + 2) S [] Γ (.el a1) (.el a2))
                    (fun _ => convTyWith true (k + 2) S [] (.snoc Γ (.el a1)) (.el b1) (.el b2)) := by
-  rw [convTy, convTyWith, convTyStep]
+  rw [convTyWith, convTyStep]
   simp only [hEq, ↓reduceIte, List.isEmpty_nil, convTyDirect,
     stripLazyHead_cPi, hEqTm, sameFastHead_cPi, Bool.and_false, Bool.false_eq_true,
-    convTyDirectCore, headTy_el_cPi, CheckOutcome.bind]
+    convTyDirectCore, headTy_el_cPi, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome]
 
 /-- **Declarative `D16` Completeness (`El (cPi ...)` type conversion, Issue #4):**
     Whenever two `cPi` codes have domains and codomains related by `CodeBetaProjRed`
@@ -635,8 +638,11 @@ theorem convTy_el_cPi_codeRed_complete {S : Sig} {d n : Nat} {Γ : Ctx d n}
     (ha1 : CodeBetaProjRed S l1 a1 cA) (ha2 : CodeBetaProjRed S l1 a2 cA)
     (hb1 : CodeBetaProjRed S l2 b1 cB) (hb2 : CodeBetaProjRed S l2 b2 cB) :
     ∃ fuel, convTy fuel S [] Γ (.el (.cPi a1 b1)) (.el (.cPi a2 b2)) = .ok true := by
+  suffices h : ∃ fuel, convTyWith true fuel S [] Γ (.el (.cPi a1 b1)) (.el (.cPi a2 b2)) = .ok true from
+    let ⟨fuel, h⟩ := h
+    ⟨fuel, (convTyWith_le_convTy fuel S _ _ _ _).ok_eq h⟩
   by_cases hEq : Ty.el (.cPi a1 b1) = Ty.el (.cPi a2 b2)
-  · rw [hEq]; exact ⟨1, convTy_refl 0 S [] Γ _⟩
+  · rw [hEq]; exact ⟨1, convTyWith_refl true 0 S [] Γ _⟩
   · have hEqTm : Tm.cPi a1 b1 ≠ Tm.cPi a2 b2 := fun h => hEq (congrArg Ty.el h)
     obtain ⟨fa, hfa⟩ := codeBetaProjRed_convTy_el (Γ := Γ) ha1 ha2
     obtain ⟨fb, hfb⟩ := codeBetaProjRed_convTy_el (Γ := .snoc Γ (.el a1)) hb1 hb2
@@ -645,11 +651,11 @@ theorem convTy_el_cPi_codeRed_complete {S : Sig} {d n : Nat} {Γ : Ctx d n}
     rw [convTy_el_cPi_step k S Γ a1 a2 b1 b2 hEq hEqTm]
     by_cases hPi : Ty.pi (.el a1) (.el b1) = Ty.pi (.el a2) (.el b2)
     · simp [hPi]
-    · simp only [hPi, ↓reduceIte, convAnd]
+    · simp only [hPi, ↓reduceIte, convAnd, Steps.bind_outcome, Steps.done_outcome]
       have hfa' : convTyWith true (k + 2) S [] Γ (.el a1) (.el a2) = .ok true :=
-        convTy_mono_ok (by omega : fa ≤ k + 2) hfa
+        convTyWith_mono_ok (by omega : fa ≤ k + 2) hfa
       have hfb' : convTyWith true (k + 2) S [] (.snoc Γ (.el a1)) (.el b1) (.el b2) = .ok true :=
-        convTy_mono_ok (by omega : fb ≤ k + 2) hfb
+        convTyWith_mono_ok (by omega : fb ≤ k + 2) hfb
       rw [hfa', hfb']
       rfl
 

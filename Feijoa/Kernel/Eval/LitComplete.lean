@@ -619,7 +619,7 @@ theorem convNatLit_complete {S : Sig} {t u : Tm 0 0} {a b dt it du iu : Nat}
     rcases hguard with h | h <;> simp [h]
   have het := evalNatLit_complete ht hdt hit
   have heu := evalNatLit_complete hu hdu hiu
-  simp only [convNatLit, hg, ↓reduceIte, het, heu, CheckOutcome.bind]
+  simp only [convNatLit, hg, ↓reduceIte, het, heu, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome]
   exact congrArg CheckOutcome.ok (Bool.eq_iff_iff.mpr (by simp [Nat.beq_eq]))
 
 /-- **Direct-Core `Nat` Lifting (`[propext, Quot.sound]`, Issue #14):**
@@ -637,7 +637,7 @@ theorem convTmDirectCore_nat_lit_complete {S : Sig} {ctm : ConvTmFn} {cneut : Co
   have hpos := litEval_depth_pos ht
   obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
   have hnat : headTy (f + 1) S [] .nil (.nat : Ty 0 0) = .ok .nat := headTy_of_ok rfl
-  simp only [convTmDirectCore, hnat, CheckOutcome.bind]
+  simp only [convTmDirectCore, hnat, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome]
   exact convNatLit_complete ht hu hguard hdt hdu hit hiu _
 
 end Feijoa.Kernel

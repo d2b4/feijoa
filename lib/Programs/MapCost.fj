@@ -1,0 +1,110 @@
+-- Origin: written for Feijoa. What a program needs to know about a finite map to prove what it costs itself.
+--
+-- `CountedMap D` has the operations of a map `D` in counted form, and a function `cost`: with at most `n` entries in the
+-- map, a look-up takes at most `cost n` steps, and a change that many and those of the function that it is given. So a
+-- bound for a program can be proved once, for every map, and says how the cost of the map enters. The map of lists is
+-- in `Programs.ListMapCost`.
+--
+-- A map often carries a proof, for instance that no key occurs twice. The extracted program does not have it. So the
+-- counted operations work on what is left of a map, `Raw`, and `Stands r m` says that `r` is what is left of `m`.
+
+module Programs.MapCost
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Numbers.NatHierarchy
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.AssocListCost
+
+-- 1. Maps in counted form
+
+section Entries
+variable {K : U 0} {E : KeyEq K} (D : FiniteMap E) {V : U 0}
+include D
+
+-- The map has at most `n` entries.
+def UpTo (n : Nat) (m : D.Map V) : U 0 := leq (size (D.entries V m)) n
+end Entries
+
+structure CountedMap {K : U 0} {E : KeyEq K} (D : FiniteMap E) : U 1 where
+  Raw : U 0 -> U 0;
+  Stands : Pi (V : U 0) -> Raw V -> D.Map V -> U 0;
+  empty_raw : Pi (V : U 0) -> Raw V;
+  find_c : Pi (V : U 0) -> K -> Raw V -> Nat * Option V;
+  alter_c : Pi (V : U 0) -> K -> (Option V -> Nat * Option V) -> Raw V -> Nat * Raw V;
+  empty_right : Pi (V : U 0) -> Stands V (empty_raw V) (D.empty V);
+  find_right : Pi (V : U 0) -> Pi (k : K) -> Pi (r : Raw V) -> Pi (m : D.Map V) -> Stands V r m ->
+    snd (find_c V k r) = D.find V k m;
+  alter_right : Pi (V : U 0) -> Pi (k : K) -> Pi (f : Option V -> Nat * Option V) -> Pi (r : Raw V) -> Pi (m : D.Map V) ->
+    Stands V r m -> Stands V (snd (alter_c V k f r)) (D.alter V k (fun o => snd (f o)) m);
+  cost : Nat -> Nat;
+  find_cost : Pi (V : U 0) -> Pi (n : Nat) -> Pi (k : K) -> Pi (r : Raw V) -> Pi (m : D.Map V) -> Stands V r m -> UpTo D n m ->
+    leq (fst (find_c V k r)) (cost n);
+  alter_cost : Pi (V : U 0) -> Pi (n c : Nat) -> Pi (k : K) -> Pi (f : Option V -> Nat * Option V) -> Pi (r : Raw V) ->
+    Pi (m : D.Map V) -> Stands V r m -> UpTo D n m -> (Pi (o : Option V) -> leq (fst (f o)) c) ->
+    leq (fst (alter_c V k f r)) (add c (cost n))
+end
+
+-- 2. How many entries a map has. This follows from the laws of maps.
+
+def keys_of {K V : U 0} (l : List (K * V)) : List K := list_map (fun (x : K * V) => fst x) l
+
+section Growth
+variable {K : U 0} {E : KeyEq K} (D : FiniteMap E) {V : U 0}
+include D
+
+-- A map whose keys are all in `ks` has at most as many entries as `ks` has keys.
+theorem upto_keys (ks : List K) (m : D.Map V) (h : Pi (j : K) -> is_none (D.find V j m) = false -> InList j ks) :
+    UpTo D (length ks) m :=
+  length_keys E ks (D.entries V m) (D.once_entries V m)
+    (fun j e => h j (trans (<i> is_none (sym (D.look_entries V j m) @ i)) e))
+
+theorem empty_upto : UpTo D 0 (D.empty V) :=
+  upto_keys D nil (D.empty V) (fun j e => emptyRec _ (true_ne_false (trans (<i> is_none (sym (D.find_empty V j) @ i)) e)))
+
+theorem has_key (j : K) (m : D.Map V) (e : is_none (D.find V j m) = false) : InList j (keys_of (D.entries V m)) :=
+  by_option (D.find V j m)
+    (fun v p => inlist_map (fun (x : K * V) => fst x) (D.entries V m) (j, v) (inlist_entries D j v m p))
+    (fun p => emptyRec _ (true_ne_false (trans (<i> is_none (sym p @ i)) e)))
+
+theorem size_keys (m : D.Map V) (n : Nat) (h : UpTo D n m) : leq (length (keys_of (D.entries V m))) n :=
+  transport (fun (z : Nat) => leq z n) (sym (length_list_map (fun (x : K * V) => fst x) (D.entries V m))) h
+
+-- Away from the key, a change leaves the map as it was.
+theorem away (j k : K) (f : Option V -> Option V) (m : D.Map V) (p : E.eqb j k = false)
+    (e : is_none (D.find V j (D.alter V k f m)) = false) : is_none (D.find V j m) = false :=
+  let q : D.find V j (D.alter V k f m) = D.find V j m :=
+    trans (D.find_alter V j k f m) (<i> cond (p @ i) (f (D.find V j m)) (D.find V j m)) in
+  trans (<i> is_none (sym q @ i)) e
+
+-- A change adds at most one entry.
+theorem alter_upto (n : Nat) (k : K) (f : Option V -> Option V) (m : D.Map V) (h : UpTo D n m) :
+    UpTo D (succ n) (D.alter V k f m) :=
+  let ks : List K := keys_of (D.entries V m) in
+  leq_trans (size (D.entries V (D.alter V k f m))) (succ (length ks)) (succ n)
+    (upto_keys D (cons k ks) (D.alter V k f m) (fun j e =>
+      by_test (E.eqb j k)
+        (fun p => inl (sym (E.eqb_path j k p)))
+        (fun p => inr (has_key D j m (away D j k f m p e)))))
+    (size_keys D m n h)
+
+-- One that deletes adds none.
+theorem drop_upto (n : Nat) (k : K) (m : D.Map V) (h : UpTo D n m) : UpTo D n (drop D k m) :=
+  let ks : List K := keys_of (D.entries V m) in
+  leq_trans (size (D.entries V (drop D k m))) (length ks) n
+    (upto_keys D ks (drop D k m) (fun j e =>
+      by_test (E.eqb j k)
+        (fun p =>
+          let q : D.find V j (drop D k m) = none :=
+            trans (find_drop D j k m) (<i> cond (p @ i) none (D.find V j m)) in
+          emptyRec _ (true_ne_false (trans (<i> is_none (sym q @ i)) e)))
+        (fun p => has_key D j m (away D j k (fun _ => none) m p e))))
+    (size_keys D m n h)
+end Growth

@@ -14,6 +14,7 @@ import Programs.Steps
 import Programs.Credits
 import Programs.QueueCost
 import Programs.AssocListCost
+import Programs.ListMapCost
 import Programs.ServiceCost
 import ServiceExamples.RateLimiter
 import ServiceExamples.Runs
@@ -26,10 +27,8 @@ def State : U 0 := Nat * List (Nat * Entry)
 
 -- 1. The parts of a step, in the order in which the program calls them
 
--- Tests of numbers: `a <= b` and `j = k`.
+-- The test whether `a <= b`. The one for equal numbers is `nat_eq_c` of `Programs.ListMapCost`.
 def leq_c (a b : Nat) : Nat * Bool := match sub a b with | zero => (1, true) | succ _ => (1, false) end
-
-def eq_c (j k : Nat) : Nat * Bool := tick 4 (match sub j k with | zero => tick 4 (leq_c k j) | succ _ => (1, false) end)
 
 def not_c (b : Bool) : Nat * Bool := match b with | true => (1, false) | false => (1, true) end
 
@@ -37,7 +36,7 @@ def later_c (clock t : Nat) : Nat * Nat :=
   tick 8 (bnd (leq_c clock t) (fun (b : Bool) => tick 2 (match b with | true => (3, t) | false => (3, clock) end)))
 
 def find_c (c : Nat) (m : List (Nat * Entry)) : Nat * Entry :=
-  tick 6 (bnd (look_c eq_c c m) (fun (o : Option Entry) => match o with | inl x => (1, x) | inr _ => (7, (0, (nil, nil))) end))
+  tick 6 (bnd (look_c nat_eq_c c m) (fun (o : Option Entry) => match o with | inl x => (1, x) | inr _ => (7, (0, (nil, nil))) end))
 
 def old_c (window now t : Nat) : Nat * Bool := tick 5 (bnd (leq_c (succ now) (add t window)) not_c)
 
@@ -48,7 +47,7 @@ def add_time_c (now : Nat) (x : Entry) : Nat * Waiting :=
   tick 10 (settle_c (fst (snd x)) (cons now (snd (snd x))))
 
 def put_c (c : Nat) (x : Entry) (m : List (Nat * Entry)) : Nat * List (Nat * Entry) :=
-  tick 9 (alter_c eq_c (fun (_ : Option Entry) => (2, some x)) c m)
+  tick 9 (alter_c nat_eq_c (fun (_ : Option Entry) => (2, some x)) c m)
 
 -- The end of a step, when the test of the limit says `b`.
 def answer_c (r : Request) (s : State) (now : Nat) (x : Entry) (b : Bool) : Nat * (State * Reply) :=

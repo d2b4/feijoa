@@ -418,9 +418,14 @@ gate_test(
     name = "steps_test",
     size = "medium",  # extracts two large services four times each
     args = [".bazel/bin/bin/feijoa"],
-    data = ["tests/growth.py"],
+    data = [
+        "tests/checkers.py",
+        "tests/growth.py",
+        "//examples:checkers/sat.py",
+    ],
     feijoa = ":feijoa",
     fj_modules = [
+        "//examples:CheckerExamples.Runs",
         "//examples:MatrixExamples.Product",
         "//examples:ServiceExamples.Runs",
         "//examples:Surface.FinLoops",
@@ -430,6 +435,17 @@ gate_test(
         "//examples:Surface.StepCounts",
     ],
     script = "tests/steps.py",
+)
+
+# The checkers of examples/checkers against checkers in Python, on the answers of a SAT solver and damaged ones.
+gate_test(
+    name = "checkers_test",
+    size = "medium",
+    args = [".bazel/bin/bin/feijoa"],
+    data = ["//examples:checkers/sat.py"],
+    feijoa = ":feijoa",
+    fj_modules = ["//examples:CheckerExamples.Runs"],
+    script = "tests/checkers.py",
 )
 
 # The bound in QueueCost.fj is one on the steps of the extracted program.
@@ -448,6 +464,15 @@ fj_counted_test(
     counter = "ServiceExamples.LimiterSteps.limits_list_steps",
     entry = "ServiceExamples.Runs.limits_list",
     module = "//examples:ServiceExamples.LimiterCost",
+)
+
+# The same for the checker for proofs of examples/checkers, over a map that is a list.
+fj_counted_test(
+    name = "refutation_counted_test",
+    size = "small",
+    counter = "CheckerExamples.RefutationSteps.refute_list_steps",
+    entry = "CheckerExamples.Runs.refute_list",
+    module = "//examples:CheckerExamples.RefutationBound",
 )
 
 # The counting functions that `feijoa extract --steps-module` writes, and which ones `--counted-by` refuses.

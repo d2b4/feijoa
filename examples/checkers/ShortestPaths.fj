@@ -1,0 +1,560 @@
+-- A client of `Programs.Checker`: shortest paths in a graph with weights on its edges.
+--
+-- A program in any language finds the distance from one vertex to another, for example by Dijkstra's algorithm, and
+-- says why it is right. `shortest_paths` tests the reason. It is proved that no wrong distance passes, and that every
+-- right one has a reason that passes.
+--
+-- The reason has two parts:
+-- * a walk of the claimed weight, as the numbers of its edges. The edges are numbered from 0 in the order of the graph.
+-- * a table with the distance of each vertex that can be reached from the start. The test asks that the start has
+--   distance 0, and that no edge leads from the table to a vertex that is missing there or has too large a distance.
+--   Then the table never says more than the weight of a walk. Dijkstra's algorithm computes this table anyway.
+-- If the claim is that there is no way to the goal, only the table counts.
+--
+-- The test writes each edge and each entry of the table into a finite map once. Then it looks up once for each edge of
+-- the walk and at most twice for each edge of the graph. No theorem says so, but `--steps` shows it.
+--
+-- Read section 1 for what is claimed and `shortest_paths` at the end for the theorem. Section 2 is the program.
+module CheckerExamples.ShortestPaths
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Option
+import Foundations.Naturals
+import Hierarchy.Lists
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.NumberFormat
+import Programs.Checker
+
+-- 1. What is claimed
+
+-- An edge `(u, (v, w))` leads from `u` to `v` and has weight `w`. Vertices are numbers, and the weight can be 0.
+def Edge : U 0 := Nat * (Nat * Nat)
+def tail_of (e : Edge) : Nat := fst e
+def head_of (e : Edge) : Nat := fst (snd e)
+def weight (e : Edge) : Nat := snd (snd e)
+
+-- `p` is a walk in `g` from `u` to `v`: each edge is one of `g` and starts where the walk has come to.
+def Walk (g : List Edge) (p : List Edge) : Nat -> Nat -> U 0 :=
+  match p with
+  | nil => fun u v => u = v
+  | cons e q => fun u v => InList e g * ((u = tail_of e) * Walk g q (head_of e) v)
+  end
+
+def walk_weight (p : List Edge) : Nat := match p with | nil => 0 | cons e q => add (weight e) (walk_weight q) end
+
+-- The answer `some d` says that the distance is `d`, and `none` that there is no way from `s` to `t`.
+def Correct (g : List Edge) (s t : Nat) (a : Option Nat) : U 0 :=
+  match a return (_. U 0) with
+  | inl d => (Sigma (p : List Edge) * (Walk g p s t * (walk_weight p = d)))
+      * (Pi (p : List Edge) -> Walk g p s t -> leq d (walk_weight p))
+  | inr _ => Pi (p : List Edge) -> Walk g p s t -> Empty
+  end
+
+-- A graph, the start, the goal and an answer
+def Question : U 0 := List Edge * (Nat * (Nat * Option Nat))
+def graph (x : Question) : List Edge := fst x
+def start (x : Question) : Nat := fst (snd x)
+def goal (x : Question) : Nat := fst (snd (snd x))
+def answer (x : Question) : Option Nat := snd (snd (snd x))
+
+def Right (x : Question) : U 0 := Correct (graph x) (start x) (goal x) (answer x)
+
+-- 2. The program
+
+-- What is wrong with a walk: a step that is no edge or starts elsewhere, or else the vertex where the walk ends, or
+-- else its weight.
+def WalkFault : U 0 := Sum Nat (Sum Nat Nat)
+def bad_step (n : Nat) : WalkFault := inl n
+def bad_end (r : Option (Sum Nat Nat)) : Option WalkFault := functor_option (@on_right Nat (Sum Nat Nat)) r
+
+-- One step of the walk, along edge number `n`. The walk is at `u` and weighs `c` so far.
+def take_step (go : Nat -> Nat -> Option WalkFault) (n u c : Nat) (r : Option Edge) : Option WalkFault :=
+  match r with
+  | inl e => match nat_eqb u (tail_of e) with
+      | true => go (head_of e) (add c (weight e))
+      | false => some (bad_step n)
+      end
+  | inr _ => some (bad_step n)
+  end
+
+def follow (edge : Nat -> Option Edge) (t d : Nat) (ns : List Nat) : Nat -> Nat -> Option WalkFault :=
+  match ns with
+  | nil => fun u c => bad_end (first_fault (unless (nat_eqb u t) u) (unless (nat_eqb c d) c))
+  | cons n r => fun u c => take_step (follow edge t d r) n u c (edge n)
+  end
+
+def numbered (g : List Edge) : Nat -> List (Nat * Edge) :=
+  match g with | nil => fun _ => nil | cons e r => fun n => cons (n, e) (numbered r (succ n)) end
+
+def walk_test (D : FiniteMap nat_keys) (x : Question) (ns : List Nat) : Option WalkFault :=
+  match answer x with
+  | inl d =>
+      let m : D.Map Edge := of_list D (numbered (graph x) 0) in
+      follow (fun n => D.find Edge n m) (goal x) d ns (start x) 0
+  | inr _ => none
+  end
+
+-- What is wrong with a table: the distance of the start is not 0, or an edge leads to a smaller distance than the table
+-- says or to a vertex that is missing, or else the table gives the goal a smaller distance than the answer.
+def TableFault : U 0 := Sum Unit (Sum Edge Unit)
+
+def is_zero (r : Option Nat) : Bool := match r with | inl b => nat_eqb b 0 | inr _ => false end
+
+-- `r` and `r1` are the distances at the two ends of an edge of weight `w`.
+def fits (w : Nat) (r r1 : Option Nat) : Bool :=
+  match r with
+  | inl a => match r1 with | inl b => nat_leqb b (add a w) | inr _ => false end
+  | inr _ => true
+  end
+
+def edge_fits (dist : Nat -> Option Nat) (e : Edge) : Bool := fits (weight e) (dist (tail_of e)) (dist (head_of e))
+
+def allows (a r : Option Nat) : Bool :=
+  match r with
+  | inl b => match a with | inl d => nat_leqb d b | inr _ => false end
+  | inr _ => true
+  end
+
+def table_faults (dist : Nat -> Option Nat) (x : Question) : Option TableFault :=
+  first_fault (unless (is_zero (dist (start x))) tt)
+    (first_fault (first_failing (edge_fits dist) (graph x)) (unless (allows (answer x) (dist (goal x))) tt))
+
+def table_test (D : FiniteMap nat_keys) (x : Question) (l : List (Nat * Nat)) : Option TableFault :=
+  let m : D.Map Nat := of_list D l in
+  table_faults (fun v => D.find Nat v m) x
+
+-- 3. The walk
+
+def Found (g : List Edge) (s t d : Nat) : U 0 := Sigma (p : List Edge) * (Walk g p s t * (walk_weight p = d))
+
+theorem bad_end_none (r : Option (Sum Nat Nat)) (e : bad_end r = none) : r = none :=
+  functor_none (@on_right Nat (Sum Nat Nat)) r e
+
+theorem take_step_none (go : Nat -> Nat -> Option WalkFault) (n u c : Nat) (r : Option Edge) :
+    take_step go n u c r = none ->
+    Sigma (e : Edge) * ((r = some e) * ((u = tail_of e) * (go (head_of e) (add c (weight e)) = none))) :=
+  match r return (r0. take_step go n u c r0 = none ->
+      Sigma (e : Edge) * ((r0 = some e) * ((u = tail_of e) * (go (head_of e) (add c (weight e)) = none)))) with
+  | inl e =>
+      (match nat_eqb u (tail_of e) return (b. nat_eqb u (tail_of e) = b ->
+          cond b (go (head_of e) (add c (weight e))) (some (bad_step n)) = none ->
+          Sigma (f : Edge) * ((some e = some f) * ((u = tail_of f) * (go (head_of f) (add c (weight f)) = none)))) with
+       | true => fun p z => (e, (<i> some e, (nat_eqb_path u (tail_of e) p, z)))
+       | false => fun _ z => emptyRec _ (some_ne_none z)
+       end) (<i> nat_eqb u (tail_of e))
+  | inr _ => fun z => emptyRec _ (some_ne_none z)
+  end
+
+theorem follow_sound (g : List Edge) (edge : Nat -> Option Edge)
+    (real : Pi (n : Nat) -> Pi (e : Edge) -> edge n = some e -> InList e g) (t d : Nat) (ns : List Nat) :
+    Pi (u c : Nat) -> follow edge t d ns u c = none ->
+      Sigma (p : List Edge) * (Walk g p u t * (add c (walk_weight p) = d)) :=
+  match ns with
+  | nil => fun u c z =>
+      let q := no_fault (unless (nat_eqb u t) u) (unless (nat_eqb c d) c) (bad_end_none _ z) in
+      (nil, (nat_eqb_path u t (unless_none (nat_eqb u t) u (fst q)),
+        trans (nat_add_zero_r c) (nat_eqb_path c d (unless_none (nat_eqb c d) c (snd q)))))
+  | cons n r => fun u c z =>
+      let q := take_step_none (follow edge t d r) n u c (edge n) z in
+      let e : Edge := fst q in
+      let w := follow_sound g edge real t d r (head_of e) (add c (weight e)) (snd (snd (snd q))) in
+      (cons e (fst w), ((real n e (fst (snd q)), (fst (snd (snd q)), fst (snd w))),
+        trans (sym (nat_add_assoc c (weight e) (walk_weight (fst w)))) (snd (snd w))))
+  end
+
+theorem follow_complete (g : List Edge) (edge : Nat -> Option Edge)
+    (known : Pi (e : Edge) -> InList e g -> Sigma (n : Nat) * (edge n = some e)) (t d : Nat) (p : List Edge) :
+    Pi (u c : Nat) -> Walk g p u t -> add c (walk_weight p) = d ->
+      Sigma (ns : List Nat) * (follow edge t d ns u c = none) :=
+  match p with
+  | nil => fun u c w q =>
+      let a := unless_true u (eqb_same nat_keys w) in
+      let b := unless_true c (eqb_same nat_keys (trans (sym (nat_add_zero_r c)) q)) in
+      (nil, <i> bad_end (first_fault (a @ i) (b @ i)))
+  | cons e r => fun u c w q =>
+      let k := known e (fst w) in
+      let m := follow_complete g edge known t d r (head_of e) (add c (weight e)) (snd (snd w))
+        (trans (nat_add_assoc c (weight e) (walk_weight r)) q) in
+      let go : Nat -> Nat -> Option WalkFault := follow edge t d (fst m) in
+      let a : take_step go (fst k) u c (edge (fst k)) = take_step go (fst k) u c (some e) :=
+        <i> take_step go (fst k) u c ((snd k) @ i) in
+      let b : take_step go (fst k) u c (some e) = go (head_of e) (add c (weight e)) :=
+        <i> match (eqb_same nat_keys (fst (snd w))) @ i with
+            | true => go (head_of e) (add c (weight e))
+            | false => some (bad_step (fst k))
+            end in
+      (cons (fst k) (fst m), trans a (trans b (snd m)))
+  end
+
+-- The numbers of the edges
+
+theorem numbered_real (g : List Edge) (n : Nat) (e : Edge) :
+    Pi (k : Nat) -> look nat_keys n (numbered g k) = some e -> InList e g :=
+  match g with
+  | nil => fun _ z => emptyRec _ (some_ne_none (sym z))
+  | cons h r => fun k =>
+      match nat_eqb n k return (b. cond b (some h) (look nat_keys n (numbered r (succ k))) = some e ->
+          InList e (cons h r)) with
+      | true => fun z => inl (isinj_some z)
+      | false => fun z => inr (numbered_real r n e (succ k) z)
+      end
+  end
+
+theorem numbered_known (g : List Edge) (e : Edge) :
+    Pi (k : Nat) -> InList e g -> Sigma (n : Nat) * (leq k n * (look nat_keys n (numbered g k) = some e)) :=
+  match g with
+  | nil => fun _ i => emptyRec _ i
+  | cons h r => fun k i =>
+      let rest : List (Nat * Edge) := numbered r (succ k) in
+      match i with
+      | inl q => (k, (leq_refl k,
+          trans (cond_true (some h) (look nat_keys k rest) (nat_eqb_refl k)) (<i> some (q @ i))))
+      | inr j =>
+          let m := numbered_known r e (succ k) j in
+          let other : nat_eqb (fst m) k = false := false_of_not (fun q =>
+            lt_irrefl k (transport (fun x => leq (succ k) x) (nat_eqb_path (fst m) k q) (fst (snd m)))) in
+          (fst m, (leq_succ_l k (fst m) (fst (snd m)),
+            trans (cond_false (some h) (look nat_keys (fst m) rest) other) (snd (snd m))))
+      end
+  end
+
+-- What the walk shows. If the answer is `none` there is nothing to show.
+def Attained (g : List Edge) (s t : Nat) (a : Option Nat) : U 0 :=
+  match a return (_. U 0) with | inl d => Found g s t d | inr _ => Unit end
+
+section Walks
+variable (D : FiniteMap nat_keys) (g : List Edge)
+include D g
+
+def edge_number (n : Nat) : Option Edge := D.find Edge n (of_list D (numbered g 0))
+
+theorem edge_number_real (n : Nat) (e : Edge) (z : edge_number D g n = some e) : InList e g :=
+  numbered_real g n e 0 (trans (sym (find_of_list D n (numbered g 0))) z)
+
+theorem edge_number_known (e : Edge) (i : InList e g) : Sigma (n : Nat) * (edge_number D g n = some e) :=
+  let m := numbered_known g e 0 i in
+  (fst m, trans (find_of_list D (fst m) (numbered g 0)) (snd (snd m)))
+
+theorem walk_sound (s t : Nat) (a : Option Nat) (ns : List Nat) :
+    walk_test D (g, (s, (t, a))) ns = none -> Attained g s t a :=
+  match a return (a0. walk_test D (g, (s, (t, a0))) ns = none -> Attained g s t a0) with
+  | inl d => fun z => follow_sound g (edge_number D g) (edge_number_real D g) t d ns s 0 z
+  | inr _ => fun _ => tt
+  end
+
+theorem walk_complete (s t : Nat) (a : Option Nat) :
+    Attained g s t a -> Sigma (ns : List Nat) * (walk_test D (g, (s, (t, a))) ns = none) :=
+  match a return (a0. Attained g s t a0 -> Sigma (ns : List Nat) * (walk_test D (g, (s, (t, a0))) ns = none)) with
+  | inl d => fun r =>
+      follow_complete g (edge_number D g) (edge_number_known D g) t d (fst r) s 0 (fst (snd r)) (snd (snd r))
+  | inr _ => fun _ => (nil, <i> none)
+  end
+end Walks
+
+-- 4. A table without faults is a lower bound
+
+-- What a weight says about the answer
+def at_least (a : Option Nat) (n : Nat) : U 0 :=
+  match a return (_. U 0) with | inl d => leq d n | inr _ => Empty end
+
+def Bound (g : List Edge) (s t : Nat) (a : Option Nat) : U 0 :=
+  Pi (p : List Edge) -> Walk g p s t -> at_least a (walk_weight p)
+
+theorem fits_at (w a : Nat) (r r1 : Option Nat) (e : r = some a) (f : fits w r r1 = true) :
+    Sigma (b : Nat) * ((r1 = some b) * leq b (add a w)) :=
+  (match r1 return (r2. fits w (some a) r2 = true -> Sigma (b : Nat) * ((r2 = some b) * leq b (add a w))) with
+   | inl b => fun z => (b, (<i> some b, nat_leqb_leq b (add a w) z))
+   | inr _ => fun z => emptyRec _ (false_ne_true z)
+   end) (trans (<i> fits w ((sym e) @ i) r1) f)
+
+theorem allows_at (a r : Option Nat) (b n : Nat) (e : r = some b) (l : leq b n) (z : allows a r = true) :
+    at_least a n :=
+  (match a return (a0. allows a0 (some b) = true -> at_least a0 n) with
+   | inl d => fun y => leq_trans d b n (nat_leqb_leq d b y) l
+   | inr _ => fun y => false_ne_true y
+   end) (trans (<i> allows a ((sym e) @ i)) z)
+
+theorem is_zero_path (r : Option Nat) : is_zero r = true -> r = some 0 :=
+  match r return (r0. is_zero r0 = true -> r0 = some 0) with
+  | inl b => fun e => <i> some ((nat_eqb_path b 0 e) @ i)
+  | inr _ => fun e => emptyRec _ (false_ne_true e)
+  end
+
+-- `dist` stands for the table: it says what the table has for a vertex.
+section Tables
+variable (g : List Edge) (dist : Nat -> Option Nat)
+include g dist
+
+-- A walk from a vertex in the table leads to a vertex in the table, and the distance grows by at most its weight.
+theorem along_walk (ok : Pi (e : Edge) -> InList e g -> edge_fits dist e = true) (p : List Edge) :
+    Pi (u v a : Nat) -> Walk g p u v -> dist u = some a ->
+      Sigma (b : Nat) * ((dist v = some b) * leq b (add a (walk_weight p))) :=
+  match p with
+  | nil => fun u v a w e => (a, (trans (<i> dist ((sym w) @ i)) e, leq_add_r a 0))
+  | cons e q => fun u v a w z =>
+      let m := fits_at (weight e) a (dist (tail_of e)) (dist (head_of e))
+        (trans (<i> dist ((sym (fst (snd w))) @ i)) z) (ok e (fst w)) in
+      let r := along_walk g dist ok q (head_of e) v (fst m) (snd (snd w)) (fst (snd m)) in
+      (fst r, (fst (snd r),
+        leq_trans (fst r) (add (fst m) (walk_weight q)) (add a (add (weight e) (walk_weight q))) (snd (snd r))
+          (transport (fun x => leq (add (fst m) (walk_weight q)) x) (nat_add_assoc a (weight e) (walk_weight q))
+            (leq_add_mono_r (fst m) (add a (weight e)) (walk_weight q) (snd (snd m))))))
+  end
+
+theorem table_sound (s t : Nat) (a : Option Nat) (z : table_faults dist (g, (s, (t, a))) = none) : Bound g s t a :=
+  fun p w =>
+    let y := no_fault (unless (is_zero (dist s)) tt) _ z in
+    let x := no_fault (first_failing (edge_fits dist) g) _ (snd y) in
+    let m := along_walk g dist (first_failing_none (edge_fits dist) g (fst x)) p s t 0 w
+      (is_zero_path (dist s) (unless_none (is_zero (dist s)) tt (fst y))) in
+    allows_at a (dist t) (fst m) (walk_weight p) (fst (snd m)) (snd (snd m))
+      (unless_none (allows a (dist t)) tt (snd x))
+
+-- A table that has 0 for the start, that no edge improves, and that has only weights of walks, passes.
+theorem table_passes (s t : Nat) (a : Option Nat) (b : Bound g s t a) (zero_start : dist s = some 0)
+    (real : Pi (v n : Nat) -> dist v = some n -> Found g s v n) (done : first_failing (edge_fits dist) g = none) :
+    table_faults dist (g, (s, (t, a))) = none :=
+  let ok : allows a (dist t) = true :=
+    (match dist t return (r. dist t = r -> allows a r = true) with
+     | inl n => fun e =>
+         let p := real t n e in
+         let l : at_least a n := transport (at_least a) (snd (snd p)) (b (fst p) (fst (snd p))) in
+         (match a return (a0. at_least a0 n -> allows a0 (some n) = true) with
+          | inl d => fun h => leq_nat_leqb d n h
+          | inr _ => fun h => emptyRec _ h
+          end) l
+     | inr _ => fun _ => <i> true
+     end) (<i> dist t) in
+  <i> first_fault (unless (is_zero (zero_start @ i)) tt) (first_fault (done @ i) (unless (ok @ i) tt))
+end Tables
+
+-- 5. Every graph has such a table
+--
+-- Start with the entry 0 for the start alone. As long as some edge improves the table, put its head in front with the
+-- better distance: the first entry for a vertex counts. This stops, because each time fewer heads of edges are missing
+-- in the table, or as many are and the sum of the distances of the heads is smaller. No program runs this, so it may be
+-- slow. Dijkstra's algorithm is a fast way to the same table.
+
+-- The sum of `f` over a list
+def sum_by {A : U 0} (f : A -> Nat) (l : List A) : Nat :=
+  match l with | nil => 0 | cons x t => add (f x) (sum_by f t) end
+
+theorem sum_by_leq {A : U 0} (f h : A -> Nat) (a : Pi (x : A) -> leq (f x) (h x)) (l : List A) :
+    leq (sum_by f l) (sum_by h l) :=
+  match l with
+  | nil => tt
+  | cons x t => leq_add_mono (f x) (h x) (sum_by f t) (sum_by h t) (a x) (sum_by_leq f h a t)
+  end
+
+theorem sum_by_lt {A : U 0} (f h : A -> Nat) (a : Pi (x : A) -> leq (f x) (h x)) (y : A) (s : lt (f y) (h y))
+    (l : List A) : InList y l -> lt (sum_by f l) (sum_by h l) :=
+  match l with
+  | nil => fun i => emptyRec _ i
+  | cons x t => fun i =>
+      match i with
+      | inl p => leq_add_mono (succ (f x)) (h x) (sum_by f t) (sum_by h t)
+          (transport (fun z => lt (f z) (h z)) (sym p) s) (sum_by_leq f h a t)
+      | inr j => leq_trans (succ (add (f x) (sum_by f t))) (add (f x) (sum_by h t)) (add (h x) (sum_by h t))
+          (lt_add_mono_l (f x) (sum_by f t) (sum_by h t) (sum_by_lt f h a y s t j))
+          (leq_add_mono_r (f x) (h x) (sum_by h t) (a x))
+      end
+  end
+
+theorem walk_end (g : List Edge) (e : Edge) (i : InList e g) (p : List Edge) :
+    Pi (u : Nat) -> Walk g p u (tail_of e) -> Walk g (app p (cons e nil)) u (head_of e) :=
+  match p with
+  | nil => fun u w => (i, (w, <i> head_of e))
+  | cons f q => fun u w => (fst w, (fst (snd w), walk_end g e i q (head_of f) (snd (snd w))))
+  end
+
+theorem walk_weight_end (e : Edge) (p : List Edge) :
+    walk_weight (app p (cons e nil)) = add (walk_weight p) (weight e) :=
+  match p with
+  | nil => nat_add_zero_r (weight e)
+  | cons f q => trans (<i> add (weight f) ((walk_weight_end e q) @ i))
+      (sym (nat_add_assoc (weight f) (walk_weight q) (weight e)))
+  end
+
+theorem fits_false (w : Nat) (r r1 : Option Nat) : fits w r r1 = false ->
+    Sigma (a : Nat) * ((r = some a) * Sum (r1 = none) (Sigma (b : Nat) * ((r1 = some b) * lt (add a w) b))) :=
+  match r return (r0. fits w r0 r1 = false ->
+      Sigma (a : Nat) * ((r0 = some a) * Sum (r1 = none) (Sigma (b : Nat) * ((r1 = some b) * lt (add a w) b)))) with
+  | inl a =>
+      match r1 return (r2. fits w (some a) r2 = false ->
+          Sigma (c : Nat) * ((some a = some c) * Sum (r2 = none) (Sigma (b : Nat) * ((r2 = some b) * lt (add c w) b)))) with
+      | inl b => fun z => (a, (<i> some a, inr (b, (<i> some b, leqb_false_lt b (add a w) z))))
+      | inr _ => fun _ => (a, (<i> some a, inl (<i> none)))
+      end
+  | inr _ => fun z => emptyRec _ (true_ne_false z)
+  end
+
+def Table : U 0 := List (Nat * Nat)
+def dist_of (l : Table) (v : Nat) : Option Nat := look nat_keys v l
+
+-- How many heads of edges are missing in the table, with an edge that is there twice counted twice
+def gap (r : Option Nat) : Nat := match r with | inl _ => 0 | inr _ => 1 end
+def missing (g : List Edge) (l : Table) : Nat := sum_by (fun e => gap (dist_of l (head_of e))) g
+
+-- The distances of all heads together
+def held (g : List Edge) (l : Table) : Nat := sum_by (fun e => value_or 0 (dist_of l (head_of e))) g
+
+-- What a new entry does to a number taken from each distance
+theorem put_leq (f : Option Nat -> Nat) (l : Table) (v n : Nat) (a : leq (f (some n)) (f (dist_of l v))) (u : Nat) :
+    leq (f (dist_of (cons (v, n) l) u)) (f (dist_of l u)) :=
+  by_test (nat_eqb u v)
+    (fun q => transport (fun x => leq (f x) (f (dist_of l u))) (sym (cond_true (some n) (dist_of l u) q))
+      (transport (fun x => leq (f (some n)) (f (dist_of l x))) (sym (nat_eqb_path u v q)) a))
+    (fun q => transport (fun x => leq (f x) (f (dist_of l u))) (sym (cond_false (some n) (dist_of l u) q))
+      (leq_refl (f (dist_of l u))))
+
+theorem put_lt (g : List Edge) (f : Option Nat -> Nat) (l : Table) (e : Edge) (i : InList e g) (n : Nat)
+    (a : lt (f (some n)) (f (dist_of l (head_of e)))) :
+    lt (sum_by (fun (x : Edge) => f (dist_of (cons (head_of e, n) l) (head_of x))) g)
+       (sum_by (fun (x : Edge) => f (dist_of l (head_of x))) g) :=
+  sum_by_lt (fun (x : Edge) => f (dist_of (cons (head_of e, n) l) (head_of x)))
+    (fun (x : Edge) => f (dist_of l (head_of x)))
+    (fun x => put_leq f l (head_of e) n (leq_succ_l (f (some n)) (f (dist_of l (head_of e))) a) (head_of x)) e
+    (transport (fun r => lt (f r) (f (dist_of l (head_of e))))
+      (sym (cond_true (some n) (dist_of l (head_of e)) (nat_eqb_refl (head_of e)))) a) g i
+
+section Search
+variable (g : List Edge) (s : Nat)
+include g s
+
+-- The start has 0, and every distance is the weight of a walk.
+def Honest (l : Table) : U 0 := (dist_of l s = some 0) * (Pi (v n : Nat) -> dist_of l v = some n -> Found g s v n)
+
+def FullTable : U 0 := Sigma (l : Table) * (Honest g s l * (first_failing (edge_fits (dist_of l)) g = none))
+
+-- The new distance `n` of the vertex `v` is better than the old one, if there was one.
+def Better (l : Table) (v n : Nat) : U 0 :=
+  Sum (dist_of l v = none) (Sigma (b : Nat) * ((dist_of l v = some b) * lt n b))
+
+theorem honest_put (l : Table) (v n : Nat) (h : Honest g s l) (f : Found g s v n) (b : Better g s l v n) :
+    Honest g s (cons (v, n) l) :=
+  (by_test (nat_eqb s v)
+     (fun q =>
+       let o : dist_of l v = some 0 := trans (<i> dist_of l ((sym (nat_eqb_path s v q)) @ i)) (fst h) in
+       match b with
+       | inl m => emptyRec _ (some_ne_none (trans (sym o) m))
+       | inr m => emptyRec _ (transport (fun x => lt n x) (isinj_some (trans (sym (fst (snd m))) o)) (snd (snd m)))
+       end)
+     (fun q => trans (cond_false (some n) (dist_of l s) q) (fst h)),
+   fun u k e =>
+     by_test (nat_eqb u v)
+       (fun q =>
+         let m : n = k := isinj_some (trans (sym (cond_true (some n) (dist_of l u) q)) e) in
+         (fst f, (transport (fun x => Walk g (fst f) s x) (sym (nat_eqb_path u v q)) (fst (snd f)),
+           trans (snd (snd f)) m)))
+       (fun q => snd h u k (trans (sym (cond_false (some n) (dist_of l u) q)) e)))
+
+-- A change of a bad edge keeps the table honest.
+theorem bad_edge (l : Table) (h : Honest g s l) (e : Edge) (i : InList e g) (z : edge_fits (dist_of l) e = false) :
+    Sigma (n : Nat) * (Better g s l (head_of e) n * Honest g s (cons (head_of e, n) l)) :=
+  let m := fits_false (weight e) (dist_of l (tail_of e)) (dist_of l (head_of e)) z in
+  let p := snd h (tail_of e) (fst m) (fst (snd m)) in
+  let n : Nat := add (fst m) (weight e) in
+  let f : Found g s (head_of e) n := (app (fst p) (cons e nil),
+    (walk_end g e i (fst p) s (fst (snd p)),
+     trans (walk_weight_end e (fst p)) (<i> add ((snd (snd p)) @ i) (weight e)))) in
+  (n, (snd (snd m), honest_put g s l (head_of e) n h f (snd (snd m))))
+
+-- One round: at most `c` heads are missing and the distances sum to less than `m`.
+theorem rounds (c : Nat) (next : Pi (l : Table) -> Honest g s l -> lt (missing g l) c -> FullTable g s) (m : Nat) :
+    Pi (l : Table) -> Honest g s l -> leq (missing g l) c -> lt (held g l) m -> FullTable g s :=
+  match m with
+  | zero => fun _ _ _ k => emptyRec _ k
+  | succ m0 => fun l h j k =>
+      by_option (first_failing (edge_fits (dist_of l)) g)
+        (fun e z =>
+          let q := first_failing_some (edge_fits (dist_of l)) g e z in
+          let b := bad_edge g s l h e (fst q) (snd q) in
+          let n : Nat := fst b in
+          let l0 : Table := cons (head_of e, n) l in
+          match fst (snd b) with
+          | inl o =>
+              next l0 (snd (snd b)) (lt_lt_leq_trans (missing g l0) (missing g l) c
+                (put_lt g gap l e (fst q) n (transport (fun r => lt 0 (gap r)) (sym o) tt)) j)
+          | inr o =>
+              let fewer : leq (missing g l0) (missing g l) :=
+                sum_by_leq (fun (x : Edge) => gap (dist_of l0 (head_of x)))
+                  (fun (x : Edge) => gap (dist_of l (head_of x)))
+                  (fun x => put_leq gap l (head_of e) n tt (head_of x)) g in
+              let less : lt (held g l0) (held g l) :=
+                put_lt g (value_or 0) l e (fst q) n
+                  (transport (fun r => lt n (value_or 0 r)) (sym (fst (snd o))) (snd (snd o))) in
+              rounds g s c next m0 l0 (snd (snd b)) (leq_trans (missing g l0) (missing g l) c fewer j)
+                (lt_lt_leq_trans (held g l0) (held g l) m0 less k)
+          end)
+        (fun z => (l, (h, z)))
+  end
+
+theorem fill_table (c : Nat) : Pi (l : Table) -> Honest g s l -> lt (missing g l) c -> FullTable g s :=
+  match c with
+  | zero => fun _ _ k => emptyRec _ k
+  | succ c0 => fun l h k => rounds g s c0 (fill_table g s c0) (succ (held g l)) l h k (leq_refl (held g l))
+  end
+
+theorem first_honest : Honest g s (cons (s, 0) nil) :=
+  (cond_true (some 0) none (nat_eqb_refl s),
+   fun v n e =>
+     by_test (nat_eqb v s)
+       (fun q => (nil, (sym (nat_eqb_path v s q), isinj_some (trans (sym (cond_true (some 0) none q)) e))))
+       (fun q => emptyRec _ (some_ne_none (trans (sym e) (cond_false (some 0) none q)))))
+
+theorem full_table : FullTable g s :=
+  let l : Table := cons (s, 0) nil in
+  fill_table g s (succ (missing g l)) l (first_honest g s) (leq_refl (missing g l))
+end Search
+
+-- 6. The checker
+
+-- `Correct` is the two claims in one.
+theorem correct_intro (g : List Edge) (s t : Nat) (a : Option Nat) :
+    Attained g s t a * Bound g s t a -> Correct g s t a :=
+  match a return (a0. Attained g s t a0 * Bound g s t a0 -> Correct g s t a0) with
+  | inl d => fun r => r
+  | inr _ => fun r => snd r
+  end
+
+theorem correct_parts (g : List Edge) (s t : Nat) (a : Option Nat) :
+    Correct g s t a -> Attained g s t a * Bound g s t a :=
+  match a return (a0. Correct g s t a0 -> Attained g s t a0 * Bound g s t a0) with
+  | inl d => fun r => r
+  | inr _ => fun r => (tt, r)
+  end
+
+section Checkers
+variable (D : FiniteMap nat_keys)
+include D
+
+def walk_checker : Checker (fun (x : Question) => Attained (graph x) (start x) (goal x) (answer x)) := Checker_mk
+  (List Nat) WalkFault (walk_test D)
+  (fun x ns => walk_sound D (graph x) (start x) (goal x) (answer x) ns)
+  (fun x => walk_complete D (graph x) (start x) (goal x) (answer x))
+
+theorem table_complete (g : List Edge) (s t : Nat) (a : Option Nat) (b : Bound g s t a) :
+    Sigma (l : Table) * (table_test D (g, (s, (t, a))) l = none) :=
+  let m := full_table g s in
+  let l : Table := fst m in
+  let h := fst (snd m) in
+  let same : (fun (v : Nat) => D.find Nat v (of_list D l)) = dist_of l := <i> fun v => (find_of_list D v l) @ i in
+  (l, trans (<i> table_faults (same @ i) (g, (s, (t, a))))
+    (table_passes g (dist_of l) s t a b (fst h) (snd h) (snd (snd m))))
+
+def table_checker : Checker (fun (x : Question) => Bound (graph x) (start x) (goal x) (answer x)) := Checker_mk
+  Table TableFault (table_test D)
+  (fun x l => table_sound (graph x) (fun v => D.find Nat v (of_list D l)) (start x) (goal x) (answer x))
+  (fun x => table_complete D (graph x) (start x) (goal x) (answer x))
+
+-- No wrong answer passes, and every right answer has a witness that passes.
+def shortest_paths : Checker Right :=
+  restated
+    (fun x => correct_intro (graph x) (start x) (goal x) (answer x))
+    (fun x => correct_parts (graph x) (start x) (goal x) (answer x))
+    (both (walk_checker D) (table_checker D))
+end Checkers

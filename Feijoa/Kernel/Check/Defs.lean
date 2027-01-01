@@ -1,4 +1,4 @@
-import Feijoa.Kernel.Conv.Core
+import Feijoa.Kernel.Conv.Stored
 
 namespace Feijoa.Kernel
 
@@ -682,11 +682,13 @@ def CheckOutcome.orElse (o₁ : CheckOutcome Unit) (o₂ : Unit → CheckOutcome
 
 /-- Check a single global declaration `d` against an already verified signature `S`: first with the
     annotations of `unglue` and `glueTm` compared as they are written, if that fails after evaluation,
-    and if that fails too, with levels also read from the bodies of functions. Whatever one way accepts
+    if that fails too, with levels also read from the bodies of functions, and last with the sides of
+    compositions tried on every face that may help. Whatever one way accepts
     is accepted at the cost of that way and the ones before it, and a later one need not accept it. -/
 def checkDecl (fuel : Nat) (S : Sig) (d : Decl) : CheckOutcome Unit :=
   (checkDeclWith (cmp := .asWritten) fuel S d).orElse fun _ =>
-    (checkDeclWith (cmp := .evaluated) fuel S d).orElse fun _ => checkDeclWith (cmp := .bodyLevels) fuel S d
+    (checkDeclWith (cmp := .evaluated) fuel S d).orElse fun _ =>
+      (checkDeclWith (cmp := .bodyLevels) fuel S d).orElse fun _ => checkDeclWith (cmp := .everyFace) fuel S d
 
 /-- Verify a chronological list of declarations against an accumulator signature `acc`. -/
 def checkSigAux (fuel : Nat) (acc : Sig) : List Decl → CheckOutcome Unit

@@ -507,6 +507,7 @@ def FastTSub.toTSub {d m n : Nat} : FastTSub d m n → TSub d m n
   | .inTruncSub => TSub.inTruncSub
   | .quotInSub => TSub.quotInSub
   | .head k u => TSub.head k u
+  | .pick b => TSub.pick b _
   | .spine args hlen => TSub.spine args hlen
 
 /-! The cases of `shiftTerm`, by `rfl`. -/
@@ -729,6 +730,9 @@ private theorem FastTSub.applyVar_eq {d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (d
           simp only [hs0, ↓reduceDIte]; simp only [h0, ↓reduceDIte, Tm.dsubst, Tm.tren, TRen.shiftAt,
             Nat.not_lt_zero]
           congr 1; apply Fin.ext; dsimp only; omega
+    | pick b =>
+        simp only [FastTSub.toTSub, TSub.pick, rankFast_eq]
+        split <;> rfl
     | spine args hlen =>
         subst hlen
         simp only [FastTSub.toTSub, TSub.spine]

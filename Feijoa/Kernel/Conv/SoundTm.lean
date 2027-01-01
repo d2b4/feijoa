@@ -530,6 +530,7 @@ private theorem convTyDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     ConvTySound S (convTyDirectCore fuel S cty ctm cneut) := by
   intro d n Φ Γ A B hA hB h
   unfold convTyDirectCore at h
+  dsimp only [Steps.give_outcome, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome] at h
   obtain ⟨A', hA_ok, h1⟩ := CheckOutcome.bind_ok h
   clear h
   obtain ⟨B', hB_ok, h⟩ := CheckOutcome.bind_ok h1
@@ -702,7 +703,7 @@ private theorem convTyDirect_sound {S : Sig} (hSig : SigWf S) (tryFast : Bool) (
   | el a1 =>
       cases B with
       | el a2 =>
-          simp only [convTyDirect] at h
+          simp only [convTyDirect, Steps.bind_outcome, Steps.done_outcome] at h
           obtain ⟨l1, ha1⟩ := hA.inv_el
           obtain ⟨l2, ha2⟩ := hB.inv_el
           obtain ⟨ha1Eq, ha1'⟩ := stripLazyHead_sound hSig ha1
@@ -736,6 +737,7 @@ theorem convTyStep_sound {S : Sig} (hSig : SigWf S) (tryFast : Bool) (fuel : Nat
     ConvTySound S (convTyStep tryFast fuel S cty ctyNoFast ctm ctmNoFast cneut cneutNoFast) := by
   intro d n Φ Γ A B hA hB h
   unfold convTyStep at h
+  dsimp only [Steps.give_outcome, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome] at h
   by_cases heq : A = B
   · subst heq; exact .refl hA
   · simp only [heq, ↓reduceIte] at h
@@ -1034,13 +1036,13 @@ private theorem EndsInU.app {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx
     (hT.sym.trans (hBB.tsubst1 hu.ctxWf hu)) k⟩
 
 omit cmp in
-/-- Only the way `bodyLevels` reads a level from a body. -/
+/-- Only the ways `bodyLevels` and `everyFace` read a level from a body. -/
 private theorem of_bodyLevels {g : GlueWay} {o : CheckOutcome (Option Lvl)} {l : Lvl}
     (h : (match g with
       | .asWritten | .evaluated => CheckOutcome.ok none
-      | .bodyLevels => o) = .ok (some l)) : o = .ok (some l) := by
+      | .bodyLevels | .everyFace => o) = .ok (some l)) : o = .ok (some l) := by
   cases g with
-  | bodyLevels => exact h
+  | bodyLevels | everyFace => exact h
   | asWritten | evaluated => cases h
 
 mutual
@@ -1286,7 +1288,7 @@ private theorem convTmCanonCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
   intro d n Φ Γ t u A ht hu h
   have hNeut : convNeutBool cneut Φ Γ t u = .ok true → TmEq S Φ Γ t u A :=
     convNeutBool_sound ihNeut ht hu
-  dsimp only [convTmCanonCore] at h
+  dsimp only [convTmCanonCore, Steps.give_outcome, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome] at h
   split at h
   · -- bool
     split at h
@@ -1944,6 +1946,7 @@ private theorem convTmCanon_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     ConvTmSound S (convTmCanon fuel S ctm cneut) := by
   intro d n Φ Γ t u A ht hu h
   unfold convTmCanon at h
+  dsimp only [Steps.give_outcome, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome] at h
   by_cases heq : t = u
   · subst heq; exact .refl ht
   · simp only [heq, ↓reduceIte] at h
@@ -1990,6 +1993,7 @@ private theorem convTmLazy_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     (ht0 : HasType S Φ Γ t A') (hu0 : HasType S Φ Γ u A')
     (h : convTmLazy fuel S ctm cneut Φ Γ t u A' = .ok true) : TmEq S Φ Γ t u A' := by
   unfold convTmLazy at h
+  dsimp only [Steps.give_outcome, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome] at h
   obtain ⟨t1, ht1_ok, h⟩ := CheckOutcome.bind_ok h
   obtain ⟨u1, hu1_ok, h⟩ := CheckOutcome.bind_ok h
   obtain ⟨ht1Eq, ht1⟩ := headTm_sound hSig fuel false ht0 ht1_ok
@@ -2012,6 +2016,7 @@ private theorem convNatLit_sound {S : Sig} (hSig : SigWf S) (fuel : Nat) {d n : 
     (hk : k () = .ok true → TmEq S Φ Γ t u .nat)
     (h : convNatLit fuel S Φ Γ t u k = .ok true) : TmEq S Φ Γ t u .nat := by
   unfold convNatLit at h
+  dsimp only [Steps.give_outcome, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome] at h
   split at h
   · obtain ⟨oa, ha, h⟩ := CheckOutcome.bind_ok h
     cases oa with
@@ -2034,6 +2039,7 @@ private theorem convTmDirectCore_sound {S : Sig} (hSig : SigWf S) (fuel : Nat)
     ConvTmSound S (convTmDirectCore fuel S ctm cneut) := by
   intro d n Φ Γ t u A ht hu h
   unfold convTmDirectCore at h
+  dsimp only [Steps.give_outcome, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome] at h
   obtain ⟨A', hA_ok, h⟩ := CheckOutcome.bind_ok h
   obtain ⟨hAEq, hA'⟩ := headTy_sound hSig fuel (ht.tyWf hSig) hA_ok
   have ht0 : HasType S Φ Γ t A' := .conv ht hAEq
@@ -2115,6 +2121,7 @@ private theorem convTmDirect_sound {S : Sig} (hSig : SigWf S) (tryFast : Bool) (
     ConvTmSound S (convTmDirect tryFast fuel S ctm ctmNoFast cneut cneutNoFast) := by
   intro d n Φ Γ t u A ht hu h
   unfold convTmDirect at h
+  dsimp only [Steps.give_outcome, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome] at h
   obtain ⟨ht0Eq, ht0⟩ := stripLazyHead_sound hSig ht
   obtain ⟨hu0Eq, hu0⟩ := stripLazyHead_sound hSig hu
   by_cases hEq : stripLazyHead Φ t = stripLazyHead Φ u
@@ -2162,6 +2169,7 @@ theorem convTmStep_sound {S : Sig} (hSig : SigWf S) (tryFast : Bool) (fuel : Nat
     ConvTmSound S (convTmStep tryFast fuel S ctm ctmNoFast cneut cneutNoFast) := by
   intro d n Φ Γ t u A ht hu h
   unfold convTmStep at h
+  dsimp only [Steps.give_outcome, Steps.bind_outcome, Steps.after_outcome, Steps.done_outcome] at h
   by_cases heq : t = u
   · subst heq; exact .refl ht
   · simp only [heq, ↓reduceIte] at h

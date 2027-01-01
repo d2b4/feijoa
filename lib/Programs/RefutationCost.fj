@@ -1,0 +1,850 @@
+-- Origin: written for Feijoa. How many steps the checker for proofs of `Programs.Refutation` takes, over any finite map.
+--
+-- `refute_c` is the checker with the steps of the extracted program. `refute_bound` says that it takes at most
+-- `(1 + clauses + work) * (59 + cost N)` steps. `clauses` is how many clauses the formula has. `work` is what has to be read
+-- of the proof: its literals, its hints, and for each hint the longest clause that ever has its number. `cost N` is what the
+-- map takes for one operation with `N` entries. So with a map whose operations take a time logarithmic in its size, the
+-- checker is linear in what it has to read, up to the logarithm.
+--
+-- The bound holds for every proof, also for one that is refused. `refute_cost` is the same with any numbers that are large
+-- enough, for an author who knows some without the proof at hand. `Programs.ListMapCost` has the map of lists, and
+-- `examples/checkers/RefutationBound.fj` ties the two to the extracted program.
+
+module Programs.RefutationCost
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Naturals
+import Foundations.Option
+import Hierarchy.Lists
+import Hierarchy.ListLength
+import Programs.BoolTest
+import Programs.KeyEq
+import Programs.AssocList
+import Programs.FiniteMap
+import Programs.Clauses
+import Programs.Refutation
+import Programs.Steps
+import Programs.Sums
+import Programs.Credits
+import Programs.AssocListCost
+import Programs.MapCost
+
+-- 1. The checker in counted form
+
+-- How a loop over a list goes on after a turn: with an answer, with the rest of the list, or with a function of the answer
+-- for the rest.
+def Turn (A : U 0) : U 0 := Sum A (Sum Unit (A -> Nat * A))
+def go_on {A : U 0} (rest : Nat * A) (o : Turn A) : Nat * A :=
+  match o with
+  | inl v => (0, v)
+  | inr r => match r with | inl _ => rest | inr g => bnd rest (fun (v : A) => tick 1 (g v)) end
+  end
+
+def not_c (b : Bool) : Nat * Bool := match b with | true => (1, false) | false => (1, true) end
+
+-- The list of what `f` makes of each item. `f x r` also puts it in front of `r`.
+def list_map_c {A B : U 0} (f : A -> List B -> Nat * List B) (l : List A) : Nat * List B :=
+  match l with
+  | nil => (0, nil)
+  | cons x t => tick 1 (bnd (list_map_c f t) (f x))
+  end
+
+def opposite_c (l : Literal) (r : List Literal) : Nat * List Literal :=
+  tick 8 (bnd (not_c (fst l)) (fun (b : Bool) => (0, cons (b, snd l) r)))
+def removal_c (i : Nat) (r : List (Nat * Option Clause)) : Nat * List (Nat * Option Clause) := (6, cons (removal i) r)
+
+def number_eqb_c (a b : Nat) : Nat * Bool :=
+  tick 4 (match sub a b with
+    | zero => tick 4 (match sub b a with | zero => (1, true) | succ _ => (1, false) end)
+    | succ _ => (1, false)
+    end)
+
+def signs_eqb_c (a b : Bool) : Nat * Bool := tick 2 (match a with | true => (1, b) | false => tick 2 (not_c b) end)
+
+-- The test of two literals, first of their numbers and then of their signs
+def same_number_c (k l : Literal) : Nat * Bool := tick 3 (number_eqb_c (snd k) (snd l))
+def same_sign_c (k l : Literal) (b : Bool) : Nat * Bool :=
+  tick 2 (match b with
+    | true => tick 4 (bnd (tick 3 (signs_eqb_c (fst k) (fst l))) (fun (x : Bool) => (1, x)))
+    | false => (1, false)
+    end)
+def literal_eqb_c (k l : Literal) : Nat * Bool := bnd (same_number_c k l) (same_sign_c k l)
+
+def has_empty_c (f : Formula) : Nat * Bool :=
+  match f with
+  | nil => (1, false)
+  | cons c t => tick 1 (bnd (tick 2 (match c return (_. Nat * Turn Bool) with | nil => (2, inl true) | cons _ _ => (3, inr (inl tt)) end))
+      (go_on (has_empty_c t)))
+  end
+
+def numbered_c (f : Formula) : Nat -> Nat * List (Nat * Option Clause) :=
+  match f with
+  | nil => fun _ => (1, nil)
+  | cons c t => fun n => tick 10 (bnd (numbered_c t (succ n)) (fun (r : List (Nat * Option Clause)) => (0, cons (n, some c) r)))
+  end
+
+-- What `open_after_c` does with a literal that is not false when one is open already: `e` says whether the two are the same.
+def open_again_c (next : Open -> Nat * Open) (k : Literal) (e : Bool) : Nat * Open :=
+  match e with | true => tick 5 (next (one_open k)) | false => (3, more_open) end
+
+-- The turn of `open_after_c` at the literal `l`, once it is known whether `l` is false. `next` goes on with the rest.
+def open_turn_c (next : Open -> Nat * Open) (l : Literal) (s : Open) (b : Bool) : Nat * Open :=
+  match b with
+  | true => tick 3 (next s)
+  | false => tick 2 (match s with
+      | inl o => tick 2 (match o with
+          | inl k => tick 5 (bnd (same_number_c k l) (fun (x : Bool) => bnd (same_sign_c k l x) (open_again_c next k)))
+          | inr _ => (3, more_open)
+          end)
+      | inr _ => tick 5 (next (one_open l))
+      end)
+  end
+
+-- Whether the literal `l` is false when its number has the value `o`
+def value_false_c (l : Literal) (o : Option Bool) : Nat * Bool :=
+  match o with
+  | inl b => tick 4 (bnd (match fst l with | true => (1, b) | false => tick 2 (not_c b) end) not_c)
+  | inr _ => (1, false)
+  end
+
+section Counted
+variable {D : FiniteMap nat_keys} (C : CountedMap D)
+include C
+
+def is_false_c (m : C.Raw Bool) (l : Literal) : Nat * Bool := bnd (C.find_c Bool (snd l) m) (value_false_c l)
+
+def open_after_c (m : C.Raw Bool) (c : Clause) : Open -> Nat * Open :=
+  match c with
+  | nil => fun s => (1, s)
+  | cons l t => fun s => tick 10 (bnd (C.find_c Bool (snd l) m) (fun (o : Option Bool) =>
+      bnd (value_false_c l o) (open_turn_c (open_after_c C m t) l s)))
+  end
+
+def mark_c (c : List Literal) : C.Raw Bool -> Nat * C.Raw Bool :=
+  match c with
+  | nil => fun m => (1, m)
+  | cons l t => fun m => tick 6 (bnd (tick 7 (C.alter_c Bool (snd l) (fun (_ : Option Bool) => (2, some (fst l))) m)) (mark_c C t))
+  end
+
+-- What `conflict_c` does with the open literals of a clause, and with a clause that it has found. `next` goes on with the
+-- other hints.
+def conflict_end_c (next : List Literal -> Nat * (C.Raw Bool -> Nat * Bool)) (m : C.Raw Bool) (s : Open) : Nat * Bool :=
+  match s with
+  | inl o => tick 2 (match o with
+      | inl l => tick 7 (bnd (next (cons l nil)) (fun (g : C.Raw Bool -> Nat * Bool) => g m))
+      | inr _ => (1, false)
+      end)
+  | inr _ => (1, true)
+  end
+
+def conflict_at_c (next : List Literal -> Nat * (C.Raw Bool -> Nat * Bool)) (new : List Literal) (m0 : C.Raw Bool)
+    (f : Option Clause) : Nat * Bool :=
+  match f with
+  | inl c => tick 6 (bnd (mark_c C new m0) (fun (m : C.Raw Bool) => tick 7 (bnd (open_after_c C m c no_open) (conflict_end_c C next m))))
+  | inr _ => (1, false)
+  end
+
+def conflict_c (db : C.Raw Clause) (hints : List Nat) : List Literal -> Nat * (C.Raw Bool -> Nat * Bool) :=
+  match hints with
+  | nil => fun _ => (1, fun _ => (1, false))
+  | cons h t => fun new => (2, fun m0 => tick 3 (bnd (C.find_c Clause h db) (conflict_at_c C (conflict_c C db t) new m0)))
+  end
+
+def write_c (c : List (Nat * Option Clause)) : C.Raw Clause -> Nat * C.Raw Clause :=
+  match c with
+  | nil => fun db => (1, db)
+  | cons x t => fun db => tick 6 (bnd (tick 2 (C.alter_c Clause (fst x) (fun (_ : Option Clause) => (2, snd x)) db)) (write_c C t))
+  end
+
+def derived_c (db : C.Raw Clause) (x : Clause * List Nat) : Nat * Bool :=
+  bnd (list_map_c opposite_c (fst x)) (fun (new : List Literal) =>
+    bnd (conflict_c C db (snd x) new) (fun (g : C.Raw Bool -> Nat * Bool) => g (C.empty_raw Bool)))
+
+-- A run of the steps that are left. It takes the changes that come first, and then the clauses.
+def Rest : U 0 := Nat * (List (Nat * Option Clause) -> Nat * (C.Raw Clause -> Nat * Option Nat))
+
+def go_c (r : Rest C) (new : Nat * List (Nat * Option Clause)) (db : C.Raw Clause) : Nat * Option Nat :=
+  bnd r (fun (g : List (Nat * Option Clause) -> Nat * (C.Raw Clause -> Nat * Option Nat)) =>
+    bnd new (fun (c : List (Nat * Option Clause)) => bnd (g c) (fun (h : C.Raw Clause -> Nat * Option Nat) => h db)))
+
+-- After the test of the clause `c` with the number `i`
+def added_c (rest : Rest C) (n i : Nat) (c : Clause) (db : C.Raw Clause) (b : Bool) : Nat * Option Nat :=
+  match b with
+  | true => tick 4 (match c with
+      | nil => (2, none)
+      | cons l k => tick 16 (go_c C rest (0, cons (i, some (cons l k)) nil) db)
+      end)
+  | false => (2, some n)
+  end
+
+def step_c (rest : Rest C) (n : Nat) (s : Step) (db : C.Raw Clause) : Nat * Option Nat :=
+  tick 2 (match s with
+    | inl x => tick 14 (bnd (list_map_c opposite_c (fst (snd x))) (fun (new : List Literal) =>
+        bnd (conflict_c C db (snd (snd x)) new) (fun (g : C.Raw Bool -> Nat * Bool) =>
+          bnd (g (C.empty_raw Bool)) (added_c C rest n (fst x) (fst (snd x)) db))))
+    | inr ids => tick 10 (go_c C rest (list_map_c removal_c ids) db)
+    end)
+
+def run_turn_c (rest : Nat -> Rest C) (s : Step) (n : Nat) : Rest C :=
+  (2, fun new => (1, fun db0 => tick 6 (bnd (write_c C new db0) (step_c C (rest (succ n)) n s))))
+
+def run_c (p : List Step) : Nat -> Rest C :=
+  match p with
+  | nil => fun n => (1, fun _ => (1, fun _ => (2, some n)))
+  | cons s t => run_turn_c C (run_c C t) s
+  end
+
+-- The checker, when `run` goes through the steps of the proof
+def refute_by_c (run : Nat -> Rest C) (f : Formula) : Nat * Option Nat :=
+  tick 7 (bnd (has_empty_c f) (fun (b : Bool) => match b with
+    | true => (2, none)
+    | false => tick 13 (go_c C (run 0) (numbered_c f 1) (C.empty_raw Clause))
+    end))
+
+def refute_c (f : Formula) (p : List Step) : Nat * Option Nat := refute_by_c C (run_c C p) f
+end Counted
+
+-- 2. What the small parts cost
+
+theorem not_cost (b : Bool) : leq (fst (not_c b)) 1 := match b with | true => tt | false => tt end
+
+theorem opposite_cost (l : Literal) (r : List Literal) : leq (fst (opposite_c l r)) 9 :=
+  match fst l return (b. leq (fst (tick 8 (bnd (not_c b) (fun (x : Bool) => (0, cons (x, snd l) r))))) 9) with | true => tt | false => tt end
+
+section Maps
+variable {A B : U 0} (f : A -> List B -> Nat * List B)
+include f
+
+theorem list_map_cost (c : Nat) (h : Pi (x : A) -> Pi (r : List B) -> leq (fst (f x r)) c) (l : List A) :
+    leq (fst (list_map_c f l)) (mul (length l) (succ c)) :=
+  match l with
+  | nil => tt
+  | cons x t =>
+      let R : Nat * List B := list_map_c f t in
+      let M : Nat := mul (length t) (succ c) in
+      transport (fun (z : Nat) => leq (add (fst R) (fst (f x (snd R)))) z) (nat_add_comm M c)
+        (leq_add_mono (fst R) M (fst (f x (snd R))) c (list_map_cost f c h t) (h x (snd R)))
+  end
+
+theorem list_map_c_right (g : A -> B) (h : Pi (x : A) -> Pi (r : List B) -> snd (f x r) = cons (g x) r) (l : List A) :
+    snd (list_map_c f l) = list_map g l :=
+  match l with
+  | nil => <i> nil
+  | cons x t => trans (h x (snd (list_map_c f t))) (<i> cons (g x) (list_map_c_right f g h t @ i))
+  end
+
+theorem length_list_map_c (h : Pi (x : A) -> Pi (r : List B) -> length (snd (f x r)) = succ (length r)) (l : List A) :
+    length (snd (list_map_c f l)) = length l :=
+  match l with
+  | nil => <i> 0
+  | cons x t => trans (h x (snd (list_map_c f t))) (<i> succ (length_list_map_c f h t @ i))
+  end
+end Maps
+
+-- `number_eqb_c` when the two differences are `d` and `e`
+def number_eqb_rest (d e : Nat) : Nat * Bool :=
+  tick 4 (match d with
+    | zero => tick 4 (match e with | zero => (1, true) | succ _ => (1, false) end)
+    | succ _ => (1, false)
+    end)
+
+theorem number_eqb_cost (a b : Nat) : leq (fst (number_eqb_c a b)) 9 :=
+  match sub a b return (d. leq (fst (number_eqb_rest d (sub b a))) 9) with
+  | zero => match sub b a return (e. leq (fst (number_eqb_rest 0 e)) 9) with | zero => tt | succ _ => tt end
+  | succ _ => tt
+  end
+
+theorem signs_eqb_cost (a b : Bool) : leq (fst (signs_eqb_c a b)) 5 :=
+  match a return (x. leq (fst (signs_eqb_c x b)) 5) with
+  | true => tt
+  | false => match b return (x. leq (fst (signs_eqb_c false x)) 5) with | true => tt | false => tt end
+  end
+
+theorem same_sign_cost (k l : Literal) (b : Bool) : leq (fst (same_sign_c k l b)) 15 :=
+  match b return (x. leq (fst (same_sign_c k l x)) 15) with
+  | true => leq_add_mono_r (fst (signs_eqb_c (fst k) (fst l))) 5 1 (signs_eqb_cost (fst k) (fst l))
+  | false => tt
+  end
+
+theorem literal_eqb_cost (k l : Literal) : leq (fst (literal_eqb_c k l)) 27 :=
+  let b : Nat * Bool := same_number_c k l in
+  leq_add_mono (fst b) 12 (fst (same_sign_c k l (snd b))) 15 (number_eqb_cost (snd k) (snd l)) (same_sign_cost k l (snd b))
+
+theorem has_empty_cost (f : Formula) : leq (fst (has_empty_c f)) (add (mul (length f) 6) 1) :=
+  match f with
+  | nil => tt
+  | cons c t =>
+      match c return (x. leq (fst (has_empty_c (cons x t))) (add (mul (length (cons x t)) 6) 1)) with
+      | nil => tt
+      | cons _ _ => has_empty_cost t
+      end
+  end
+
+theorem numbered_cost (f : Formula) : Pi (n : Nat) -> leq (fst (numbered_c f n)) (add (mul (length f) 10) 1) :=
+  match f with
+  | nil => fun _ => tt
+  | cons c t => fun n => transport (fun (z : Nat) => leq z (add (mul (length t) 10) 1)) (sym (nat_add_zero_r (fst (numbered_c t (succ n)))))
+      (numbered_cost t (succ n))
+  end
+
+theorem numbered_c_right (f : Formula) : Pi (n : Nat) -> snd (numbered_c f n) = numbered f n :=
+  match f with
+  | nil => fun _ => <i> nil
+  | cons c t => fun n => <i> cons (n, some c) (numbered_c_right t (succ n) @ i)
+  end
+
+theorem length_numbered (f : Formula) : Pi (n : Nat) -> length (numbered f n) = length f :=
+  match f with | nil => fun _ => <i> 0 | cons _ t => fun n => <i> succ (length_numbered t (succ n) @ i) end
+
+-- 3. What the parts cost that use a map
+
+-- A factor that two products share
+theorem joined (n a b c : Nat) (h : leq (add a b) c) : leq (add (mul n a) (mul n b)) (mul n c) :=
+  transport (fun (z : Nat) => leq z (mul n c)) (nat_dist_l n a b) (leq_mul_mono_r n (add a b) c h)
+
+-- The turn of `open_after_c`, when the rest costs at most `r` from any state
+theorem open_turn_cost (next : Open -> Nat * Open) (r : Nat) (h : Pi (s : Open) -> leq (fst (next s)) r) (l : Literal) (s : Open) (b : Bool) :
+    leq (fst (open_turn_c next l s b)) (add 41 r) :=
+  match b return (x. leq (fst (open_turn_c next l s x)) (add 41 r)) with
+  | true => leq_add_mono 3 41 (fst (next s)) r tt (h s)
+  | false =>
+      match s return (x. leq (fst (open_turn_c next l x false)) (add 41 r)) with
+      | inl o => match o return (x. leq (fst (open_turn_c next l (inl x) false)) (add 41 r)) with
+          | inl k =>
+              let E : Nat * Bool := literal_eqb_c k l in
+              let F : Bool -> Nat * Open := open_again_c next k in
+              let end_ok : Pi (e : Bool) -> leq (fst (F e)) (add 5 r) := fun e =>
+                match e return (x. leq (fst (F x)) (add 5 r)) with | true => h (one_open k) | false => tt end in
+              let env : List Nat := cons (fst E) (cons r (cons (fst (F (snd E))) nil)) in
+              let k1 : Fact env := fact env (at 0) (lit 27) (literal_eqb_cost k l) in
+              let k2 : Fact env := both env k1 (fact env (at 2) (plus (lit 5) (at 1)) (end_ok (snd E))) in
+              transport (fun (z : Nat * Open) => leq (fst (tick 9 z)) (add 41 r)) (bnd_assoc (same_number_c k l) (same_sign_c k l) F)
+                (sums env k2 (plus (lit 9) (plus (at 0) (at 2))) (plus (lit 41) (at 1)) (<i> true))
+          | inr _ => tt
+          end
+      | inr _ => leq_add_mono 7 41 (fst (next (one_open l))) r tt (h (one_open l))
+      end
+  end
+
+-- Is the literal `l` false? Its number has the value `o`.
+theorem value_false_cost (l : Literal) (o : Option Bool) : leq (fst (value_false_c l o)) 8 :=
+  match o return (x. leq (fst (value_false_c l x)) 8) with
+  | inl b =>
+      match fst l return (x. leq (fst (tick 4 (bnd (match x with | true => (1, b) | false => tick 2 (not_c b) end) not_c))) 8) with
+      | true => match b return (x. leq (fst (tick 4 (bnd (1, x) not_c))) 8) with | true => tt | false => tt end
+      | false => match b return (x. leq (fst (tick 4 (bnd (tick 2 (not_c x)) not_c))) 8) with | true => tt | false => tt end
+      end
+  | inr _ => tt
+  end
+
+section Bounds
+variable {D : FiniteMap nat_keys} (C : CountedMap D) (N : Nat)
+include C N
+
+-- `r` stands for the map `m`, which can take `a` more entries before it has more than `N`.
+def Room {V : U 0} (a : Nat) (r : C.Raw V) (m : D.Map V) : U 0 := C.Stands V r m * leq (add a (size (D.entries V m))) N
+
+theorem room_empty {V : U 0} (a : Nat) (h : leq a N) : Room C N a (C.empty_raw V) (D.empty V) :=
+  (C.empty_right V,
+    leq_trans (add a (size (D.entries V (D.empty V)))) (add a 0) N
+      (leq_add_mono_l a (size (D.entries V (D.empty V))) 0 (@empty_upto Nat nat_keys D V))
+      (transport (fun (z : Nat) => leq z N) (sym (nat_add_zero_r a)) h))
+
+theorem room_find {V : U 0} (a k : Nat) (r : C.Raw V) (m : D.Map V) (h : Room C N a r m) : leq (fst (C.find_c V k r)) (C.cost N) :=
+  let s : Nat := size (D.entries V m) in
+  C.find_cost V N k r m (fst h) (leq_trans s (add a s) N (leq_add_l a s) (snd h))
+
+theorem room_alter {V : U 0} (a k c : Nat) (o : Option V) (r : C.Raw V) (m : D.Map V) (h : Room C N a r m) :
+    leq (fst (C.alter_c V k (fun (_ : Option V) => (c, o)) r)) (add c (C.cost N)) :=
+  let s : Nat := size (D.entries V m) in
+  C.alter_cost V N c k (fun (_ : Option V) => (c, o)) r m (fst h) (leq_trans s (add a s) N (leq_add_l a s) (snd h)) (fun _ => leq_refl c)
+
+theorem room_put {V : U 0} (a k c : Nat) (v : V) (r : C.Raw V) (m : D.Map V) (h : Room C N (succ a) r m) :
+    Room C N a (snd (C.alter_c V k (fun (_ : Option V) => (c, some v)) r)) (put D k v m) :=
+  let s : Nat := size (D.entries V m) in
+  let s1 : Nat := size (D.entries V (put D k v m)) in
+  (C.alter_right V k (fun (_ : Option V) => (c, some v)) r m (fst h),
+    leq_trans (add a s1) (add a (succ s)) N (leq_add_mono_l a s1 (succ s) (alter_upto D s k (fun _ => some v) m (leq_refl s)))
+      (transport (fun (z : Nat) => leq z N) (sym (nat_add_succ_r a s)) (snd h)))
+
+theorem room_drop {V : U 0} (a k c : Nat) (r : C.Raw V) (m : D.Map V) (h : Room C N a r m) :
+    Room C N a (snd (C.alter_c V k (fun (_ : Option V) => (c, none)) r)) (drop D k m) :=
+  let s : Nat := size (D.entries V m) in
+  let s1 : Nat := size (D.entries V (drop D k m)) in
+  (C.alter_right V k (fun (_ : Option V) => (c, none)) r m (fst h),
+    leq_trans (add a s1) (add a s) N (leq_add_mono_l a s1 s (drop_upto D s k m (leq_refl s))) (snd h))
+
+theorem is_false_cost (a : Nat) (r : C.Raw Bool) (m : D.Map Bool) (h : Room C N a r m) (l : Literal) :
+    leq (fst (is_false_c C r l)) (add 8 (C.cost N)) :=
+  let f : Nat * Option Bool := C.find_c Bool (snd l) r in
+  transport (fun (z : Nat) => leq (fst (is_false_c C r l)) z) (nat_add_comm (C.cost N) 8)
+    (leq_add_mono (fst f) (C.cost N) (fst (value_false_c l (snd f))) 8 (room_find C N a (snd l) r m h) (value_false_cost l (snd f)))
+
+theorem open_after_cost (a : Nat) (r : C.Raw Bool) (m : D.Map Bool) (h : Room C N a r m) (c : Clause) :
+    Pi (s : Open) -> leq (fst (open_after_c C r c s)) (add (mul (length c) (add 59 (C.cost N))) 1) :=
+  match c with
+  | nil => fun _ => tt
+  | cons l t => fun s =>
+      let M : Nat := mul (length t) (add 59 (C.cost N)) in
+      let T : Nat * Bool := is_false_c C r l in
+      let F : Bool -> Nat * Open := open_turn_c (open_after_c C r t) l s in
+      let env : List Nat := cons (fst T) (cons (C.cost N) (cons (fst (F (snd T))) (cons M nil))) in
+      let k1 : Fact env := fact env (at 0) (plus (lit 8) (at 1)) (is_false_cost C N a r m h l) in
+      let k2 : Fact env := both env k1 (fact env (at 2) (plus (lit 41) (plus (at 3) (lit 1)))
+        (open_turn_cost (open_after_c C r t) (add M 1) (open_after_cost C N a r m h t) l s (snd T))) in
+      transport (fun (z : Nat * Open) => leq (fst (tick 10 z)) (add (mul (length (cons l t)) (add 59 (C.cost N))) 1))
+        (bnd_assoc (C.find_c Bool (snd l) r) (value_false_c l) F)
+        (sums env k2 (plus (lit 10) (plus (at 0) (at 2))) (plus (plus (plus (lit 59) (at 1)) (at 3)) (lit 1)) (<i> true))
+  end
+theorem mark_costs (a : Nat) (c : List Literal) : Pi (r : C.Raw Bool) -> Pi (m : D.Map Bool) -> Room C N (add (length c) a) r m ->
+    leq (fst (mark_c C c r)) (add (mul (length c) (add 15 (C.cost N))) 1) * Room C N a (snd (mark_c C c r)) (mark D c m) :=
+  match c with
+  | nil => fun _ _ h => (tt, h)
+  | cons l t => fun r m h =>
+      let b : Nat := add (length t) a in
+      let P : Nat * C.Raw Bool := C.alter_c Bool (snd l) (fun (_ : Option Bool) => (2, some (fst l))) r in
+      let M : Nat := mul (length t) (add 15 (C.cost N)) in
+      let ih := mark_costs C N a t (snd P) (put D (snd l) (fst l) m) (room_put C N b (snd l) 2 (fst l) r m h) in
+      let env : List Nat := cons (fst P) (cons (C.cost N) (cons (fst (mark_c C t (snd P))) (cons M nil))) in
+      let k1 : Fact env := fact env (at 0) (plus (lit 2) (at 1)) (room_alter C N (succ b) (snd l) 2 (some (fst l)) r m h) in
+      let k2 : Fact env := both env k1 (fact env (at 2) (plus (at 3) (lit 1)) (fst ih)) in
+      (sums env k2 (plus (lit 6) (plus (plus (lit 7) (at 0)) (at 2))) (plus (plus (plus (lit 15) (at 1)) (at 3)) (lit 1)) (<i> true), snd ih)
+  end
+
+end Bounds
+
+-- 4. What the clauses are known to have
+
+section Widths
+variable {D : FiniteMap nat_keys} (width : Nat -> Nat)
+include D width
+
+-- The clause with the number `i` has at most `width i` literals.
+def Widths (m : D.Map Clause) : U 0 := Pi (i : Nat) -> Pi (c : Clause) -> D.find Clause i m = some c -> leq (length c) (width i)
+
+theorem widths_put (i : Nat) (c : Clause) (h : leq (length c) (width i)) (m : D.Map Clause) (w : Widths width m) : Widths width (put D i c m) :=
+  fun j d e =>
+    let f : cond (nat_eqb j i) (some c) (D.find Clause j m) = some d := trans (sym (find_put D j i c m)) e in
+    by_test (nat_eqb j i)
+      (fun p =>
+        let x : c = d := isinj_some (trans (<l> cond (sym p @ l) (some c) (D.find Clause j m)) f) in
+        transport (fun (z : Clause) => leq (length z) (width j)) x
+          (transport (fun (z : Nat) => leq (length c) (width z)) (sym (nat_eqb_path j i p)) h))
+      (fun p => w j d (trans (<l> cond (sym p @ l) (some c) (D.find Clause j m)) f))
+
+theorem widths_drop (i : Nat) (m : D.Map Clause) (w : Widths width m) : Widths width (drop D i m) :=
+  fun j d e =>
+    let f : cond (nat_eqb j i) none (D.find Clause j m) = some d := trans (sym (find_drop D j i m)) e in
+    by_test (nat_eqb j i)
+      (fun p => emptyRec _ (some_ne_none (sym (trans (<l> cond (sym p @ l) none (D.find Clause j m)) f))))
+      (fun p => w j d (trans (<l> cond (sym p @ l) none (D.find Clause j m)) f))
+end Widths
+
+-- The same for a list of changes, and how many clauses it writes
+def change_fits (width : Nat -> Nat) (x : Nat * Option Clause) : U 0 :=
+  match snd x with | inl c => leq (length c) (width (fst x)) | inr _ => Unit end
+
+def writes (c : List (Nat * Option Clause)) : Nat :=
+  match c with | nil => 0 | cons x t => match snd x with | inl _ => succ (writes t) | inr _ => writes t end end
+
+section Writes
+variable {D : FiniteMap nat_keys} (C : CountedMap D) (N : Nat) (width : Nat -> Nat)
+include C N width
+
+-- What `write_c` takes and leaves.
+def Written (a : Nat) (c : List (Nat * Option Clause)) (r : C.Raw Clause) (m : D.Map Clause) : U 0 :=
+  leq (fst (write_c C c r)) (add (mul (length c) (add 10 (C.cost N))) 1)
+    * (Room C N a (snd (write_c C c r)) (write D c m) * Widths width (write D c m))
+
+theorem write_costs (a : Nat) (c : List (Nat * Option Clause)) : Pi (r : C.Raw Clause) -> Pi (m : D.Map Clause) ->
+    Room C N (add (writes c) a) r m -> Widths width m -> for_all (change_fits width) c -> Written C N width a c r m :=
+  match c with
+  | nil => fun _ _ h w _ => (tt, (h, w))
+  | cons x t => fun r m =>
+      let i : Nat := fst x in
+      let M : Nat := mul (length t) (add 10 (C.cost N)) in
+      let P : Option Clause -> Nat * C.Raw Clause := fun o => C.alter_c Clause i (fun (_ : Option Clause) => (2, o)) r in
+      let go : Pi (o : Option Clause) -> leq (fst (P o)) (add 2 (C.cost N)) -> Written C N width a t (snd (P o)) (D.alter Clause i (fun _ => o) m) ->
+          Written C N width a (cons (i, o) t) r m := fun o h ih =>
+        let env : List Nat := cons (fst (P o)) (cons (C.cost N) (cons (fst (write_c C t (snd (P o)))) (cons M nil))) in
+        let k1 : Fact env := fact env (at 0) (plus (lit 2) (at 1)) h in
+        let k2 : Fact env := both env k1 (fact env (at 2) (plus (at 3) (lit 1)) (fst ih)) in
+        (sums env k2 (plus (lit 6) (plus (plus (lit 2) (at 0)) (at 2))) (plus (plus (plus (lit 10) (at 1)) (at 3)) (lit 1)) (<i> true), snd ih) in
+      match snd x return (o. Room C N (add (writes (cons (i, o) t)) a) r m -> Widths width m -> for_all (change_fits width) (cons (i, o) t) ->
+          Written C N width a (cons (i, o) t) r m) with
+      | inl c => fun h w f =>
+          let b : Nat := add (writes t) a in
+          go (some c) (room_alter C N (succ b) i 2 (some c) r m h)
+            (write_costs C N width a t (snd (P (some c))) (put D i c m) (room_put C N b i 2 c r m h) (widths_put width i c (fst f) m w) (snd f))
+      | inr _ => fun h w f =>
+          let b : Nat := add (writes t) a in
+          go none (room_alter C N b i 2 none r m h)
+            (write_costs C N width a t (snd (P none)) (drop D i m) (room_drop C N b i 2 r m h) (widths_drop width i m w) (snd f))
+      end
+  end
+end Writes
+
+-- 5. The test of one clause
+
+-- How much work the hints are: each one has its clause, and the numbers 2 are for the look-up and for the literal that is
+-- marked after it.
+def hints_work (width : Nat -> Nat) (hints : List Nat) : Nat :=
+  match hints with | nil => 0 | cons h t => succ (succ (add (width h) (hints_work width t))) end
+
+section Test
+variable {D : FiniteMap nat_keys} (C : CountedMap D) (N : Nat)
+include C
+
+theorem conflict_end_cost (next : List Literal -> Nat * (C.Raw Bool -> Nat * Bool)) (r : C.Raw Bool) (b : Nat)
+    (h : Pi (l : Literal) -> leq (fst (bnd (next (cons l nil)) (fun (g : C.Raw Bool -> Nat * Bool) => g r))) b) (s : Open) :
+    leq (fst (conflict_end_c C next r s)) (add 9 b) :=
+  match s with
+  | inl o => match o return (x. leq (fst (conflict_end_c C next r (inl x))) (add 9 b)) with | inl l => h l | inr _ => tt end
+  | inr _ => tt
+  end
+
+include N
+
+-- The cost of a hint when its clause has at most `w` literals, and the rest costs at most `b`
+theorem conflict_at_cost (next : List Literal -> Nat * (C.Raw Bool -> Nat * Bool)) (new : List Literal) (a w b : Nat) (r : C.Raw Bool) (m : D.Map Bool)
+    (h : Room C N (add (length new) a) r m)
+    (g : Pi (l : Literal) -> Pi (r1 : C.Raw Bool) -> Room C N a r1 (mark D new m) ->
+      leq (fst (bnd (next (cons l nil)) (fun (g : C.Raw Bool -> Nat * Bool) => g r1))) b)
+    (f : Option Clause) : (Pi (c : Clause) -> f = some c -> leq (length c) w) ->
+    leq (fst (conflict_at_c C next new r f)) (add 24 (add (mul (length new) (add 15 (C.cost N))) (add (mul w (add 59 (C.cost N))) b))) :=
+  match f with
+  | inl c => fun small =>
+      let R : Nat * C.Raw Bool := mark_c C new r in
+      let O : Nat * Open := open_after_c C (snd R) c no_open in
+      let u : Nat := add 59 (C.cost N) in
+      let ih := mark_costs C N a new r m h in
+      let o : leq (fst O) (add (mul (length c) u) 1) := open_after_cost C N a (snd R) (mark D new m) (snd ih) c no_open in
+      let p : leq (mul (length c) u) (mul w u) := leq_mul_mono_l (length c) w u (small c (<i> some c)) in
+      let e : leq (fst (conflict_end_c C next (snd R) (snd O))) (add 9 b) :=
+        conflict_end_cost C next (snd R) b (fun l => g l (snd R) (snd ih)) (snd O) in
+      let env : List Nat := cons (fst R) (cons (mul (length new) (add 15 (C.cost N))) (cons (fst O) (cons (mul (length c) u) (cons (mul w u)
+        (cons (fst (conflict_end_c C next (snd R) (snd O))) (cons b nil)))))) in
+      let k1 : Fact env := fact env (at 0) (plus (at 1) (lit 1)) (fst ih) in
+      let k2 : Fact env := both env k1 (fact env (at 2) (plus (at 3) (lit 1)) o) in
+      let k3 : Fact env := both env k2 (fact env (at 3) (at 4) p) in
+      let k4 : Fact env := both env k3 (fact env (at 5) (plus (lit 9) (at 6)) e) in
+      sums env k4 (plus (lit 6) (plus (at 0) (plus (lit 7) (plus (at 2) (at 5)))))
+        (plus (lit 24) (plus (at 1) (plus (at 4) (at 6)))) (<i> true)
+  | inr _ => fun _ => tt
+  end
+
+variable (width : Nat -> Nat) (k : Nat) (db : C.Raw Clause) (M : D.Map Clause) (hdb : Room C N k db M) (wdb : Widths width M)
+include width k db M hdb wdb
+
+theorem conflict_cost (hints : List Nat) : Pi (new : List Literal) -> Pi (r : C.Raw Bool) -> Pi (m : D.Map Bool) ->
+    Room C N (add (length new) (length hints)) r m ->
+    leq (fst (bnd (conflict_c C db hints new) (fun (g : C.Raw Bool -> Nat * Bool) => g r)))
+      (add (mul (length new) (add 15 (C.cost N))) (add (mul (hints_work width hints) (add 59 (C.cost N))) 2)) :=
+  match hints with
+  | nil => fun new _ _ _ => leq_add_l (mul (length new) (add 15 (C.cost N))) 2
+  | cons h t => fun new r m room =>
+      let K : Nat := C.cost N in
+      let u : Nat := add 59 K in
+      let f : Nat * Option Clause := C.find_c Clause h db in
+      let T : Nat := mul (hints_work width t) u in
+      let b : Nat := add (add (add 15 K) 0) (add T 2) in
+      let small : Pi (c : Clause) -> snd f = some c -> leq (length c) (width h) := fun c e =>
+        wdb h c (trans (sym (C.find_right Clause h db M (fst hdb))) e) in
+      let at_h := conflict_at_cost C N (conflict_c C db t) new (succ (length t)) (width h) b r m room
+        (fun l r1 room1 => conflict_cost C N width k db M hdb wdb t (cons l nil) r1 (mark D new m) room1) (snd f) small in
+      let X : Nat := mul (length new) (add 15 K) in
+      let W : Nat := mul (width h) u in
+      let A : Nat := fst (conflict_at_c C (conflict_c C db t) new r (snd f)) in
+      let Y : Nat := mul (add (width h) (hints_work width t)) u in
+      let d : leq (add W T) Y := transport (fun (z : Nat) => leq (add W T) z) (sym (nat_dist_r (width h) (hints_work width t) u)) (leq_refl (add W T)) in
+      let env : List Nat := cons (fst f) (cons K (cons A (cons X (cons W (cons T (cons Y nil)))))) in
+      let k1 : Fact env := fact env (at 0) (at 1) (room_find C N k h db M hdb) in
+      let k2 : Fact env := both env k1 (fact env (at 2) (plus (lit 24) (plus (at 3) (plus (at 4)
+        (plus (plus (plus (lit 15) (at 1)) (lit 0)) (plus (at 5) (lit 2)))))) at_h) in
+      let k3 : Fact env := both env k2 (fact env (plus (at 4) (at 5)) (at 6) d) in
+      let unit : Term := plus (lit 59) (at 1) in
+      sums env k3 (plus (lit 2) (plus (lit 3) (plus (at 0) (at 2)))) (plus (at 3) (plus (plus unit (plus unit (at 6))) (lit 2))) (<i> true)
+  end
+end Test
+
+-- 6. The whole proof
+
+def step_work (width : Nat -> Nat) (s : Step) : Nat :=
+  match s with | inl x => succ (add (length (fst (snd x))) (hints_work width (snd (snd x)))) | inr ids => succ (length ids) end
+
+def work (width : Nat -> Nat) (p : List Step) : Nat := match p with | nil => 0 | cons s t => add (step_work width s) (work width t) end
+
+-- How many clauses the proof adds
+def adds (p : List Step) : Nat := match p with | nil => 0 | cons s t => match s with | inl _ => succ (adds t) | inr _ => adds t end end
+
+-- An added clause is as short as `width` says, and has at most `N` literals and hints together.
+def step_fits (width : Nat -> Nat) (N : Nat) (s : Step) : U 0 :=
+  match s with
+  | inl x => leq (length (fst (snd x))) (width (fst x)) * leq (add (length (fst (snd x))) (length (snd (snd x)))) N
+  | inr _ => Unit
+  end
+
+theorem writes_removals (ids : List Nat) : writes (list_map removal ids) = 0 :=
+  match ids with | nil => <i> 0 | cons _ t => writes_removals t end
+
+theorem removals_fit (width : Nat -> Nat) (ids : List Nat) : for_all (change_fits width) (list_map removal ids) :=
+  match ids with | nil => tt | cons _ t => (tt, removals_fit width t) end
+
+theorem writes_numbered (f : Formula) : Pi (n : Nat) -> writes (numbered f n) = length f :=
+  match f with | nil => fun _ => <i> 0 | cons _ t => fun n => <i> succ (writes_numbered t (succ n) @ i) end
+
+section Run
+variable {D : FiniteMap nat_keys} (C : CountedMap D)
+include C
+
+-- The steps for the list of changes come on top.
+theorem go_later (rest : Rest C) (a : Nat) (c : List (Nat * Option Clause)) (r : C.Raw Clause) (b : Nat)
+    (h : leq (fst (go_c C rest (0, c) r)) b) : leq (fst (go_c C rest (a, c) r)) (add a b) :=
+  let g : Nat * (C.Raw Clause -> Nat * Option Nat) := snd rest c in
+  transport (fun (z : Nat) => leq z (add a b)) (nat_add_swap a (fst rest) (add (fst g) (fst (snd g r))))
+    (leq_add_mono_l a (fst (go_c C rest (0, c) r)) b h)
+
+variable (N : Nat)
+include N
+
+-- What is left of a run costs at most `go_most l w` if `l` changes come first and the steps are `w` much work.
+def go_most (l w : Nat) : Nat := add (mul l (add 10 (C.cost N))) (add (mul w (add 59 (C.cost N))) 4)
+
+-- After the test of an added clause
+theorem added_cost (rest : Rest C) (n i : Nat) (c : Clause) (r : C.Raw Clause) (w : Nat)
+    (h : leq (fst (go_c C rest (0, cons (i, some c) nil) r)) (go_most C N 1 w)) (b : Bool) :
+    leq (fst (added_c C rest n i c r b)) (add 20 (go_most C N 1 w)) :=
+  match b with
+  | true =>
+      (match c return (x. leq (fst (go_c C rest (0, cons (i, some x) nil) r)) (go_most C N 1 w) ->
+          leq (fst (added_c C rest n i x r true)) (add 20 (go_most C N 1 w))) with
+      | nil => fun _ => tt
+      | cons l k => fun g => g
+      end) h
+  | false => tt
+  end
+
+variable (width : Nat -> Nat)
+include width
+
+theorem derived_cost (a : Nat) (r : C.Raw Clause) (m : D.Map Clause) (h : Room C N a r m) (w : Widths width m) (x : Clause * List Nat)
+    (few : leq (add (length (fst x)) (length (snd x))) N) :
+    leq (fst (derived_c C r x)) (add 2 (add (mul (length (fst x)) (add 25 (C.cost N))) (mul (hints_work width (snd x)) (add 59 (C.cost N))))) :=
+  let K : Nat := C.cost N in
+  let c : Clause := fst x in
+  let new : Nat * List Literal := list_map_c opposite_c c in
+  let l : length (snd new) = length c := length_list_map_c opposite_c (fun x r => <i> succ (length r)) c in
+  let H : Nat := mul (hints_work width (snd x)) (add 59 K) in
+  let A : Nat := fst (bnd (conflict_c C r (snd x) (snd new)) (fun (g : C.Raw Bool -> Nat * Bool) => g (C.empty_raw Bool))) in
+  let test0 : leq A (add (mul (length (snd new)) (add 15 K)) (add H 2)) :=
+    conflict_cost C N width a r m h w (snd x) (snd new) (C.empty_raw Bool) (D.empty Bool)
+      (room_empty C N (add (length (snd new)) (length (snd x)))
+        (transport (fun (z : Nat) => leq (add z (length (snd x))) N) (sym l) few)) in
+  let test : leq A (add (mul (length c) (add 15 K)) (add H 2)) :=
+    transport (fun (z : Nat) => leq A (add (mul z (add 15 K)) (add H 2))) l test0 in
+  let X : Nat := mul (length c) 10 in
+  let Y : Nat := mul (length c) (add 15 K) in
+  let Z : Nat := mul (length c) (add 25 K) in
+  let env : List Nat := cons (fst new) (cons X (cons A (cons Y (cons H (cons Z nil))))) in
+  let k1 : Fact env := fact env (at 0) (at 1) (list_map_cost opposite_c 9 opposite_cost c) in
+  let k2 : Fact env := both env k1 (fact env (at 2) (plus (at 3) (plus (at 4) (lit 2))) test) in
+  let k3 : Fact env := both env k2 (fact env (plus (at 1) (at 3)) (at 5) (joined (length c) 10 (add 15 K) (add 25 K) (leq_refl (add 25 K)))) in
+  sums env k3 (plus (at 0) (at 2)) (plus (lit 2) (plus (at 5) (at 4))) (<i> true)
+
+-- One step, when `v` is how many clauses the later steps add, and `w` their work
+theorem step_cost (rest : Rest C) (n v w : Nat) (s : Step) (r : C.Raw Clause) (m : D.Map Clause)
+    (h : Room C N (match s with | inl _ => succ v | inr _ => v end) r m) (known : Widths width m) (fits : step_fits width N s)
+    (next : Pi (c : List (Nat * Option Clause)) -> Room C N (add (writes c) v) r m -> for_all (change_fits width) c ->
+      leq (fst (go_c C rest (0, c) r)) (go_most C N (length c) w)) :
+    leq (add 10 (fst (step_c C rest n s r))) (add (mul (add (step_work width s) w) (add 59 (C.cost N))) 4) :=
+  let K : Nat := C.cost N in
+  let u : Nat := add 59 K in
+  let T : Nat := mul w u in
+  (match s return (x. Room C N (match x with | inl _ => succ v | inr _ => v end) r m -> step_fits width N x ->
+      leq (add 10 (fst (step_c C rest n x r))) (add (mul (add (step_work width x) w) u) 4)) with
+   | inl x => fun room fit =>
+       let c : Clause := fst (snd x) in
+       let hw : Nat := hints_work width (snd (snd x)) in
+       let d : Nat * Bool := derived_c C r (snd x) in
+       let end_c : Bool -> Nat * Option Nat := added_c C rest n (fst x) c r in
+       let e : Nat := fst (end_c (snd d)) in
+       let g0 : (C.Raw Bool -> Nat * Bool) -> Nat * Bool := fun g => g (C.empty_raw Bool) in
+       let test : List Literal -> Nat * (C.Raw Bool -> Nat * Bool) := conflict_c C r (snd (snd x)) in
+       let new : Nat * List Literal := list_map_c opposite_c c in
+       let same : bnd d end_c = bnd new (fun l => bnd (test l) (fun g => bnd (g0 g) end_c)) :=
+         trans (bnd_assoc new (fun l => bnd (test l) g0) end_c) (<i> bnd new (fun l => bnd_assoc (test l) g0 end_c @ i)) in
+       let Z : Nat := mul (length c) (add 25 K) in
+       let L : Nat := mul (length c) u in
+       let H : Nat := mul hw u in
+       let Y : Nat := mul (add (add (length c) hw) w) u in
+       let inner : add (mul (add (length c) hw) u) T = add (add L H) T := <i> add (nat_dist_r (length c) hw u @ i) T in
+       let all : leq (add (add L H) T) Y :=
+         transport (fun (z : Nat) => leq z Y) (trans (nat_dist_r (add (length c) hw) w u) inner) (leq_refl Y) in
+       let env : List Nat := cons (fst d) (cons e (cons K (cons Z (cons L (cons H (cons T (cons Y nil))))))) in
+       let k1 : Fact env := fact env (at 0) (plus (lit 2) (plus (at 3) (at 5))) (derived_cost C N width (succ v) r m room known (snd x) (snd fit)) in
+       let k2 : Fact env := both env k1 (fact env (at 1) (plus (lit 20) (plus (plus (plus (lit 10) (at 2)) (lit 0)) (plus (at 6) (lit 4))))
+         (added_cost C N rest n (fst x) c r w (next (cons (fst x, some c) nil) room (fst fit, tt)) (snd d))) in
+       let k3 : Fact env := both env k2 (fact env (at 3) (at 4) (leq_mul_mono_r (length c) (add 25 K) u (leq_add_mono_r 25 59 K tt))) in
+       let k4 : Fact env := both env k3 (fact env (plus (plus (at 4) (at 5)) (at 6)) (at 7) all) in
+       transport (fun (z : Nat * Option Nat) => leq (fst (tick 26 z)) (add (mul (add (step_work width (inl x)) w) u) 4)) same
+         (sums env k4 (plus (lit 26) (plus (at 0) (at 1))) (plus (plus (plus (lit 59) (at 2)) (at 7)) (lit 4)) (<i> true))
+   | inr ids => fun room _ =>
+       let new : Nat * List (Nat * Option Clause) := list_map_c removal_c ids in
+       let c : List (Nat * Option Clause) := list_map removal ids in
+       let P : List (Nat * Option Clause) -> U 0 := fun q => leq (fst (go_c C rest (0, q) r)) (go_most C N (length ids) w) in
+       let g1 : P c := transport (fun (z : Nat) => leq (fst (go_c C rest (0, c) r)) (go_most C N z w)) (length_list_map removal ids)
+         (next c (transport (fun (z : Nat) => Room C N (add z v) r m) (sym (writes_removals ids)) room) (removals_fit width ids)) in
+       let g2 : P (snd new) := transport P (sym (list_map_c_right removal_c removal (fun i r => <l> cons (removal i) r) ids)) g1 in
+       let g : Nat := fst (go_c C rest new r) in
+       let X : Nat := mul (length ids) 7 in
+       let Z : Nat := mul (length ids) (add 10 K) in
+       let L : Nat := mul (length ids) u in
+       let Y : Nat := mul (add (length ids) w) u in
+       let env : List Nat := cons (fst new) (cons g (cons K (cons X (cons Z (cons L (cons T (cons Y nil))))))) in
+       let k1 : Fact env := fact env (at 1) (plus (at 0) (plus (at 4) (plus (at 6) (lit 4))))
+         (go_later C rest (fst new) (snd new) r (go_most C N (length ids) w) g2) in
+       let k2 : Fact env := both env k1 (fact env (at 0) (at 3) (list_map_cost removal_c 6 (fun _ _ => tt) ids)) in
+       let k3 : Fact env := both env k2 (fact env (plus (at 3) (at 4)) (at 5) (joined (length ids) 7 (add 10 K) u (leq_add_mono_r 17 59 K tt))) in
+       let k4 : Fact env := both env k3 (fact env (plus (at 5) (at 6)) (at 7)
+         (transport (fun (z : Nat) => leq z Y) (nat_dist_r (length ids) w u) (leq_refl Y))) in
+       sums env k4 (plus (lit 22) (at 1)) (plus (plus (plus (lit 59) (at 2)) (at 7)) (lit 4)) (<i> true)
+   end) h fits
+
+theorem run_cost (p : List Step) : Pi (n : Nat) -> Pi (c : List (Nat * Option Clause)) -> Pi (r : C.Raw Clause) -> Pi (m : D.Map Clause) ->
+    Room C N (add (writes c) (adds p)) r m -> Widths width m -> for_all (change_fits width) c -> for_all (step_fits width N) p ->
+    leq (fst (go_c C (run_c C p n) (0, c) r)) (go_most C N (length c) (work width p)) :=
+  match p with
+  | nil => fun _ c _ _ _ _ _ _ => leq_add_l (mul (length c) (add 10 (C.cost N))) 4
+  | cons s t => fun n c r m room known fit fits =>
+      let W : Nat * C.Raw Clause := write_c C c r in
+      let wr : Written C N width (adds (cons s t)) c r m := write_costs C N width (adds (cons s t)) c r m room known fit in
+      let m1 : D.Map Clause := write D c m in
+      let S : Nat := fst (step_c C (run_c C t (succ n)) n s (snd W)) in
+      let Y : Nat := mul (add (step_work width s) (work width t)) (add 59 (C.cost N)) in
+      let st : leq (add 10 S) (add Y 4) :=
+        step_cost C N width (run_c C t (succ n)) n (adds t) (work width t) s (snd W) m1
+          ((match s return (x. Room C N (adds (cons x t)) (snd W) m1 -> Room C N (match x with | inl _ => succ (adds t) | inr _ => adds t end) (snd W) m1) with
+            | inl _ => fun z => z | inr _ => fun z => z end) (fst (snd wr)))
+          (snd (snd wr)) (fst fits)
+          (fun d q f => run_cost C N width t (succ n) d (snd W) m1 q (snd (snd wr)) f (snd fits)) in
+      let env : List Nat := cons (fst W) (cons (mul (length c) (add 10 (C.cost N))) (cons S (cons Y nil))) in
+      let k1 : Fact env := fact env (at 0) (plus (at 1) (lit 1)) (fst wr) in
+      let k2 : Fact env := both env k1 (fact env (plus (lit 10) (at 2)) (plus (at 3) (lit 4)) st) in
+      sums env k2 (plus (lit 9) (plus (at 0) (at 2))) (plus (at 1) (plus (at 3) (lit 4))) (<i> true)
+  end
+
+-- 7. The checker
+
+-- `N` is at least the number of clauses in the formula and the proof together, and at least the number of literals and
+-- hints of each step that adds a clause. So neither map ever has more than `N` entries.
+theorem refute_cost (f : Formula) (p : List Step) (few : leq (add (length f) (adds p)) N)
+    (fit : for_all (change_fits width) (numbered f 1)) (fits : for_all (step_fits width N) p) :
+    leq (fst (refute_c C f p)) (mul (succ (add (length f) (work width p))) (add 59 (C.cost N))) :=
+  let K : Nat := C.cost N in
+  let u : Nat := add 59 K in
+  let n : Nat := length f in
+  let T : Nat := mul (work width p) u in
+  let E : Nat * Bool := has_empty_c f in
+  let new : Nat * List (Nat * Option Clause) := numbered_c f 1 in
+  let F : Bool -> Nat * Option Nat := fun b => match b with
+    | true => (2, none) | false => tick 13 (go_c C (run_c C p 0) new (C.empty_raw Clause)) end in
+  let c : List (Nat * Option Clause) := numbered f 1 in
+  let P : List (Nat * Option Clause) -> U 0 := fun q => leq (fst (go_c C (run_c C p 0) (0, q) (C.empty_raw Clause))) (go_most C N n (work width p)) in
+  let g1 : P c := transport (fun (z : Nat) => leq (fst (go_c C (run_c C p 0) (0, c) (C.empty_raw Clause))) (go_most C N z (work width p))) (length_numbered f 1)
+    (run_cost C N width p 0 c (C.empty_raw Clause) (D.empty Clause)
+      (room_empty C N (add (writes c) (adds p)) (transport (fun (z : Nat) => leq (add z (adds p)) N) (sym (writes_numbered f 1)) few))
+      (fun i d e => emptyRec _ (some_ne_none (trans (sym e) (D.find_empty Clause i)))) fit fits) in
+  let g2 : P (snd new) := transport P (sym (numbered_c_right f 1)) g1 in
+  let Z : Nat := mul n (add 10 K) in
+  let most : Nat := add 13 (add (fst new) (add Z (add T 4))) in
+  let end_ok : Pi (b : Bool) -> leq (fst (F b)) most := fun b =>
+    match b return (x. leq (fst (F x)) most) with
+    | true => tt
+    | false => go_later C (run_c C p 0) (fst new) (snd new) (C.empty_raw Clause) (go_most C N n (work width p)) g2
+    end in
+  let Y : Nat := mul (add n (work width p)) u in
+  let env : List Nat := cons (fst E) (cons (fst (F (snd E))) (cons (fst new) (cons Z (cons T (cons (mul n 6) (cons (mul n 10)
+    (cons (mul n 16) (cons (mul n u) (cons Y (cons K nil)))))))))) in
+  let k1 : Fact env := fact env (at 0) (plus (at 5) (lit 1)) (has_empty_cost f) in
+  let k2 : Fact env := both env k1 (fact env (at 1) (plus (lit 13) (plus (at 2) (plus (at 3) (plus (at 4) (lit 4))))) (end_ok (snd E))) in
+  let k3 : Fact env := both env k2 (fact env (at 2) (plus (at 6) (lit 1)) (numbered_cost f 1)) in
+  let k4 : Fact env := both env k3 (fact env (plus (at 5) (at 6)) (at 7) (joined n 6 10 16 tt)) in
+  let k5 : Fact env := both env k4 (fact env (plus (at 7) (at 3)) (at 8) (joined n 16 (add 10 K) u (leq_add_mono_r 26 59 K tt))) in
+  let k6 : Fact env := both env k5 (fact env (plus (at 8) (at 4)) (at 9)
+    (transport (fun (z : Nat) => leq z Y) (nat_dist_r n (work width p) u) (leq_refl Y))) in
+  sums env k6 (plus (lit 7) (plus (at 0) (at 1))) (plus (plus (lit 59) (at 10)) (at 9)) (<i> true)
+end Run
+
+-- 8. The bound as a function of the formula and the proof
+
+-- The length of the longest clause that a list of changes gives the number `i`, and of the longest that a proof does
+def longest (c : List (Nat * Option Clause)) (i : Nat) : Nat :=
+  match c with
+  | nil => 0
+  | cons x t => match snd x with | inl d => nat_max (cond (nat_eqb (fst x) i) (length d) 0) (longest t i) | inr _ => longest t i end
+  end
+def longest_added (p : List Step) (i : Nat) : Nat :=
+  match p with
+  | nil => 0
+  | cons s t => match s with
+    | inl x => nat_max (cond (nat_eqb (fst x) i) (length (fst (snd x))) 0) (longest_added t i) | inr _ => longest_added t i end
+  end
+
+-- The length of the longest clause that ever has the number `i`. A proof may give a number again after it removed the clause.
+def clause_width (f : Formula) (p : List Step) (i : Nat) : Nat := nat_max (longest (numbered f 1) i) (longest_added p i)
+
+-- The most literals and hints that one step has
+def largest_step (p : List Step) : Nat :=
+  match p with
+  | nil => 0
+  | cons s t => match s with | inl x => nat_max (add (length (fst (snd x))) (length (snd (snd x)))) (largest_step t) | inr _ => largest_step t end
+  end
+
+-- No map of the checker ever has more entries.
+def most_entries (f : Formula) (p : List Step) : Nat := nat_max (add (length f) (adds p)) (largest_step p)
+
+theorem under_max (a b n : Nat) (h : leq (nat_max a b) n) : leq a n * leq b n :=
+  (leq_trans a (nat_max a b) n (leq_nat_max_l a b) h, leq_trans b (nat_max a b) n (leq_nat_max_r a b) h)
+
+theorem at_own_number (i a n : Nat) (h : leq (cond (nat_eqb i i) a 0) n) : leq a n :=
+  transport (fun (b : Bool) => leq (cond b a 0) n) (nat_eqb_refl i) h
+
+theorem longest_fits (width : Nat -> Nat) (c : List (Nat * Option Clause)) :
+    (Pi (i : Nat) -> leq (longest c i) (width i)) -> for_all (change_fits width) c :=
+  match c with
+  | nil => fun _ => tt
+  | cons x t =>
+      match snd x return (o. (Pi (i : Nat) -> leq (longest (cons (fst x, o) t) i) (width i)) -> for_all (change_fits width) (cons (fst x, o) t)) with
+      | inl d => fun h =>
+          let two : Pi (i : Nat) -> leq (cond (nat_eqb (fst x) i) (length d) 0) (width i) * leq (longest t i) (width i) :=
+            fun i => under_max (cond (nat_eqb (fst x) i) (length d) 0) (longest t i) (width i) (h i) in
+          (at_own_number (fst x) (length d) (width (fst x)) (fst (two (fst x))), longest_fits width t (fun i => snd (two i)))
+      | inr _ => fun h => (tt, longest_fits width t h)
+      end
+  end
+
+theorem steps_fit (width : Nat -> Nat) (N : Nat) (p : List Step) :
+    (Pi (i : Nat) -> leq (longest_added p i) (width i)) -> leq (largest_step p) N -> for_all (step_fits width N) p :=
+  match p with
+  | nil => fun _ _ => tt
+  | cons s t =>
+      match s return (s. (Pi (i : Nat) -> leq (longest_added (cons s t) i) (width i)) -> leq (largest_step (cons s t)) N ->
+          for_all (step_fits width N) (cons s t)) with
+      | inl x => fun h g =>
+          let l : Nat := length (fst (snd x)) in
+          let two : Pi (i : Nat) -> leq (cond (nat_eqb (fst x) i) l 0) (width i) * leq (longest_added t i) (width i) :=
+            fun i => under_max (cond (nat_eqb (fst x) i) l 0) (longest_added t i) (width i) (h i) in
+          let most : leq (add l (length (snd (snd x)))) N * leq (largest_step t) N := under_max (add l (length (snd (snd x)))) (largest_step t) N g in
+          ((at_own_number (fst x) l (width (fst x)) (fst (two (fst x))), fst most), steps_fit width N t (fun i => snd (two i)) (snd most))
+      | inr _ => fun h g => (tt, steps_fit width N t h g)
+      end
+  end
+
+theorem refute_bound {D : FiniteMap nat_keys} (C : CountedMap D) (f : Formula) (p : List Step) :
+    leq (fst (refute_c C f p)) (mul (succ (add (length f) (work (clause_width f p) p))) (add 59 (C.cost (most_entries f p)))) :=
+  let w : Nat -> Nat := clause_width f p in
+  let N : Nat := most_entries f p in
+  refute_cost C N w f p (leq_nat_max_l (add (length f) (adds p)) (largest_step p))
+    (longest_fits w (numbered f 1) (fun i => leq_nat_max_l (longest (numbered f 1) i) (longest_added p i)))
+    (steps_fit w N p (fun i => leq_nat_max_r (longest (numbered f 1) i) (longest_added p i)) (leq_nat_max_r (add (length f) (adds p)) (largest_step p)))
