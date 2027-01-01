@@ -266,3 +266,4 @@ import Topology.Compact
 import Topology.Filter
 import Topology.FilterConstructions
 import Topology.FilterLimit
+import Topology.Metric
