@@ -1,10 +1,10 @@
 # Feijoa
 
-Feijoa is a proof assistant for Cartesian cubical type theory. You can write a program, prove what it does, and extract executable code from the same definition. The type checker and extractor are written and verified in Lean 4. Their correctness proofs cover the code you run.
+Feijoa is an experimental proof assistant for Cartesian cubical type theory. The project explores whether homotopy type theory can serve as a practical foundation for certified programming. We develop the prover alongside libraries of formalized mathematics and verified algorithms, using the demands of both to guide its design.
 
-Feijoa supports univalence, function extensionality, and set quotients without extra axioms. To see what it means for **univalence to compute**, try the [winding number example](#the-type-theory). It uses a proof about the circle to count turns around it.
+In Feijoa, univalence, function extensionality, and set quotients require no additional axioms. Proofs of equality can carry computational content, which the program extractor must preserve. For example, the [winding number calculation](#the-type-theory) uses univalence to associate one turn around the circle with the successor function on the integers.
 
-Feijoa is a research system. The soundness proofs cover the full language, but the checker and extractor can [reject valid programs](#limitations). There are no packaged releases.
+Feijoa’s type checker and program extractor are written in Lean 4, with correctness proofs for the implementations themselves. The soundness proofs cover the full language, though the checker and extractor still [reject some valid programs](#limitations). There are no packaged releases.
 
 ## Building
 
