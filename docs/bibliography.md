@@ -1228,6 +1228,12 @@ Peter Lammich and Andreas Lochbihler. *The Isabelle Collections Framework.* ITP 
 
 Verified sets and maps behind abstract types, with a function from each implementation to a mathematical set or map, and algorithms written once for all of them. The [library of programming constructs](design/program-library.md) takes its shape from this design. Read: the paper's design and evaluation. Stored: `sha256:97f169dfbbf032627c319e6161f6f22950ab3024c4a0eaf7d78dcde50e6b556d`.
 
+### Andronick et al. 2012
+
+June Andronick, Ross Jeffery, Gerwin Klein, Rafal Kolanski, Mark Staples, He Zhang and Liming Zhu. *Large-Scale Formal Verification in Practice: A Process Perspective.* ICSE 2012, pp. 1002–1011, 2012. [doi:10.1109/ICSE.2012.6227120](https://doi.org/10.1109/ICSE.2012.6227120) · [authors' copy](https://trustworthy.systems/publications/nicta_full_text/5396.pdf)
+
+The seL4 team's experience with re-verification motivates the [vision's proposed comparison](vision.md#what-would-count-as-progress) between changes to an implementation and changes to its specification. Read the abstract and §IV.D. The authors' PDF has SHA-256 `5e01c2a1da7d67e32baf920d7a06e9bae7c9033b5ec056c9af47e6502991cb45`. The private store was unavailable for this addition.
+
 ### Polikarpova et al. 2015
 
 Nadia Polikarpova, Julian Tschannen and Carlo A. Furia. *A Fully Verified Container Library.* FM 2015, LNCS 9109, pp. 414–434, 2015. [doi:10.1007/978-3-319-19249-9_26](https://doi.org/10.1007/978-3-319-19249-9_26)
@@ -1244,7 +1250,7 @@ A Lean model with proofs, compared with the production program in Rust on random
 
 Zhe Ye, Hantao Lou, Yuechun Sun, Peiyang Song, Zhengxu Yan, Timothe Kasriel, Qingyang Zhang, Kaiyu Yang, Soonho Kong, Jingxuan He and Dawn Song. *Vero: Can AI Agents Build Formally Verified Software Repositories?* [arXiv:2608.13522](https://arxiv.org/abs/2608.13522), version 2, 2026.
 
-A benchmark of 43 modules from real repositories, each with a specification in Lean. The order of entries in the [library of programming constructs](design/program-library.md#the-problem) rests on two sortings of its one-line descriptions. Read: the abstract, the introduction and the table of modules. Stored: `sha256:6499a6c1c9f7b8b8bd6559ed6a6857d05330610ee5ae6dc04ed7dc6c3e5aad83`.
+A benchmark of 43 multi-module tasks drawn from software repositories, with specifications in Lean. The task descriptions informed the [choice of library components](design/program-library.md#the-problem). The results on repeated calls motivate a [proposed test of proof reuse](vision.md#what-would-count-as-progress). Read the abstract, the introduction, the table of tasks and the discussion of Figure 7 in §4.2. Stored: `sha256:6499a6c1c9f7b8b8bd6559ed6a6857d05330610ee5ae6dc04ed7dc6c3e5aad83`.
 
 ### Lean maps and sets
 
