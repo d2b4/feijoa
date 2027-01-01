@@ -213,6 +213,7 @@ import Programs.Credits
 import Programs.QueueCost
 import Programs.AssocListCost
 import Programs.ServiceCost
+import Programs.Checker
 import Reals.Pow
 import Reals.PartSum
 import Reals.Archimedean
