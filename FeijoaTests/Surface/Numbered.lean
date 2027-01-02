@@ -15,12 +15,18 @@ private def says (text core : String) : Bool :=
   matchVerdict [mustParseSurface ("module M\n" ++ text)] [mustParseCore ("module M\n" ++ core)] == 0
 
 -- The pattern `m` hides the parameter `m`, which core binds inside the branch.
-private def hidesParam := "def f (n m : Nat) : Nat := match n with | zero => m | succ m => m end\n"
+private def hidesParam := "def f (n m : Nat) : Nat := match n with | zero => m | succ m => f m m end\n"
 private def hidesParamCore (last : String) := s!"def f : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
   fun (n : Nat) => natRec (x. Pi (m : Nat) -> Nat) (fun (m : Nat) => m) (k ih. fun (m : Nat) => {last}) n\n"
-#guard says hidesParam (hidesParamCore "k")
-#guard !says hidesParam (hidesParamCore "m")
+#guard says hidesParam (hidesParamCore "(ih k)")
+#guard !says hidesParam (hidesParamCore "k")
 #guard !says hidesParam (hidesParamCore "(ih m)")
+
+-- Without a call of itself, a `match` stays under the parameters.
+private def plainMatch := "def f (n m : Nat) : Nat := match n with | zero => m | succ m => m end\n"
+#guard says plainMatch "def f : Pi (n : Nat) -> Pi (m : Nat) -> Nat :=\n\
+  fun (n : Nat) => fun (m : Nat) => natRec (x. Nat) m (k ih. k) n\n"
+#guard !says plainMatch (hidesParamCore "k")
 
 -- `y` is the outer `a`, which the inner `a` hides.
 private def hiddenLet := "def f (a : Nat) : Nat -> Nat := let y := a in fun (a : Nat) => y\n"
@@ -36,9 +42,13 @@ private def hiddenLet := "def f (a : Nat) : Nat -> Nat := let y := a in fun (a :
 private def scrutinee (e : String) := s!"def f (n : Nat) : Nat := match n with | zero => zero | succ k => {e} end\n"
 private def scrutineeCore (t : String) := s!"def f : Pi (n : Nat) -> Nat :=\n\
   fun (n : Nat) => natRec (x. Nat) zero (k ih. {t}) n\n"
-#guard says (scrutinee "n") (scrutineeCore "(succ k)")
-#guard !says (scrutinee "n") (scrutineeCore "k")
-#guard !says (scrutinee "n") (scrutineeCore "ih")
+#guard says (scrutinee "(f k, n)") (scrutineeCore "(ih, succ k)")
+#guard !says (scrutinee "(f k, n)") (scrutineeCore "(ih, k)")
+#guard !says (scrutinee "(f k, n)") (scrutineeCore "(ih, ih)")
+#guard !says (scrutinee "(f k, n)") (scrutineeCore "(ih, n)")
+-- Without a call of itself, the `match` keeps reading `n` as the parameter.
+#guard says (scrutinee "n") (scrutineeCore "n")
+#guard !says (scrutinee "n") (scrutineeCore "(succ k)")
 #guard says (scrutinee "f k") (scrutineeCore "ih")
 #guard !says (scrutinee "f n") (scrutineeCore "ih")
 #guard !says (scrutinee "f k") (scrutineeCore "k")
@@ -75,6 +85,30 @@ private def curriedCore (t : String) := s!"def f : Pi (n : Nat) -> Pi (_ : Nat) 
 #guard !says (curried "f m k") (curriedCore "(ih k)")
 #guard !says (scrutinee "k") (scrutineeCore "ih")
 
+/-! ## One way at each step (#685)
+
+`y` could stand for either of the two binders of core at each level, so a matcher that tried both took twice as long for
+each: 0.3 s at 10. Now the marks of the kept `let`s say which one it is. -/
+
+section
+open Numbered
+
+private def named (x : String) (n : Nat) : Name := (x ++ toString n).toList
+private def wild : SurfaceExpr := .hole none
+private def pairOf (n : Nat) : SurfaceExpr := .binOp .ann (.var (named "r" n) none) (.var (named "s" n) none)
+private def twoWays : Nat → SurfaceExpr
+  | 0 => .leaf .tt
+  | n + 1 => .letIn (named "x" n) none wild (.app (.lam (named "y" n) none
+      (.letIn (named "r" n) none (twoWays n) (.letIn (named "s" n) none wild (pairOf n)))) (.var (named "x" n) none))
+private def keptLet (mark : Nat) (b : ETm) : ETm :=
+  .binOp .app (.binOp .ann (.lam [] (.leaf .unit) b) (.pi .explicit (letName mark) (.leaf .unit) (.leaf .unit))) (.lvar 0)
+private def twoWaysCore : Nat → ETm
+  | 0 => .leaf .true
+  | n + 1 => keptLet (twoWays (n + 1)).size (keptLet (SurfaceExpr.letIn [] none wild (.binOp .ann wild wild)).size
+      (.binOp .ann (twoWaysCore n) (.lvar 0)))
+#guard !check ⟨"f".toList, [], [], [], []⟩ { vars := 1 } (twoWays 60) (twoWaysCore 60)
+end
+
 /-! ## Names for a reader
 
 A name is kept unless it would mean another variable, or hide a declaration that is used under it. -/
@@ -92,35 +126,6 @@ private def shown (text : String) : String :=
   "fun (p : PathP (_. Nat) zero zero) => <i> (<i1> p @ i : PathP (i. Nat) (p @ i) (p @ i)) @ i"
 #guard shown "def b : Bool := true\ndef f : Bool -> Path Bool b b := let y := b in fun (b : Bool) => <i> y\n" ==
   "fun (b1 : Bool) => <i> b"
-
-/-! ## The number by which an answer is found (`Placed.key`)
-
-If questions about parts of one size share it, a definition with thousands of such parts takes quadratic time. In each
-family one part varies, and its size does not. -/
-
-open Numbered in
-/-- All questions that come up from `ps`, for at most `n` levels. -/
-private def questions (G : Globals) : Nat → List Placed → List Placed
-  | 0, ps => ps
-  | n + 1, ps => ps ++ if ps.isEmpty then [] else questions G n (ps.flatMap fun p => (p.ways G).flatten)
-
-open Numbered in
-/-- Whether each question about the pairs of `part 0`, …, `part 499` has a number of its own. -/
-private def keysDiffer (part : Nat → SurfaceExpr × ETm) : Bool :=
-  let parts := (List.range 500).map part
-  let e := parts.foldl (fun e p => SurfaceExpr.binOp .pair e p.1) (.leaf .zero)
-  let t := parts.foldl (fun t p => ETm.binOp .pair t p.2) (.leaf .zero)
-  let qs := questions ⟨[], [], [], [], []⟩ 600 [(Ask.expr ({}, e, t)).place]
-  let sorted := (qs.map fun q => (q.key, q.text.id, q.core.id, q.scope.length)).mergeSort fun a b => a.1 ≤ b.1
-  qs.length > 1500 && (sorted.zip (sorted.drop 1)).all fun (a, b) => a.1 != b.1 || a == b
-
-private def annText (i : Nat) : SurfaceExpr := .binOp .ann (.leaf (.natLit i)) (.leaf .nat)
-private def annCore (i : Nat) : ETm := .binOp .ann (.leaf (.natLit i)) (.leaf .nat)
-
-#guard keysDiffer fun i => (annText i, annCore i)
-#guard keysDiffer fun _ => (annText 0, annCore 0)
-#guard keysDiffer fun i => (.letIn s!"x{i}".toList none (annText i) (.var s!"x{i}".toList), annCore i)
-#guard keysDiffer fun i => (.lam s!"x{i}".toList (some (.leaf .nat)) (annText i), .lam ['x'] (.leaf .nat) (annCore i))
 
 -- Two binders of one name, both used under a third: each new name differs from the names in scope.
 private def threeAs : ETm :=

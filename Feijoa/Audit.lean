@@ -7,9 +7,17 @@ import Feijoa.Cost.ExtractSearch
 import Feijoa.Cost.LeftOut
 import Feijoa.Cost.Recast
 import Feijoa.Cost.Stored
+import Feijoa.Cost.StructFields
 import Feijoa.Cost.Steps
-import Feijoa.Cost.Search
+import Feijoa.Cost.Levels
+import Feijoa.Cost.Matcher
 import Feijoa.Cost.MatcherSizes
+import Feijoa.Cost.MatcherStep
+import Feijoa.Cost.Contexts
+import Feijoa.Cost.ETmOps
+import Feijoa.Cost.Unfolding
+import Feijoa.Frontend.Surface.Levels
+import Feijoa.Frontend.Surface.Names
 import Feijoa.Cost.Evaluator
 import Feijoa.Cost.ElabLet
 import Feijoa.Cost.ETmSteps
@@ -1274,16 +1282,53 @@ example : ∀ {T : Feijoa.Extract.Failed} {log : List Feijoa.Extract.Problem}, T
 
 end
 
--- ADR-40, issue #668: the matcher's search takes a number of steps that grows with the number of questions
--- that can come up, `S.length`, and not with the number of ways to reach them, also if the answer is no.
+-- Issue #685: the matcher compares core with the text in a number of steps that grows with the product of their sizes,
+-- also if the answer is no. `W` bounds the steps of finding the one way for a question that is no larger than `q`.
 example :
-    ∀ {α : Type} {ways : α → List (List α)} {ways_steps key key_steps : α → Nat} {eq : α → α → Bool}
-      {eq_steps : α → α → Nat} {S : List α} {tree : α → Nat} {W E K D T : Nat},
-      Feijoa.Frontend.Surface.Space ways ways_steps key key_steps eq_steps S tree W E K D T →
-      (∀ g ∈ S, eq g g = true) → ∀ (fuel : Nat) {g : α}, g ∈ S →
-      Feijoa.Frontend.Surface.search.steps ways ways_steps key key_steps eq eq_steps fuel g .none ≤
-        (W + S.length * (E + 1) + 2 * D + 8) * T * (1 + K * S.length) :=
-  @Feijoa.Frontend.Surface.search_steps_le
+    ∀ (G : Feijoa.Frontend.Surface.Numbered.Globals) (way_steps : Feijoa.Frontend.Surface.Numbered.Ask → Nat)
+      (W fuel : Nat) (q : Feijoa.Frontend.Surface.Numbered.Ask),
+      (∀ r : Feijoa.Frontend.Surface.Numbered.Ask, r.core.size ≤ q.core.size → r.text ≤ q.text → way_steps r ≤ W) →
+      Feijoa.Frontend.Surface.Numbered.follow.steps (Feijoa.Frontend.Surface.Numbered.Ask.way G) way_steps fuel q ≤
+        (W + 5) * (q.core.size * (q.text + 1)) :=
+  @Feijoa.Frontend.Surface.Numbered.Ask.follow_steps_le
+
+-- What one question costs: the mark of a `let`, and the projections that core ends in and the text writes.
+section
+open Feijoa.Frontend Feijoa.Frontend.Surface Feijoa.Frontend.Surface.Numbered
+
+example : ∀ s : List Entry, letsAround.steps s ≤ 4 * letsAround s + s.length + 1 :=
+  @Feijoa.Frontend.Surface.Numbered.letsAround_steps_le
+
+example : ∀ (l : Name) (t : ETm), keeps.steps l t ≤ t.size + l.length + 1 :=
+  @Feijoa.Frontend.Surface.Numbered.keeps_steps_le
+
+example : ∀ {step : ETm → Option (ModName × Name × ETm)} {step_steps : ETm → Nat} {W : Nat} (P : ETm → Prop),
+    (∀ t, P t → step_steps t ≤ W) → (∀ t m p s, P t → step t = some (m, p, s) → P s ∧ s.size < t.size) →
+    ∀ fuel t acc, P t → projNames.steps step step_steps fuel t acc ≤ (W + 1) * t.size + 1 :=
+  @Feijoa.Frontend.Surface.Numbered.projNames_steps_le
+
+example : ∀ {step : Ctx → SurfaceExpr → Writes} {step_steps : Ctx → SurfaceExpr → Nat}
+    {around : Around → Nat → Option Nat} {around_steps : Around → Nat → Nat} {W A : Nat} (P : Ctx → SurfaceExpr → Prop),
+    (∀ c e, P c e → step_steps c e ≤ W) → (∀ a n, around_steps a n ≤ A) →
+    (∀ c e c' e' a, P c e → step c e = .ask c' e' a → P c' e') →
+    ∀ fuel c e, P c e → writes.steps step step_steps around around_steps fuel c e ≤ (W + A + 1) * fuel + 1 :=
+  @Feijoa.Frontend.Surface.Numbered.writes_steps_le
+
+-- Looking up a field finds the one chain of projections that leads to it, and tells none from several.
+example : ∀ (env : SurfaceMetaEnv) (field : Name) (fuel : Nat) (sMod : ModName) (sName : Name),
+    searchField (FieldPlace.step env field) fuel .none [⟨sMod, sName, []⟩] =
+      .of (findStructFieldPaths env field fuel sMod sName) :=
+  @Feijoa.Frontend.Surface.searchField_eq
+
+-- Each level of it costs at most what the structures above cost twice, however many ways lead to them.
+example : ∀ {step : FieldPlace → FieldHits × List FieldPlace} {step_steps : FieldPlace → Nat}
+    {V : FieldPlace → Prop} {S : List FieldPlace} {W P E : Nat}, FieldSpace step step_steps V S W P E →
+    ∀ (fuel : Nat) (hits : FieldHits) (ps : List FieldPlace), (∀ p ∈ ps, V p) →
+    (∀ p : FieldPlace, ps.countP p.sameStruct ≤ 2) → searchField.steps step step_steps fuel hits ps ≤
+      ((W + ((E + 2) * (2 * S.length) + 5) * P + 4) * (2 * S.length) + 4) * fuel + 1 :=
+  @Feijoa.Frontend.Surface.searchField_steps_le
+
+end
 
 -- The sizes of core and of the text, which the matcher works out, take linear time.
 example : ∀ t : Feijoa.Frontend.Surface.ETm, Feijoa.Frontend.Surface.ETm.size.steps t + 1 ≤ 3 * t.size :=
@@ -1292,42 +1337,164 @@ example : ∀ t : Feijoa.Frontend.Surface.ETm, Feijoa.Frontend.Surface.ETm.size.
 example :
     ∀ e : Feijoa.Frontend.Surface.SurfaceExpr, Feijoa.Frontend.Surface.SurfaceExpr.size.steps e + 1 ≤ 4 * e.size :=
   @Feijoa.Frontend.Surface.SurfaceExpr.size_steps_le
-#print axioms Feijoa.Frontend.Surface.search_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.Ask.follow_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.letsAround_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.keeps_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.projNames_steps_le
+#print axioms Feijoa.Frontend.Surface.Numbered.writes_steps_le
+#print axioms Feijoa.Frontend.Surface.searchField_eq
+#print axioms Feijoa.Frontend.Surface.searchField_steps_le
 #print axioms Feijoa.Frontend.Surface.ETm.size_steps_le
 #print axioms Feijoa.Frontend.Surface.SurfaceExpr.size_steps_le
 
--- So does numbering their parts. The number by which the matcher finds an answer again is made from these in at most six
--- steps, however large the question, and has 32 binary digits.
-example : ∀ (n : Nat) (t : Feijoa.Frontend.Surface.ETm) (i : Nat),
-    Feijoa.Frontend.Surface.number.steps Feijoa.Frontend.Surface.ETm.kids
-      Feijoa.Frontend.Surface.ETm.kids.steps n t i ≤ 6 * t.size :=
-  @Feijoa.Frontend.Surface.ETm.number_steps_le
+-- ADR-40, issue #669: the kernel's other passes over a term, and the elaborator's. `fullSize` counts the nodes of a
+-- term with those of its levels and faces. Comparing two levels takes at most quadratic time.
+section
+open Feijoa.Syntax Feijoa.Kernel
 
-example : ∀ (n : Nat) (e : Feijoa.Frontend.Surface.SurfaceExpr) (i : Nat),
-    Feijoa.Frontend.Surface.number.steps Feijoa.Frontend.Surface.SurfaceExpr.kids
-      Feijoa.Frontend.Surface.SurfaceExpr.kids.steps n e i ≤ 29 * e.size :=
-  @Feijoa.Frontend.Surface.SurfaceExpr.number_steps_le
+example : ∀ (u : Nat) (l : Lvl), Lvl.inScope.steps u l ≤ l.size :=
+  @Feijoa.Syntax.Lvl.inScope_steps_le
 
-example : ∀ p : Feijoa.Frontend.Surface.Numbered.Placed, Feijoa.Frontend.Surface.Numbered.Placed.key.steps p ≤ 6 :=
-  @Feijoa.Frontend.Surface.Numbered.Placed.key_steps_le
+example : ∀ {f : Nat → Lvl} {f_steps : Nat → Nat} {B : Nat} (_ : ∀ i, f_steps i ≤ B) (l : Lvl),
+    Lvl.lmap.steps f f_steps l ≤ (B + 1) * l.size :=
+  @Feijoa.Syntax.Lvl.lmap_steps_le
 
-example : ∀ p : Feijoa.Frontend.Surface.Numbered.Placed, p.key < 2 ^ 32 :=
-  @Feijoa.Frontend.Surface.Numbered.Placed.key_lt
+example : ∀ {f : DeclId → DeclId} {f_steps : DeclId → Nat} {B : Nat} (_ : ∀ c, f_steps c ≤ B) {d n : Nat} (A : Ty d n),
+    Ty.cmap.steps f f_steps A + B ≤ (B + 1) * A.fullSize :=
+  @Feijoa.Syntax.Ty.cmap_steps_le
 
--- Two questions that the matcher takes for the same are the same, and it takes each question for itself.
-example : ∀ {T : Array Feijoa.Frontend.Surface.SurfaceExpr} {C : Array Feijoa.Frontend.Surface.ETm}
-    {p q : Feijoa.Frontend.Surface.Numbered.Placed}, p.same q = true → p.Right T C → q.Right T C → p.ask = q.ask :=
-  @Feijoa.Frontend.Surface.Numbered.Placed.same_eq
+example : ∀ {f : DeclId → DeclId} {f_steps : DeclId → Nat} {B : Nat} (_ : ∀ c, f_steps c ≤ B) {d n : Nat} (t : Tm d n),
+    Tm.cmap.steps f f_steps t ≤ (B + 1) * t.fullSize :=
+  @Feijoa.Syntax.Tm.cmap_steps_le
 
-example : ∀ {T : Array Feijoa.Frontend.Surface.SurfaceExpr} {C : Array Feijoa.Frontend.Surface.ETm}
-    {p : Feijoa.Frontend.Surface.Numbered.Placed}, p.Right T C → p.same p = true :=
-  @Feijoa.Frontend.Surface.Numbered.Placed.same_self
-#print axioms Feijoa.Frontend.Surface.ETm.number_steps_le
-#print axioms Feijoa.Frontend.Surface.SurfaceExpr.number_steps_le
-#print axioms Feijoa.Frontend.Surface.Numbered.Placed.key_steps_le
-#print axioms Feijoa.Frontend.Surface.Numbered.Placed.key_lt
-#print axioms Feijoa.Frontend.Surface.Numbered.Placed.same_eq
-#print axioms Feijoa.Frontend.Surface.Numbered.Placed.same_self
+example : ∀ {f : Nat → Lvl} {f_steps : Nat → Nat} {B : Nat} (_ : ∀ i, f_steps i ≤ B) {d n : Nat} (A : Ty d n),
+    Ty.lmap.steps f f_steps A + B + 1 ≤ (B + 2) * A.fullSize :=
+  @Feijoa.Syntax.Ty.lmap_steps_le
+
+example : ∀ {f : Nat → Lvl} {f_steps : Nat → Nat} {B : Nat} (_ : ∀ i, f_steps i ≤ B) {d n : Nat} (t : Tm d n),
+    Tm.lmap.steps f f_steps t ≤ (B + 2) * t.fullSize :=
+  @Feijoa.Syntax.Tm.lmap_steps_le
+
+example : ∀ (u : Nat) {d n : Nat} (A : Ty d n), Ty.lvlScoped.steps u A + 1 ≤ 2 * A.fullSize :=
+  @Feijoa.Syntax.Ty.lvlScoped_steps_le
+
+example : ∀ (u : Nat) {d n : Nat} (t : Tm d n), Tm.lvlScoped.steps u t ≤ 2 * t.fullSize :=
+  @Feijoa.Syntax.Tm.lvlScoped_steps_le
+
+example : ∀ {d n : Nat} (A : Ty d n), tyDepth.steps A + 1 ≤ 2 * A.size :=
+  @Feijoa.Kernel.tyDepth_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n), tmDepth.steps t ≤ 2 * t.size :=
+  @Feijoa.Kernel.tmDepth_steps_le
+
+example : ∀ {d : Nat} {n : Nat} (Γ : Ctx d n), Ctx.dshiftFast.steps Γ ≤ Γ.weight + n + 1 :=
+  @Feijoa.Syntax.Ctx.dshiftFast_steps_le
+
+example : ∀ {d : Nat} (Φ : FaceCtx d), FaceCtx.dshiftFast.steps Φ ≤ 4 * FaceCtx.size Φ + 1 :=
+  @Feijoa.Syntax.FaceCtx.dshiftFast_steps_le
+
+example : ∀ {d n : Nat} (t : Tm d n) acc, peelApps.steps t acc ≤ t.size :=
+  @Feijoa.Syntax.peelApps_steps_le
+
+example : ∀ (a b : Lvl), Lvl.eqDec.steps a b ≤ 11 * ((a.size + b.size) * (a.size + b.size)) :=
+  @Feijoa.Syntax.Lvl.eqDec_steps_le
+
+example : ∀ as bs : List Lvl, Lvl.listEqDec.steps as bs ≤
+    11 * ((Lvl.sizeList as + Lvl.sizeList bs) * (Lvl.sizeList as + Lvl.sizeList bs)) + 1 :=
+  @Feijoa.Syntax.Lvl.listEqDec_steps_le
+
+end
+
+section
+open Feijoa.Frontend.Surface
+
+example : ∀ (t : ETm) c r, ETm.dsubst1.steps t c r + 1 ≤ 6 * t.weight :=
+  @Feijoa.Frontend.Surface.ETm.dsubst1_steps_le
+
+example : ∀ (t : ETm) c, ETm.countVar.steps t c + 1 ≤ 3 * t.size :=
+  @Feijoa.Frontend.Surface.ETm.countVar_steps_le
+
+example : ∀ (t : ETm) c i, ETm.abstractVar.steps t c i + 1 ≤ 3 * t.size :=
+  @Feijoa.Frontend.Surface.ETm.abstractVar_steps_le
+
+example : ∀ (t : ETm) i, ETm.occursMeta.steps t i + 1 ≤ 3 * t.size :=
+  @Feijoa.Frontend.Surface.ETm.occursMeta_steps_le
+
+example : ∀ (t : ETm), ETm.hasAnyMeta.steps t + 1 ≤ 3 * t.size :=
+  @Feijoa.Frontend.Surface.ETm.hasAnyMeta_steps_le
+
+end
+#print axioms Feijoa.Syntax.Lvl.inScope_steps_le
+#print axioms Feijoa.Syntax.Lvl.lmap_steps_le
+#print axioms Feijoa.Syntax.Ty.cmap_steps_le
+#print axioms Feijoa.Syntax.Tm.cmap_steps_le
+#print axioms Feijoa.Syntax.Ty.lmap_steps_le
+#print axioms Feijoa.Syntax.Tm.lmap_steps_le
+#print axioms Feijoa.Syntax.Ty.lvlScoped_steps_le
+#print axioms Feijoa.Syntax.Tm.lvlScoped_steps_le
+#print axioms Feijoa.Kernel.tyDepth_steps_le
+#print axioms Feijoa.Kernel.tmDepth_steps_le
+#print axioms Feijoa.Syntax.Ctx.dshiftFast_steps_le
+#print axioms Feijoa.Syntax.FaceCtx.dshiftFast_steps_le
+#print axioms Feijoa.Syntax.peelApps_steps_le
+#print axioms Feijoa.Syntax.Lvl.eqDec_steps_le
+#print axioms Feijoa.Syntax.Lvl.listEqDec_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.dsubst1_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.countVar_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.abstractVar_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.occursMeta_steps_le
+#print axioms Feijoa.Frontend.Surface.ETm.hasAnyMeta_steps_le
+
+-- Issue #670: a definition that only names a type is seen through, by `linarith` in its goal and hypotheses, by
+-- `rewrite` in its goal and by unification in the expected type. They say nothing about the rest of what either does.
+section
+open Feijoa.Frontend Feijoa.Frontend.Surface
+
+example : ∀ {α β ε : Type} {step : α → Option α} {p : α → Except ε (Option β)} {r : β} {n : Nat} {t : α},
+    firstUnfolded step p n t = .ok (some r) ↔
+      ∃ k u, k ≤ n ∧ stepped step k t = some u ∧ p u = .ok (some r) ∧
+        ∀ j v, j < k → stepped step j t = some v → p v = .ok none :=
+  @Feijoa.Frontend.Surface.firstUnfolded_eq_ok_some_iff
+
+example : ∀ {annotate : Bool} {globals : List GlobalInfo} {curMod : ModName} {impMods : List ModName} {b u : ETm}
+    {g : GlobalInfo},
+    headDef? globals curMod impMods b = some g → headDef? globals curMod impMods u = some g →
+    ∀ {k n : Nat} {a : ETm}, k < n → stepped (unfoldHead? annotate globals curMod impMods) k a = some u →
+      (∀ j v, j < k → stepped (unfoldHead? annotate globals curMod impMods) j a = some v →
+        ∃ g', headDef? globals curMod impMods v = some g' ∧ declaredAfter g' g globals = true ∧
+          (modNameEq g'.mod g.mod && nameEq g'.name g.name) = false) →
+      alignHeads annotate globals curMod impMods n a b = some (u, b) :=
+  @Feijoa.Frontend.Surface.alignHeads_left
+
+example : ∀ {α β ε : Type} {step : α → Option α} {step_steps : α → Nat} {p : α → Except ε (Option β)}
+    {p_steps : α → Nat} {B : Nat}, (∀ t, step_steps t ≤ B) → (∀ t, p_steps t ≤ B) →
+      ∀ n t, firstUnfolded.steps step step_steps p p_steps n t ≤ (2 * B + 1) * (n + 1) :=
+  @Feijoa.Frontend.Surface.firstUnfolded_steps_le
+
+example : ∀ g1 g2 : GlobalInfo, ∀ gs, declaredAfter.steps g1 g2 gs ≤
+    (g1.name.length + modNameSize g1.mod + 2 * (g2.name.length + modNameSize g2.mod) + 7) * gs.length + 1 :=
+  @Feijoa.Frontend.Surface.declaredAfter_steps_le
+
+example : ∀ {ρ : Name → Nat} {μ : Nat → Nat} {id : Nat} {l : ELvl}, (l.withoutMeta id).occursMeta id = false →
+    let least := (l.withoutMeta id).value ρ μ
+    l.value ρ (fun j => if j = id then least else μ j) = least ∧
+      (∀ ν : Nat → Nat, (∀ j, j ≠ id → ν j = μ j) → ν id = l.value ρ ν → least ≤ ν id) :=
+  @Feijoa.Frontend.Surface.ELvl.withoutMeta_least
+
+example : ∀ (id : Nat) (l : ELvl), ELvl.withoutMeta.steps id l ≤ 2 * l.size :=
+  @Feijoa.Frontend.Surface.ELvl.withoutMeta_steps_le
+
+example : ∀ T : ETm, universesIn.steps T ≤ 3 * T.size :=
+  @Feijoa.Frontend.Surface.universesIn_steps_le
+
+end
+#print axioms Feijoa.Frontend.Surface.firstUnfolded_eq_ok_some_iff
+#print axioms Feijoa.Frontend.Surface.alignHeads_left
+#print axioms Feijoa.Frontend.Surface.firstUnfolded_steps_le
+#print axioms Feijoa.Frontend.Surface.declaredAfter_steps_le
+#print axioms Feijoa.Frontend.Surface.ELvl.withoutMeta_least
+#print axioms Feijoa.Frontend.Surface.ELvl.withoutMeta_steps_le
+#print axioms Feijoa.Frontend.Surface.universesIn_steps_le
 
 -- Issue #100: a successful `zonk` leaves no solved term metavariable in its result.
 example :
@@ -3207,6 +3374,13 @@ example :
       Feijoa.Frontend.Surface.Numbered.IsFree G c (Feijoa.Frontend.Surface.collectSurfaceApp e).1 →
       Feijoa.Frontend.Surface.Numbered.FreeMeans G c e t :=
   @Feijoa.Frontend.Surface.Numbered.free_only_its_declaration
+-- The rule for the text `El a` and core without `El`: only core that says `(t : U l)`.
+example : ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
+    {a : Feijoa.Frontend.Surface.SurfaceExpr} {t : Feijoa.Frontend.Surface.ETm}
+    {gs : List Feijoa.Frontend.Surface.Numbered.Goal},
+    gs ∈ Feijoa.Frontend.Surface.Numbered.other G c (.unOp .el a) t →
+      ∃ t' l, t = .binOp .ann t' (.leaf (.u l)) ∧ gs = [(c, a, t')] :=
+  @Feijoa.Frontend.Surface.Numbered.other_el
 -- A recursive call: only the induction hypothesis of the nearest `match`, with the arguments it is for.
 example :
     ∀ {G : Feijoa.Frontend.Surface.Numbered.Globals} {c : Feijoa.Frontend.Surface.Numbered.Ctx}
@@ -3405,6 +3579,7 @@ example :
 #print axioms Feijoa.Frontend.Surface.Numbered.bound_applied
 #print axioms Feijoa.Frontend.Surface.Numbered.dim_only_binder
 #print axioms Feijoa.Frontend.Surface.Numbered.free_only_its_declaration
+#print axioms Feijoa.Frontend.Surface.Numbered.other_el
 #print axioms Feijoa.Frontend.Surface.Numbered.self_only_hypothesis
 #print axioms Feijoa.Frontend.Surface.Numbered.instOk_sound
 #print axioms Feijoa.Frontend.Surface.prettyCoreModuleChecked_named

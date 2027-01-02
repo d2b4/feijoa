@@ -5,7 +5,7 @@ import Feijoa.Frontend.Surface.Validate.Size
 # The matcher's questions lead to smaller ones (`Feijoa.Frontend.Surface.Numbered.Ask`)
 
 `Validate/Numbered.lean` has the rules. Each way of comparing leads to smaller comparisons: to parts of the
-core that do not overlap, or to the same core with less text to read (`Ask.ways_less`). So the depth has a
+core that do not overlap, or to the same core with less text to read (`Ask.way_less`). So the depth has a
 bound that `Validate/Check.lean` works out from its input.
 -/
 
@@ -271,9 +271,25 @@ theorem ways_smaller {G : Globals} {c e t} : ∀ gs ∈ ways G c e t, Smaller (t
         · simp only [coreSize, ETm.size] at hl ⊢; omega
         · refine forall_cons ?_ (forall_cons ?_ forall_nil) <;> simp only [textSize, SurfaceExpr.size] <;> omega
       · cases h
-    · have ⟨s, h1, h2⟩ := projs_parts h
+    · rename_i e f
+      have h : gs ∈ projs G c e f (G.env.length + 2) [] t := by
+        dsimp only at h
+        split at h
+        · cases h
+        · rename_i more hp
+          cases List.mem_singleton.mp h
+          rw [hp]
+          generalize he : List.find? _ _ = r
+          cases r with
+          | none => exact List.mem_cons_self ..
+          | some gs => exact List.mem_of_find?_eq_some he
+      have ⟨s, h1, h2⟩ := projs_parts h
       subst h1
       refine .inl ⟨h2, forall_cons ?_ forall_nil⟩
+      simp only [textSize, SurfaceExpr.size]; omega
+    · cases List.mem_singleton.mp h
+      refine .inr ⟨_, rfl, ?_, ?_⟩
+      · simp only [ETm.size]; omega
       simp only [textSize, SurfaceExpr.size]; omega
     · have h := mem_if h
       subst h
@@ -315,10 +331,10 @@ def Ask.text : Ask → Nat
   | .expr g => textSize g.1 g.2.1
   | .body a e _ => textSize a.c e + paramSize a.left + 1
 
-/-- The smaller questions of which one row must hold. -/
-def Ask.ways (G : Globals) : Ask → List (List Ask)
-  | .expr g => (Numbered.ways G g.1 g.2.1 g.2.2).map (·.map .expr)
-  | .body a e t => (bodyWays a e t).map fun w => w.1.map .expr ++ w.2.toList.map fun b => .body b.1 b.2.1 b.2.2
+/-- The smaller questions that must all have the answer yes. `none` if nothing can make it yes. -/
+def Ask.way (G : Globals) : Ask → Option (List Ask)
+  | .expr g => (Numbered.way G g.1 g.2.1 g.2.2).map (·.map .expr)
+  | .body a e t => (bodyWay G a e t).map fun w => w.1.map .expr ++ w.2.toList.map fun b => .body b.1 b.2.1 b.2.2
 
 theorem under_size {n : Nat} {ty t t'} (h : under ty n t = some t') : t'.size ≤ t.size := by
   fun_induction under ty n t with
@@ -384,7 +400,7 @@ def coreSizes : List Ask → Nat
   | [] => 0
   | q :: qs => q.core.size + coreSizes qs
 
-/-- What a way leaves is smaller: parts of the core, or the same core and less text. -/
+/-- What the way leaves is smaller: parts of the core, or the same core and less text. -/
 def Less (P n : Nat) (qs : List Ask) : Prop :=
   (coreSizes qs < n ∧ ∀ q ∈ qs, q.text ≤ P) ∨ ∃ q, qs = [q] ∧ q.core.size ≤ n ∧ q.text < P
 
@@ -404,9 +420,10 @@ theorem parts_less {c : Ctx} {P m n : Nat} {gs : List Goal} {qs : List Ask}
     subst e
     simp only [Ask.text, textSize]; omega) (hq q)⟩
 
-theorem Ask.ways_less (G : Globals) : ∀ (q : Ask), ∀ qs ∈ q.ways G, Less q.text q.core.size qs
+theorem Ask.way_less {G : Globals} : ∀ {q : Ask} {qs}, q.way G = some qs → Less q.text q.core.size qs
   | .expr g, qs, h => by
-      have ⟨gs, hg, e⟩ := List.mem_map.mp h
+      have ⟨gs, hg, e⟩ := Option.map_eq_some_iff.mp h
+      replace hg := way_mem hg
       subst e
       rcases ways_smaller gs hg with ⟨h1, h2⟩ | ⟨g, h1, h2⟩
       · refine .inl ⟨?_, fun q hq => ?_⟩
@@ -416,12 +433,15 @@ theorem Ask.ways_less (G : Globals) : ∀ (q : Ask), ∀ qs ∈ q.ways G, Less q
           subst e; exact h2 g hg
       · subst h1; exact .inr ⟨_, rfl, h2⟩
   | .body a e t, qs, h => by
-      have ⟨w, hw, e'⟩ := List.mem_map.mp h
+      have ⟨w, hw, e'⟩ := Option.map_eq_some_iff.mp h
+      replace hw : w ∈ bodyWays G a e t := List.mem_of_mem_head? hw
       subst e'
       unfold bodyWays at hw
       simp only [List.mem_append] at hw
-      rcases hw with ((hw | hw) | hw) | hw
-      · have ⟨gs, hg, e'⟩ := List.mem_map.mp hw
+      rcases hw with (hw | hw) | hw
+      · split at hw
+        case isFalse => cases hw
+        have ⟨gs, hg, e'⟩ := List.mem_map.mp hw
         subst e'
         have h := recursion_parts (Option.mem_toList.mp hg)
         exact parts_less (qs := []) (fun g hg => ⟨(h.2 g hg).1, Nat.le_of_lt (h.2 g hg).2⟩)
@@ -436,7 +456,7 @@ theorem Ask.ways_less (G : Globals) : ∀ (q : Ask), ∀ qs ∈ q.ways G, Less q
             · subst h; simp only [Ask.text, textSize, hl, paramSize]; omega
             · cases List.mem_singleton.mp h; simp only [Ask.text, textSize, Ctx.bind, valSize, hl, paramSize]; omega
         · rename_i T? e b hl
-          rcases List.mem_append.mp hw with hw | hw
+          split at hw
           · repeat' split at hw
             all_goals first
               | (cases hw; done)
@@ -449,15 +469,18 @@ theorem Ask.ways_less (G : Globals) : ∀ (q : Ask), ∀ qs ∈ q.ways G, Less q
                  · simp only [coreSize, coreSize_append, opt_core, Option.toList, List.map, coreSizes, Ask.core, ETm.size]
                    split <;> omega
                  · cases List.mem_singleton.mp hq
-                   simp only [Ask.text, textSize, Ctx.bind, valSize, SurfaceExpr.size]; omega)
+                   simp only [Ask.text, textSize, Ctx.bindLet, valSize, SurfaceExpr.size]; omega)
           · split at hw
             · cases List.mem_singleton.mp hw
               refine .inr ⟨_, rfl, Nat.le_refl _, ?_⟩
               cases T? <;> simp only [Ask.text, textSize, Ctx.add, valSize, letRhsExpr, SurfaceExpr.size,
                 SurfaceExpr.sizeOpt, hl, paramSize] <;> omega
             · cases hw
-        · cases hw
-      · split at hw
+        · split at hw
+          · cases hw
+          · cases List.mem_singleton.mp hw
+            refine .inr ⟨_, rfl, Nat.le_refl _, ?_⟩
+            simp only [Ask.text]; omega
         · cases List.mem_singleton.mp hw
           refine .inr ⟨_, rfl, Nat.le_refl _, ?_⟩
           simp only [Ask.text]; omega
@@ -486,8 +509,8 @@ theorem rankSum_le {P : Nat} : ∀ {qs : List Ask}, (∀ q ∈ qs, q.text ≤ P)
       exact Nat.add_le_add (Nat.mul_le_mul_left _ (Nat.succ_le_succ (h q (List.mem_cons_self ..))))
         (rankSum_le fun q hq => h q (List.mem_cons_of_mem _ hq))
 
-theorem Ask.falls {G : Globals} {q : Ask} {qs : List Ask} (h : qs ∈ q.ways G) : rankSum qs < q.rank := by
-  rcases q.ways_less G qs h with ⟨h1, h2⟩ | ⟨r, h1, h2, h3⟩
+theorem Ask.falls {G : Globals} {q : Ask} {qs : List Ask} (h : q.way G = some qs) : rankSum qs < q.rank := by
+  rcases way_less h with ⟨h1, h2⟩ | ⟨r, h1, h2, h3⟩
   · exact Nat.lt_of_le_of_lt (rankSum_le h2) (Nat.mul_lt_mul_of_pos_right h1 (Nat.succ_pos _))
   · subst h1
     exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ h2)

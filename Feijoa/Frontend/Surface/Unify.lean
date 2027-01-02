@@ -748,14 +748,9 @@ def unifyLvl (fuel : Nat) (lparams : List Name) (st : ElabState) (lhs rhs : ELvl
             if !l.occursMeta id then
               .ok (solveLvlMeta st id l)
             else if st.reifiedBaseLvls.contains id then
-              match l with
-              | .lmax (.lmeta id') other =>
-                  if id' == id && !other.occursMeta id then .ok (solveLvlMeta st id other)
-                  else .ok { st with postponedLvls := (a, b) :: st.postponedLvls }
-              | .lmax other (.lmeta id') =>
-                  if id' == id && !other.occursMeta id then .ok (solveLvlMeta st id other)
-                  else .ok { st with postponedLvls := (a, b) :: st.postponedLvls }
-              | _ => .ok { st with postponedLvls := (a, b) :: st.postponedLvls }
+              let least := l.withoutMeta id
+              if !least.occursMeta id then .ok (solveLvlMeta st id least)
+              else .ok { st with postponedLvls := (a, b) :: st.postponedLvls }
             else
               .ok { st with postponedLvls := (a, b) :: st.postponedLvls }
         | .succ a1, .succ b1 => unifyLvl fuel lparams st a1 b1
@@ -903,12 +898,21 @@ def applyLifts : Nat → ETm → ETm
   | 0, a => a
   | k + 1, a => .unOp .lift (applyLifts k a)
 
+/-- A level that every code of the type `T` is above: the maximum of `succ j` over the universes `U j` that `reifyCode`
+    makes codes of. It is `0` if there is none. -/
+def universesIn : ETm → ELvl
+  | .leaf (.u j) => .succ j
+  | .unOp .list A | .unOp .trunc A | .pathP _ A _ _ | .id A _ _ => universesIn A
+  | .binOp .sum A B | .pi _ _ A B | .sigma _ A B | .quot A _ _ B | .glue _ A _ B => (universesIn A).join (universesIn B)
+  | .pushout A B C _ _ => ((universesIn A).join (universesIn B)).join (universesIn C)
+  | _ => .zero
+
 /-- Reify an `ETm` type expression into a level-`l` Tarski code (`U l`) when structurally possible.
     Handles all `F1`–`F6b` type formers (`Empty`, `Unit`, `Bool`, `Nat`, `S1`, `U j` for `j < l`,
-    `Sum`, `List`, `Trunc`, `Quot`, `Pushout`, `Pi`, `Sigma`, `PathP`, `Id`, `Glue`, and `El a`). When `l` is an
-    unsolved level meta and `T = U j`, solves `l := succ j`; when `j` is one that defaults to `0`,
-    a positive `l` is enough; when reifying a ground base type at
-    an unsolved level meta `id`, records `id` in `reifiedBaseLvls`. -/
+    `Sum`, `List`, `Trunc`, `Quot`, `Pushout`, `Pi`, `Sigma`, `PathP`, `Id`, `Glue`, and `El a`). When `l` is
+    positive, a universe whose level defaults to `0` has a code there. When reifying a
+    ground base type at an unsolved level meta `id`, records `id` in `reifiedBaseLvls`. If `l` is an unsolved level
+    meta and the type has a universe in it, the caller has to solve `l`, as `reifyType` does. -/
 def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
     ETm → BudgetRes (Option (ElabState × ETm))
   | .leaf .empty => do
@@ -938,9 +942,7 @@ def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
       else
         match l' with
         | .lmeta id =>
-            if !j'.occursMeta id then
-              let lSol := ELvl.succ j'
-              .ok (some (solveLvlMeta st id lSol, .leaf (.cU lSol j')))
+            if !j'.occursMeta id then .ok (some (st, .leaf (.cU l' j')))
             else .ok none
         -- `j'` will be `0` unless something else fixes it, and then the kernel compares the levels. It is
         -- the level of `Nat = Nat` in `(Nat = Nat) = (Nat = Nat)` (#656).
@@ -1012,6 +1014,24 @@ def reifyCode (fuel : Nat) (lparams : List Name) (st : ElabState) (l : ELvl) :
           | none => .ok none
       | none => .ok none
   | _ => .ok none
+
+/-- `reifyCode`, for a type `T` in the context `lctx`. If `l` is an unsolved level meta and `T` has universes in it, it
+    is solved by the least level above all of them at which every part of `T` has a code. The first universe alone
+    does not say it: `Pi (A : U u) (B : U v) -> B` is in `U (succ (max u v))`. -/
+def reifyType (fuel : Nat) (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+    (st : ElabState) (lctx : List LocalEntry) (l : ELvl) (T : ETm) : BudgetRes (Option (ElabState × ETm)) := do
+  match ← reifyCode fuel lparams st l T with
+  | none => .ok none
+  | some (st1, code) =>
+      match universesIn T, ← zonkLvl fuel st1 l with
+      | .zero, _ => .ok (some (st1, code))
+      | above, .lmeta id => do
+          let parts := match ← inferETmType? fuel globals curMod impMods st1 lctx code with
+            | some (.leaf (.u l')) => l'
+            | _ => .zero
+          let least := (← zonkLvl fuel st1 (above.join parts)).withoutMeta id
+          if least.occursMeta id then .ok none else .ok (some (solveLvlMeta st1 id least, code))
+      | _, _ => .ok (some (st1, code))
 
 /-! ## 3. Miller Pattern Extraction & Scope-Safe Inversion -/
 
@@ -1260,14 +1280,58 @@ def transparentHead? (globals : List GlobalInfo) (curMod : ModName) (impMods : L
       | none => none
   | _ => none
 
+/-- `f` applied to `args`, with a `fun` at its head applied for each argument. With `annotate`, an argument whose type the
+    kernel can't infer gets it from the `fun`, as in `ElabState.annotateArg`: `snd (a, b)` alone would be refused. -/
+def betaSpine (annotate : Bool) : ETm → List ETm → ETm
+  | .lam _ A b, u :: us => betaSpine annotate (b.tsubst1 0 (if annotate then annotateAt u A else u)) us
+  | f, us => us.foldl (.binOp .app) f
+
+/-- `t` with the definition at its head replaced by its body, once, and `none` if no definition stands
+    there. Unlike `eWhnf`, which goes on until nothing is left to unfold, this keeps the names inside. -/
+def unfoldHead? (annotate : Bool) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) (t : ETm) : Option ETm :=
+  let (h, args) := eAppSpine t []
+  match transparentHead? globals curMod impMods h with
+  | some (g, ls) =>
+      if ls.length == g.levelParams.length then
+        g.body?.map fun b => betaSpine annotate (b.lsubst (g.levelParams.zip ls)) args
+      else none
+  | none => none
+
+/-- Whether `g1` is declared after `g2`. The newest declaration comes first in `globals`. -/
+def declaredAfter (g1 g2 : GlobalInfo) : List GlobalInfo → Bool
+  | [] => false
+  | g :: gs =>
+      if nameEq g.name g1.name && modNameEq g.mod g1.mod then !(nameEq g1.name g2.name && modNameEq g1.mod g2.mod)
+      else if nameEq g.name g2.name && modNameEq g.mod g2.mod then false
+      else declaredAfter g1 g2 gs
+
+/-- `a` and `b`, with the definitions at their heads unfolded until both apply the same one. Of two
+    different ones, the one declared later is unfolded, since it can be defined by the other but not the
+    other way round. So a name `T` for `IsGroup plus zero neg` meets `IsGroup ?p ?z ?n` at `IsGroup`
+    (#670). Where no common definition is met, the pair is returned as it was.
+    Lean's kernel also chooses which side to unfold, by the height of the two definitions (lazy delta reduction). -/
+def alignHeads (annotate : Bool) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName) :
+    Nat → ETm → ETm → Option (ETm × ETm)
+  | 0, _, _ => none
+  | n + 1, a, b =>
+      match transparentHead? globals curMod impMods (eAppSpine a []).1,
+            transparentHead? globals curMod impMods (eAppSpine b []).1 with
+      | some (g1, _), some (g2, _) =>
+          if modNameEq g1.mod g2.mod && nameEq g1.name g2.name then some (a, b)
+          else if declaredAfter g1 g2 globals then
+            (unfoldHead? annotate globals curMod impMods a).bind fun a' => alignHeads annotate globals curMod impMods n a' b
+          else (unfoldHead? annotate globals curMod impMods b).bind fun b' => alignHeads annotate globals curMod impMods n a b'
+      | _, _ => none
+
 /-- The precondition of the first-order approximation, in one place. When `a` and `b`, looking through a
     shared `El`, apply the same transparent global to the same number of arguments, with at least
     one level or term argument, returns that global and both sides' level and term arguments. -/
-def sameHeadSpines? (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+def sameHeadSpines? (annotate : Bool) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (a b : ETm) : Option (GlobalInfo × (List ELvl × List ETm) × (List ELvl × List ETm)) :=
   let (a0, b0) := match a, b with
     | .unOp .el x, .unOp .el y => (x, y)
     | _, _ => (a, b)
+  let (a0, b0) := (alignHeads annotate globals curMod impMods globals.length a0 b0).getD (a0, b0)
   let (h1, as1) := eAppSpine a0 []
   let (h2, as2) := eAppSpine b0 []
   match transparentHead? globals curMod impMods h1, transparentHead? globals curMod impMods h2 with
@@ -1279,9 +1343,9 @@ def sameHeadSpines? (globals : List GlobalInfo) (curMod : ModName) (impMods : Li
   | _, _ => none
 
 /-- Whether the first-order approximation applies to `a` and `b` (`sameHeadSpines?`). -/
-def isSameHeadPair (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+def isSameHeadPair (annotate : Bool) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (a b : ETm) : Bool :=
-  (sameHeadSpines? globals curMod impMods a b).isSome
+  (sameHeadSpines? annotate globals curMod impMods a b).isSome
 
 /-- **First-order approximation.** When `a` and `b`, looking through a shared `El`, apply the same
     transparent global to the same non-zero number of arguments, unify the level arguments and
@@ -1292,7 +1356,7 @@ def unifySameHeadArgs? (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
     (lparams : List Name) (globals : List GlobalInfo) (curMod : ModName)
     (impMods : List ModName) (go : ElabState → ETm → ETm → Except SurfaceElabErr ElabState)
     (st : ElabState) (a b : ETm) : Except SurfaceElabErr (Option ElabState) :=
-  match sameHeadSpines? globals curMod impMods a b with
+  match sameHeadSpines? st.annotate globals curMod impMods a b with
   | some (_, (ls1, as1), (ls2, as2)) => do
       let st0 ← (ls1.zip ls2).foldlM
         (fun acc (x, y) => (unifyLvl fuel lparams acc x y).toExcept mod decl sp) st
@@ -1306,11 +1370,40 @@ def unifySameHeadArgs? (fuel : Nat) (mod : ModName) (decl : Name) (sp : Span)
       | .error _ => .ok none
   | none => .ok none
 
+/-- `t` with each `let`-bound local of `lctx` that occurs in it replaced by its value, and whether
+    any was (issue #427). `ring` and `linarith` compare atoms syntactically, so without this a
+    name `a` bound by `let a := a0` is an atom apart from `a0`. The value of the local at index
+    `k` lives below it, so it is shifted by `k + 1`; it may name later locals, which the
+    ascending fold then replaces as well. Both sides are definitionally equal by zeta. The
+    tactics unfold only after a first attempt on the terms as written fails. The locals in `keep` stay. -/
+def zetaLetLocals (lctx : List LocalEntry) (t : ETm) (keep : List Nat := []) : ETm × Bool :=
+  (List.range lctx.length).foldl (fun (acc : ETm × Bool) k =>
+    match (lctx[k]?).bind (·.val?) with
+    | some v =>
+        if keep.contains k || acc.1.countVar k == 0 then acc
+        else ((acc.1.tshift (k + 1) 1).tsubst1 k (v.tshift 0 (k + 1)), true)
+    | none => acc) (t, false)
+
+/-- `invertPattern`, and if `t` mentions a local that `?m` can't, once more with the `let`-bound ones among
+    those replaced by their values. A `let` that names a part of an expression then leaves the omitted
+    arguments around it as solvable as before (#670). Not while a metavariable is open in `t` or in a value: with
+    the value in its spine it may no longer be a pattern (`?A n n`), and nothing could solve it. The equation is
+    then postponed, and tried again when more is solved. -/
+def solveThroughLets (fuel : Nat) (st : ElabState) (lctx : List LocalEntry) (dPat tPat : List Nat)
+    (t : ETm) : BudgetRes (Option ETm) :=
+  match invertPattern 0 0 dPat tPat t with
+  | some sol => .ok (some sol)
+  | none =>
+      let (t', changed) := zetaLetLocals lctx t tPat
+      if changed then
+        (zonk fuel st t').map fun t' => if t'.hasAnyMeta then none else invertPattern 0 0 dPat tPat t'
+      else .ok none
+
 /-- True iff `a` and `b` (peeling outer `El`) apply the exact same resolved declared `structure`
     head (`structMeta?.isSome`) with matching level and term arities (`M10.3` Criterion 1). -/
-def hasSameStructHead (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
+def hasSameStructHead (annotate : Bool) (globals : List GlobalInfo) (curMod : ModName) (impMods : List ModName)
     (a b : ETm) : Bool :=
-  match sameHeadSpines? globals curMod impMods a b with
+  match sameHeadSpines? annotate globals curMod impMods a b with
   | some (g, _, _) => g.structMeta?.isSome
   | none => false
 
@@ -1402,7 +1495,7 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                   else
                     match extractDimPattern ds, extractTermPattern ts with
                     | some dPat, some tPat =>
-                        match invertPattern 0 0 dPat tPat t with
+                        match ← lift (solveThroughLets (fuel + 1) st lctx dPat tPat t) with
                         | some sol =>
                             -- The type of `?m` is written on a constructor form when
                             -- `annotate` is set, as for an argument of a β-redex (issue #473).
@@ -1423,8 +1516,13 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                                 else .ok st1
                             | none => .ok st1
                         | none =>
-                            -- Term or dimension binder scope escape!
-                            .ok { st with postponed := ⟨d, Φ, lctx, a, b⟩ :: st.postponed, sawScopeEscape := true }
+                            -- `t` may be an unknown of its own, made under a binder that `?m` is outside of. Then `t` is
+                            -- the one to solve (#670).
+                            if (match t with | .emeta _ _ ts' => Nat.blt ts.length ts'.length | _ => false) then
+                              go d Φ lctx st t (.emeta id ds ts)
+                            else
+                              -- Term or dimension binder scope escape!
+                              .ok { st with postponed := ⟨d, Φ, lctx, a, b⟩ :: st.postponed, sawScopeEscape := true }
                     | _, _ =>
                         -- Non-pattern spine (endpoint `0`/`1` or duplicate var): postpone
                         .ok { st with postponed := ⟨d, Φ, lctx, a, b⟩ :: st.postponed }
@@ -1438,9 +1536,11 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
             -- `dcpo_partial_order_rel` says `DCPO_dcpo_carrier X`), and the corpus takes 28.0 s
             -- against 17.8 s (`docs/design/same-head-unification.md` §6).
             let foldedStruct? : Except SurfaceElabErr (Option ElabState) :=
+              -- In a guess also without metavariables: `IsMonoid add 0` and `IsMonoid plus_nat zero_nat` agree
+              -- argument by argument, but not after unfolding the structure (#670).
               if retries > 0
-                  && (a.hasAnyMeta || b.hasAnyMeta || a.hasAnyLvlMeta || b.hasAnyLvlMeta)
-                  && hasSameStructHead globals curMod impMods a b then
+                  && (checkMetaFree || a.hasAnyMeta || b.hasAnyMeta || a.hasAnyLvlMeta || b.hasAnyLvlMeta)
+                  && hasSameStructHead st.annotate globals curMod impMods a b then
                 let retry := unifyWith fuel (retries - 1) true mod decl sp lparams globals curMod impMods d Φ lctx
                 unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b
               else .ok none
@@ -1513,7 +1613,7 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                                 match ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx (mTy.instSpine ds ts)) with
                                 | .leaf (.u l) => .ok l | _ => .ok .zero
                             | none => .ok .zero
-                          match ← lift (reifyCode (fuel + 1) lparams st lvl T) with
+                          match ← lift (reifyType (fuel + 1) lparams globals curMod impMods st lctx lvl T) with
                           | some (st1, code) => go d Φ lctx st1 (.emeta id ds ts) code
                           | none => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
                       | _, _ => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
@@ -1523,7 +1623,7 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                           match ← lift (eWhnf (fuel + 1) globals curMod impMods st lctx (mTy.instSpine ds ts)) with
                           | .leaf (.u l) => .ok l | _ => .ok .zero
                       | none => .ok .zero
-                    match ← lift (reifyCode (fuel + 1) lparams st lvl T) with
+                    match ← lift (reifyType (fuel + 1) lparams globals curMod impMods st lctx lvl T) with
                     | some (st1, code) => go d Φ lctx st1 (.emeta id ds ts) code
                     | none => .ok { st with postponed := ⟨d, Φ, lctx, a', b'⟩ :: st.postponed }
                 | .binOp op1 x1 y1, .binOp op2 x2 y2 =>
@@ -1673,7 +1773,7 @@ def unifyWith (fuel retries : Nat) (checkMetaFree : Bool) (mod : ModName) (decl 
                 match ← unifySameHeadArgs? (fuel + 1) mod decl sp lparams globals curMod impMods retry st a b with
                 | some s => .ok s
                 | none => unfolded
-              let deferrable := !checkMetaFree && !st.eagerSameHead && isSameHeadPair globals curMod impMods a b
+              let deferrable := !checkMetaFree && !st.eagerSameHead && isSameHeadPair st.annotate globals curMod impMods a b
               match unfolded with
               | .ok s =>
                   if deferrable then

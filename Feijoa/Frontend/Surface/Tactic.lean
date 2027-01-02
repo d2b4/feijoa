@@ -589,19 +589,33 @@ def ringSubstAtoms (pf : ETm) : Nat → List ETm → ETm
   | _, [] => pf
   | i, a :: as => (ringSubstAtoms pf (i + 1) as).tsubst1 0 (a.tshift 0 (i + 1))
 
-/-- `t` with each `let`-bound local of `lctx` that occurs in it replaced by its value, and whether
-    any was (issue #427). `ring` and `linarith` compare atoms syntactically, so without this a
-    name `a` bound by `let a := a0` is an atom apart from `a0`. The value of the local at index
-    `k` lives below it, so it is shifted by `k + 1`; it may name later locals, which the
-    ascending fold then replaces as well. Both sides are definitionally equal by zeta. The
-    tactics unfold only after a first attempt on the terms as written fails. -/
-def zetaLetLocals (lctx : List LocalEntry) (t : ETm) : ETm × Bool :=
-  (List.range lctx.length).foldl (fun (acc : ETm × Bool) k =>
-    match (lctx[k]?).bind (·.val?) with
-    | some v =>
-        if acc.1.countVar k == 0 then acc
-        else ((acc.1.tshift (k + 1) 1).tsubst1 k (v.tshift 0 (k + 1)), true)
-    | none => acc) (t, false)
+/-- What `p` finds in `t`, or in the first of `step t`, `step (step t)`, … where it finds something, after
+    at most `n` steps. -/
+def firstUnfolded {α β ε : Type} (step : α → Option α) (p : α → Except ε (Option β)) : Nat → α → Except ε (Option β)
+  | 0, t => p t
+  | n + 1, t =>
+      match p t with
+      | .ok none =>
+          match step t with
+          | some t' => firstUnfolded step p n t'
+          | none => .ok none
+      | r => r
+
+/-- The type `t` with the definition at its head replaced by its body, once (`unfoldHead?`). The code of a
+    path type becomes the path type. -/
+def TacticCtx.unfoldType? (ctx : TacticCtx) (annotate : Bool) : ETm → Option ETm
+  | .unOp .el (.cPathP i A a b) => some (.pathP i (.unOp .el A) a b)
+  | .unOp .el t => (unfoldHead? annotate ctx.globals ctx.mod ctx.impMods t).map (.unOp .el)
+  | t => unfoldHead? annotate ctx.globals ctx.mod ctx.impMods t
+
+/-- `t` unfolded until it mentions `u`, or `t` as it is if no unfolding does. `rewrite` reads its goal so. -/
+def TacticCtx.unfoldToSee (ctx : TacticCtx) (annotate : Bool) (u t : ETm) : ETm :=
+  let see (t : ETm) : Except Unit (Option ETm) :=
+    let t := qualifyGlobalRefs ctx.globals ctx.mod ctx.impMods t
+    .ok (if containsSubterm u t then some t else none)
+  match firstUnfolded (ctx.unfoldType? annotate) see ctx.fuel t with
+  | .ok (some t') => t'
+  | _ => t
 
 /-- `Hierarchy.Field.IsDecField`, the type `ring F, h1, ..., hk` requires of `F`. -/
 def fieldStructMod : ModName := [['H', 'i', 'e', 'r', 'a', 'r', 'c', 'h', 'y'], ['F', 'i', 'e', 'l', 'd']]
@@ -1054,6 +1068,7 @@ def runOneTactic
           let bZ := qual (← ctx.zonk st1 b)
           let fromTm := if rev then bZ else aZ
           let toTm := if rev then aZ else bZ
+          let targZ := ctx.unfoldToSee st1.annotate fromTm targZ
           let rStart : EDim := if rev then .zero else .one
           let rEnd : EDim := if rev then .one else .zero
           -- HoTT / No-UIP guard: rewriting by a self-loop `p : a = a` when `p` occurs in the goal
@@ -1076,6 +1091,7 @@ def runOneTactic
           let bZ := qual (← ctx.zonk st1 b)
           let fromTm := if rev then bZ else aZ
           let toTm := if rev then aZ else bZ
+          let targZ := ctx.unfoldToSee st1.annotate fromTm targZ
           -- HoTT / No-UIP guard: rewriting by a self-loop `p : Id A a a` when `p` occurs in the
           -- goal cannot form a valid `idRec` motive without UIP/K!
           if fromTm == toTm && containsSubterm pZ targZ then
@@ -1304,7 +1320,7 @@ def runOneTactic
             return (← ctx.whnf s g.lctx a) == (← ctx.whnf s g.lctx b)
           -- `lt a b`, `le a b` or `Path A a b` over the carrier.
           -- An order into a universe of codes appears as `El (lt a b)`; the flag records it.
-          let classify (s : ElabState) (ty : ETm) : Except SurfaceElabErr (Option (Linarith.Rel × ETm × ETm × Bool)) := do
+          let classify1 (s : ElabState) (ty : ETm) : Except SurfaceElabErr (Option (Linarith.Rel × ETm × ETm × Bool)) := do
             let (core, el) := match ty with
               | .unOp .el t => (t, true)
               | t => (t, false)
@@ -1316,6 +1332,8 @@ def runOneTactic
                 if Ah == Ah0.dshift 0 1 && (← same s (← z s Ah0) carrierZ) then return some (.eq, a, b, false)
                 else return none
             | _, _, _ => return none
+          -- A type may name such a relation instead of writing it, as `Pos x` for `lt z x` (#670).
+          let classify (s : ElabState) (ty : ETm) := firstUnfolded (ctx.unfoldType? s.annotate) (classify1 s) ctx.fuel ty
           let targZ ← z st1 g.target
           -- A goal that only reduces to `Empty`, such as its code `El (cEmpty l)` under
           -- `truncRecProp isPropEmpty`, is read as `Empty` (issue #428).

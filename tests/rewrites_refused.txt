@@ -1,0 +1,40 @@
+# Rewrites of tools/FjRewrites.lean that are refused, and why that is right or accepted for now (#670).
+# A line is the declaration and the rewrite. A line that is no longer needed is an error.
+
+# An instance argument that unification finds has to be a hypothesis or a parent of one (ADR-19). Unfolding
+# the name of the type gives the instance as a term instead.
+Combinatorics.FiniteClosure.fcard_arrow name-type
+Hierarchy.ClassicalOrderedField.isorderedfield_classical name-type
+
+# The value of the `let` has `inr` in it, whose other type only the application gives.
+Hierarchy.LtOrEqOrderedRing.ispartialorder_lt_or_eq name-argument-0
+
+# The value of the `let` applies a function with an omitted argument, which only the application gives: the
+# filter of `IsPreFilter_mk`, and the type that `truncRecProp` returns.
+Hierarchy.HPropLattice.hprop_or_assoc name-argument-0
+Topology.FilterConstructions.isfilter_eventually name-argument-0
+Topology.FilterConstructions.isfilter_point name-argument-0
+Topology.FilterLimit.isfilter_locally name-argument-0
+
+# The type of a pair depends on what is expected of it. A `let` without a type expects nothing, and the elaborator then
+# takes the type without a dependency.
+Numbers.CutsConstructiveReals.islimit_cut_lim name-argument-0
+
+# The elaborator looks for a value of `?e` in `fst ?e x = equivFun f x`. It unfolds the right side too far, and takes the
+# function on the outside of the unfolded `f` for `?e`.
+Hierarchy.FinEquiv.isequiv_fin_equiv name-argument-1
+
+# The named type stands for a code in which `Nat` has a code in `U 1`. An equation between numbers then gets its code in
+# `U 1`, where `U 0` is asked for (#783).
+CheckerExamples.ShortestPaths.Walk name-type
+Hierarchy.Subsets.subset_true name-type
+
+# The type `leq n 8640` of this theorem, where `n` is the number of steps of a program, is compared after an evaluation that
+# runs out of fuel (#595). The theorem itself has the same type written twice, which is compared as it is written.
+CheckerExamples.RefutationBound.four_cost beta
+CheckerExamples.RefutationBound.four_cost name-type
+
+# The named argument agrees with the other side only after a computation. The elaborator does not compare two such
+# calls argument by argument, and so does not find the omitted argument beside them (#787).
+CheckerExamples.ShortestPaths.table_sound name-argument-0
+CheckerExamples.ShortestPaths.table_sound name-argument-3

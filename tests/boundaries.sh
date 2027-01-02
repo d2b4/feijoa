@@ -316,6 +316,40 @@ echo "  -> [#414] check and check --goals exit alike on the examples, an accepte
 # What this covers, and its negative controls: tests/goal_parity.py.
 python3 tests/goal_parity.py "$feijoa_bin" "$FEIJOA_BUILD/bin/fj-goals" "$scratch" || fail "#414: check and check --goals disagree"
 
+echo "  -> [#670] fj-rewrites reports a refused rewrite, and an exception that is not needed or names nothing"
+# The Bazel build runs it on every module of lib/ and examples/, so here it is only tested itself. `left` has a
+# `fun` whose parameter gets its type from `apply`, so naming the argument of `apply` is refused. In
+# `pair` the elaborator takes the type of the named pair without a dependency, and only the kernel refuses that.
+mkdir -p "$scratch/p670"
+cat > "$scratch/p670/P670.fj" <<'EOF'
+module P670
+
+def apply (f : Nat -> Nat) (n : Nat) : Nat := f n
+
+def same {A : U 0} (a : A) : A := a
+
+def halves (p : Sigma (n : Nat) * (n = n)) : Nat := fst p
+
+def pair (n : Nat) : Nat := halves (same (n, <i> n))
+
+def left (n : Nat) : Nat := apply (same (fun x => succ x)) n
+EOF
+"$feijoa_bin" elaborate --write-interface "$scratch/p670/P670.fji" --write-core "$scratch/p670/P670.fjo" "$scratch/p670/P670.fj" || fail "#670: the source of the test is refused"
+rewrites_say() {  # <expected exit code> <expected text> <exception>...
+  local want="$1" text="$2" got=0; shift 2
+  printf '%s\n' "$@" > "$scratch/p670/refused.txt"
+  "$FEIJOA_BUILD/bin/fj-rewrites" --all "$scratch/p670/out" "$scratch/p670/P670.fj" "$scratch/p670/P670.fji" \
+    "$scratch/p670/P670.fjo" "$scratch/p670/refused.txt" \
+    2> "$scratch/p670/err" || got=$?
+  [[ "$got" -eq "$want" ]] && [[ "$(cat "$scratch/p670/err")" == *"$text"* ]] || fail "#670: fj-rewrites exit $got, not $want with '$text': $(cat "$scratch/p670/err")"
+}
+both=("P670.left name-argument-0" "P670.pair name-argument-0")
+rewrites_say 1 "'P670.left name-argument-0': a rewrite that keeps the meaning is refused" "P670.pair name-argument-0"
+rewrites_say 1 "error[kernel/TYPE_MISMATCH] [P670.pair]" "P670.left name-argument-0"
+rewrites_say 0 "" "${both[@]}"
+rewrites_say 1 "'P670.left let' is accepted now" "${both[@]}" "P670.left let"
+rewrites_say 1 "'P670.gone let' names no rewrite" "${both[@]}" "P670.gone let"
+
 echo "  -> [#93] A character outside the BMP reaches the LSP intact: the same diagnostic as batch check"
 # The agent tools send JSON with Python's default ensure_ascii, so U+1D53D travels as the
 # surrogate pair \ud835\udd3d. It used to decode to "??", two holes: EXPECTED_IDENT at 3:17

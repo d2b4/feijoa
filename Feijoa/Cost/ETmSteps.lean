@@ -1,6 +1,5 @@
 import Feijoa.Cost.ETmMeasure
 import Feijoa.Cost.Lists
-import Feijoa.Frontend.Surface.Validate.Place
 
 /-!
 # The steps of substitution in the elaborator's terms (`Feijoa.Cost.ETmSteps`)
@@ -194,6 +193,23 @@ theorem _root_.Feijoa.Frontend.nameEq_steps_le : ∀ x y : Name, nameEq.steps x 
       unfold_steps
       rw [List.length_cons]
       split <;> omega
+
+/-- The parts of a term of core. -/
+def ETm.kids : ETm → List ETm
+  | .leaf _ | .lvar _ | .loop _ => []
+  | .unOp _ a | .plam _ a | .papp a _ | .idIn _ a => [a]
+  | .binOp _ a b | .squash a b _ | .pi _ _ a b | .sigma _ a b | .cPi _ a b | .cSigma _ a b | .quot a _ _ b
+  | .cQuot a _ _ b | .lam _ a b | .split _ a _ b | .coe _ a _ _ b | .coeTrunc _ a _ _ b | .emptyRec _ a b => [a, b]
+  | .pathP _ a b c | .cPathP _ a b c | .id a b c | .cId a b c | .quotEq a b c _ | .glueP a b c _ | .glue _ a b c
+  | .cGlue _ a b c | .unglue _ a b c | .com _ a _ _ _ _ b c | .fhcom a _ _ _ _ b c | .hcom a _ _ _ _ b c
+  | .coeQuot _ a _ _ b _ _ c => [a, b, c]
+  | .quotTrunc a b c d _ _ | .coeId _ a b c _ _ d | .natRec _ a b _ _ c d | .sumRec _ a _ b _ c d
+  | .listRec _ a b _ _ _ c d | .s1Rec _ a b _ c d | .truncRec _ a _ b c d => [a, b, c, d]
+  | .boolRec _ a d b c => [a, b, c, d]
+  | .pushout a b c d e | .cPushout a b c d e | .glueTm _ a b c d e | .idRec _ _ a b c d e | .quotRec _ a _ b c d e
+  | .pushoutRec _ a _ b _ c _ _ d e => [a, b, c, d, e]
+  | .coePushout _ a b c d e _ _ f => [a, b, c, d, e, f]
+  | .emeta _ _ ts => ts
 
 /-- `u` is `t` or a part of it. -/
 inductive ETm.Within : ETm → ETm → Prop

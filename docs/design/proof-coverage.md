@@ -22,6 +22,33 @@ The [log entry](../research-log/2026-12-31-proof-coverage.md) names the issues i
 
 So the missing proofs are mostly of two kinds: that a part **accepts** what it should, and that it is **fast**.
 
+### Since the map began
+
+Do the proofs reduce defects? This table has the defects that were filed in the first 24 hours of [the map](#the-map) (2026-12-31 07:00 to 2027-01-01 07:00 UTC, #697 to #773), each with the map's answer for that part and question at the hour when it was filed. Requests, missing proofs and defects of documents are left out.
+
+| Part | Question | The map said | Defects | A change since the map began caused it |
+| --- | --- | --- | --- | --- |
+| Elaborator | Fast | Partly | #721, #724, #727, #748, #755, #760 | The second shape of #755 (#749) |
+| Elaborator | Accepts | Tested | #745, #746, #750, #768 | – |
+| Extraction to `CoreIR` | Fast | Partly | #697, #698, #703 | #697 and #698 (#655) |
+| Extraction to `CoreIR` | Accepts | Tested | #751 | – |
+| Running and printing | Fast | Partly | #726, #765, #769 | – |
+| Running and printing | Accepts | Partly | #739, #763 | – |
+| Type checker, evaluator | Fast | Open | #700, #720, #723, #752 | – |
+| Matcher | Fast | Partly | #754 | #754 (#689) |
+| Matcher | Accepts | Partly | #773 | – |
+| Reading a source file | Fast | Open, then Partly | #707, #766 | – |
+| Reports and messages | Right | Partly | #770 | – |
+| Programs in `lib/`, and programs that Feijoa writes | – | Not on the map | #711, #714, #716, #757, #759 | #757 (#740) |
+
+When #768 was filed, the map had just gained a first theorem on what the elaborator accepts, so it said *Partly*. An empty last column means that the issue names no such change. Nobody ran each case on an older version.
+
+- **No defect was inside something called *Proved*.** For *Right* that says something: 11 of the 17 parts have that answer, and no issue reports that something wrong was accepted or computed. For *Fast* it says nothing, since no part has that answer yet.
+- **A theorem can hold and not help.** The lookup of #697 had a proved bound when it made programs ten times slower. The bound was in the size of a term written out as a tree, and a term that shares its parts is much smaller than that in memory. [ADR-41](checker-cost.md#the-rule) says which size a bound has to use where, and why.
+- **Chains of `let`s keep coming back:** #603, #721, #727, #754 and #755, and #727 and #755 are what the repair of another one left. Each repair removed one shape. What is missing is one bound for the whole elaborator ([#681](https://github.com/d2b4/feijoa/issues/681)).
+- **Repairs for speed cause slowdowns:** five of the 33 defects, and each of the four pull requests behind them was made so that Feijoa repeats less work.
+- **More defects found is not more defects made.** Trying to prove bounds found several of these, such as #707 and #766. So the count of a day does not show whether proofs help. What would show it is the first defect in a part that is *Proved*, and how many defects new changes cause in parts with a bound and in parts without one.
+
 ## How others do it
 
 - **Verified software fails where its theorems stop.** [Fonseca et al.](../bibliography.md#fonseca-et-al-2017) tested three verified distributed systems and found 16 bugs: eleven in the unverified code around the verified part, three in the tools and two in the specifications. None was in a proved protocol. [Yang et al.](../bibliography.md#yang-et-al-2011) tested C compilers with random programs. In the verified CompCert, six bugs were in the unproved front end, and two came from a limit on the size of a number that its model of the processor left out. They found none in its optimizer, where every other compiler had some. So a map of what no theorem covers is worth having.
@@ -53,7 +80,7 @@ theorem Tm.shiftDT_steps_le … (t : Tm d n) :
 
 One tactic proves every case: `unfold_steps`, then `use_bounds` for the hypotheses, then `omega`. The product code stays as it is.
 
-**What the bound rests on.** The command is trusted to count what the definition does. It has about 300 lines, and [its tests](../../FeijoaTests/CountSteps.lean) compare counts on small functions with the ones worked out by hand. A call that it can't count is an error, never a zero. Four counts are written by hand, `FastDSub.applyDim.steps` and those of the three fields of `Extract.Fold`, because the substitution and the `Fold` carry functions. The gate lists every such count, in any module of the program. It looks only at the form of a bound: that the bound says something, as `f.steps x * 0 ≤ 0` would not, is for the reviewer to see.
+**What the bound rests on.** The command is trusted to count what the definition does. It has about 350 lines, and [its tests](../../FeijoaTests/CountSteps.lean) compare counts on small functions with the ones worked out by hand. A call that it can't count is an error, never a zero. Four counts are written by hand, `FastDSub.applyDim.steps` and those of the three fields of `Extract.Fold`, because the substitution and the `Fold` carry functions. The gate lists every such count, in any module of the program. It looks only at the form of a bound: that the bound says something, as `f.steps x * 0 ≤ 0` would not, is for the reviewer to see.
 
 **What a bound leaves out.**
 
@@ -119,8 +146,8 @@ Modules: `Feijoa.Frontend.Surface.Elab`, `Feijoa.Frontend.Surface.ElabIR`, `Feij
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Frontend.Surface.checkSurfaceCharModules_sound` | `tests/alpha_invariance.py` | Not about the elaborator: the matcher and the kernel check what it returns |
-| Accepts | Partly | `Frontend.Surface.finishLetIn_shares_closed` | `FeijoaTests/Surface/Features.lean`, `FeijoaTests/Surface/Hygiene.lean`, `tests/alpha_invariance.py` | One theorem, on when a `let` may be shared. The largest gap ([#670](https://github.com/d2b4/feijoa/issues/670)) |
-| Fast | Partly | `Frontend.Surface.finishLetIn_size_le`, `Frontend.Surface.finishLetIn_open_size_eq`, `Frontend.Surface.ETm.tsubst1_steps_le`, `Frontend.Surface.ETm.closeLets_steps_le` | `tests/boundaries.sh` | Two bounds on the size of a `let`, and the steps of substituting and of closing the `let`s that were kept, for sizes written out. The rest has no bound yet ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Accepts | Partly | `Frontend.Surface.finishLetIn_shares_closed`, `Frontend.Surface.alignHeads_left`, `Frontend.Surface.ELvl.withoutMeta_least` | `tools/FjRewrites.lean`, `FeijoaTests/Surface/Features.lean`, `FeijoaTests/Surface/Hygiene.lean`, `tests/alpha_invariance.py` | A name for the expected type is seen through, and an unknown universe gets the least solution. One theorem says when a `let` may be shared. Each build of the library rewrites its declarations without changing their meaning, and the elaborator, the matcher and the kernel have to accept them. No theorem covers whole programs ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Fast | Partly | `Frontend.Surface.finishLetIn_size_le`, `Frontend.Surface.finishLetIn_open_size_eq`, `Frontend.Surface.ETm.tsubst1_steps_le`, `Frontend.Surface.ETm.dsubst1_steps_le`, `Frontend.Surface.ETm.occursMeta_steps_le`, `Frontend.Surface.ETm.closeLets_steps_le` | `tests/boundaries.sh` | Two bounds on the size of a `let`, and the steps of shifting, substituting, searching in a term and closing the `let`s that were kept, for sizes written out. How often elaboration does these is not bounded ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Tactics
 
@@ -129,7 +156,7 @@ Modules: `Feijoa.Frontend.Surface.Tactic`, `Feijoa.Frontend.Surface.RingNorm`, `
 | Question | Answer | Theorems | Tests | What is left |
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Kernel.checkDecl_sound` | – | Not about the tactics: the kernel checks the proofs that they write |
-| Accepts | Tested | – | `FeijoaTests/Surface/Recent.lean` | No class of goals is stated that a tactic always solves ([#670](https://github.com/d2b4/feijoa/issues/670)) |
+| Accepts | Partly | `Frontend.Surface.firstUnfolded_eq_ok_some_iff` | `FeijoaTests/Surface/Recent.lean`, `tools/FjRewrites.lean` | `linarith` finds the relation that a goal or a hypothesis names, and `rewrite` the left side of its equation. No class of goals is stated that a tactic always solves ([#670](https://github.com/d2b4/feijoa/issues/670)) |
 | Fast | Open | – | `tests/boundaries.sh` | `ring` on wide sums, and no bound for the others ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Matcher
@@ -140,7 +167,7 @@ Modules: `Feijoa.Frontend.Surface.Validate`
 | --- | --- | --- | --- | --- |
 | Right | Partly | `Frontend.Surface.checkSurfaceModsMatches_sound`, `Frontend.Surface.Numbered.check_iff`, `Frontend.Surface.Numbered.var_only_binder` | `FeijoaTests/Surface/Hygiene.lean` | The relation leaves some inferred terms free ([#154](https://github.com/d2b4/feijoa/issues/154), [#225](https://github.com/d2b4/feijoa/issues/225), [#235](https://github.com/d2b4/feijoa/issues/235)) |
 | Accepts | Partly | `Frontend.Surface.checkSurfaceModsMatches_complete`, `Frontend.Surface.Numbered.checkBody_iff` | `FeijoaTests/Surface/Numbered.lean` | It accepts all that the relation allows, at any size. The relation leaves out some correct bodies ([#236](https://github.com/d2b4/feijoa/issues/236)) |
-| Fast | Partly | `Frontend.Surface.search_steps_le`, `Frontend.Surface.Numbered.Placed.key_steps_le`, `Frontend.Surface.SurfaceExpr.number_steps_le` | `tests/boundaries.sh` | The bound is in the number of questions that can come up. That they are few is tested and not proved ([#685](https://github.com/d2b4/feijoa/issues/685)), and so is that few answers are found under one number, on which a look-up depends (`Numbered.Placed.key`) |
+| Fast | Partly | `Frontend.Surface.Numbered.Ask.follow_steps_le`, `Frontend.Surface.searchField_steps_le` | `tests/boundaries.sh`, `FeijoaTests/Surface/Numbered.lean` | The number of comparisons is at most the size of core times that of the text. What one comparison costs has bounds for some of its parts, and the others are on the list of gaps ([#685](https://github.com/d2b4/feijoa/issues/685)) |
 
 ### Resolver and declaration loop
 
@@ -160,7 +187,7 @@ Modules: `Feijoa.Syntax`, `Feijoa.Rules`
 | --- | --- | --- | --- | --- |
 | Right | Proved | `Syntax.Tm.tsubst_comp`, `Syntax.Tm.tsubst_dsubst_comm`, `Syntax.Tm.beqFast_eq`, `Syntax.Lvl.leDec_iff` | `FeijoaTests/Core.lean` | – |
 | Accepts | Does not apply | – | – | These functions refuse nothing |
-| Fast | Partly | `Syntax.Tm.shiftDT_steps_le`, `Syntax.Tm.tsubstFastAt_steps_le`, `Syntax.Tm.dsubstFastAt_steps_le`, `Syntax.FastTSub.applyVar_steps_le`, `Syntax.Tm.used_steps_le` | `tests/boundaries.sh` | Shifting, substitution and finding the variables of a term are bounded. Comparison, levels and contexts are left ([#669](https://github.com/d2b4/feijoa/issues/669)) |
+| Fast | Partly | `Syntax.Tm.shiftDT_steps_le`, `Syntax.Tm.tsubstFastAt_steps_le`, `Syntax.Tm.dsubstFastAt_steps_le`, `Syntax.FastTSub.applyVar_steps_le`, `Syntax.Tm.beqFast_steps_le`, `Syntax.Lvl.eqDec_steps_le`, `Syntax.Tm.lmap_steps_le`, `Syntax.Ctx.lookupFastAux_steps_le`, `Syntax.Tm.used_steps_le` | `tests/boundaries.sh` | Shifting, substitution, comparison, levels, lookup in a context and finding the variables of a term are bounded. Substitution in a context, and the general versions of substitution and equality that the fast ones replace in most places, are left ([#669](https://github.com/d2b4/feijoa/issues/669)) |
 
 ### Faces of the cube
 
@@ -271,7 +298,7 @@ For cost, [the list](../../scripts/gates/cost_gaps.txt) is in the order of work,
 1. **The matcher:** the number of its different questions is polynomial in the text and the core, which gives the first theorem for a whole phase ([#685](https://github.com/d2b4/feijoa/issues/685)).
 2. **The functions that can double,** at the top of the list ([#669](https://github.com/d2b4/feijoa/issues/669)).
 3. **The comparison of types:** which equal types it finds equal ([#671](https://github.com/d2b4/feijoa/issues/671)). Our checker has fuel, so the theorem can do without the axiom of Sozeau et al.: for two types of a stated class, if the comparison ends and says no, the rules do not make them equal. That it ends is a separate question. [The proposal](comparison-completeness.md) starts with one theorem for each rule of the comparison, which a trial has for 51 of 75 rules. The next says that the level of a code is found, which is false today ([#777](https://github.com/d2b4/feijoa/issues/777)).
-4. **The elaborator:** first the tests with rewrites that keep the meaning, then theorems for the pieces that fail ([#670](https://github.com/d2b4/feijoa/issues/670)).
+4. **The elaborator:** more rewrites that keep the meaning, such as writing out an omitted argument or replacing a name by its definition, and theorems for the pieces that fail ([#670](https://github.com/d2b4/feijoa/issues/670)).
 
 ## Open questions
 

@@ -150,6 +150,7 @@ Bazel builds Feijoa, runs its tests, and runs Feijoa on every `.fj` module of `l
 | **Check a `.fj` module** (`feijoa check-module`) | The module has been elaborated, and all its imports have passed their own checks. The step runs the matcher and the kernel on this module alone. | The joins of those imports. |
 | **Join the checks of a `.fj` module and its imports** (`feijoa join`) | The module and all its imports have passed their own checks. The step fails if the checks do not fit together, or if anything rests on an axiom that the module's target does not allow. Only after it does the module have a *check result*. | The joins of its imports. |
 | **Compare the goal pass with the elaborator** (`check --goals`) | The module has been elaborated, and the interfaces of all its imports have been written. | The elaboration of its imports, and the check of the module. No step waits for this one, but a build of the module's target fails if it fails. |
+| **Rewrite the declarations of a `.fj` module** ([`tools/FjRewrites.lean`](../../tools/FjRewrites.lean)) | The module has been elaborated, and all its imports have passed their own checks. The step writes each declaration in another way that means the same, and elaborates and checks the copy. It fails if a copy is refused that [`tests/rewrites_refused.txt`](../../tests/rewrites_refused.txt) does not list. | The check of the module. No step waits for this one, but a build of the module's target fails if it fails. For all of `lib/` it takes about 175 s of processor time, and elaborating `lib/` takes about 86 s. |
 | **Extract a program** | The join of its module succeeded. | Tests. |
 | **Run a test** | Everything that the test declares has been built. | Other tests. |
 
@@ -163,8 +164,8 @@ Bazel builds Feijoa, runs its tests, and runs Feijoa on every `.fj` module of `l
 
 **What the build does not guarantee:**
 
-- *That a file in the output folder is up to date.* When a build stops at a failed step, the files of the steps after it stay as an earlier build left them. If an import no longer elaborates, the check result that the module got before is still in `.bazel/bin`. So a reader MUST go by the outcome of the build and not by the file: a file counts only if a build of its target succeeded on the present sources. That build also fails if the goal pass disagrees with the elaborator, even though the module passed its check.
-- *That the targets of a module's imports succeed.* The proofs of the imports have been checked. But an import's own target may allow fewer axioms, or fail in the goal pass, while the module's target succeeds.
+- *That a file in the output folder is up to date.* When a build stops at a failed step, the files of the steps after it stay as an earlier build left them. If an import no longer elaborates, the check result that the module got before is still in `.bazel/bin`. So a reader MUST go by the outcome of the build and not by the file: a file counts only if a build of its target succeeded on the present sources. That build also fails if the goal pass disagrees with the elaborator, or if a rewritten copy of a declaration is refused, even though the module passed its check.
+- *That the targets of a module's imports succeed.* The proofs of the imports have been checked. But an import's own target may allow fewer axioms, or fail in the goal pass or in the rewrites, while the module's target succeeds.
 - *Anything about a target that was not asked for.* Building one module says nothing about the modules that import it.
 - *That the sources stayed the same while the build ran.* Bazel looks for this only before it stores a result in the shared cache.
 

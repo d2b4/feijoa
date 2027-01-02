@@ -914,6 +914,12 @@ Beniamino Accattoli, Andrea Condoluci and Claudio Sacerdoti Coen. *Strong Call-b
 
 An abstract machine that evaluates also below binders, in time bounded by the number of reductions and the size of the input. Cited with Condoluci et al. Read: the introduction. Stored copy: `sha256:cd09a81cc741b1e37128b8f842eee275d23960ee782b3de6142dfbef98ea1cee`.
 
+### Ramalingam and Srinivasan 1997
+
+G. Ramalingam and Harini Srinivasan. *A Member Lookup Algorithm for C++.* PLDI 1997, pp. 18–30. [doi:10.1145/258915.258919](https://doi.org/10.1145/258915.258919) · [abstract](https://www.microsoft.com/en-us/research/publication/member-lookup-algorithm-c/)
+
+Finds the member that a name means in a class with several base classes, with an "efficient algorithm" from a formalism for multiple inheritance. The problem behind [the look-up of a field](research-log/2026-12-31-one-way-matcher.md) in a structure that extends others. Read: the abstract only.
+
 ### Courant and Leroy 2026
 
 Nathanaëlle Courant and Xavier Leroy. *A Lazy, Concurrent Convertibility Checker.* POPL 2026. [arXiv:2510.18418](https://arxiv.org/abs/2510.18418)

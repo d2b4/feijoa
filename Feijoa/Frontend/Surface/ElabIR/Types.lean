@@ -48,8 +48,15 @@ def freshWildName (depth : Nat) : Name :=
 def freshCofName (depth : Nat) : Name :=
   '_' :: 'q' :: natToChars depth
 
+/-- The value of a `let`, with the type that the author gave it. -/
+def letRhsExpr (ty? : Option SurfaceExpr) (eVal : SurfaceExpr) : SurfaceExpr :=
+  match ty? with
+  | some T => .binOp .ann eVal T
+  | none => eVal
+
 /-- The name of the unused binder in the type of a `let` that core keeps, such as `_l9`. The number is the size of
-    the `let` in the text (`SurfaceExpr.size`), so that the matcher knows which one it is (issue #673). -/
+    the `let` in the text (`SurfaceExpr.size`) and of the values of the `let`s around it (`Numbered.letMark`), so that
+    the matcher knows which one it is (issues #673 and #685). -/
 def letName (n : Nat) : Name := '_' :: 'l' :: natToChars n
 
 /-- Pick the first name `mk k` (`start ≤ k < start + forbidden.length + 1`) not in `forbidden`.
@@ -316,6 +323,19 @@ def occursMeta (id : Nat) : ELvl → Bool
   | .succ l => l.occursMeta id
   | .lmax a b => a.occursMeta id || b.occursMeta id
   | .lmeta id' => id' == id
+
+/-- The maximum of two levels, without a `0` that adds nothing. -/
+def join : ELvl → ELvl → ELvl
+  | .zero, b => b
+  | a, .zero => a
+  | a, b => .lmax a b
+
+/-- `l` without the metavariable `id` where it is one of the levels that `l` is the maximum of. If nothing of it is left,
+    this is the least solution of `id = l` (`Feijoa/Frontend/Surface/Levels.lean`). -/
+def withoutMeta (id : Nat) : ELvl → ELvl
+  | .lmeta id' => if id' == id then .zero else .lmeta id'
+  | .lmax a b => (a.withoutMeta id).join (b.withoutMeta id)
+  | l => l
 
 def hasAnyMeta : ELvl → Bool
   | .zero | .lparam _ => false

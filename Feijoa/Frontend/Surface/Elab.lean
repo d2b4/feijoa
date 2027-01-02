@@ -406,6 +406,9 @@ structure ElabEnv where
   explicitParams : List Name := []
   allParams : List Name := []
   atBodyRoot : Bool := false
+  /-- `elabSurfaceType` elaborates a type that is then written as a code. For `El a` it writes `El (a : U l)`, so that
+      the code is `(a : U l)` and shows to the matcher what `a` is. Like `atBodyRoot`, `elabSurfaceTerm` clears it. -/
+  asCode : Bool := false
   /-- Set only on the head of an application whose argument is `{{e}}` (issue #408): when that
       head is itself an application, its trailing insertion stops at the instance binder `e`
       fills. Like `atBodyRoot`, `elabSurfaceTerm` clears it before elaborating any subterm. -/
@@ -420,6 +423,8 @@ structure ElabEnv where
   /-- Set in the body of a transparent `def`, where no tactic block is allowed: the validator reads
       the body against the source and has no rule for one. -/
   transparentBody : Bool := false
+  /-- The sizes in the text of the values of the `let`s in scope, with their types (`Numbered.letMark`). -/
+  letValues : Nat := 0
 
 def ElabEnv.effectiveImpSpecs (env : ElabEnv) : List SurfaceImportSpec :=
   if env.impSpecs.isEmpty then
@@ -480,7 +485,7 @@ def ElabEnv.zonk (env : ElabEnv) (st : ElabState) (t : ETm) : Except SurfaceElab
     take a step for each unit of a number, as for `leq 5000 6000` (#595). -/
 def ElabEnv.sameAsWritten (env : ElabEnv) (st : ElabState) (a b : ETm) : Bool :=
   a == b ||
-    (sameHeadSpines? env.globals env.mod env.impMods a b).isSome &&
+    (sameHeadSpines? st.annotate env.globals env.mod env.impMods a b).isSome &&
       match env.zonk st a, env.zonk st b with
       | .ok a', .ok b' =>
           a' == b' || qualifyGlobalRefs env.globals env.mod env.impMods a' ==
@@ -903,7 +908,7 @@ def ElabState.isOpenSince (st st1 : ElabState) (b : ETm) : Bool :=
     once or costs nothing (issue #593). While the body has open metavariables, `openLet` puts it off
     (issue #721). Returns the term and its type. `st1` is the state before the body was elaborated and `st2`
     the state after; `annotated` is whether the `let` had a type annotation, and `size` is the size of the
-    `let` in the text. -/
+    `let` in the text and of the values of the `let`s around it. -/
 def finishLetIn (fuel : Nat) (st1 st2 : ElabState) (dctx : List Name) (lctx : List LocalEntry)
     (globals : List GlobalInfo) (decl x : Name) (annotated : Bool) (size : Nat)
     (A' eVal' body' bodyTy : ETm) (expected? : Option ETm) : ETm × ETm :=
@@ -986,8 +991,11 @@ mutual
             let l ← elabSLvl env sl
             .ok (st, .leaf (.u l))
         | .unOp .el a => do
-            let (st1, a', _) ← elabSurfaceTerm fuel env dctx Φ lctx st a none
-            .ok (st1, .unOp .el a')
+            let (st1, a', aTy) ← elabSurfaceTerm fuel env dctx Φ lctx st a none
+            if env.asCode then do
+              let (st2, l) ← env.whnfNeed st1 lctx aTy
+              .ok (st2, .unOp .el (match l with | .leaf (.u _) => .binOp .ann a' l | _ => a'))
+            else .ok (st1, .unOp .el a')
         | .unOp .list A => do
             let (st1, A') ← elabSurfaceType fuel env dctx Φ lctx st A
             .ok (st1, .unOp .list A')
@@ -1098,8 +1106,8 @@ mutual
       (lctx : List LocalEntry) (st : ElabState) (e : SurfaceExpr) (expected? : Option ETm) :
       Except SurfaceElabErr (ElabState × ETm × ETm) :=
     let env :=
-      if env0.atBodyRoot || env0.instArgHead || env0.appExpected?.isSome then
-        { env0 with atBodyRoot := false, instArgHead := false, appExpected? := none }
+      if env0.atBodyRoot || env0.asCode || env0.instArgHead || env0.appExpected?.isSome then
+        { env0 with atBodyRoot := false, asCode := false, instArgHead := false, appExpected? := none }
       else env0
     match fuel with
     | 0 => .error (.outOfFuel env.mod env.decl env.span)
@@ -1193,8 +1201,9 @@ mutual
                 let (st, tyW) ← whnfNeed st exp
                 match tyW with
                 | .leaf (.u l) => do
-                    let (st1, ty') ← elabSurfaceType fuel env dctx Φ lctx st e
-                    match ← (reifyCode env.fuel env.levelParams st1 l ty').toExcept env.mod env.decl env.span with
+                    let (st1, ty') ← elabSurfaceType fuel { env with asCode := true } dctx Φ lctx st e
+                    match ← (reifyType env.fuel env.levelParams env.globals env.mod env.impMods st1 lctx l ty').toExcept
+                        env.mod env.decl env.span with
                     | some (st2, code) =>
                         match ← (inferETmType? env.fuel env.globals env.mod env.impMods st2 lctx code).toExcept
                             env.mod env.decl env.span with
@@ -2289,7 +2298,7 @@ mutual
                   | some (sMod, sName, eTyFolded) =>
                       match resolveStructField (globalsToMetaEnv env.globals) env.mod env.impMods sMod sName field with
                       | .notFound | .notImported _ => .error (.unknownField env.mod env.decl env.span sName field)
-                      | .ambiguous _ => .error (.ambiguousField env.mod env.decl env.span sName field)
+                      | .ambiguous => .error (.ambiguousField env.mod env.decl env.span sName field)
                       | .ok chain => do
                           let (st2, tmOut, tyOut) ← applyStructProjChain env dctx.length Φ lctx chain st1 e' eTyFolded
                           fin st2 tmOut tyOut
@@ -2300,7 +2309,7 @@ mutual
                 | some (sMod, sName, eTyFolded) =>
                     match resolveStructField (globalsToMetaEnv env.globals) env.mod env.impMods sMod sName field with
                     | .notFound | .notImported _ => .error (.unknownField env.mod env.decl env.span sName field)
-                    | .ambiguous _ => .error (.ambiguousField env.mod env.decl env.span sName field)
+                    | .ambiguous => .error (.ambiguousField env.mod env.decl env.span sName field)
                     | .ok chain => do
                         let (st2, tmOut, tyOut) ← applyStructProjChain env dctx.length Φ lctx chain st1 e' eTyFolded
                         fin st2 tmOut tyOut
@@ -2322,26 +2331,28 @@ mutual
             -- Preserve root recursion across top-level `let` bindings that do not shadow `decl` or
             -- any parameter (issue #35); record the RHS so `checkCanActivateRec` can reject any
             -- outer `let` that mentions the matched variable free.
+            let letValues := (letRhsExpr ty? eVal).size + env.letValues
             let envBody : ElabEnv :=
               if env0.atBodyRoot then
                 if !nameEq x env0.decl && !env0.allParams.any (nameEq · x) then
-                  let rhs := match ty? with | some T => .binOp .ann eVal T | none => eVal
-                  { env0 with outerLetRhs := rhs :: env0.outerLetRhs }
+                  { env0 with letValues, outerLetRhs := letRhsExpr ty? eVal :: env0.outerLetRhs }
                 else
-                  { env with recDisabledReason? := env.recDisabledReason?.orElse (fun _ => some (none, .outerLetShadows x)) }
-              else env
+                  { env with letValues, recDisabledReason? := env.recDisabledReason?.orElse (fun _ => some (none, .outerLetShadows x)) }
+              else { env with letValues }
             let (st2, body', bodyTy) ← elabSurfaceTerm fuel envBody dctx Φ lctx' st1 body expShift
             let zk (t : ETm) : ETm := match zonk env.fuel st2 t with | .ok z => z | .outOfFuel => t
             -- The validator's rule for a replaced `let` (in `Numbered.ways`) needs the source body to name `x`, so a
             -- `let` whose body never does matches only a β-redex. `finishLetIn` decides from the
             -- zonked body, where a metavariable left open counts `x` through its spine, so it is
             -- not asked here (issue #395).
+            -- The mark by which the validator recognizes a `let` that core keeps (`letMark`).
+            let mark := e.size + env.letValues
             let (tm, retTy) :=
               if surfaceVarFree x body then
-                finishLetIn env.fuel st1 st2 dctx lctx env.globals env.decl x ty?.isSome e.size
+                finishLetIn env.fuel st1 st2 dctx lctx env.globals env.decl x ty?.isSome mark
                   (zk A') (zk eVal') (zk body') (zk bodyTy) expected?
               else
-                unusedLetRedex x e.size (zk A') (zk eVal') (zk body') (zk bodyTy)
+                unusedLetRedex x mark (zk A') (zk eVal') (zk body') (zk bodyTy)
                   expected?
             .ok (st2, tm, retTy)
         -- Surface `match ... (return (x. C))? with ... end` across all 6 inductive/HIT types (M5.3)
