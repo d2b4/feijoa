@@ -266,6 +266,12 @@ Andreas Abel and Brigitte Pientka. *Higher-Order Dynamic Pattern Unification for
 
 Dynamic pattern unification for dependent types: constraints outside Miller's fragment are postponed until other solutions bring them into it. The author's errata record that "pruning as described in the paper is overzealous and loses solutions". It is the model for the solution-preserving core in [same-head unification](design/same-head-unification.md) §2 and §4.
 
+### Abel and Altenkirch 2011
+
+Andreas Abel and Thorsten Altenkirch. *A Partial Type Checking Algorithm for Type : Type.* Electronic Notes in Theoretical Computer Science 229(5), pp. 3–17, 2011 (MSFP 2008). [doi:10.1016/j.entcs.2011.02.013](https://doi.org/10.1016/j.entcs.2011.02.013) · [author's copy](https://www.cse.chalmers.se/~abela/msfp08.pdf)
+
+A checker for a theory in which evaluation need not end. It is complete in a partial sense (§5): on a well-typed term in normal form it may run forever, but it does not report an error, and it runs forever only if evaluating some type does not end. The proof compares terms by derivations that may be infinite. Feijoa's proposal for [comparison completeness](design/comparison-completeness.md#how-others-do-it) takes over the claim, with fuel in place of infinite derivations. Read: abstract, §1 and §5, in the author's copy. Stored copy: `sha256:e623ef95f741ffe7bae3a917f016dd7f95393bfae3283267fca08dd938614688`.
+
 ### Gundry and McBride 2012
 
 Adam Gundry and Conor McBride. *A tutorial implementation of dynamic pattern unification.* Unpublished manuscript, July 2012. [Authors' page](https://adam.gundry.co.uk/pub/pattern-unify/)
@@ -331,6 +337,18 @@ A survey of bidirectional type checking, which Feijoa's kernel uses ([kernel des
 Daniel Gratzer, Jonathan Sterling, Carlo Angiuli, Thierry Coquand and Lars Birkedal. *Controlling unfolding in type theory.* Mathematical Structures in Computer Science 35, e38, 2025. [doi:10.1017/S0960129525100327](https://doi.org/10.1017/S0960129525100327) · [arXiv:2210.05420](https://arxiv.org/abs/2210.05420)
 
 Lets an author choose where a definition unfolds, by elaborating a surface language into a core calculus with extension types. It is implemented in [cooltt](#cooltt), and is a source for Feijoa's [surface and core](terminology.md#surface-language-and-core-language) names. Read: §§1–5, in arXiv v2.
+
+### Lennon-Bertrand 2025
+
+Meven Lennon-Bertrand. *What Does It Take to Certify a Conversion Checker?* FSCD 2025, LIPIcs 337, 27, 2025. [doi:10.4230/LIPIcs.FSCD.2025.27](https://doi.org/10.4230/LIPIcs.FSCD.2025.27) · [arXiv:2502.15500](https://arxiv.org/abs/2502.15500)
+
+Splits the correctness of a comparison of terms into three claims: that a yes is right, that a no is right, and that it ends. For a theory with functions, pairs, numbers, identity types and η, proved in Rocq, the first follows from the injectivity of type constructors. The second also needs the injectivity of term constructors and a property of stuck terms, and is proved directly, without the relation that the paper uses for the first (Proposition 15). Only the third needs normalization. It warns that a function which never answers meets the first two. Feijoa has proved the first, and the proposal for [comparison completeness](design/comparison-completeness.md#how-others-do-it) is about the second. Read: abstract, §1, §4.1 and the related work, in arXiv version 3. Stored copy: `sha256:fc69180d18484de6f71a93d1c689d9ee0632797ccaa0310ac06f7c498a46e161`.
+
+### Felicissimo et al. 2026
+
+Thiago Felicissimo, Meven Lennon-Bertrand and Yann Leray. *From Reduction-Free to Algorithmic Normalisation in Dependent Type Theory.* Preprint, 2026. [arXiv:2612.35042](https://arxiv.org/abs/2612.35042)
+
+Assumes that equal type formers have equal parts and that different ones are not equal, in a theory with functions, pairs, numbers, universes and a unit type, with η and without paths. Proves from it that evaluation reaches the head of any term in head normal form that the given term equals, at a type without η (Lemma A), and that three kinds of checker are complete on terms with a normal form (§7). For checkers that use types, "a no is right" then needs no normalization (§8). The proposal for [comparison completeness](design/comparison-completeness.md#how-others-do-it) says what of this Feijoa can use. Read: Hypothesis 1 in §2, the statements in §4, §7 and §8, in arXiv version 1. Stored copy: `sha256:317c72f8cb9e6c0bfcfcd1cd84f69fdbced1f199c91ed40bb7a635047cb64f07`.
 
 ### Slattery and Sterling 2026
 
@@ -604,7 +622,7 @@ The Rocq development team. *Primitive objects,* in the reference manual of Rocq 
 
 The Lean developers. The kernel of Lean 4.36.0, `src/kernel/type_checker.cpp` and `instantiate.cpp`. [Source](https://github.com/leanprover/lean4/blob/v4.36.0/src/kernel/type_checker.cpp)
 
-Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables, and for [the cost of the checker](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) the fields of `type_checker.h`, among them the table of comparisons that succeeded and the one of pairs whose arguments did not match, which the kernel goes on to unfold. Each node of a term holds its hash, computed from those of its parts when the node is built, so finding a term in a table does not begin by reading it: `Expr.Data`, `Expr.mkData` and `Expr.hash` in [`src/Lean/Expr.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean), read for the same section and not stored. The other files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
+Evaluates by substitution, and keeps a table from each term to its weak-head value ([comparison](design/shared-evaluation.md#what-others-do)). Read: `whnf_core`, `whnf` and the uses of their tables, and for [the cost of the checker](design/checker-cost.md#3-evaluation-and-the-comparison-of-terms) the fields of `type_checker.h`, among them the table of comparisons that succeeded and the one of pairs whose arguments did not match, which the kernel goes on to unfold. For [comparing each pair once](design/conversion-table.md#what-others-do): `is_def_eq_core`, `lazy_delta_reduction_step` and `cache_failure`. Each node of a term holds its hash, computed from those of its parts when the node is built, so finding a term in a table does not begin by reading it: `Expr.Data`, `Expr.mkData` and `Expr.hash` in [`src/Lean/Expr.lean`](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Expr.lean), read for the same section and not stored. The other files of this entry and of the entries on Rocq's lazy reduction, Agda's fast reduction, cctt and smalltt are stored in one archive: `sha256:767e0de70e47da2c38f3bf86c4631cc4f409349a391dc91e032a3fe7fc5780bd`.
 
 ### Rocq shared terms
 
@@ -718,7 +736,7 @@ Has the SAT solver CaDiCaL write LRAT proofs itself, and says that neither it no
 
 Tobias Philipp. *Zero-Trust Formal Methods: AI Agents Build Verified Checkers for Untrusted Solvers.* Preprint, 2026. [arXiv:2611.28704](https://arxiv.org/abs/2611.28704)
 
-Agents build checkers for the answers of SAT, SMT and answer-set solvers, each proved right in Isabelle/HOL and again in Verus. It reports errors in three checkers and five solvers that accepted something wrong. Its checkers need not accept every right certificate, where `Programs.Checker` asks for a proof that each true claim has a witness. Read: abstract, sections 1 to 4, the start of 5, the speed of the checkers in section 8, the end of 9, and the first part of 10. Stored copy (SHA-256): `abfda46e9c6333e503bc0a31c894ecf9b92f98c88d83d745cf20edccfd5bb170`.
+Agents build checkers for the answers of SAT, SMT and answer-set solvers, each proved right in Isabelle/HOL and again in Verus. It reports errors in three checkers and five solvers that accepted something wrong. Its checkers need not accept every right certificate, where `Programs.Checker` asks for a proof that each true claim has a witness. Of 492 random changes to the checkers and example programs, 96 still verified, and 32 of those only made the program refuse more (appendix E), the gap that [comparison completeness](design/comparison-completeness.md#how-others-do-it) is about. Read: abstract, sections 1 to 4, the start of 5, the speed of the checkers in section 8, the end of 9, the first part of 10, and appendix E. Stored copy (SHA-256): `abfda46e9c6333e503bc0a31c894ecf9b92f98c88d83d745cf20edccfd5bb170`.
 
 ### Khan et al. 2026
 
@@ -1010,6 +1028,24 @@ Xuejun Yang, Yang Chen, Eric Eide and John Regehr. *Finding and Understanding Bu
 
 Generates random C programs without undefined behaviour, and found more than 325 unknown bugs in eleven C compilers. §3.1 tells what it found in the verified CompCert: six bugs in the unproved front end, two where the model of the PowerPC lacked a limit on a number, which the assembler caught, and a handful of crashes. After about six CPU-years of tests, the version then in development was the only compiler left without a wrong-code error. Cited in [proof coverage](design/proof-coverage.md#how-others-do-it) for where the bugs of verified software are. Read: the abstract, §1, §3.1 on CompCert, and the discussion of testing and verification, in the authors' version. Stored copy: `sha256:4381d8634181d8da3818cd72c27687abdbe90d33468f56aad26a8b2211df0424`.
 
+### Celik et al. 2019
+
+Ahmet Celik, Karl Palmskog, Marinela Parovic, Emilio Jesús Gallego Arias and Milos Gligoric. *Mutation Analysis for Coq.* ASE 2019, pp. 539–551. [doi:10.1109/ASE.2019.00057](https://doi.org/10.1109/ASE.2019.00057) · [author's copy](https://users.ece.utexas.edu/~gligoric/papers/CelikETAL19mCoq.pdf)
+
+The tool mCoq changes a definition and checks whether the proofs about it still pass. Of 74 changes that passed and that the authors inspected, 33 showed a definition with too few lemmas, 30 a definition with none, and 11 did not change the meaning. One of the methods behind the trial for [comparison completeness](design/comparison-completeness.md#how-others-do-it). Read: abstract, §§1–3, and the results for the inspected changes. Stored copy: `sha256:a5f6e83611e95b206b6bfb25f1c755a03c08e38c48158d44afb0da8658547450`.
+
+### Ji 2023
+
+Ru Ji. *Finding False Assurance in Formal Verification of Software Systems.* Master's thesis, University of Waterloo, 2023. [UWSpace](https://uwspace.uwaterloo.ca/handle/10012/20231)
+
+The tool FAST changes a verified program, and runs the tests on each version that still verifies. A version that fails them shows a gap in the specification that is a mistake. One that passes both is left for a person. It found 13 and 21 gaps in two systems. The work first appeared as Ru Ji and Meng Xu, *Finding Specification Blind Spots via Fuzz Testing*, IEEE S&P 2023. The trial for [comparison completeness](design/comparison-completeness.md#how-others-do-it) asks the same two questions of each rule of our comparison. Read: abstract, and chapters 3 and 4 in part. Stored copy: `sha256:267d93e34383a1e5510de220345c67113dfcf518429ce2a7f9138876c05fea66`.
+
+### Große et al. 2007
+
+Daniel Große, Ulrich Kühne and Rolf Drechsler. *Estimating Functional Coverage in Bounded Model Checking.* DATE 2007. [doi:10.1109/DATE.2007.364454](https://doi.org/10.1109/DATE.2007.364454) · [authors' copy](https://agra.informatik.uni-bremen.de/doc/konf/07date_coverage.pdf)
+
+Asks whether the proved properties of a circuit fix what it does. An output is sent through a switch that a new free input can set to invert it. If the properties alone do not force the switch, they leave the output open, and the tool shows a case. The trial for [comparison completeness](design/comparison-completeness.md#how-others-do-it) puts an unknown into a program in the same way. Read: abstract and §§1–3. Stored copy: `sha256:7daf9dd06ddcae6b01dea56a64bd441263bfad4562923b4f3d658dc58940a37e`.
+
 ## Temporal logic and fairness
 
 ### Ruíz Barradas and Bert 2005
@@ -1080,6 +1116,12 @@ The Rocq Prover. [rocq-prover.org](https://rocq-prover.org/)
 
 The proof assistant in which Loquat and Quince are written; `lib/`'s ports are of Quince's Rocq files.
 
+### Rocq comparison of terms
+
+The Rocq development team. The comparison of terms in the kernel of Rocq's development version, `kernel/conversion.ml`, read on 2026-12-31. [Source](https://github.com/rocq-prover/rocq/blob/master/kernel/conversion.ml)
+
+It has an optional table of comparisons, which holds the two terms with their pending shifts and whether they were equal. Versions 9.0 to 9.3 do not have it ([comparison](design/conversion-table.md#what-others-do)). Read: the uses of `ConvCache`, and a search for it in the five earlier versions. No copy is stored. The link leads to the newest version, which can differ. The hash of the text that was read is `sha256:be29d6c14fea9e947788792e8bed6943d4b09af192198249a439b0ff530e8bdf`.
+
 ### Rocq compiled libraries
 
 The Rocq Prover developers. *The Rocq Prover commands*, in the reference manual, and `vernac/library.ml`, both at commit `3e800ca`. [Manual source](https://github.com/rocq-prover/rocq/blob/3e800caf0b3145ea62d022de123cf5a8ecde45dc/doc/sphinx/practical-tools/coq-commands.rst) · [code](https://github.com/rocq-prover/rocq/blob/3e800caf0b3145ea62d022de123cf5a8ecde45dc/vernac/library.ml)
@@ -1144,7 +1186,7 @@ A checker for a Cartesian cubical type theory, built for speed. Its notes explai
 
 András Kovács. *smalltt.* Source repository, at commit `ea99b0f`. [README](https://github.com/AndrasKovacs/smalltt/blob/ea99b0f478e50dcb81ea19e40bfb4262339b22aa/README.md)
 
-A demonstration of fast elaboration with dependent types. Definitions are evaluated when needed and most arguments at once ([comparison](design/shared-evaluation.md#what-others-do)). The source of the name *glued evaluation* ([terminology](terminology.md#glued-evaluation)). Read: the sections on glued evaluation and on strict and lazy evaluation. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
+A demonstration of fast elaboration with dependent types. Definitions are evaluated when needed and most arguments at once ([comparison](design/shared-evaluation.md#what-others-do)). The source of the name *glued evaluation* ([terminology](terminology.md#glued-evaluation)). Read: the sections on glued evaluation and on strict and lazy evaluation, and for [comparing each pair once](design/conversion-table.md#what-others-do) the part on conversion, where the arguments are tried at most once. Stored with [Lean's evaluator](#lean-4-kernel-evaluator).
 
 ### Loquat
 
@@ -1186,6 +1228,12 @@ Peter Lammich and Andreas Lochbihler. *The Isabelle Collections Framework.* ITP 
 
 Verified sets and maps behind abstract types, with a function from each implementation to a mathematical set or map, and algorithms written once for all of them. The [library of programming constructs](design/program-library.md) takes its shape from this design. Read: the paper's design and evaluation. Stored: `sha256:97f169dfbbf032627c319e6161f6f22950ab3024c4a0eaf7d78dcde50e6b556d`.
 
+### Andronick et al. 2012
+
+June Andronick, Ross Jeffery, Gerwin Klein, Rafal Kolanski, Mark Staples, He Zhang and Liming Zhu. *Large-Scale Formal Verification in Practice: A Process Perspective.* ICSE 2012, pp. 1002–1011, 2012. [doi:10.1109/ICSE.2012.6227120](https://doi.org/10.1109/ICSE.2012.6227120) · [authors' copy](https://trustworthy.systems/publications/nicta_full_text/5396.pdf)
+
+The seL4 team's experience with re-verification motivates the [vision's proposed comparison](vision.md#what-would-count-as-progress) between changes to an implementation and changes to its specification. Read the abstract and §IV.D. The authors' PDF has SHA-256 `5e01c2a1da7d67e32baf920d7a06e9bae7c9033b5ec056c9af47e6502991cb45`. The private store was unavailable for this addition.
+
 ### Polikarpova et al. 2015
 
 Nadia Polikarpova, Julian Tschannen and Carlo A. Furia. *A Fully Verified Container Library.* FM 2015, LNCS 9109, pp. 414–434, 2015. [doi:10.1007/978-3-319-19249-9_26](https://doi.org/10.1007/978-3-319-19249-9_26)
@@ -1202,7 +1250,7 @@ A Lean model with proofs, compared with the production program in Rust on random
 
 Zhe Ye, Hantao Lou, Yuechun Sun, Peiyang Song, Zhengxu Yan, Timothe Kasriel, Qingyang Zhang, Kaiyu Yang, Soonho Kong, Jingxuan He and Dawn Song. *Vero: Can AI Agents Build Formally Verified Software Repositories?* [arXiv:2608.13522](https://arxiv.org/abs/2608.13522), version 2, 2026.
 
-A benchmark of 43 modules from real repositories, each with a specification in Lean. The order of entries in the [library of programming constructs](design/program-library.md#the-problem) rests on two sortings of its one-line descriptions. Read: the abstract, the introduction and the table of modules. Stored: `sha256:6499a6c1c9f7b8b8bd6559ed6a6857d05330610ee5ae6dc04ed7dc6c3e5aad83`.
+A benchmark of 43 multi-module tasks drawn from software repositories, with specifications in Lean. The task descriptions informed the [choice of library components](design/program-library.md#the-problem). The results on repeated calls motivate a [proposed test of proof reuse](vision.md#what-would-count-as-progress). Read the abstract, the introduction, the table of tasks and the discussion of Figure 7 in §4.2. Stored: `sha256:6499a6c1c9f7b8b8bd6559ed6a6857d05330610ee5ae6dc04ed7dc6c3e5aad83`.
 
 ### Lean maps and sets
 

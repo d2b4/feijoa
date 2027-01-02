@@ -1,6 +1,6 @@
 # Testing & Fast-Feedback Guide (`docs/testing.md`)
 
-Use this guide to route any change in Feijoa to the **narrowest discriminating check** during iteration, and to the full integration gates before committing to `main`.
+Use the table below to select a focused check while editing. Before merging, follow the [integration instructions](#4-full-integration-gate--benchmarks) and the [current review procedure](#when-to-run-verifyyml-on-a-pull-request).
 
 ## 1. Layer-to-Check Routing Matrix
 
@@ -19,28 +19,37 @@ Use this guide to route any change in Feijoa to the **narrowest discriminating c
 | **`Feijoa/CLI/` (`Diagnostics`, `Json`, `Sha256`, `Check`, `ObjectFiles`, `CheckModule`, `Join`, `Import`, `Extract`) or `Main.lean`** | `bazel build //:feijoa //:FeijoaAudit` then `bash tests/boundaries.sh --filter <label>` / `bash tests/extraction.sh --filter <label>` (`--list` shows labels) while editing, followed by full `bash tests/boundaries.sh` and `bash tests/extraction.sh` | `FeijoaTests/Surface.lean`, `FeijoaTests/Surface/ObjectFile.lean`, `FeijoaTests/Sha256.lean`, `tests/extraction.sh`, `tests/boundaries.sh` | Exit codes (`0`/`1`/`2`/`3`), stdout vs. stderr channel separation, RFC 8259 `--json` validity on success & errors (incl. usage errors and conflicting flags) |
 | **`Feijoa/LSP/` (`Protocol`, `Goals`, `Server`, `IO`, `ElabMemo`, `Objects`, `ObjectsSound`, `BeqSound`, `ElabMemoSound`, `Sound`, `CheckpointElab`, `Complete`, `DeclSpan`, `CompleteWarm`)** | `bazel build //:Feijoa.LSP //:FeijoaTests.LSP //:feijoa //:FeijoaAudit` then `bash tests/boundaries.sh --filter <label>` (`--list` shows labels) while editing | `FeijoaTests/LSP.lean`, `tests/extraction.sh`, `tests/boundaries.sh` | Total zero-`partial` build, DAG isolation (`CLI`/`Frontend` cannot import `LSP`), JSON-RPC 2.0 / LSP 3.17 framing & error codes (`-32700`, `-32601`, `-32002`, `-32600`), incremental prefix parity & `feijoa/stats` reuse counts, last-known-good preservation, and `feijoa/goals`; the text-editor requests removed by ADR-26 answer method-not-found |
 | **`tools/` (`feijoa_lsp_client.py`, `feijoa-lsp-ctl.py`, `feijoa-mcp.py`)** | `python3 tools/feijoa-lsp-ctl.py check examples/surface/LoopSpace.fj` then `bash tests/boundaries.sh` and `bash tests/extraction.sh` | `tests/extraction.sh`, `tests/boundaries.sh` (verdict parity with batch check, socket-directory ownership) | Persistent warm daemon reuse (`reusedDecls >= 50`), live disk sync on edited imports, speculative `try` isolation, clean `stop` socket cleanup, MCP `initialize`/`tools/list`/`tools/call` + error handling |
-| **`lib/` (library port, Phase 12)** | `bash scripts/verify-lib.sh` | `lib/LEDGER.md` row; `bash scripts/verify-lib.sh --self-test` when the gate itself changes | Provenance header, one reviewed ledger row per module, `assumptions: []`, the same declarations in the `--emit-core` text as in the check's report, `Lib.fj` imports every module that is not deferred, per-module lines and ms/decl; `--include-deferred` also checks the deferred ones; while a change is reviewed, a commit to `lib/` touches no file under `Feijoa/` or `Main.lean`, and a pull request may be squashed when it lands ([lib/README.md](../lib/README.md#commits)) |
+| **`lib/` (library port, Phase 12)** | `bash scripts/verify-lib.sh` | `lib/LEDGER.md` row; `bash scripts/verify-lib.sh --self-test` when the gate itself changes | Provenance header, one reviewed ledger row per module, `assumptions: []`, the same declarations in the `--emit-core` text as in the check's report, `Lib.fj` imports every module that is not deferred, per-module line counts and, with `--bench`, time per declaration; `--include-deferred` also checks the deferred ones; while a change is reviewed, a commit to `lib/` touches no file under `Feijoa/` or `Main.lean`, and a pull request may be squashed when it lands ([lib/README.md](../lib/README.md#commits)) |
 | **`Feijoa/Audit.lean`, `tools/EnvAudit.lean`, `scripts/gates/`, or `docs/*.md`** | the gate's own test ([list](organization.md#verification-gates-scriptsverifysh)), such as `bazel test //:axioms_test` or `//:documents_test`, then `bash scripts/test-verify-gates.sh` when a gate changes. For the axioms: `bazel build --output_groups=log //:Feijoa.Audit`, which writes `.bazel/bin/Feijoa/Audit.log`. `bazel test //:kernel_replay_test` also sends every compiled declaration to Lean's kernel again (#28), in 4 to 5 min and 6.3 GB on a 4-core cloud worker; the weekly run asks for it | `scripts/test-verify-gates.sh` | Positive baseline passes AND planted negative controls (dropped theorem, dropped pin, `Classical.choice`, `sorryAx`, `implemented_by`/`extern`/`csimp`/`opaque`, cost/WF ratchets, a module or program that the audit misses, DAG violations, dead Markdown links/broken anchors, reserved words that the grammar document misses, Python and shell syntax errors) all fail for their stated reasons |
 | **Performance / refactor / milestone closeout** | `bash scripts/bench.sh` (or `FEIJOA_BIN_OVERRIDE=/path/to/feijoa bash scripts/bench.sh` against a saved baseline binary) + `bash scripts/verify.sh` | a new `docs/research-log/YYYY-MM-DD-<slug>.md` entry (dated measurement) | All 7 gates of `scripts/verify.sh` green, `0` warnings, `git status --short` clean of scratch files |
 
 ## 2. CLI Exit Codes & Output Channels
 
-- **Warnings** (for example `ERASED_ASSUMPTIONS`) go to stderr and never change the exit status.
-- **Where the status comes from:** each error diagnostic carries a `DiagKind` (rejected, usage, I/O, resource), set where it is built. `feijoa check` ends every run with a `CheckOutcome` and exits with `CheckOutcome.exitCode` (`Feijoa/CLI/Diagnostics.lean`, issue #204), also on a timeout, an exception the run did not handle, or output that could not be flushed; the last two are host I/O errors and exit `2`. The pinned theorems `CheckOutcome.exitCode_eq_{zero,one,two,three}_iff` fix which outcome gets which code, and `CheckOutcome.ofDiag_exitCode` says a run ending on an error diagnostic exits as every other command reports it. Which diagnostic a failure produces is set where the diagnostic is built and is tested, not proved. `feijoa extract` keeps its own policy: an exception it did not handle exits `1`.
-- **`0` (success):**
-  - `feijoa check`: human summary or JSON report on stdout.
-  - `feijoa check --emit-core`: the root module in the core language, for reading, on stdout (incompatible with `--json` and `--goals`).
-  - `feijoa extract`: emitted `.lean` source on stdout (without `--output`), or human/JSON metadata on stdout (with `--output <path>`).
-  - `feijoa extract --run <json-args|->`: the entry's encoded result on stdout, as the native program prints it ([compatibility.md §4.10](design/compatibility.md#410-feijoa-extract---run-json-args--issue-216)); an argument that does not decode exits `1` (`INVALID_RUN_INPUT`).
-- **`1` (object-level or goal failure):** lex, parse, import (`MISSING_MODULE`, `AMBIGUOUS_MODULE` when two `--root` directories offer one module, cycles), resolution, elaboration, validation (`SURFACE_STMT_MISMATCH`, `SURFACE_BODY_MISMATCH`, and `UNSOLVED_HOLE` for a named hole, #155), kernel, open holes/goals (`--goals` prints goals to stdout with `status: "goals"` and exits `1`), or extraction rejection (`ENTRY_HAS_ASSUMPTIONS`, `LIVE_CUBICAL_OP`, etc.). Diagnostics write to stderr.
-- **`2` (CLI usage or OS I/O error):** unknown command/option, conflicting flags (`--emit-core` + `--json`, `--emit-core` + `--goals`), missing required arguments, unreadable root/imported/output file, or a module that `--emit-core` cannot print faithfully (`USAGE_ERROR` / `IO_ERROR` / `EMIT_CORE_FAILED` on stderr; formatted as JSON whenever `--json` is present).
-- **`3` (resource budget exhaustion):** kernel `--fuel` exhaustion (`OUT_OF_FUEL`), import-loader `--max-imports` exhaustion (`IMPORT_LIMIT_EXCEEDED`), a full stack under a raised `--fuel` (`STACK_LIMIT`), wall-clock `--timeout-ms` expiry (`TIMEOUT`), or an extraction that gave up (`EXTRACT_GAVE_UP`, [why](design/extraction-search.md#the-design)). Never silently truncated or conflated with exit `1`.
+Diagnostics go to stderr. Warnings such as `ERASED_ASSUMPTIONS` and `ERASED_INPUT_PRECONDITIONS` leave the exit status unchanged. The [compatibility policy](design/compatibility.md#32-exit-codes) lists the diagnostic codes and their meanings.
+
+| Exit | Meaning | Examples |
+| --- | --- | --- |
+| `0` | The requested operation succeeded. | A completed check, successful extraction, or a successful correspondence check. |
+| `1` | Feijoa rejected the input or the proof has open goals. | `AMBIGUOUS_MODULE`, `SURFACE_STMT_MISMATCH`, `UNSOLVED_HOLE`, `LIVE_CUBICAL_OP`, `INVALID_RUN_INPUT`. |
+| `2` | Usage, I/O, or output failure. | Conflicting options, unreadable files, or `EMIT_CORE_FAILED`. |
+| `3` | A resource limit interrupted the command. | `OUT_OF_FUEL`, `STACK_LIMIT`, `IMPORT_LIMIT_EXCEEDED`, `TIMEOUT`, `EXTRACT_GAVE_UP`. |
+
+| Command | Standard output |
+| --- | --- |
+| `check` | A human-readable summary or a JSON report. With `--goals`, open goals go to stdout even though the exit status is `1`. |
+| `check --emit-core` | The checked root module as core text. Incompatible with `--json` and `--goals`. |
+| `extract` | Lean source, or a report if `--output` names the destination file. |
+| `extract --run` | The JSON result. With `--steps`, the result and step count share one JSON object. |
+| `extract --steps-module` | Feijoa source, or a report with `--output`. |
+| `extract --counted-by` | Confirmation that the supplied function counts the extracted entry's steps. |
+
+For `check`, the `CheckOutcome.exitCode_eq_{zero,one,two,three}_iff` and `CheckOutcome.ofDiag_exitCode` theorems in [the audit](../Feijoa/Audit.lean) establish the mapping from outcomes to status codes. Tests cover which diagnostic a failure produces. An unexpected exception or failed flush in `check` is a host error (exit `2`). An unhandled exception in `extract` exits with `1`.
 
 ## 3. Standalone Compilation & Native Verification Recipe
 
-`bazel run //:lean_env -- lean <path>` checks a `--verify` certificate, after building every module that it can import. A certificate whose printed function differs from its IR fails at `exported_matches_ir`.
+The first example emits a Lean file with `--verify` and checks `exported_matches_ir`. This theorem relates the printed function to the printed `CoreIR` term. It leaves the [source printer and native toolchain](design/extraction.md#stage-3-dual-mode-lean-emission--exact-trust-boundary-feijoaextractemitleanlean) in the trusted base.
 
-The native steps leave the checkout, where a bare `lean` resolves to Elan's default toolchain, which may be unset or a different version. The recipe therefore records the pinned toolchain first, as `tests/extraction.sh` does. Always run `lean -c` from inside the directory containing the emitted `.lean` file (Lean derives the module name from the relative file path, so passing an absolute path outside the current directory fails):
+The second example emits standalone Lean source for a winding number calculation, compiles it, and runs the binary. Capture the pinned toolchain path before leaving the checkout. Run `lean -c` in the output directory because Lean derives the module name from the relative file path.
 
 ```sh
 bazel() { bash scripts/bazel.sh "$@"; }
@@ -54,6 +63,8 @@ bazel run //:lean_env -- lean "$scratch/VerifyCertAppend.lean"
 (cd "$scratch" && unset LEAN_PATH LEAN_SRC_PATH && "$toolchain/bin/lean" -c WindPos3.c WindPos3.lean && "$toolchain/bin/leanc" -o wind_pos3 WindPos3.c && ./wind_pos3 '[]')
 rm -rf "$scratch"
 ```
+
+The last command in the subshell prints `{"inl":3}`, the example’s encoding of +3.
 
 `leanc` does not optimize by default. For a program that runs for a noticeable time, add `-O3`: it made the longer programs of the [2026-12-25 audit](research-log/2026-12-25-quality-audit.md) 6 to 16 times faster.
 
@@ -109,13 +120,13 @@ python3 tests/checkers.py .bazel/bin/bin/feijoa
 
 ### Counting functions (ADR-33)
 
-`//:counted_test` runs [`tests/counted.py`](../tests/counted.py) on the functions that `feijoa extract --steps-module` writes. That an accepted function counts right is a theorem, so the test is about the rest: for a program with each kind of loop, the module is accepted, and its function, extracted and run, gives the numbers of `--run --steps`. Seven functions that are wrong are refused, among them one that uses a changed `tick`. The text grows in proportion to the program for long chains of calls and for powers inside powers. It takes about 10 s:
+`//:counted_test` runs [`tests/counted.py`](../tests/counted.py). For each supported loop form, it checks the module generated by `--steps-module` and compares the extracted counting function with `--run --steps`. Negative cases include an altered `tick`. The test also checks how generated source grows for long call chains and nested powers. The [correspondence theorem](design/program-cost.md#what-ties-a-bound-to-the-program) covers accepted counting functions.
 
 ```sh
 python3 tests/counted.py .bazel/bin/bin/feijoa
 ```
 
-`//:queue_counted_test` and `//:limiter_counted_test` are `fj_counted_test`s ([`bazel/feijoa.bzl`](../bazel/feijoa.bzl)). They check that the functions with a proved bound in `examples/program_cost/` and `examples/services/` count the steps of their programs. Add one for each program whose cost is proved.
+`//:queue_counted_test`, `//:limiter_counted_test` and `//:refutation_counted_test` are `fj_counted_test`s ([`bazel/feijoa.bzl`](../bazel/feijoa.bzl)). They check that the functions with a proved bound in `examples/program_cost/`, `examples/services/` and `examples/checkers/` count the steps of their programs. Add one for each program whose cost is proved.
 
 `FeijoaTests/Steps.lean` compares the count of each kind of expression with one made by hand. A new kind of `CoreIR` expression or loop in `Runtime.lean` needs a case in `Feijoa/Extract/CoreIR/Steps.lean` and a line there.
 

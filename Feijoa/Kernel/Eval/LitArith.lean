@@ -254,16 +254,6 @@ theorem litArith_arith : ∀ g : Nat, EvalArith S (litArith S (d := d) g)
       | zero => cases h
       | succ b => exact litArithStep_arith (ev := litArith S g) (litArith_arith g) h
 
-theorem litCall_arith [cmp : GlueCmp] {t : Tm d n} {v : Nat} (h : litCall? S t = some v) :
-    Arith S t v := by
-  unfold litCall? at h
-  split at h
-  · cases h
-  · split at h
-    · obtain ⟨r, hr, rfl⟩ := Option.map_eq_some_iff.mp h
-      exact litArith_arith _ hr
-    · cases h
-
 /-! ## 2. The value is right by the rules -/
 
 /-- Subtraction inside its definition, from the values of both arguments. -/
@@ -566,15 +556,15 @@ theorem Arith.sound (hSig : SigWf S) {Φ : FaceCtx d} {Γ : Ctx d n} {t : Tm d n
   exact this ht
 
 /-- A recognized operation on two arithmetic terms. -/
-theorem Arith.litOp {c : DeclId} {ls : List Lvl} {op : LitOp} (hc : litOp? S c ls = some op)
-    {a b : Tm d n} {av bv : Nat} (ha : Arith S a av) (hb : Arith S b bv) :
-    Arith S (.app (.app (.const c ls) a) b) (op.eval av bv) := by
+theorem ArithE.litOp {ρ : NatEnv n} {c : DeclId} {ls : List Lvl} {op : LitOp} (hc : litOp? S c ls = some op)
+    {a b : Tm d n} {av bv : Nat} (ha : ArithE S ρ a av) (hb : ArithE S ρ b bv) :
+    ArithE S ρ (.app (.app (.const c ls) a) b) (op.eval av bv) := by
   unfold litOp? at hc
   split at hc
   · rename_i h1
     cases hc
     refine .call2 (t := .natRec .nat (.var 0) (.succ (.var 0)) (.var 1)) (isAddConst_spec h1) rfl ?_
-    change Arith S (.natRec .nat b (.succ (.var 0)) a) (av + bv)
+    change ArithE S ρ (.natRec .nat b (.succ (.var 0)) a) (av + bv)
     rw [Nat.add_comm av bv]
     exact .recSucc ha hb
   · split at hc
@@ -591,7 +581,7 @@ theorem Arith.litOp {c : DeclId} {ls : List Lvl} {op : LitOp} (hc : litOp? S c l
         have hadd' : litOp? S c' ls' = some .add := by simp only [litOp?, hadd, ↓reduceIte]
         rw [hadd', unshift2_tshift2]
         rfl
-      change Arith S (.natRec .nat .zero (.app (.app (.const c' ls') b.tshift.tshift) (.var 0)) a)
+      change ArithE S ρ (.natRec .nat .zero (.app (.app (.const c' ls') b.tshift.tshift) (.var 0)) a)
         (av * bv)
       have := ArithE.recOp hop ha .zero hb
       rwa [show LitOp.iter .add bv av 0 = av * bv by

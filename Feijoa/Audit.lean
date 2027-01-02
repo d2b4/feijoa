@@ -15,6 +15,8 @@ import Feijoa.Cost.ElabLet
 import Feijoa.Cost.Literals
 import Feijoa.Cost.ETmSteps
 import Feijoa.Cost.Tables
+import Feijoa.Cost.StoredConv
+import Feijoa.Cost.Trim
 import Feijoa.Syntax.FastSubst.Shape
 import Lean.Meta.Basic
 
@@ -2329,7 +2331,43 @@ example :
           (Feijoa.Kernel.convTy (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ A B) :=
   @Feijoa.Kernel.convTy_closed
 
--- What the check of a declaration accepts with either way of comparing annotations, either way of
+-- The same for the closed forms that the checker had until 2027-01 (`LitWay.noLoops`): each call that they computed
+-- is computed, with the same number, and no answer of the literal evaluator or of a comparison is lost.
+example :
+    ∀ {d n : Nat} (g : Feijoa.Kernel.GlueWay) (w : Feijoa.Kernel.HeadWay) (S : Feijoa.Syntax.Sig)
+      (t : Feijoa.Syntax.Tm d n) {v : Nat},
+      Feijoa.Kernel.litCall? (cmp := ⟨g, .noLoops, w⟩) S t = some v →
+        Feijoa.Kernel.litCall? (cmp := ⟨g, .closed, w⟩) S t = some v :=
+  @Feijoa.Kernel.litCall?_noLoops
+
+example :
+    ∀ (g : Feijoa.Kernel.GlueWay) (w : Feijoa.Kernel.HeadWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
+        (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (t : Feijoa.Syntax.Tm d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.evalNatLit (cmp := ⟨g, .noLoops, w⟩) f₁ S Φ Γ t)
+          (Feijoa.Kernel.evalNatLit (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ t) :=
+  @Feijoa.Kernel.evalNatLit_noLoops
+
+example :
+    ∀ (g : Feijoa.Kernel.GlueWay) (w : Feijoa.Kernel.HeadWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n)
+        (t u : Feijoa.Syntax.Tm d n) (A : Feijoa.Syntax.Ty d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.convTm (cmp := ⟨g, .noLoops, w⟩) f₁ S Φ Γ t u A)
+          (Feijoa.Kernel.convTm (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ t u A) :=
+  @Feijoa.Kernel.convTm_noLoops
+
+example :
+    ∀ (g : Feijoa.Kernel.GlueWay) (w : Feijoa.Kernel.HeadWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n)
+        (A B : Feijoa.Syntax.Ty d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.convTy (cmp := ⟨g, .noLoops, w⟩) f₁ S Φ Γ A B)
+          (Feijoa.Kernel.convTy (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ A B) :=
+  @Feijoa.Kernel.convTy_noLoops
+
+-- What the check of a declaration accepts with either way of comparing annotations, each way of
 -- computing numbers and either evaluator, the check that runs accepts with the same fuel.
 example :
     ∀ [Feijoa.Kernel.GlueCmp] {fuel : Nat} {S : Feijoa.Syntax.Sig} {d : Feijoa.Syntax.Decl},
@@ -2415,6 +2453,10 @@ example :
 #print axioms Feijoa.Kernel.evalNatLit_closed
 #print axioms Feijoa.Kernel.convTm_closed
 #print axioms Feijoa.Kernel.convTy_closed
+#print axioms Feijoa.Kernel.litCall?_noLoops
+#print axioms Feijoa.Kernel.evalNatLit_noLoops
+#print axioms Feijoa.Kernel.convTm_noLoops
+#print axioms Feijoa.Kernel.convTy_noLoops
 #print axioms Feijoa.Kernel.checkDeclHead_shared
 #print axioms Feijoa.Kernel.checkDeclHead_ev
 #print axioms Feijoa.Kernel.checkDecl_of_with
@@ -5086,5 +5128,82 @@ example : ∀ (F : Feijoa.Extract.Fold) (k : Nat),
     ∃ t : Feijoa.Syntax.Tm 0 0, t.StoredIn (k + 1) ∧ 2 ^ k ≤ Feijoa.Syntax.Tm.fold.steps F 0 t :=
   @Feijoa.Syntax.Tm.size_not_bounded_by_stored
 #print axioms Feijoa.Syntax.Tm.size_not_bounded_by_stored
+
+/-! ## The comparison with a table (ADR-44, #677): the same answers, and few steps -/
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
+      (Γ : Feijoa.Syntax.Ctx d n) (A B : Feijoa.Syntax.Ty d n),
+      Feijoa.Kernel.OutcomeLe (Feijoa.Kernel.convTyWith true fuel S Φ Γ A B) (Feijoa.Kernel.convTy fuel S Φ Γ A B) :=
+  @Feijoa.Kernel.convTyWith_le_convTy
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
+      (Γ : Feijoa.Syntax.Ctx d n) (t u : Feijoa.Syntax.Tm d n) (A : Feijoa.Syntax.Ty d n),
+      Feijoa.Kernel.OutcomeLe (Feijoa.Kernel.convTmWith true fuel S Φ Γ t u A)
+        (Feijoa.Kernel.convTm fuel S Φ Γ t u A) :=
+  @Feijoa.Kernel.convTmWith_le_convTm
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
+      (Γ : Feijoa.Syntax.Ctx d n) (A B : Feijoa.Syntax.Ty d n),
+      Feijoa.Kernel.OutcomeEv (Feijoa.Kernel.convTy fuel S Φ Γ A B) fun F =>
+        Feijoa.Kernel.convTyWith true F S Φ Γ A B :=
+  @Feijoa.Kernel.convTy_ev_convTyWith
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d)
+      (Γ : Feijoa.Syntax.Ctx d n) (t u : Feijoa.Syntax.Tm d n) (A : Feijoa.Syntax.Ty d n),
+      Feijoa.Kernel.OutcomeEv (Feijoa.Kernel.convTm fuel S Φ Γ t u A) fun F =>
+        Feijoa.Kernel.convTmWith true F S Φ Γ t u A :=
+  @Feijoa.Kernel.convTm_ev_convTmWith
+
+example :
+    ∀ [Feijoa.Kernel.GlueCmp] (fuel : Nat) (S : Feijoa.Syntax.Sig) (q : Feijoa.Kernel.Question),
+      let T := (q.stored fuel S Feijoa.Kernel.Stored.start).2
+      T.answers.questions.Nodup ∧
+        T.limit * T.limit ≤ 4194304 + 1024 * T.steps ∧
+        T.steps ≤ Feijoa.Kernel.Stored.paid T.answers.questions + Feijoa.Kernel.Stored.freeAnswers +
+          T.large * T.large / 256 + T.again + fuel :=
+  @Feijoa.Kernel.Question.stored_steps_le
+
+example : ∀ q : Feijoa.Kernel.Question, Feijoa.Kernel.Question.hash.steps q ≤ 7 * q.nodes + 12 :=
+  @Feijoa.Kernel.Question.hash_steps_le
+
+example : ∀ (k : Nat) (q : Feijoa.Kernel.Question),
+    Feijoa.Kernel.Question.trim.steps k q ≤ (q.vars + 16) * k + 8 * q.vars + 32 :=
+  @Feijoa.Kernel.Question.trim_steps_le
+
+example : ∀ {k : Nat} {q : Feijoa.Kernel.Question}, q.trim k = none → k ≤ q.nodes :=
+  @Feijoa.Kernel.Question.le_nodes_of_trim
+
+example : ∀ {k : Nat} {q q' : Feijoa.Kernel.Question}, q.trim k = some q' →
+    Feijoa.Kernel.Question.hash.steps q' ≤ 7 * k + 12 :=
+  @Feijoa.Kernel.Question.hash_steps_of_trim
+
+example :
+    ∀ [cmp : Feijoa.Kernel.GlueCmp], cmp.head = .terms → ∀ (S : Feijoa.Syntax.Sig) (fuel : Nat) (fast : Bool),
+      Feijoa.Kernel.CallsOk (fun Φ Γ A B => Feijoa.Kernel.convTyWith fast fuel S Φ Γ A B)
+        (fun Φ Γ t u A => Feijoa.Kernel.convTmWith fast fuel S Φ Γ t u A)
+        (fun Φ Γ t u => Feijoa.Kernel.convNeutWith fast fuel S Φ Γ t u) :=
+  @Feijoa.Kernel.conv_tren
+
+example :
+    ∀ [cmp : Feijoa.Kernel.GlueCmp], cmp.head = .terms → ∀ (fuel : Nat) (S : Feijoa.Syntax.Sig)
+      {k : Nat} {q q' : Feijoa.Kernel.Question} (e : q.trim k = some q'),
+      q.direct fuel S = q.trim_answer e ▸ q'.direct fuel S :=
+  @Feijoa.Kernel.Question.trim_direct
+
+#print axioms Feijoa.Kernel.convTyWith_le_convTy
+#print axioms Feijoa.Kernel.convTmWith_le_convTm
+#print axioms Feijoa.Kernel.convTy_ev_convTyWith
+#print axioms Feijoa.Kernel.convTm_ev_convTmWith
+#print axioms Feijoa.Kernel.Question.stored_steps_le
+#print axioms Feijoa.Kernel.Question.hash_steps_le
+#print axioms Feijoa.Kernel.Question.trim_steps_le
+#print axioms Feijoa.Kernel.Question.le_nodes_of_trim
+#print axioms Feijoa.Kernel.Question.hash_steps_of_trim
+#print axioms Feijoa.Kernel.conv_tren
+#print axioms Feijoa.Kernel.Question.trim_direct
 
 end Feijoa.Audit

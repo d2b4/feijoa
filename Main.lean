@@ -869,22 +869,33 @@ private def endAfter (pid : String) : IO Unit := do
     IO.sleep 1000
     unless ← System.FilePath.pathExists s!"/proc/{pid}" do IO.Process.exit 3
 
+/-- Whether `err` has the line that Lean's run-time system prints when a stack is full. -/
+private def saysStackFull (err : String) : Bool := (err.splitOn "Stack overflow detected").length > 1
+
+/-- Whether `err` has the line that Lean's run-time system prints when the system refuses a thread. -/
+private def saysNoThread (err : String) : Bool := (err.splitOn "failed to create thread").length > 1
+
 /-- Run a command that recurses as deeply as `--fuel` allows. Lean aborts a process whose stack is
     full, and nothing inside that process can report it (#640). So with a raised `--fuel` the command
-    runs in a process of its own, and an abort there becomes the diagnostic `STACK_LIMIT`, exit `3`. -/
+    runs in a process of its own, and an abort there becomes the diagnostic `STACK_LIMIT`, exit `3`.
+    That process has one more thread, for `endAfter`. Under a limit on memory the system can refuse it,
+    which aborts the process too, before the command starts. Then the command runs without that thread. -/
 private def withStackLimit (args : List String) (run : IO UInt32) : IO UInt32 := do
-  if let some pid := (← IO.getEnv stackLimitVar).filter (·.isNat) then
-    if ← System.FilePath.pathExists "/proc/self" then
-      let _ ← IO.asTask (prio := .dedicated) (endAfter pid)
+  if let some parent ← IO.getEnv stackLimitVar then
+    if parent.isNat && (← System.FilePath.pathExists "/proc/self") then
+      let _ ← IO.asTask (prio := .dedicated) (endAfter parent)
     IO.Process.exit (← run).toUInt8
   else if !raisesFuel args then run
   else
-    let child ← IO.Process.spawn {
-      cmd := (← IO.appPath).toString, args := args.toArray, env := #[(stackLimitVar, toString (← IO.Process.getPID))]
-      stdin := .inherit, stdout := .inherit, stderr := .piped }
-    let err ← child.stderr.readToEnd
-    let code ← child.wait
-    if code == 134 || code == 139 then emitDiag (hasJsonFlag args) (stackDiag code)
+    let attempt (parent : String) : IO (UInt32 × String) := do
+      let child ← IO.Process.spawn {
+        cmd := (← IO.appPath).toString, args := args.toArray, env := #[(stackLimitVar, parent)]
+        stdin := .inherit, stdout := .inherit, stderr := .piped }
+      let err ← child.stderr.readToEnd
+      return (← child.wait, err)
+    let first ← attempt (toString (← IO.Process.getPID))
+    let (code, err) ← if first.1 == 134 && saysNoThread first.2 then attempt "none" else pure first
+    if code == 139 || (code == 134 && saysStackFull err) then emitDiag (hasJsonFlag args) (stackDiag code)
     else
       IO.eprint err
       return code

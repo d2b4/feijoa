@@ -491,6 +491,7 @@ def FastTSub.sizeBound {d m n : Nat} : FastTSub d m n → Nat
   | .inTruncSub => 2
   | .quotInSub => 2
   | .head _ u => u.size
+  | .pick _ => 1
   | .spine args _ => Tm.listSizeMax args.toList
 
 theorem FastTSub.one_le_sizeBound {d m n : Nat} (s : FastTSub d m n) : 1 ≤ s.sizeBound := by
@@ -569,6 +570,9 @@ theorem FastTSub.toTSub_sizeLe {d m n : Nat} (s : FastTSub d m n) :
       | succ _ =>
           simp only [FastTSub.toTSub, FastTSub.sizeBound, Tm.size, Fin.cases_succ, TSub.head]
           exact Tm.one_le_size u
+  | pick b =>
+      simp only [FastTSub.toTSub, TSub.pick]
+      split <;> exact Nat.le_refl 1
   | spine args hlen =>
       simp only [FastTSub.toTSub, TSub.spine, FastTSub.sizeBound]
       split

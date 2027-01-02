@@ -1,29 +1,17 @@
-# Feijoa User & Agent Guide
+# Feijoa guide for authors and coding agents
 
-This guide is a practical, example-driven handbook for writing, checking, proving, and extracting programs in **Feijoa** (`.fj` files, the surface language over the verified `F1`–`F6b` Cartesian cubical kernel).
-
-For formal typing rules, grammar, metatheory, and trust boundaries, see the technical specs under [docs/design/README.md](design/README.md) ([surface grammar](design/surface-grammar.md), [rule sheet](design/rule-sheet.md), [elaborator](design/elaborator.md), [agent tooling & LSP](design/agent-tooling.md), [extraction](design/extraction.md)).
-
----
+Feijoa checks programs and proofs written in `.fj` files. This guide covers the command line, interactive proof development, the surface language, and extraction. The [design documents](design/README.md) give the [grammar](design/surface-grammar.md), [typing rules](design/rule-sheet.md), and [correctness guarantees](design/correctness.md).
 
 ## 1. Building & Core CLI Commands
 
-Build the compiled `feijoa` CLI binary once with the pinned Lean `4.36.0` toolchain, which Bazel downloads (Lean also checks the proofs about the checker first, so the first build takes a while; `//:feijoa-unproved` skips them):
+Run the examples from the repository root. The [build](../README.md#building) downloads the pinned Lean toolchain and checks the proofs about Feijoa. The separate `//:feijoa-unproved` target skips those proofs.
 
 ```sh
-bash scripts/bazel.sh build //:feijoa   # the program is .bazel/bin/bin/feijoa
+bash scripts/bazel.sh build //:feijoa
+export PATH="$PWD/.bazel/bin/bin:$PATH"
 ```
 
-`feijoa check` and `feijoa extract` accept `--root DIR`, repeatable (import roots: every root is asked, and the checked file's directory only for modules no root offers), `--fuel N` (how deep a check may recurse, default `1024`), `--max-imports N` (import deduplication budget, default `4096`), and `--json` (RFC 8259 structured stdout/stderr):
-
-`feijoa check` and `feijoa extract` also accept `--timeout-ms N`. `--fuel` bounds how *deep* the kernel recurses, not how long it runs: a function that uses its recursive result twice does exponential work inside a small depth. When you check a file you did not write, give a time budget; on expiry the command reports `TIMEOUT` and exits `3`. (`feijoa lsp` takes `--root`, `--fuel` and `--max-imports` only, and has no `--json`.)
-
-Each import is looked up under every `--root DIR`, and beside the checked file only when no root offers it; flag order never decides between roots. The directory you run the command from is never searched, so the same command checks the same files from anywhere. If two roots offer different files for one module, the command refuses with `AMBIGUOUS_MODULE` (exit `1`) rather than pick one by flag order; a file whose header declares a different module (such as `Base.fj` declaring `module Other.Base` when `Lib.Base` is imported) is not an offer, but a file whose header cannot be read is. A root offers `Q.Dep` only at the paths an import of it is looked up at, `Q/Dep.fj`, then `Dep.fj`, then `Q.Dep.fj`; a copy elsewhere under the root (`archive/Old.fj`) is not an offer. Batch (`feijoa check`/`extract`), `feijoa lsp`, and `feijoa resolve` all share one verified pure resolver (`Feijoa.CLI.resolveImport`) and transitive loader (`Feijoa.CLI.loadTransitiveImportsFrom`): `feijoa lsp` resolves each open document's imports on demand against the roots plus that document's own parent directory (with a `realPath`-keyed overlay for open buffers, so unsaved edits to the resolved file reach its importers without stray copies or other opened documents' directories leaking across files), reporting `AMBIGUOUS_MODULE` only on documents whose imports reach an ambiguous module (matching batch, `#221`), and matching batch on unreadable/headerless candidates and wrong-header `MODULE_NAME_MISMATCH` diagnostics. With no `--root`, `tools/feijoa-lsp-ctl.py` and `tools/feijoa-mcp.py` query `feijoa resolve --defaults --json` so the repository's `lib/` is the root and the file's directory is the fallback, accepting exactly what `feijoa check --root lib <file>` accepts.
-
-**Shadowing and `let`.** A name means its nearest binder in the text, and a `let` value keeps the meaning that it had where you wrote it: in `let y := a in fun (a : Bool) => y`, `y` is the outer `a`. Names such as `_ih2` or `_m3` are ordinary identifiers. When Feijoa prints core or a goal in which a name would mean the wrong binder, it adds a number to it.
-
-**Import controls.** `import` lines support selective, excluding, qualified, and aliased forms (`qualified`, `as`, and `hiding` are contextual and remain ordinary identifiers elsewhere):
-`import Mod`, `import Mod as Alias`, `import Mod (a, b)`, `import Mod as Alias (a, b)`, `import Mod hiding (a, b)`, `import Mod as Alias hiding (a, b)`, `import qualified Mod`, and `import qualified Mod as Alias`. Conflicting aliases are rejected at parse time, and misspelled names in `(a, b)` or `hiding (a, b)` are rejected statically with `UNKNOWN_IMPORT_NAME`.
+The `PATH` setting lets the examples use `feijoa` as shorthand for `.bazel/bin/bin/feijoa`. The following commands check a proof, inspect goals, and display the core term produced by [elaboration](design/elaborator.md).
 
 ```sh
 # Check a module and all transitive imports (default pipeline)
@@ -35,25 +23,47 @@ Each import is looked up under every `--root DIR`, and beside the checked file o
 
 # Print the fully explicit core module that the kernel checked (for reading; Feijoa does not read it back)
 .bazel/bin/bin/feijoa check --root lib --emit-core lib/Foundations/Prelude.fj
-
-# Elaborate one module at a time and store the result, then check from the stored core. `elaborate`
-# checks nothing. `check --core` runs the full check: matcher and kernel, on every module
-mkdir -p /tmp/fj-objects
-.bazel/bin/bin/feijoa elaborate lib/Foundations/Prelude.fj \
-  --write-interface /tmp/fj-objects/Prelude.fji --write-core /tmp/fj-objects/Prelude.fjo
-.bazel/bin/bin/feijoa elaborate lib/Foundations/Equiv.fj --interface /tmp/fj-objects/Prelude.fji \
-  --write-interface /tmp/fj-objects/Equiv.fji --write-core /tmp/fj-objects/Equiv.fjo
-.bazel/bin/bin/feijoa check --root lib --core /tmp/fj-objects/Prelude.fjo \
-  --core /tmp/fj-objects/Equiv.fjo lib/Foundations/Equiv.fj
 ```
 
-**Object files.** Give `elaborate` an `--interface` file for every module that is imported, directly or not, and give `check --core` a core file for each of them and for the module itself. The order does not matter. After an edit to a module, elaborate it again before you check. If the edit changed its interface file, elaborate the modules that import it again too. Feijoa refuses a core file that is out of date (`STALE_CORE_FILE`). A build system such as Bazel does this for you.
+### Options for `check` and `extract`
+
+| Option | Meaning |
+| --- | --- |
+| `--root DIR` | Add an import root. Repeat for projects that use several source trees. |
+| `--fuel N` | Limit recursion depth (default `1024`). A shallow computation can still perform a great deal of work. |
+| `--max-imports N` | Set the import loader's budget (default `4096`). |
+| `--timeout-ms N` | Limit elapsed time for the command. Expiry reports `TIMEOUT` and exits with status `3`. |
+| `--json` | Request structured diagnostics and reports. Diagnostics go to stderr. The selected output mode determines what goes to stdout. |
+
+### Resolving imports
+
+For `import Q.Dep`, Feijoa looks for `Q/Dep.fj`, `Dep.fj`, and `Q.Dep.fj` in that order within each root. A file declaring a different module does not qualify. An unreadable header still counts as a candidate so that a broken file cannot silently redirect the import.
+
+- Feijoa queries every explicit root. If two roots offer different files for the same module, the command reports `AMBIGUOUS_MODULE` (exit `1`). Reordering the flags cannot resolve the ambiguity.
+- If no root offers the module, Feijoa tries the checked file's directory. It never adds the working directory implicitly.
+- `check`, `extract`, `resolve`, and `lsp` share the resolver. The server uses the open buffer for a resolved file, including unsaved edits. The Python tools default to the repository's `lib/` root with the file's directory as fallback.
+
+### Object files
+
+`elaborate` writes an interface (`.fji`) and a proposed core module (`.fjo`). The proposed core still needs to pass validation and type checking. `check --core` validates the supplied core against the source and runs the kernel on every module.
+
+```sh
+objects=$(mktemp -d)
+.bazel/bin/bin/feijoa elaborate lib/Foundations/Prelude.fj \
+  --write-interface "$objects/Prelude.fji" --write-core "$objects/Prelude.fjo"
+.bazel/bin/bin/feijoa elaborate lib/Foundations/Equiv.fj --interface "$objects/Prelude.fji" \
+  --write-interface "$objects/Equiv.fji" --write-core "$objects/Equiv.fjo"
+.bazel/bin/bin/feijoa check --root lib --core "$objects/Prelude.fjo" \
+  --core "$objects/Equiv.fjo" lib/Foundations/Equiv.fj
+```
+
+Pass `--interface` once for each direct and transitive import. For `check --core`, supply one core file per module, including the root. File order is immaterial. After an edit, elaborate the changed module again. If its interface changes, also elaborate its dependents. Feijoa rejects stale core files with `STALE_CORE_FILE`. Bazel handles these dependencies automatically.
 
 `elaborate --statements` writes the interface file without elaborating any proof, so that work on the modules that import it can start early. Then run `elaborate` with `--same-interface` and that file: it elaborates the proofs too, and fails if they change the interface (`INTERFACE_MISMATCH`). Under `--statements` a statement has to write out any argument that Feijoa can infer only from its proof. If one does not, the error is `UNSOLVED_META`. The Bazel build elaborates every module of `lib/` and `examples/` this way.
 
 `feijoa check-module` checks one module over the checked interfaces of its imports (`--checked`), but not the imports themselves, so use `check` to find out whether a source is checked. `feijoa join` takes the files that such checks wrote for a module and its imports, tests that the checks fit together, and lists the declarations and axioms that `check` lists. The [design](design/object-files.md) explains the files, and [the specification](design/specification.md#generated-files) says what each one guarantees.
 
-To extract a checked definition as a self-certifying `--verify` file and check it in Lean, or to compile it to a standalone native program, follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--native-verification-recipe).
+For native compilation and the optional `--verify` check, see the [worked example](testing.md#3-standalone-compilation--native-verification-recipe).
 
 **Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error, `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `STACK_LIMIT`, `IMPORT_LIMIT_EXCEEDED`, `TIMEOUT` or `EXTRACT_GAVE_UP`).
 
@@ -61,17 +71,19 @@ To extract a checked definition as a self-certifying `--verify` file and check i
 
 ## 2. Interactive Proof Authoring (LSP, Warm CLI Daemon & MCP)
 
-Cold batch checking re-verifies every imported module on each invocation (under a second for most example files, and about a minute and a half for the whole library). For interactive proof authoring by coding agents, `feijoa lsp` reuses verified in-memory module and declaration prefixes (`~7–10 ms` tail checks on small files, [30–103 ms on three large library files](research-log/2026-12-25-quality-audit.md)). It serves agents, not text editors: it answers no hover, go-to-definition, completion or document-symbol request ([ADR-26](decisions/adr-26-no-editor-features.md)).
+A batch check rechecks every imported module. The [incremental server](design/agent-tooling.md) reuses verified prefixes of the import graph and of the edited module. In the [2026-12-25 measurements](research-log/2026-12-25-quality-audit.md), edits near the end of three large library files took 30–103 ms to check. The server implements the proof operations that coding agents need. It omits editor features such as hover and completion ([ADR-26](decisions/adr-26-no-editor-features.md)).
+
+`feijoa lsp` accepts `--root`, `--fuel`, and `--max-imports`. With `--objects` and `--program-digest`, the server can reuse matching object files for elaboration while still checking the imports. See [server options](design/agent-tooling.md#41-cli-entry-point).
 
 ### Persistent warm CLI daemon (`tools/feijoa-lsp-ctl.py`)
 
-Zero external dependencies (Python 3 stdlib only); auto-starts one background daemon per workspace and reports **1-based** `line` and `column` coordinates:
+The Python 3 client uses only the standard library. It starts a background daemon automatically and reports one-based line and column numbers.
 
 ```sh
 # Check a file (auto-syncs any modified workspace imports from disk)
 python3 tools/feijoa-lsp-ctl.py check examples/surface/Identity.fj
 
-# Speculatively probe a new lemma in memory WITHOUT editing disk (~7-10 ms warm!)
+# Try a lemma in memory. The file on disk stays unchanged.
 python3 tools/feijoa-lsp-ctl.py try examples/surface/Identity.fj \
   --append 'theorem demo (b : Bool) : Id Bool (notBool (notBool b)) b := by { cases b }'
 
@@ -94,7 +106,7 @@ python3 tools/feijoa-lsp-ctl.py stop
 
 ### Zero-dependency MCP stdio server (`tools/feijoa-mcp.py`)
 
-Register `python3 tools/feijoa-mcp.py --root <dir>` with any MCP-capable agent to expose 3 native tools backed by a persistent `feijoa lsp` worker: `feijoa_check`, `feijoa_goals`, and `feijoa_try_edit`. Both `tools/` bridges sit 100% outside Feijoa's soundness TCB ([docs/design/agent-tooling.md](design/agent-tooling.md#45-agent-usable-bridges-tools-milestone-m76)); always run batch `feijoa check` (or `bash scripts/verify.sh`) before committing.
+Run `python3 tools/feijoa-mcp.py` as an MCP stdio server. It exposes `feijoa_check`, `feijoa_goals`, and `feijoa_try_edit` through a persistent `feijoa lsp` worker. Use `--root DIR` to supply explicit import roots. Both [Python clients](design/agent-tooling.md#45-agent-usable-bridges-tools-milestone-m76) are outside the soundness proof. Confirm the saved source with a batch check before committing.
 
 ---
 
@@ -102,7 +114,19 @@ Register `python3 tools/feijoa-mcp.py --root <dir>` with any MCP-capable agent t
 
 ### Modules, imports, and declarations
 
-Every `.fj` file starts with a `module` header followed by acyclic `import` lines and top-level declarations:
+A `.fj` file declares its module, lists its imports, and gives its top-level declarations. The import graph must be acyclic.
+
+An import may introduce short names, require qualification, or restrict which names are visible. The words `qualified`, `as`, and `hiding` are contextual keywords.
+
+| Form | Effect |
+| --- | --- |
+| `import Mod` | Import the module. |
+| `import Mod as Alias` | Give the module an alias. |
+| `import Mod (a, b)` | Select names explicitly. |
+| `import Mod hiding (a, b)` | Exclude names explicitly. |
+| `import qualified Mod as Alias` | Require qualified references through the alias. |
+
+Selection and exclusion also work with `as Alias`. A qualified import can omit the alias. Conflicting aliases fail to parse. An unknown name in a selection or exclusion produces `UNKNOWN_IMPORT_NAME`.
 
 ```text
 module MyProject.Demo
@@ -122,7 +146,7 @@ opaque hidden : Nat := succ zero
 axiom assumptionDemo : Nat
 ```
 
-Declaration kinds carry strict semantic roles:
+The declaration kind determines when the kernel can unfold a body and whether extraction can use it.
 
 | Kind | Kernel δ-unfolding | Allowed in `feijoa extract`? | `by { ... }` tactics allowed? |
 | --- | --- | --- | --- |
@@ -144,6 +168,8 @@ Declaration kinds carry strict semantic roles:
 - **Declared instances (ADR-19 stage 3):** `instance def name {...} [P : C1 ...] : C ... := body` declares a candidate for the search. Its binders are implicit or instance ones and its type is a class; anything else is `INSTANCE_DECL_SHAPE`. `instance` is a keyword. The search takes the first tier with a match: tier 1 is the hypotheses and their parent projections above, tier 2 the declared instances without instance binders, and tier 3 those with, each premise filled from tier 1, one level deep; tiers 2 and 3 include the instances' parent projections. Within the tier the one-match rule above applies. Under `[C : IsCommutativeRing ...]`, `commonoid_interchange a b c d` takes `iscommutativemonoid_mult_iscommutativering C` from tier 3 ([`tests/instance-args/Hierarchy/Ring.fj`](../tests/instance-args/Hierarchy/Ring.fj)). The validator admits such a fill only as a global declared `instance def` in the current or an imported module, applied to admitted fills at its instance binders (`Numbered.InstFill.inst`). The `lib/` modules ported before `M12.4` (#405) take their structures explicitly, and [`tests/instance-args/`](../tests/instance-args/) holds seven of the `lib/Hierarchy` ones ported to instance arguments; `M12.4`'s modules use them, and [`lib/Numbers/RationalsMinMax.fj`](../lib/Numbers/RationalsMinMax.fj) declares instances that its lemmas find by search.
 - **Methods (ADR-19 stage 2):** An unqualified field name of a structure is that field's projection with its structure argument an instance slot: under `[H : IsAbGroup.{u} op unit inv]`, `monoid_unit_l x` is `IsMonoid_monoid_unit_l H.toIsGroup.toIsMonoid x`, filled as any slot is, and `group_inv_l {{H.toIsGroup}} x` passes it. A local binder or a global of the same name comes first. When several structures in the current or an imported module declare the field, the name is no method (`METHOD_AMBIGUOUS`); write `e.f`. `@f` takes no method; write `@S_f` with every argument. The validator admits a method only as its one structure's projection, with the receiver an admitted fill or the `{{e}}` the author wrote (`call` in `Validate/Numbered.lean`).
 - **Sections (`section [Name] ... end [Name]`):** Group shared `universe u`, `variable (x : A)`, and explicit `include h` hypotheses over declarations and nested `structure`s. Each declaration receives only the section variables and universes mentioned in its signature or explicitly `include`d (transitively closed under variable types, never inspecting proofs/bodies).
+
+A name refers to the nearest enclosing binder. In `let y := a in fun (a : Bool) => y`, the value of `y` still refers to the outer `a`. Names such as `_ih2` and `_m3` are ordinary identifiers. When printing core terms or goals, Feijoa adds a number if necessary to distinguish binders.
 
 ### Surface `match` & structural recursion
 
@@ -250,9 +276,9 @@ For `p : a = b`, `rewrite p` abstracts the rewritten subterm into a line `i. C[p
 
 ---
 
-## 6. Tour of the Unified `examples/surface/` Standard Library
+## 6. Surface language examples
 
-All zero-assumption (`assumptions: []`) libraries form an acyclic graph rooted at one unified, universe-polymorphic **`Foundations.Prelude`**, which every file imports instead of redefining its contents (the examples may still repeat a small helper: `Surface.NatList.add` and `Surface.Quotient.add` have the same body). This section tours the examples; the ported library under `lib/` has its own guide, [lib/README.md](../lib/README.md), with its layout, naming conventions and gate. `Foundations.Prelude` and `Foundations.Equiv` live in [`lib/Foundations/`](../lib/Foundations/), the library's foundations (moved from `examples/surface/` in milestone `M12.1`), so a file in `examples/surface/` is checked with `--root lib`:
+The [surface examples](../examples/surface/) illustrate language features. The reusable [library](../lib/README.md) lives in `lib/`, including `Foundations.Prelude` and `Foundations.Equiv`. Use `--root lib` when checking a surface example. In the report, `assumptions: []` means that a declaration depends on no Feijoa axioms.
 
 - **[`lib/Foundations/Prelude.fj`](../lib/Foundations/Prelude.fj) (`Foundations.Prelude`):**
   - Polymorphic path algebra & connections: `refl.{u}`, `sym.{u}`, `trans.{u}`, `ap.{u, v}`, `transport.{u, v}`, `funext.{u, v}`, `coeCancel.{u}`, `conn0.{u}`, `conn1.{u}`.
@@ -268,6 +294,7 @@ All zero-assumption (`assumptions: []`) libraries form an acyclic graph rooted a
 - **[`examples/surface/UniversePoly.fj`](../examples/surface/UniversePoly.fj) (`Surface.UniversePoly`):** Higher-universe univalence **`ua.{1}` on `U 0` (`uaLiftU0`) and `U 0 * U 0` (`uaSwapU0`)**, cross-level `isPropLiftUnit`/`liftUnitEquivUnit`, and certified native C `certPolyUA`/`certPolyLiftNat`.
 - **[`examples/surface/Identity.fj`](../examples/surface/Identity.fj) (`Surface.Identity`):** Polymorphic Swan `reflId.{u}` & `J.{u, v}`, strict judgmental `J_beta` on non-regular motives (`S1`, a suspension, `Trunc`, `U u`), polymorphic `qinvToEquiv.{u, v}`, **`Id A a b ≃ PathP (_. A) a b` (`idEquivPath`)**, `funextId`, `uaId`/`uaId_beta`, object-language `¬ UIP` for `Id` (`loop_ne_refl_id`), and certified native C `certIdAdd`/`certIdNotByUA`.
 - **[`lib/Foundations/Equiv.fj`](../lib/Foundations/Equiv.fj) (`Foundations.Equiv`):** Full equivalence algebra (`equivFun`/`equivInv`/`equivSec`/`equivRet`, `pathToEquiv.{u}`, `compEquiv.{u, v, w}`, `invEquiv.{u, v}`, `uaIdEquiv.{u}`), retract closure of h-levels (`Retract.{u, v}`, `retractIsContr`/`retractIsProp`/`retractIsSet`, `equivIsContr`/`equivIsProp`/`equivIsSet`), `isPropIsContr`, `isPropIsProp`, `isPropIsSet`, `isPropIsEquiv`, `equivPath`, **Propositional Univalence** (`HProp.{u}`, `HSet.{u}`, `propUnivalence.{u}`, `hpropPath.{u}`, `hsetPath.{u}`), and certified `certCompNeg`.
+- **[`examples/surface/Conversion.fj`](../examples/surface/Conversion.fj) (`Surface.Conversion`):** One short theorem for each of 13 rules by which the checker finds two terms equal, such as two stuck recursions over the circle whose parts are equal.
 - **[`examples/surface/Hedberg.fj`](../examples/surface/Hedberg.fj) (`Surface.Hedberg`):** Direct 1-`hcom` constant-endomap theorem (`isSetOfConstEndo.{u}`), `Dec.{u}`/`Discrete.{u}`, **polymorphic Hedberg's Theorem** (`hedberg.{u} : Discrete.{u} A -> isSet.{u} A`), decidable equality combinators (`decEmpty`, `decUnit`, `decBool`, `decNat`, `decSum.{u, v}`, `decProd.{u, v}`, `decList.{u}`), uniform `isSet` instances (`isSetList.{u}`, `isSetListNat`, `isSetIntHedberg`), and certified native C `certDecEqNat` / `certDecEqListNat`.
 - **[`examples/surface/Hopf.fj`](../examples/surface/Hopf.fj) (`Surface.Hopf`):** Cartesian cubical circle multiplication `mulS1 : S1 -> S1 -> S1` & `rotEquiv : S1 -> Equiv.{0, 0} S1 S1`, the **Hopf fibration `Hopf : Sus S1 -> U 0`** (`S¹ → TotalHopf → S²`) via `ua.{0}`, meridian transport (`hopfTransportMerid`), clutching monodromy around `surfMerid`, internal zero-assumption proofs of **`π₂(S²) ≠ 0` (`surfMerid_ne_refl`)** and **non-triviality of `Hopf` (`hopf_not_const`)**, and certified `certHopfWinding` (`+1`).
 - **[`examples/surface/Quotient.fj`](../examples/surface/Quotient.fj) (`Surface.Quotient`):** Set Quotients (`isSetQuot`, `quotRecSet`, `quotIndProp`, `quotMap`), `ParityQuot ≃ Bool`, quotient integers `ℤ := (Nat * Nat)/~` with abelian group laws, `zQuotEquivInt`, effectiveness `zQuot_effective`, and certified native C `certQuotParity`/`certZQuotDiff`.
@@ -278,14 +305,23 @@ All zero-assumption (`assumptions: []`) libraries form an acyclic graph rooted a
 
 ## 7. Verified Program Extraction (`feijoa extract`)
 
-`feijoa extract` checks your `.fj` program, statically residualizes all cubical operations (`com`, `coe`, `fhcom`, `Glue`, `ua`, `S1`, `Trunc`, `Id`/`J`, `Quot`, `Pushout`, monomorphized polymorphic helpers), erases `PathP`/`Id` proof fields, and emits either `--verify` Lean code or a zero-import standalone Lean/C executable.
+`feijoa extract` checks the source, evaluates cubical operations where possible, erases eligible proofs, and translates the selected definition to `CoreIR`. The [extraction theorem](design/extraction.md) relates that intermediate program to the checked definition.
+
+| Goal | Option | Result |
+| --- | --- | --- |
+| Run the program directly | `--run ARGS` | JSON result on stdout |
+| Measure one run | `--run ARGS --steps` | JSON object with `result` and `steps` |
+| Compile later | `--output program.lean` | Standalone Lean source. Without `--output`, the source goes to stdout. |
+| Compare the printed function with the printed intermediate program | `--verify --output certificate.lean` | A Lean file containing a proof to check with Lean |
+| Generate a counting function | `--steps-module Mod` | Feijoa source for the function and its helpers |
+| Relate a counting function to an entry | `--counted-by Mod.name` | A check that the function counts the steps of this extracted program |
 
 ### Exportability rules
 
-1. **Monomorphic first-order observable signature:** Entry points must have zero free universe parameters (`levelParams = 0`; polymorphic entries are rejected with `NON_DATA_EXPORT_TYPE`, while internal calls to polymorphic helpers in `Foundations.Prelude` monomorphize automatically). Observable inputs and outputs range over arbitrarily nested `Unit`, `Bool`, `Nat`, `Pair` (`*` / `Sigma`), `Sum`, and `List`, with `PathP` and `Id` fields erased automatically.
-2. **Assumptions guard:** Entries transitively depending on any `axiom` fail by default with `ENTRY_HAS_ASSUMPTIONS`. Pass `--allow-erased-assumptions` only when an axiom lives strictly in erased proof fields (live runtime axioms still fail with `DEPENDS_ON_AXIOM`).
-3. **Static cubical elimination:** Any cubical operation or HIT eliminator stuck on a runtime argument is rejected with `LIVE_CUBICAL_OP`. Pass `--lift-bool` to hoist finite `Bool`-indexed type paths (`coe (i. if b then uaNeg @ i else ...)`) into runtime branches.
-4. **Erased input preconditions:** Emitted files carry a certified header (`erased-input-preconditions: none` vs. `yes`). When `none`, `extractToIRWith_noPreconds_sound` certifies unconditional input validity for every JSON argument tuple; when `yes`, the caller is responsible for ensuring the erased source proof preconditions hold.
+1. **Entry type.** The entry must have no free universe parameters (`NON_DATA_EXPORT_TYPE`). Internal helpers can be polymorphic. After erasure, the inputs and result must be built from `Unit`, `Bool`, `Nat`, pairs, sums, and lists.
+2. **Axioms.** By default, even an indirect dependency on an axiom causes `ENTRY_HAS_ASSUMPTIONS`. The option `--allow-erased-assumptions` permits dependencies confined to erased proofs. An axiom needed at runtime still causes `DEPENDS_ON_AXIOM`.
+3. **Cubical operations.** If an operation still depends on runtime data after simplification, extraction can fail with `LIVE_CUBICAL_OP`. For some Boolean-indexed paths, `--lift-bool` lets the extractor translate the two branches separately.
+4. **Input preconditions.** The header `erased-input-preconditions: yes` means the caller must satisfy a source precondition whose proof was erased. The value `none` means that no such proof is required for inputs of the declared data types. In `--run` mode, watch stderr for `ERASED_INPUT_PRECONDITIONS` and `ERASED_ASSUMPTIONS`. Neither warning changes the JSON result on stdout.
 
 ### Compiling and running a standalone native binary
 
@@ -293,7 +329,7 @@ Follow the [recipe in testing.md §3](testing.md#3-standalone-compilation--nativ
 
 ### Running an entry without compiling it (`--run`)
 
-`feijoa extract <file.fj> --entry <Mod.name> --run '<json-args>'` checks and extracts the entry, then evaluates it inside `feijoa` with the proved `CoreIR` evaluator and prints the result the native program would print; `--run -` reads the arguments from stdin. For example, `feijoa extract --root lib examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodePos3 --run '[]'` prints `{"inl":3}`. No Lean text is printed, elaborated or compiled, so the run does not trust the printer, Lean's elaborator, `lean -c` or `leanc` for this program ([native-tcb.md](design/native-tcb.md)). Arguments that do not decode as the entry's inputs report `INVALID_RUN_INPUT` and exit `1`, as the native program does. `--run` cannot be combined with `--output`, `--verify` or `--stats`.
+`--run` evaluates `CoreIR` inside Feijoa, bypassing per-program Lean emission and native compilation. For example, `feijoa extract --root lib examples/surface/LoopSpace.fj --entry Surface.LoopSpace.windDecodePos3 --run '[]'` prints `{"inl":3}`. Use `--run -` to read the arguments from stdin. Invalid inputs produce `INVALID_RUN_INPUT` and exit `1`. The options `--output`, `--verify`, and `--stats` are incompatible with `--run`.
 
 A long recursion that passes on a changed argument can stop with `Stack overflow detected`. How far it gets depends on where the recursive call stands:
 
@@ -314,13 +350,13 @@ feijoa extract --root lib examples/surface/StepCounts.fj --entry Surface.StepCou
 # {"result":[1,2,3],"steps":86}   (another version of Feijoa may count fewer)
 ```
 
-A step is one operation of the extracted program or one turn of a loop. The count is of the program after all of the extractor's improvements, so it can differ from what the source suggests. It is the same in every run and on every machine. To see how a program scales, run it on inputs of size `n`, `2n` and `4n`: the steps of a linear program double each time, and those of a quadratic one grow fourfold. The count leaves out the length of numbers, since adding two numbers is one step however long they are, and it is not time ([what a step is](design/program-cost.md#what-a-step-is)).
+The count measures operations and loop iterations in the extracted program after optimization. It is deterministic for a given program and input. For example, adding two natural numbers counts as one step regardless of their size. Timings can differ even when step counts agree. See [the cost model](design/program-cost.md#what-a-step-is).
 
 ### Proving what a program costs
 
-Feijoa can write a function that returns the steps of a program for each input, and you prove a bound on that function. [`examples/program_cost/`](../examples/program_cost/README.md) does this for a queue made of two lists:
+Measurements on inputs of increasing size can expose a counterexample to a proposed bound. A proof establishes the bound for every input covered by the theorem. The [two-list queue](../examples/program_cost/README.md) illustrates how to connect a proof about a counting function to the program that runs.
 
-1. **Write the counting module.** It goes into your project beside your proof, and nobody edits it:
+1. **Generate the counting module.** Keep the generated file beside the proof. Regenerate it whenever the extracted code changes.
 
    ```sh
    feijoa extract --root lib examples/program_cost/Queue.fj --entry CostExamples.Queue.answers_nat \
@@ -329,13 +365,13 @@ Feijoa can write a function that returns the steps of a program for each input, 
    ```
 
    The function returns the steps and the result. Each loop of the program is a definition before it, `answers_nat_steps_loop1` and so on.
-2. **Decide what to prove,** from what is known about the algorithm. A queue made of two lists serves `n` requests in O(`n`) steps, although one request can take many. `Programs.StepBounds` has the statement, `GrowsLike`, where `fun n => n` stands for O(`n`) and `length` for the size of the input:
+2. **State the bound.** Reversing a list can make one dequeue expensive. The aim is a linear upper bound for the entire sequence of `n` requests. In `GrowsLike` from `Programs.StepBounds`, `fun n => n` gives the growth rate and `length` measures input size.
 
    ```text
    theorem answers_linear : GrowsLike (fun n => n) length (fun cs => fst (answers_nat_steps cs))
    ```
-3. **Prove it,** with one lemma for each loop, by induction as for the program itself. For a loop with a few expensive turns, `pay` in the same module is one turn of a proof by the potential method. [QueueCost.fj](../examples/program_cost/QueueCost.fj) uses it. If your program uses the library's queue, a map that is a list, or `run` of a service, their costs are proved already, in `Programs.QueueCost`, `Programs.AssocListCost` and `Programs.ServiceCost`. `Programs.Credits` has rules that follow the generated function, and `sums` in `Programs.Sums` adds up the steps. If it stops with `OUT_OF_FUEL`, the constants add up to more than about 500: raise `--fuel`. [LimiterCost.fj](../examples/services/LimiterCost.fj) uses these for a whole service.
-4. **Check that the bound is about your program:**
+3. **Prove the bound.** [QueueCost.fj](../examples/program_cost/QueueCost.fj) proves a bound of `56 * n + 30` steps by induction, using `pay` from `Programs.StepBounds` to account for expensive iterations. The proof then derives `answers_linear`.
+4. **Connect the bound to the extracted program.** Check the counting function against the entry point in the context of the module containing the proof.
 
    ```sh
    feijoa extract --root lib examples/program_cost/QueueCost.fj --entry CostExamples.Queue.answers_nat \
@@ -343,9 +379,9 @@ Feijoa can write a function that returns the steps of a program for each input, 
    # ok: 'CostExamples.QueueSteps.answers_nat_steps' counts the steps of 'CostExamples.Queue.answers_nat'
    ```
 
-   A success is [proved to mean](design/program-cost.md#what-ties-a-bound-to-the-program) that the function returns the steps of the extracted program for every input. Without this step your theorem is one about some function. After a change of the program, or of Feijoa, it says `NOT_COUNTED`: write the module again and look at the proof. In a Bazel build, `fj_counted_test` in [`bazel/feijoa.bzl`](../bazel/feijoa.bzl) runs it as a test.
+   On success, [the correspondence theorem](design/program-cost.md#what-ties-a-bound-to-the-program) establishes that the function counts the extracted program's steps for every input. A change to the program or the extractor can invalidate that correspondence. If the check reports `NOT_COUNTED`, regenerate the module and recheck the proof. Bazel's [`fj_counted_test`](../bazel/feijoa.bzl) automates the correspondence check.
 
-Run the program at growing sizes with `--steps` first. That takes a second, and shows whether the bound that you have in mind is true.
+The library includes bounds for queues, association lists, and service loops in `Programs.QueueCost`, `Programs.AssocListCost`, and `Programs.ServiceCost`. The [rate limiter](../examples/services/LimiterCost.fj) combines them using `Programs.Credits` and `Programs.Sums`. For a bound that abstracts over the choice of map, see `CountedMap` in `Programs.MapCost` and its use in [`Programs.RefutationCost`](../lib/Programs/RefutationCost.fj). The [SAT proof checker](../examples/checkers/RefutationBound.fj) specializes the bound to a list-based map.
 
 **JSON wire format:** Arguments are passed as a JSON array in `argv[1]` or on stdin (`[]` for 0-arg entries): `Unit` ↔ `null`, `Bool` ↔ `true`/`false`, `Nat` ↔ strict RFC 8259 unsigned integer (no leading zeros like `03`), `Pair` ↔ `[a, b]`, `Sum` ↔ `{"inl": a}` / `{"inr": b}`, `List` ↔ `[x1, x2, ...]`.
 

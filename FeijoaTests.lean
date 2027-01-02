@@ -13,6 +13,7 @@ import FeijoaTests.F6
 import FeijoaTests.Surface
 import FeijoaTests.LSP
 import FeijoaTests.Sha256
+import FeijoaTests.QuestionHash
 import FeijoaTests.AuditFixtures
 import FeijoaTests.CountSteps
 import FeijoaTests.Steps

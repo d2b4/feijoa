@@ -1,34 +1,44 @@
-# `lib/`: the library ported from Quince
+# The Feijoa library
 
-`lib/` holds mathematics written in Feijoa's surface language, ported from Quince (Rocq on Coq-HoTT) under Phase 12 of [PLAN.md](../PLAN.md), and [data structures for certified programs](#data-structures-for-programs). The verified core never imports it. The library should eventually replace Quince ([vision](../docs/vision.md#the-libraries)). Until it does, Quince stays in Rocq and stays the source of truth: a file here is a port of a Quince file at a named commit, or a file written for Feijoa, and says which.
+The library contains mathematics ported from Quince (Rocq with Coq-HoTT) and [components for certified programs](#data-structures-for-programs) written in Feijoa. The verified core has no dependency on `lib/`. The [long-term goal](../docs/vision.md#the-libraries) is to replace Quince. Until then, Quince is the reference for ported results.
 
-**State:** owned by the ledger and by `M12.1` in [PLAN.md](../PLAN.md). `Foundations/` holds the prelude and the equivalence module, moved from `examples/v2/`, now `examples/surface/` (`V2.Prelude` and `V2.Equiv` became `Foundations.Prelude` and `Foundations.Equiv`); they carry the h-level definitions (`isContr`, `isProp`, `isSet`, `HProp`, `HSet`) and are written for Feijoa, not ported.
+A module's header identifies its origin. For a port, the header names the Quince file and commit. The [ledger](LEDGER.md) records the review of each module. [`Foundations.Prelude`](Foundations/Prelude.fj) and [`Foundations.Equiv`](Foundations/Equiv.fj) originated in Feijoa and provide the basic definitions of equivalences and homotopy levels.
 
 ## Gate
 
+After [building Feijoa](../README.md#building), run the library checks from the repository root.
+
 ```sh
-python3 scripts/verify_lib.py                     # check every module (bash scripts/verify-lib.sh is a thin shim)
-python3 scripts/verify_lib.py --bench             # the same, plus each module's check time per declaration
-python3 scripts/verify_lib.py --self-test         # reason-checked controls; //:library_gate_self_test runs this
+python3 scripts/verify_lib.py
+python3 scripts/verify_lib.py --bench
+python3 scripts/verify_lib.py --self-test
 ```
 
-For every module the gate checks:
+The default check requires a provenance header, a unique module name, and one reviewed ledger row for each module. Active modules must satisfy three further conditions.
 
-- a provenance header and a unique module name;
-- exactly one reviewed ledger row;
-- that `feijoa check` accepts it with no assumptions on any declaration;
-- that `--emit-core` prints it, with the same declarations as the check reported;
-- that the root module `Lib.fj` imports it, unless it is deferred (below).
+- `Lib.fj` imports the module.
+- `feijoa check` accepts every declaration with an empty assumption list.
+- The emitted core lists the same declarations as the check report.
 
-It prints Feijoa lines and declarations for each module, and with `--bench` also the check time per declaration (the best of three checks of the module minus the best of three of a stub with its imports; the default gate does not time, so a measurement never affects the verdict), and fails with `BUDGET` when its checking exceeds the stop threshold (`FEIJOA_LIB_BUDGET_S`, default 600 seconds, from PLAN.md's first-guess stop conditions). Runs made only to measure are not charged to the budget, and every check is stopped when the budget runs out, so a module that hangs fails the gate instead of hanging it. Under Bazel the library is elaborated before the gate starts. The time that this took, on the machine that ran each step, counts towards the same budget, and Bazel's step for one module stops after 600 seconds of processor time. The gate is separate from `scripts/verify.sh`: a failure here is a finding about the library or the front end, not about the verified core.
+The script normally checks the import graph in one pass with `--emit-core-dir`. It can fall back to per-module checks. The `--self-test` option exercises the verification script on test cases.
 
-**Deferred modules.** A module whose ledger row's `Defects` cell says `deferred: Dnn` is not checked by `feijoa check` while defect `Dnn` is open in [docs/capability-map.md §4](../docs/capability-map.md#4-open-defects); its header and ledger row are still checked, and the gate names it in its output. The deferral fails the gate (`DEFERRAL`) as soon as the defect is no longer open, when the defect is not listed, and when a checked module (`Lib.fj` included) imports the deferred one. `bash scripts/verify-lib.sh --include-deferred` checks it anyway. This mechanism was added for `SyntheticHomotopy.EckmannHiltonSquares` while `D17` was open (~900 s per check) and is currently unused now that `M10.0d` closed `D17`. A deferral is not a way to keep a module that fails its checks.
+| Bazel target | Role |
+| --- | --- |
+| `//:library_gate_test` | Checks the library using Bazel's object files. This runs under `bash scripts/verify.sh` as part of `bazel test //...`. |
+| `//:library_gate_source_test` | Repeats the check from source. This manual target is part of `//:weekly_tests`. |
+| `//:library_gate_self_test` | Runs the verification script's self-test. |
 
-**Reviewed statements.** The gate does not notice when a later edit changes the statement of a reviewed declaration: compare it with its source again and update the ledger row. Until #480 a generated file per module under `lib/statements/` recorded every statement and failed the gate on such a change. The sponsor dropped those files as waste (2026-12-26): nobody read them, the command that fixed a failure also rewrote the file, and the two rewrites of existing statements they had recorded were harmless. A statement change that goes unnoticed and does harm would reopen the question.
+**Timing.** The default report includes lines and declarations per module. With `--bench`, it also reports time per declaration. The estimate subtracts the best of three checks of an import-only stub from the best of three checks of the module. Measurement runs do not count against the checking budget.
+
+**Budget.** `FEIJOA_LIB_BUDGET_S` defaults to 600 seconds. Exhausting the budget fails the check with `BUDGET`. When Bazel supplies object files, the budget includes the recorded elaboration times. Bazel also limits each module's elaboration to 600 seconds of processor time.
+
+**Deferred modules.** A `deferred: Dnn` entry in the ledger's `Defects` column skips the module's type check while `Dnn` is [open](../docs/capability-map.md#4-open-defects). The header and ledger checks still apply. The gate reports `DEFERRAL` if the defect is absent or closed, or if any active module imports the deferred one. Pass `--include-deferred` to check all modules.
+
+**Review scope.** A ledger row records review at a particular point. It cannot establish that a later edit preserves the meaning of a declaration. Compare changed statements with their sources and update the ledger. The project retired generated statement snapshots in #480 because regenerating the snapshots could conceal the very changes they were meant to flag.
 
 ## Layout and names
 
-- A module's name is its path under `lib/`: `lib/Numbers/NatArithmetic.fj` declares `module Numbers.NatArithmetic`. Check a file with `feijoa check --root lib <file>`; files elsewhere that import library modules add `--root lib` (`--root` repeats, and two roots offering one module are refused with `AMBIGUOUS_MODULE`).
+- A module's name is its path under `lib/`: `lib/Numbers/NatArithmetic.fj` declares `module Numbers.NatArithmetic`. Check a file with `feijoa check --root lib <file>`; files elsewhere that import library modules add `--root lib` (`--root` repeats, and two roots offering different files for one module cause `AMBIGUOUS_MODULE`).
 - A segment of a module name cannot be a keyword of the language. `Pilot.Nat` does not parse (`Nat` is a type former), so a Quince file `Nat.v` needs another name here; record the rename in the ledger row.
 - Identifiers cannot contain `'`: a Rocq name `x'` becomes `x_prime` (`ineq_sub'` is `ineq_sub_prime`). Rocq's `n > m` is written `lt m n`. Other renames are recorded in the ledger row.
 - A hypothesis that a case split must refine is taken after the split variable (either in a `Pi` after the colon or in a helper), and the statement as Quince writes it is then one line that calls the helper when needed.

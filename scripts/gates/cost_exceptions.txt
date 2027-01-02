@@ -4,6 +4,20 @@
 # as `bash scripts/gates/cost_coverage.sh` prints it. The reason names the issue for the bound, or starts with
 # "Accepted: " and says why there can be none.
 loops 728274e4 Feijoa.Kernel.Eval.LitBase: Feijoa.Kernel.litArith | #730: each call takes one of `arithSteps` steps, so there are at most 16,385 calls. A call can unfold a definition and substitute in it, and these have no bound yet in a size that evaluation keeps small. Before this change it was on the list of gaps, among the functions that can double.
+branches bd553d95 Feijoa.Kernel.Eval.LitBase: Feijoa.Kernel.NoLoops.litArith | Accepted: no command runs it. It is the function that litArith replaced, kept to state that nothing is lost (`litCall?_noLoops`, `convTm_noLoops`)
+branches ae75b2d2 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convNeutWith | Accepted: it is the specification of the comparison, which runs the user's program. It is one of three, with convTmWith and convTyWith
+branches 8477a92a Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTmWith | Accepted: as convNeutWith
+branches e43783b1 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTyWith | Accepted: as convNeutWith
+branches 3e0696af Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.convNeutStored | Accepted: it runs the user's program. Question.stored_steps_le bounds its steps by the different questions and their written-out sizes, and by the answers that the table already had when it was time to keep them (T.again). Questions above the limit are asked again, up to the square of their size divided by 256. That can be exponential in what is stored (#752). What a step costs is #730
+branches 75531ff2 Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.convTmStored | Accepted: as convNeutStored
+branches 02413108 Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.convTyStored | Accepted: as convNeutStored
+branches a4187c46 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convBranches | Accepted: it asks one question for each face, and Question.stored_steps_le counts them
+walks dde0ab46 Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.Answers.add | it passes the questions on one path of the tree, whose number has no bound: no theorem says that different questions have different hashes. It compares those with the same hash, and equality of terms has no count yet (#669)
+walks 01be20e3 Feijoa.Kernel.Conv.Stored: Feijoa.Kernel.Answers.find? | as Answers.add (#669)
+walks f972c930 Feijoa.Syntax.Term: Feijoa.Syntax.instDecidableEqCtx.decEq | the equality of terms, for each type in a list (#669)
+written cab91ef6 Feijoa.Syntax.Hash: Feijoa.Syntax.Ctx.hash | Accepted: only what Question.trim left is hashed, and that has fewer nodes than the limit k of the table, so the hash takes at most 7 k + 12 steps (Question.hash_steps_of_trim)
+written 2da7c85f Feijoa.Syntax.Hash: Feijoa.Syntax.Tm.hash | Accepted: as Ctx.hash
+written bea27c3b Feijoa.Syntax.Hash: Feijoa.Syntax.Ty.hash | Accepted: as Ctx.hash
 walks 1f12ce53 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.inferCodeLvl | #730: only the name of the new way of `checkDecl` was added to one of its cases. It visits each part of a code once, and what it asks the evaluator has no bound yet.
 walks e0acdf14 Feijoa.Kernel.Eval.Base: Feijoa.Kernel.faceUnsticks | #730: it visits each node on the spine, in the caps and in the sides once, and asks at most five times at a node whether one face implies another. Deciding that has no bound yet, and can take exponential time in the number of disjunctions.
 walks 6f0e140a Feijoa.Kernel.Eval.Base: Feijoa.Kernel.whnfFacesWith | #730: it evaluates the side at most once for each disjunct of the face. That evaluation, and deciding whether a disjunct can hold, have no bound yet.

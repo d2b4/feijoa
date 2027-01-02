@@ -1,18 +1,20 @@
-# Two small services
+# A job queue and a rate limiter
 
-Programs that answer requests one after another and remember something in between. Each takes its map and its queue as arguments, so its theorems hold for every implementation, and one line chooses the implementations that run. The implementations in `Runs.fj` are a balanced tree and a queue of two lists. A map by a hash would be slow for clients that choose their names so that they share a hash. The numbers in a request are below 2<sup>63</sup>, so that nobody can keep a service busy with a very long one. Requests and replies are values in the program, and [`Programs.Wire`](../../lib/Programs/Wire.fj) makes a service on bytes from it.
+Each service processes requests in order and maintains state between requests. The proofs compare the implementation with a simpler specification for any map and queue that satisfy the library interfaces. The [wire protocol](../../lib/Programs/Wire.fj) translates between typed requests and byte sequences.
 
-| File | What it has |
+| File | What to look for |
 | --- | --- |
-| [JobQueue.fj](JobQueue.fj) | Clients put jobs in and workers take them out, first come first served. It answers every request like a specification with two lists, and no job is lost or passed over |
-| [RateLimiter.fj](RateLimiter.fj) | Each client may do something a limited number of times in any window of time. It answers like a specification that counts in one list, and no client gets more than the limit |
-| [Wrong.fj](Wrong.fj) | Queues and formats that are wrong on purpose, and the law that rejects each |
-| [Runs.fj](Runs.fj) | The services on bytes with fast parts, for tests and timing |
-| [LimiterCost.fj](LimiterCost.fj) | How many steps the rate limiter takes: at most `n * (383 + 67 * c) + 36` for `n` requests from `c` clients, over a map that is a list (`limits_cost`) |
-| [LimiterSteps.fj](LimiterSteps.fj) | Written by `feijoa extract --steps-module`: `limits_list_steps`, which returns the number of steps and the replies |
-| [LimiterParts.fj](LimiterParts.fj) | A proof that this function is made of the counted parts in the library |
+| [JobQueue.fj](JobQueue.fj) | Section 2 specifies the service with two lists. Sections 3–5 implement it with a map and a queue and prove that jobs are served in order. A released job returns to the end of the queue. |
+| [RateLimiter.fj](RateLimiter.fj) | `limiter_right` establishes agreement with a list-based specification. `at_most_limit` bounds each client's accepted requests in a time window. Earlier timestamps are clamped to the latest time seen across all clients. |
+| [Wrong.fj](Wrong.fj) | Deliberately faulty queues and formats, with the laws they violate. |
+| [Runs.fj](Runs.fj) | Entry points for testing and timing the implementations. |
+| [LimiterSteps.fj](LimiterSteps.fj) | Generated counting function for `limits_list`. |
+| [LimiterParts.fj](LimiterParts.fj) | Relates the generated function to the counted library operations. |
+| [LimiterCost.fj](LimiterCost.fj) | Proves the step bound for the list-based rate limiter. |
 
-In `JobQueue.fj`, read section 2, which is the specification, and section 5, which has the theorems. The program is section 3 and the proof section 4. Check the file, and run the service:
+## Run the job queue
+
+After [building Feijoa](../../README.md#building), run these commands from the repository root. The `jobs_tree` entry uses a balanced tree and a two-list queue. The tree avoids the hash collisions that can arise when clients choose job identifiers.
 
 ```sh
 roots="--root lib --root examples/services"
@@ -21,11 +23,17 @@ roots="--root lib --root examples/services"
   --run '[[0,5, 0,7,2,104,105, 0,2, 1,0, 0,2, 1,0, 0,1, 9]]'
 ```
 
-Each request has two bytes for its length and then its message. The first puts in job 7 with the content `hi`, the bytes 104 and 105. Two workers then ask for a job, and the last message is not a request. The answer is `[1,0,0,7,2,104,105,1,1,0,1,1,1]`: yes, job 7 with its content, no, and "not a request". A client can tell the replies apart without lengths, because each says itself where it ends.
+Each request begins with a two-byte length, most significant byte first. The first request submits job 7 with the payload `hi` (bytes 104 and 105). Two workers then request a job. The last frame contains an invalid request.
 
-**What these programs don't do.** They take the whole input as one list and return one list. A program that reads from a socket needs a loop around the service, which [programs with input and output](../../docs/design/programs-with-effects.md) proposes and nobody has built. Only the rate limiter over a list has a proved bound on its steps, and no program has one on its memory.
+The output is `[1,0,0,7,2,104,105,1,1,0,1,1,1]`. The replies indicate, in order, that the submission succeeded, the first worker received job 7, no job was available for the second worker, and the last request was invalid. Each reply's format determines its length.
 
-**After a change of the rate limiter,** write the counting module again, copy its new step into `generated_step` in `LimiterParts.fj`, repair the proof, and check that the bound is one on the extracted program. In the Bazel build, `//:counted_test` and `//:limiter_counted_test` do these checks:
+These entry points take a complete list of bytes and return a list of bytes. A socket-based service would also need an [I/O loop](../../docs/design/programs-with-effects.md).
+
+## Recheck the rate limiter's step bound
+
+For `n` requests whose client IDs all appear in a supplied list of length `c`, `limits_cost` proves an upper bound of `n * (383 + 67 * c) + 36` steps. The theorem covers `limits_list` on typed requests. It leaves the tree implementation, byte encoding, and memory usage outside the bound.
+
+After changing the rate limiter, regenerate the counting module with the first command below. Update `generated_step` in `LimiterParts.fj` to match the generated step and revise the proof as needed. Then run the two checks.
 
 ```sh
 .bazel/bin/bin/feijoa extract $roots examples/services/Runs.fj --entry ServiceExamples.Runs.limits_list \
@@ -35,4 +43,4 @@ Each request has two bytes for its length and then its message. The first puts i
   --counted-by ServiceExamples.LimiterSteps.limits_list_steps
 ```
 
-The [report](../../docs/experiments/m12-14-small-service.md) says what is proved, what is only tested, and how fast the services are.
+Bazel runs the generation and correspondence checks in `//:counted_test` and `//:limiter_counted_test`. The [service report](../../docs/experiments/m12-14-small-service.md) separates proved properties from test results and benchmarks.

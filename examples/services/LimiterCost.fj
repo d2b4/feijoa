@@ -25,6 +25,7 @@ import Programs.Credits
 import Programs.Sums
 import Programs.QueueCost
 import Programs.AssocListCost
+import Programs.ListMapCost
 import Programs.ServiceCost
 import ServiceExamples.RateLimiter
 import ServiceExamples.LimiterSteps
@@ -53,32 +54,6 @@ theorem leq_c_right (a b : Nat) : snd (leq_c a b) = nat_leqb a b :=
        | succ _ => fun _ => sym e
        end) (<i> sub a b))
 
-def eq_rest (d f : Nat) : Nat * Bool := tick 15 (match d with | zero => tick 5 (zero_c f) | succ _ => (1, false) end)
-
-theorem zero_c_cost (n : Nat) : leq (fst (zero_c n)) 3 := match n with | zero => tt | succ _ => tt end
-
-theorem key_cost (k j : Nat) : leq (fst (test_c eq_c k j)) 23 :=
-  match sub k j return (d. leq (fst (eq_rest d (sub j k))) 23) with
-  | zero => zero_c_cost (sub j k)
-  | succ _ => tt
-  end
-
-def key_answer (d f : Nat) : Bool := match d with | zero => (match f with | zero => true | succ _ => false end) | succ _ => false end
-
-theorem key_answer_right (k : Nat) : Pi (j : Nat) -> key_answer (sub k j) (sub j k) = nat_eqb k j :=
-  match k with
-  | zero => fun j => match j with | zero => <i> true | succ _ => <i> false end
-  | succ k0 => fun j => match j with | zero => <i> false | succ j0 => key_answer_right k0 j0 end
-  end
-
-theorem key_right (k j : Nat) : snd (test_c eq_c k j) = nat_keys.eqb k j :=
-  let p : snd (test_c eq_c k j) = key_answer (sub k j) (sub j k) :=
-    match sub k j return (d. snd (eq_rest d (sub j k)) = key_answer d (sub j k)) with
-    | zero => match sub j k return (f. snd (zero_c f) = key_answer 0 f) with | zero => <i> true | succ _ => <i> false end
-    | succ _ => <i> false
-    end in
-  trans p (key_answer_right k j)
-
 theorem later_cost (clock t : Nat) : leq (fst (later_c clock t)) 27 :=
   let L : Nat * Bool := leq_c clock t in
   let K : Bool -> Nat * Nat := fun b => tick 2 (match b with | true => (3, t) | false => (3, clock) end) in
@@ -100,10 +75,10 @@ def no_time : Entry := (0, (nil, nil))
 def times_of (r : Option Entry) : Entry := match r with | inl v => v | inr _ => no_time end
 
 theorem find_cost (k : Nat) (m : List (Nat * Entry)) : leq (fst (find_c k m)) (add (mul (length m) 33) 31) :=
-  let L : Nat * Option Entry := look_c eq_c k m in
+  let L : Nat * Option Entry := look_c nat_eq_c k m in
   let n : Nat := mul (length m) 33 in
   let K : Option Entry -> Nat * Entry := fun o => tick 2 (match o with | inl x => (1, x) | inr _ => tick 6 (3, (0, (nil, nil))) end) in
-  let h : leq (fst L) (add n 2) := look_cost eq_c 23 key_cost k m in
+  let h : leq (fst L) (add n 2) := look_cost nat_eq_c 23 nat_eq_cost k m in
   let env : List Nat := cons (fst L) (cons n nil) in
   let l0 : Term := at 0 in
   let n0 : Term := at 1 in
@@ -116,13 +91,13 @@ theorem find_cost (k : Nat) (m : List (Nat * Entry)) : leq (fst (find_c k m)) (a
 theorem find_right (k : Nat) (m : List (Nat * Entry)) : snd (find_c k m) = times_of (look nat_keys k m) :=
   let K : Option Entry -> Nat * Entry := fun o => tick 2 (match o with | inl x => (1, x) | inr _ => tick 6 (3, (0, (nil, nil))) end) in
   let p : Pi (o : Option Entry) -> snd (K o) = times_of o := fun o => match o with | inl x => <i> x | inr _ => <i> no_time end in
-  trans (p (snd (look_c eq_c k m))) (<i> times_of (look_c_right nat_keys eq_c key_right k m @ i))
+  trans (p (snd (look_c nat_eq_c k m))) (<i> times_of (look_c_right nat_keys nat_eq_c nat_eq_right k m @ i))
 
 theorem put_cost (k : Nat) (x : Entry) (m : List (Nat * Entry)) : leq (fst (put_c k x m)) (add 21 (add (mul (length m) 34) 20)) :=
-  alter_cost eq_c (fun (_ : Option Entry) => (4, some x)) 23 4 key_cost (fun _ => tt) k m
+  alter_cost nat_eq_c (fun (_ : Option Entry) => (4, some x)) 23 4 nat_eq_cost (fun _ => tt) k m
 
 theorem put_right (k : Nat) (x : Entry) (m : List (Nat * Entry)) : snd (put_c k x m) = alter nat_keys k (fun _ => some x) m :=
-  alter_c_right nat_keys eq_c (fun (_ : Option Entry) => (4, some x)) key_right k m
+  alter_c_right nat_keys nat_eq_c (fun (_ : Option Entry) => (4, some x)) nat_eq_right k m
 
 -- 88 credits for each time that waits, and 6 more while it is in the second list of its queue.
 def saved (v : Entry) : Nat := held 88 (snd v)

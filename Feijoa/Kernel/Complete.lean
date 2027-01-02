@@ -2730,12 +2730,15 @@ theorem BidirCheck_sound {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ : FaceCtx d}
 
 end Algorithms
 
+private theorem LitWay.rank_le (l : LitWay) : l.rank ≤ LitWay.closed.rank := by cases l <;> decide
+
 /-- `checkDecl` accepts whatever any of the four ways of comparing accepts, also when numbers are computed by
-    unrolling every operation, or with the evaluator that does not share, with the same fuel. -/
+    unrolling every operation or with the closed forms of before, or with the evaluator that does not share, with
+    the same fuel. -/
 theorem checkDecl_of_with [cmp : GlueCmp] {fuel : Nat} {S : Sig} {d : Decl}
     (h : checkDeclWith fuel S d = .ok ()) : checkDecl fuel S d = .ok () := by
   have hc : GlueCmp.Le cmp ⟨cmp.glue, .closed, .shared⟩ :=
-    { glue := rfl, lit := fun _ => rfl, head := fun _ => rfl }
+    { glue := rfl, lit := LitWay.rank_le _, head := fun _ => rfl }
   have h := (checkDeclWith_le (w₁ := cmp) (w₂ := ⟨cmp.glue, .closed, .shared⟩) (Nat.le_refl fuel) S d).ok_eq h
   unfold checkDecl
   revert h
@@ -3349,7 +3352,7 @@ mutual
           .plam (whnfTyOk_pathP S _ _ _ _ _) (canonCheck_to_bidir ha0)
             (by rw [h0]; exact convTmOk_refl S _ _ _ _)
             (by rw [h1]; exact convTmOk_refl S _ _ _ _)
-        .idIn (whnfTyOk_id S _ _ _ _ _) hp ⟨2, convTm_papp_plam_const S _ _ hn _⟩
+        .idIn (whnfTyOk_id S _ _ _ _ _) hp ⟨2, (convTmWith_le_convTm 2 S _ _ _ _ _).ok_eq (convTmWith_papp_plam_const S _ _ hn _)⟩
     | _, _, _, _, _, _, .quotIn ha => .quotIn (whnfTyOk_quot S _ _ _ _) (canonCheck_to_bidir ha)
     | _, _, _, _, _, _, .quotEq r ha0 ha1 hrel =>
         .quotEq r (whnfTyOk_quot S _ _ _ _) (canonCheck_to_bidir ha0)
@@ -3408,8 +3411,8 @@ theorem annotated_beta_redex_checkable [cmp : GlueCmp] :
     ∃ fuel,
       checkType fuel .nil (d := 0) [] .nil
         (.fst (.ann (.pair .zero .zero) (.sigma .nat .nat))) .nat = .ok () := by
-  let c : GlueCmp := ⟨cmp.glue, cmp.lit, .terms⟩
-  have : GlueCmp.Le c cmp := { glue := rfl, lit := id, head := fun h => by cases h }
+  let c : GlueCmp := ⟨cmp.glue, .unrolled, .terms⟩
+  have : GlueCmp.Le c cmp := { glue := rfl, lit := Nat.zero_le _, head := fun h => by cases h }
   exact ⟨1, (checkType_ev (w₁ := c) (w₂ := cmp) (.of_le (Nat.le_refl 1)) .nil [] .nil _ _).le.ok_eq rfl⟩
 
 end Feijoa.Kernel

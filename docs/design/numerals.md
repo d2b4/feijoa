@@ -240,8 +240,11 @@ The name plays no part, and a definition that differs in any place is unrolled
   before 2,000 steps. `--fuel` promises no bound on time: it bounds the depth of recursion.
 - **Nothing is lost.** The evaluator can also run without closed forms (`LitWay.unrolled`), and
   whatever it finds then, it finds with them and the same fuel (`evalNatLit_closed`). The same holds
-  for the comparison of terms and types (`convTm_closed`, `convTy_closed`), and `checkDecl` accepts
-  what either way accepts (`checkDecl_of_with`, pinned as the others). The proof shows that the definitions, unfolded by the
+  for the comparison of terms and types (`convTm_closed`, `convTy_closed`). It can run with the closed
+  forms that the checker had before #635 as well (`LitWay.noLoops`, whose functions are kept in the namespace
+  `NoLoops`), and again loses nothing with the same fuel (`litCall?_noLoops`, `evalNatLit_noLoops`,
+  `convTm_noLoops`, `convTy_noLoops`). `checkDecl` accepts what any of the three ways accepts
+  (`checkDecl_of_with`, pinned as the others). The proof for `LitWay.unrolled` shows that the definitions, unfolded by the
   normalizer, go to the value of the closed form or run out of fuel (`Arith.whnf` in
   `Feijoa/Kernel/Eval/LitArith.lean`, `Feijoa/Kernel/Eval/LitWay.lean`). A closed form never costs more
   budget than the iterations that it replaces (`litIter_litOp`). The relation `LitEval` and the
@@ -272,7 +275,11 @@ environment `ρ` that holds the values of variables (`NatEnv`):
   have the values in `ρ`". `ArithE.tsubst` says that a term keeps its value if each variable is replaced by
   a term with the value of that variable. The normalizer replaces the recursive result by the recursive
   call, and the evaluator without closed forms replaces it by a numeral, so this one theorem gives both
-  `Arith.whnf` and `litAll_arith`. Their statements, and that of every pinned theorem, did not change.
+  `Arith.whnf` and `litAll_arith`.
+- **The closed forms of before** put a numeral into the term where `litArith` now keeps a value beside it.
+  `litCall?_noLoops` follows both on one term and shows that `litArith` finds the same number, within its limits.
+  The evaluators meet such a call at different places, and one may then go on by the definition where the other
+  has a number. So the proof also needs that a term has only one value (`ArithE.unique`).
 - **What it costs.** The loop takes at most `(w + 2) * cnt + 1` steps for `cnt` rounds that take `w` each
   (`arithIter_steps_le`), and `litArith` stops after 16,384 steps in all. It can now take all its steps
   before it gives up, where it gave up at once before. In a recursion whose step has a difference of a
@@ -438,7 +445,8 @@ print a literal in decimal and leave `succ` chains as written.
   check of the printed literals in `tests/boundaries.sh`.
 - `Feijoa/Audit.lean`: `evalNatLit_sound` and `evalNatLit_mono` join the pins, and every
   existing pin keeps its statement. `evalNatLit_closed`, `convTm_closed`, `convTy_closed` and
-  `checkDecl_of_with` joined with #594.
+  `checkDecl_of_with` joined with #594, and `litCall?_noLoops`, `evalNatLit_noLoops`, `convTm_noLoops` and
+  `convTy_noLoops` with #635.
 
 ## 10. Open questions and later stages
 

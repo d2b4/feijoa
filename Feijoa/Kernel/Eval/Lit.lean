@@ -1,5 +1,5 @@
 import Feijoa.Kernel.Eval.HeadSound
-import Feijoa.Kernel.Eval.LitArith
+import Feijoa.Kernel.Eval.LitNoLoops
 
 /-!
 # Verified Literal Evaluation Soundness & Monotonicity (`Feijoa.Kernel.Eval.Lit`, `M10.0n`)
@@ -219,9 +219,10 @@ theorem litRec_sound [cmp : GlueCmp] {S : Sig} (hSig : SigWf S) {d n : Nat} {Φ 
             HasType.tsubst2 (C := .nat) hΓ hs hk (.natLit 0 hΓ)
           exact h1.trans (h2.trans (hev hbody h))
         · split at h
-          · rename_i op a _ hop
-            exact litOpIter_sound hSig hev hop hz hs h
           · exact litRecIter_sound hev hC hz hs h
+          · exact litRecIter_sound hev hC hz hs h
+          · rename_i op a hop _
+            exact litOpIter_sound hSig hev hop hz hs h
 
 section Algorithms
 
@@ -475,8 +476,9 @@ theorem litRec_mono [cmp : GlueCmp] (S : Sig) {d n : Nat} {ev₁ ev₂ : Nat →
         · simp only [hind, ↓reduceIte]; exact hev _ hb
         · simp only [hind, ↓reduceIte]
           split
-          · exact litOpIter_mono hev _ _ _ (k + 1) hb
           · exact litRecIter_mono hev z s (k + 1) hb
+          · exact litRecIter_mono hev z s (k + 1) hb
+          · exact litOpIter_mono hev _ _ _ (k + 1) hb
 
 section Algorithms
 

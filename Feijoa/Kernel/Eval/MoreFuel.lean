@@ -62,15 +62,17 @@ private theorem litRec_ev (hl : c₁.lit = c₂.lit) (z : Tm d n) (s : Tm d (n +
   split
   · exact hev _ _
   · refine .ite (hev _ _) ?_
+    have hiter (k : Nat) : OutcomeEv (litRecIter ev₁ z s k b) fun F => litRecIter (ev₂ F) z s k b := (hev _ _).bind fun
+      | none => .refl _
+      | some _ => litIter_ev hev s _ _ _ _
     split
+    · exact hiter _
+    · exact hiter _
     · exact (hev _ _).bind fun
         | none => .refl _
         | some _ => (hev _ _).bind fun
             | none => .refl _
             | some _ => .refl _
-    · exact (hev _ _).bind fun
-        | none => .refl _
-        | some _ => litIter_ev hev s _ _ _ _
 
 private theorem litStep_ev (hc : GlueCmp.SameButHead c₁ c₂) (f : Nat) :
     LitEv (litStep (cmp := c₁) f S Φ Γ ev₁) fun F => litStep (cmp := c₂) F S Φ Γ (ev₂ F) := by

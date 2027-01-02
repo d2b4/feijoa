@@ -1,0 +1,283 @@
+-- Ported from Quince: theories/Analysis/DerivativeBound.v at b351c18
+-- Upstream source: none, original to Quince (license: MIT; notice in lib/licenses/Quince-MIT.md)
+--
+-- Bounds from bounded derivatives. A function whose derivative is at most `B` in absolute value moves by
+-- at most `B |y - x|` between `x` and `y`, by the mean value theorem: for `f` continuous on `[a, b]` with
+-- the bound on `(a, b)` (`mean_value_bound`), on an interval (`increment_bound`), on all of `R`
+-- (`abs_increment_le`) and near a point (`abs_increment_le_near`). A function whose second derivative is
+-- at most `B` stays within `B t^2 / 2` of its tangent line at `x`, at `x + t`: the first derivative stays
+-- within `B |s|` of `f' x`, so `f (x + s) - f x - f' x s` plus or minus `B s^2 / 2` is monotone on each
+-- side of 0.
+--
+-- The `ExcludedMiddle` instance argument is an explicit first argument `lem : ExcludedMiddle.{1}`, and
+-- `Univalence` is dropped (Feijoa proves it). `x - y` is `Rplus x (Ropp y)` and `x / y` is
+-- `Rmult x (Rinv lem y)`. Every declaration is a `Qed` proof or an `Example` in Quince, so a `theorem`
+-- here. Quince's section has two local definitions `g` and `g'`; here they are the definitions
+-- `tangent_gap` and `tangent_slope_gap`, and each lemma takes the section's variables that it uses.
+
+module Analysis.DerivativeBound
+
+import Foundations.Prelude
+import Foundations.Logic
+import Foundations.Truncation
+import Hierarchy.Orders
+import Hierarchy.RingTactic
+import Hierarchy.LinarithTactic
+import Reals.Dedekind
+import Reals.Structure
+import Reals.Laws
+import Reals.Derived
+import Reals.Order
+import Reals.Inequalities
+import Reals.Abs
+import Reals.AbsTriangle
+import Analysis.Continuity
+import Analysis.Derivatives
+import Analysis.ChainRule
+import Analysis.MeanValue
+
+-- ============================================================================
+-- 1. A bounded derivative
+-- ============================================================================
+
+-- The mean value inequality for `f` continuous on `[a, b]`, with a derivative bounded by `B` at each
+-- point of `(a, b)`.
+theorem mean_value_bound (lem : ExcludedMiddle.{1}) (f : R -> R) (B a b : R) (hab : Rlt a b)
+    (hf : Pi (y : R) -> Rle a y -> Rle y b -> continuity_pt lem f y)
+    (hd : Pi (c : R) -> Rlt a c -> Rlt c b -> Sigma (l : R) * (derivable_pt_lim lem f c l * Rle (Rabs lem l) B)) :
+    Rle (Rabs lem (Rplus (f b) (Ropp (f a)))) (Rmult B (Rplus b (Ropp a))) :=
+  let D : R := Rplus b (Ropp a) in
+  let u : R := Rplus (f b) (Ropp (f a)) in
+  let k : R := Rmult u (Rinv lem D) in
+  let pD : Rlt R0 D := Rlt_minus_pos a b hab in
+  let hD : Rle R0 D := Rlt_le_incl R0 D pD in
+  truncRecProp (R_partial_order.preorder_mere (Rabs lem u) (Rmult B D))
+    (fun (w : Sigma (c : R) * ((Rlt a c * Rlt c b) * derivable_pt_lim lem f c k)) =>
+      let c : R := fst w in
+      let v : Sigma (l : R) * (derivable_pt_lim lem f c l * Rle (Rabs lem l) B) :=
+        hd c (fst (fst (snd w))) (snd (fst (snd w))) in
+      let l : R := fst v in
+      let e : k = l := uniqueness_limite lem f c k l (snd (snd w)) (fst (snd v)) in
+      let p : Rmult (Rabs lem l) D = Rabs lem u :=
+        trans (ap (Rmult (Rabs lem l)) (sym (Rabs_pos_eq lem D hD)))
+          (trans (sym (Rabs_mult lem l D))
+            (ap (Rabs lem) (trans (ap (fun (t : R) => Rmult t D) (sym e))
+              (Rdiv_mult_cancel lem u D (Rlt_neq D pD))))) in
+      Rle_rewrite_l p (Rmult_le_compat_r D (Rabs lem l) B hD (snd (snd v))))
+    (MVT lem f a b hab hf (fun c p q => (fst (hd c p q), fst (snd (hd c p q)))))
+
+-- A derivative on `[u, v]` bounded by `c`.
+theorem increment_bound_lt (lem : ExcludedMiddle.{1}) (p p_prime : R -> R) (u v c : R) (uv : Rlt u v)
+    (hd : Pi (y : R) -> Rle u y -> Rle y v -> derivable_pt_lim lem p y (p_prime y))
+    (hb : Pi (y : R) -> Rle u y -> Rle y v -> Rle (Rabs lem (p_prime y)) c) :
+    Rle (Rabs lem (Rplus (p v) (Ropp (p u)))) (Rmult c (Rplus v (Ropp u))) :=
+  mean_value_bound lem p c u v uv
+    (fun y h1 h2 => derivable_continuous_pt lem p y (p_prime y) (hd y h1 h2))
+    (fun y h1 h2 =>
+      let a1 : Rle u y := Rlt_le_incl u y h1 in
+      let a2 : Rle y v := Rlt_le_incl y v h2 in
+      (p_prime y, (hd y a1 a2, hb y a1 a2)))
+
+-- Any two points of `[lo, hi]`, in either order.
+theorem increment_bound (lem : ExcludedMiddle.{1}) (p p_prime : R -> R) (lo hi u v c : R)
+    (hd : Pi (y : R) -> Rle lo y -> Rle y hi -> derivable_pt_lim lem p y (p_prime y))
+    (hb : Pi (y : R) -> Rle lo y -> Rle y hi -> Rle (Rabs lem (p_prime y)) c)
+    (lu : Rle lo u) (uh : Rle u hi) (lv : Rle lo v) (vh : Rle v hi) :
+    Rle (Rabs lem (Rplus (p v) (Ropp (p u)))) (Rmult c (Rabs lem (Rplus v (Ropp u)))) :=
+  let pos : Pi (s t : R) -> Rle lo s -> Rle t hi -> Rlt s t ->
+      Rle (Rabs lem (Rplus (p t) (Ropp (p s)))) (Rmult c (Rabs lem (Rplus t (Ropp s)))) :=
+    fun s t ls th st =>
+      Rle_rewrite_r
+        (ap (Rmult c) (sym (Rabs_pos_eq lem (Rplus t (Ropp s))
+          (Rlt_le_incl R0 (Rplus t (Ropp s)) (Rlt_minus_pos s t st)))))
+        (increment_bound_lt lem p p_prime s t c st
+          (fun y h1 h2 => hd y (Rle_trans lo s y ls h1) (Rle_trans y t hi h2 th))
+          (fun y h1 h2 => hb y (Rle_trans lo s y ls h1) (Rle_trans y t hi h2 th))) in
+  match Rlt_trichotomy lem u v with
+  | inl s =>
+      match s with
+      | inl uv => pos u v lu vh uv
+      | inr e =>
+          let zero_abs : Pi (s t : R) -> s = t -> Rabs lem (Rplus t (Ropp s)) = R0 :=
+            fun s t q => trans (ap (fun (w : R) => Rabs lem (Rplus t (Ropp w))) q)
+              (trans (ap (Rabs lem) (Rplus_opp_r t)) (Rabs_R0 lem)) in
+          let z : R0 = Rmult c R0 := by { ring R_cring } in
+          Rle_of_eq (Rabs lem (Rplus (p v) (Ropp (p u)))) (Rmult c (Rabs lem (Rplus v (Ropp u))))
+            (trans (zero_abs (p u) (p v) (ap p e)) (trans z (ap (Rmult c) (sym (zero_abs u v e)))))
+      end
+  | inr vu =>
+      Rle_rewrite_l (Rabs_minus_sym lem (p u) (p v))
+        (Rle_rewrite_r (ap (Rmult c) (Rabs_minus_sym lem u v)) (pos v u lv uh vu))
+  end
+
+-- The derivative and the bound on all of `R`.
+theorem abs_increment_le (lem : ExcludedMiddle.{1}) (f f_prime : R -> R) (B : R)
+    (hd : Pi (x : R) -> derivable_pt_lim lem f x (f_prime x)) (hb : Pi (x : R) -> Rle (Rabs lem (f_prime x)) B)
+    (x y : R) :
+    Rle (Rabs lem (Rplus (f y) (Ropp (f x)))) (Rmult B (Rabs lem (Rplus y (Ropp x)))) :=
+  match Rle_lt_dec lem x y with
+  | inl xy =>
+      increment_bound lem f f_prime x y x y B (fun s _ _ => hd s) (fun s _ _ => hb s) (Rle_refl x) xy xy (Rle_refl y)
+  | inr yx =>
+      let l : Rle y x := Rlt_le_incl y x yx in
+      increment_bound lem f f_prime y x x y B (fun s _ _ => hd s) (fun s _ _ => hb s) l (Rle_refl x) (Rle_refl y) l
+  end
+
+-- `|f y - f x| <= B |y - x|` for `x`, `y` within `delta` of `th`, when `|f'| <= B` there.
+theorem abs_increment_le_near (lem : ExcludedMiddle.{1}) (f f_prime : R -> R)
+    (hd : Pi (s : R) -> derivable_pt_lim lem f s (f_prime s)) (th delta B : R)
+    (hb : Pi (s : R) -> Rlt (Rabs lem (Rplus s (Ropp th))) delta -> Rle (Rabs lem (f_prime s)) B) (x y : R)
+    (hx : Rlt (Rabs lem (Rplus x (Ropp th))) delta) (hy : Rlt (Rabs lem (Rplus y (Ropp th))) delta) :
+    Rle (Rabs lem (Rplus (f y) (Ropp (f x)))) (Rmult B (Rabs lem (Rplus y (Ropp x)))) :=
+  let inside : Pi (a b s : R) -> Rlt (Rabs lem (Rplus a (Ropp th))) delta -> Rlt (Rabs lem (Rplus b (Ropp th))) delta ->
+      Rle a s -> Rle s b -> Rlt (Rabs lem (Rplus s (Ropp th))) delta :=
+    fun a b s ha hb l1 l2 =>
+      let a1 : Rlt (Ropp delta) (Rplus a (Ropp th)) := snd (Rabs_def2 lem (Rplus a (Ropp th)) delta ha) in
+      let b1 : Rlt (Rplus b (Ropp th)) delta := fst (Rabs_def2 lem (Rplus b (Ropp th)) delta hb) in
+      Rabs_def1 lem (Rplus s (Ropp th)) delta (by { linarith (R_ordered_field lem) })
+        (by { linarith (R_ordered_field lem) }) in
+  match Rle_lt_dec lem x y with
+  | inl xy =>
+      increment_bound lem f f_prime x y x y B (fun s _ _ => hd s) (fun s p q => hb s (inside x y s hx hy p q))
+        (Rle_refl x) xy xy (Rle_refl y)
+  | inr yx =>
+      let l : Rle y x := Rlt_le_incl y x yx in
+      increment_bound lem f f_prime y x x y B (fun s _ _ => hd s) (fun s p q => hb s (inside y x s hy hx p q))
+        l (Rle_refl x) (Rle_refl y) l
+  end
+
+-- ============================================================================
+-- 2. A bounded second derivative
+-- ============================================================================
+
+-- `f (x + s) - f x - f' x s - c B s^2 / 2`, where `c` will be 1 or -1, and its derivative in `s`.
+def tangent_gap (lem : ExcludedMiddle.{1}) (f f_prime : R -> R) (B x c s : R) : R :=
+  Rplus (Rplus (Rplus (f (Rplus x s)) (Ropp (f x))) (Ropp (Rmult (f_prime x) s)))
+    (Ropp (Rmult (Rmult (Rmult c B) (Rinv lem (Rplus R1 R1))) (Rmult s s)))
+
+def tangent_slope_gap (f_prime : R -> R) (B x c s : R) : R :=
+  Rplus (Rplus (f_prime (Rplus x s)) (Ropp (f_prime x))) (Ropp (Rmult (Rmult c B) s))
+
+theorem derivable_g (lem : ExcludedMiddle.{1}) (f f_prime : R -> R) (B x : R)
+    (hd : Pi (x : R) -> derivable_pt_lim lem f x (f_prime x)) (c s : R) :
+    derivable_pt_lim lem (tangent_gap lem f f_prime B x c) s (tangent_slope_gap f_prime B x c s) :=
+  let m : R := f_prime x in
+  let n : R := f_prime (Rplus x s) in
+  let k : R := Rmult (Rmult c B) (Rinv lem (Rplus R1 R1)) in
+  let d : R := Rplus (Rplus (Rplus n (Ropp R0)) (Ropp (Rmult m R1)))
+    (Ropp (Rmult k (Rplus (Rmult R1 s) (Rmult s R1)))) in
+  let e : d = Rplus (Rplus n (Ropp m)) (Ropp (Rmult (Rmult c B) s)) := by { linarith (R_ordered_field lem) } in
+  limit_value lem (diff_quot lem (tangent_gap lem f f_prime B x c) s) R0 d (tangent_slope_gap f_prime B x c s) e
+    (derivable_pt_lim_minus lem (fun t => Rplus (Rplus (f (Rplus x t)) (Ropp (f x))) (Ropp (Rmult m t)))
+      (fun t => Rmult k (Rmult t t)) s (Rplus (Rplus n (Ropp R0)) (Ropp (Rmult m R1)))
+      (Rmult k (Rplus (Rmult R1 s) (Rmult s R1)))
+      (derivable_pt_lim_minus lem (fun t => Rplus (f (Rplus x t)) (Ropp (f x))) (fun t => Rmult m t) s
+        (Rplus n (Ropp R0)) (Rmult m R1)
+        (derivable_pt_lim_minus lem (fun t => f (Rplus x t)) (fun _ => f x) s n R0
+          (derivable_pt_lim_shift lem f x s n (hd (Rplus x s))) (derivable_pt_lim_const lem (f x) s))
+        (derivable_pt_lim_scal lem m (fun t => t) s R1 (derivable_pt_lim_id lem s)))
+      (derivable_pt_lim_scal lem k (fun t => Rmult t t) s (Rplus (Rmult R1 s) (Rmult s R1))
+        (derivable_pt_lim_mult lem (fun t => t) (fun t => t) s R1 R1 (derivable_pt_lim_id lem s)
+          (derivable_pt_lim_id lem s))))
+
+theorem g_zero (lem : ExcludedMiddle.{1}) (f f_prime : R -> R) (B x c : R) : tangent_gap lem f f_prime B x c R0 = R0 :=
+  let a : R := f x in
+  let m : R := f_prime x in
+  let k : R := Rmult (Rmult c B) (Rinv lem (Rplus R1 R1)) in
+  let rest : R -> R := fun w =>
+    Rplus (Rplus (Rplus w (Ropp a)) (Ropp (Rmult m R0))) (Ropp (Rmult k (Rmult R0 R0))) in
+  let e : Rplus (Rplus (Rplus a (Ropp a)) (Ropp (Rmult m R0))) (Ropp (Rmult k (Rmult R0 R0))) = R0 :=
+    by { ring R_cring } in
+  trans (ap (fun (t : R) => rest (f t)) (Rplus_0_r x)) e
+
+theorem tangent_slope (lem : ExcludedMiddle.{1}) (f_prime f_second : R -> R) (B x : R)
+    (hd_prime : Pi (x : R) -> derivable_pt_lim lem f_prime x (f_second x))
+    (hb : Pi (x : R) -> Rle (Rabs lem (f_second x)) B) (s : R) :
+    Rle (Rabs lem (Rplus (f_prime (Rplus x s)) (Ropp (f_prime x)))) (Rmult B (Rabs lem s)) :=
+  let e : Rplus (Rplus x s) (Ropp x) = s := by { ring R_cring } in
+  Rle_rewrite_r (ap (fun (w : R) => Rmult B (Rabs lem w)) e)
+    (abs_increment_le lem f_prime f_second B hd_prime hb x (Rplus x s))
+
+-- On each side of 0, `tangent_slope_gap f' B x c s` has the sign of `c s` or its opposite.
+theorem slope_signs (lem : ExcludedMiddle.{1}) (f_prime f_second : R -> R) (B x : R)
+    (hd_prime : Pi (x : R) -> derivable_pt_lim lem f_prime x (f_second x))
+    (hb : Pi (x : R) -> Rle (Rabs lem (f_second x)) B) (s : R) :
+    (Rle R0 s -> Rle (tangent_slope_gap f_prime B x R1 s) R0 * Rle R0 (tangent_slope_gap f_prime B x (Ropp R1) s)) *
+      (Rle s R0 -> Rle R0 (tangent_slope_gap f_prime B x R1 s) * Rle (tangent_slope_gap f_prime B x (Ropp R1) s) R0) :=
+  let m : R := f_prime x in
+  let n : R := f_prime (Rplus x s) in
+  let d : R := Rplus n (Ropp m) in
+  let ts : Rle (Rabs lem d) (Rmult B (Rabs lem s)) := tangent_slope lem f_prime f_second B x hd_prime hb s in
+  let a1 : Rle d (Rabs lem d) := Rle_abs lem d in
+  let a2 : Rle (Ropp (Rabs lem d)) d := Rabs_opp_le lem d in
+  (fun hs =>
+    let t : Rle (Rabs lem d) (Rmult B s) := Rle_rewrite_r (ap (Rmult B) (Rabs_pos_eq lem s hs)) ts in
+    let g1 : Rle (Rplus (Rplus n (Ropp m)) (Ropp (Rmult (Rmult R1 B) s))) R0 := by { linarith (R_ordered_field lem) } in
+    let g2 : Rle R0 (Rplus (Rplus n (Ropp m)) (Ropp (Rmult (Rmult (Ropp R1) B) s))) :=
+      by { linarith (R_ordered_field lem) } in
+    (g1, g2),
+   fun hs =>
+    let t : Rle (Rabs lem d) (Rmult B (Ropp s)) := Rle_rewrite_r (ap (Rmult B) (Rabs_left1 lem s hs)) ts in
+    let g1 : Rle R0 (Rplus (Rplus n (Ropp m)) (Ropp (Rmult (Rmult R1 B) s))) := by { linarith (R_ordered_field lem) } in
+    let g2 : Rle (Rplus (Rplus n (Ropp m)) (Ropp (Rmult (Rmult (Ropp R1) B) s))) R0 :=
+      by { linarith (R_ordered_field lem) } in
+    (g1, g2))
+
+theorem taylor1_bound (lem : ExcludedMiddle.{1}) (f f_prime f_second : R -> R) (B x : R)
+    (hd : Pi (x : R) -> derivable_pt_lim lem f x (f_prime x))
+    (hd_prime : Pi (x : R) -> derivable_pt_lim lem f_prime x (f_second x))
+    (hb : Pi (x : R) -> Rle (Rabs lem (f_second x)) B) (t : R) :
+    Rle (Rabs lem (Rplus (Rplus (f (Rplus x t)) (Ropp (f x))) (Ropp (Rmult (f_prime x) t))))
+      (Rmult (Rmult B (Rmult t t)) (Rinv lem (Rplus R1 R1))) :=
+  let g : R -> R -> R := tangent_gap lem f f_prime B x in
+  let d : R -> R -> R := tangent_slope_gap f_prime B x in
+  let inc : Pi (c a b : R) -> (Pi (s : R) -> Rlt a s -> Rlt s b -> Rle R0 (d c s)) -> Rle a b -> Rle (g c a) (g c b) :=
+    fun c a b hs ab => increasing_of_deriv lem (g c) (d c) (derivable_g lem f f_prime B x hd c) a b hs ab in
+  let dec : Pi (c a b : R) -> (Pi (s : R) -> Rlt a s -> Rlt s b -> Rle (d c s) R0) -> Rle a b -> Rle (g c b) (g c a) :=
+    fun c a b hs ab =>
+      let h : Rle (Ropp (g c a)) (Ropp (g c b)) :=
+        increasing_of_deriv lem (fun s => Ropp (g c s)) (fun s => Ropp (d c s))
+          (fun s => derivable_pt_lim_opp lem (g c) s (d c s) (derivable_g lem f f_prime B x hd c s)) a b
+          (fun s p q => Ropp_0_le (d c s) (hs s p q)) ab in
+      Rle_rewrite_l (Ropp_involutive (g c b))
+        (Rle_rewrite_r (Ropp_involutive (g c a)) (Ropp_le_contravar (Ropp (g c a)) (Ropp (g c b)) h)) in
+  let signs := slope_signs lem f_prime f_second B x hd_prime hb in
+  let z1 : g R1 R0 = R0 := g_zero lem f f_prime B x R1 in
+  let z2 : g (Ropp R1) R0 = R0 := g_zero lem f f_prime B x (Ropp R1) in
+  let a : R := f (Rplus x t) in
+  let b : R := f x in
+  let m : R := f_prime x in
+  let i : R := Rinv lem (Rplus R1 R1) in
+  let E : R := Rplus (Rplus a (Ropp b)) (Ropp (Rmult m t)) in
+  let F : R := Rmult (Rmult B (Rmult t t)) i in
+  let e1 : g R1 t = Rplus E (Ropp F) :=
+    let e : Rplus E (Ropp (Rmult (Rmult (Rmult R1 B) i) (Rmult t t))) = Rplus E (Ropp F) := by { ring R_cring } in e in
+  let e2 : g (Ropp R1) t = Rplus E F :=
+    let e : Rplus E (Ropp (Rmult (Rmult (Rmult (Ropp R1) B) i) (Rmult t t))) = Rplus E F := by { ring R_cring } in e in
+  match Rle_lt_dec lem R0 t with
+  | inl ht =>
+      let u1 : Rle (Rplus E (Ropp F)) R0 :=
+        Rle_rewrite_l e1 (Rle_rewrite_r z1 (dec R1 R0 t (fun s p _ => fst (fst (signs s) (Rlt_le_incl R0 s p))) ht)) in
+      let u2 : Rle R0 (Rplus E F) :=
+        Rle_rewrite_r e2 (Rle_rewrite_l z2
+          (inc (Ropp R1) R0 t (fun s p _ => snd (fst (signs s) (Rlt_le_incl R0 s p))) ht)) in
+      Rabs_le lem E F (by { linarith (R_ordered_field lem) }) (by { linarith (R_ordered_field lem) })
+  | inr ht =>
+      let l : Rle t R0 := Rlt_le_incl t R0 ht in
+      let u1 : Rle (Rplus E (Ropp F)) R0 :=
+        Rle_rewrite_l e1 (Rle_rewrite_r z1 (inc R1 t R0 (fun s _ q => fst (snd (signs s) (Rlt_le_incl s R0 q))) l)) in
+      let u2 : Rle R0 (Rplus E F) :=
+        Rle_rewrite_r e2 (Rle_rewrite_l z2
+          (dec (Ropp R1) t R0 (fun s _ q => snd (snd (signs s) (Rlt_le_incl s R0 q))) l)) in
+      Rabs_le lem E F (by { linarith (R_ordered_field lem) }) (by { linarith (R_ordered_field lem) })
+  end
+
+-- ============================================================================
+-- 3. Examples
+-- ============================================================================
+
+-- The identity moves by exactly the distance.
+theorem abs_increment_id (lem : ExcludedMiddle.{1}) (x y : R) :
+    Rle (Rabs lem (Rplus y (Ropp x))) (Rmult R1 (Rabs lem (Rplus y (Ropp x)))) :=
+  abs_increment_le lem (fun s => s) (fun _ => R1) R1 (derivable_pt_lim_id lem)
+    (fun _ => Rle_rewrite_l (sym (Rabs_R1 lem)) (Rle_refl R1)) x y

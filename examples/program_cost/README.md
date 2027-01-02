@@ -1,16 +1,18 @@
-# A program with a proved cost
+# A linear step bound for a two-list queue
 
-A queue made of two lists, and a program that serves a list of requests with it. One request can take many steps, because taking an item out sometimes turns a whole list round. All of them together take a number of steps that is linear in the number of requests, and that is proved for the extracted program ([how](../../docs/design/program-cost.md)).
+Removing an item can require reversing an entire list. Even so, the extracted program takes at most `56 * n + 30` steps to process `n` requests from an empty queue. This is an amortized bound. A single request can still be expensive.
 
-| File | What it has |
+| File | Role in the proof |
 | --- | --- |
-| [Queue.fj](Queue.fj) | The program, and a proof that it answers as a queue should (`answers_right`). Nothing in it is about cost |
-| [QueueSteps.fj](QueueSteps.fj) | Written by `feijoa extract --steps-module`: `answers_nat_steps`, which returns the number of steps and the answers |
-| [QueueCost.fj](QueueCost.fj) | The proof that `n` requests take at most `56 * n + 30` steps (`answers_cost`), so the program is linear (`answers_linear`) |
+| [Queue.fj](Queue.fj) | `answers_right` shows that the queue returns the same replies as a list-based specification. |
+| [QueueSteps.fj](QueueSteps.fj) | The generated function `answers_nat_steps` returns both the step count and the replies for the natural-number entry point. |
+| [QueueCost.fj](QueueCost.fj) | `answers_cost` establishes the explicit bound. `answers_linear` derives the linear growth rate. |
 
-**How close the bound is:** 1,000 requests that all take from the empty queue run 54,030 steps, and the bound is 56,030.
+For 1,000 requests to remove an item from an empty queue, the measured count is 54,030 steps and the upper bound is 56,030. The [cost model](../../docs/design/program-cost.md#what-a-step-is) defines a step and explains what the count omits.
 
-Write the counting module again after a change of the program, check the proof, and check that the bound is one on the extracted program:
+## Recheck the bound
+
+After [building Feijoa](../../README.md#building), run the following commands from the repository root. The first regenerates `QueueSteps.fj`. The second checks the proof about the generated function. The third verifies that the function counts the steps of the current extracted program.
 
 ```sh
 feijoa=.bazel/bin/bin/feijoa
@@ -21,4 +23,4 @@ $feijoa extract --root lib examples/program_cost/QueueCost.fj --entry CostExampl
   --counted-by CostExamples.QueueSteps.answers_nat_steps
 ```
 
-In the Bazel build, `//:queue_counted_test` runs the last command, and `//:counted_test` compares `QueueSteps.fj` with what the first one writes.
+Bazel runs the correspondence check in `//:queue_counted_test`. The test `//:counted_test` compares the checked-in `QueueSteps.fj` with the generated module. See [testing](../../docs/testing.md#counting-functions-adr-33) for the other examples.

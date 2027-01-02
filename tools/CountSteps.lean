@@ -51,7 +51,8 @@ def freeOps : NameSet := .ofList [
   ``Nat.pred, ``Nat.beq, ``Nat.ble, ``Nat.max, ``Nat.min,
   ``Nat.decEq, ``Nat.decLt, ``Nat.decLe, ``instDecidableEqNat, ``instDecidableEqBool, ``Bool.decEq,
   ``Bool.not, ``not, ``Fin.val, ``HEq, ``Eq.refl, ``Array.size, ``Array.getInternal, ``Array.get!Internal,
-  ``instDecidableNot, ``instDecidableEqFin, ``Char.toNat, ``Char.ofNat, ``instDecidableEqChar]
+  ``instDecidableNot, ``instDecidableEqFin, ``Char.toNat, ``Char.ofNat, ``instDecidableEqChar,
+  ``UInt64.add, ``UInt64.mul, ``UInt64.xor, ``UInt64.shiftRight, ``UInt64.ofNat, ``UInt64.toNat, ``Nat.toUInt64]
 
 /-- `n` gives the number of the constructor of a value, which takes no step either. -/
 def isCtorIdx (env : Environment) : Name → Bool

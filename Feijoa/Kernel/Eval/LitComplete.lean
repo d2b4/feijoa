@@ -577,7 +577,7 @@ theorem litAll_complete_budget {S : Sig} {fuel : Nat} {t : Tm 0 0} {v d i : Nat}
     ∃ b', budget - i ≤ b' ∧ litAll S [] .nil fuel budget t = .ok (some (v, b')) := by
   let c : GlueCmp := ⟨cmp.glue, .unrolled, cmp.head⟩
   have hsame : GlueCmp.HeadLe cmp c := { glue := rfl, head := id }
-  have hc : GlueCmp.Le c cmp := { glue := rfl, head := id, lit := fun h => by cases h }
+  have hc : GlueCmp.Le c cmp := { glue := rfl, head := id, lit := Nat.zero_le _ }
   obtain ⟨b', hb', h⟩ := litAll_complete_unrolled (cmp := c) rfl
     (LitEval.way (c₁ := cmp) (c₂ := c) he) hfuel hbud
   have hle := litAll_le (c₁ := c) (c₂ := cmp) (S := S) (Φ := []) (Γ := .nil) (Nat.le_refl fuel) t
@@ -619,7 +619,7 @@ theorem convNatLit_complete {S : Sig} {t u : Tm 0 0} {a b dt it du iu : Nat}
     rcases hguard with h | h <;> simp [h]
   have het := evalNatLit_complete ht hdt hit
   have heu := evalNatLit_complete hu hdu hiu
-  simp only [convNatLit, hg, ↓reduceIte, het, heu, CheckOutcome.bind]
+  simp only [convNatLit, hg, ↓reduceIte, het, heu, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome]
   exact congrArg CheckOutcome.ok (Bool.eq_iff_iff.mpr (by simp [Nat.beq_eq]))
 
 /-- **Direct-Core `Nat` Lifting (`[propext, Quot.sound]`, Issue #14):**
@@ -637,7 +637,7 @@ theorem convTmDirectCore_nat_lit_complete {S : Sig} {ctm : ConvTmFn} {cneut : Co
   have hpos := litEval_depth_pos ht
   obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
   have hnat : headTy (f + 1) S [] .nil (.nat : Ty 0 0) = .ok .nat := headTy_of_ok rfl
-  simp only [convTmDirectCore, hnat, CheckOutcome.bind]
+  simp only [convTmDirectCore, hnat, CheckOutcome.bind, Steps.after_outcome, Steps.done_outcome]
   exact convNatLit_complete ht hu hguard hdt hdu hit hiu _
 
 end Feijoa.Kernel

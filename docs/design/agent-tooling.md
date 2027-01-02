@@ -1,21 +1,13 @@
 # Agent Tooling, Incremental Checking & LSP (`Feijoa/LSP/`)
 
-> **Status:** implemented and verified. Phase 7b (`M7.1`–`M7.6`) concluded on 2026-11-24, and warm completeness (#416, #439) followed on 2026-12-20. Phase 7b was built over the frozen `F1`–`F5c` core calculus (dependent paths, Cartesian cofibrations & Kan `com`, Tarski universes & `Glue`, `List`, `S¹`, `Trunc A`, a suspension type removed since ([ADR-32](../decisions/adr-32-suspensions-from-pushouts.md)), declaration-level universe polymorphism `Lvl`, and Swan's `Id` with strict `J`) with **zero modifications to `Feijoa/Syntax/`, `Feijoa/Rules/`, `Feijoa/Kernel/`, `Feijoa/Model/`, or `Feijoa/Extract/`**.
+Coding agents use `feijoa lsp` to check edits, inspect goals, and try proofs without restarting the checker. The server retains checked prefixes of imported modules and of the file under development. The [command-line client and MCP server](#45-agent-usable-bridges-tools-milestone-m76) keep that process alive between requests. The protocol deliberately omits editor features such as completion and hover ([ADR-26](../decisions/adr-26-no-editor-features.md)).
 
-This document specifies Feijoa's **agent tooling**, built in Phase 7b ([ADR-16](../decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture)):
-
-1. **Verified incremental prefix resumption** (`checkCoreModules_resume_sound` and `checkDeclPrefix_resume_sound` in `Feijoa/Frontend/Resolve/Check/Sound.lean`) and **hint-assisted checking** (`checkSurfaceCharModulesWithHints_sound` in `Feijoa/Frontend/Surface/Lower/Sound.lean`, which only the tests use, §2.1), all strictly within **`[propext, Quot.sound]`** and pinned in `Feijoa/Audit.lean`.
-2. **Shared total RFC 8259 JSON codec** (`Feijoa/CLI/Json.lean`).
-3. **Total, zero-`partial` Language Server Protocol (`LSP 3.17`) server** (`Feijoa/LSP/{Protocol,Goals,Server,IO}.lean`, with proofs in `BeqSound`, `Sound` and `Complete`, `Feijoa/LSP.lean`, `feijoa lsp`) delivering immutable document snapshots, in-memory verified prefix reuse (`8.70 ms` / `37.8×` speedup on `LoopSpace.fj`, `7.16 ms` / `162.6×` speedup on `Identity.fj`), last-known-good downstream preservation, live diagnostics, and the custom `feijoa/goals` and `feijoa/stats` queries. It serves agents, not text editors: it has no hover, go-to-definition, completion or document symbols ([ADR-26](../decisions/adr-26-no-editor-features.md)).
-
----
+The [incremental checking design](../decisions.md#adr-16-v3-revalidated-checked-module-cache-and-incremental-lsp-architecture) dates from Phase 7b. The proofs of prefix resumption (`checkCoreModules_resume_sound` and `checkDeclPrefix_resume_sound`) and the test-only hint path (`checkSurfaceCharModulesWithHints_sound`) are pinned in [`Feijoa/Audit.lean`](../../Feijoa/Audit.lean). The [trust boundary](#5-trust-boundary-accounting-agent-tooling-additions) distinguishes these proofs from the surrounding I/O and Python clients.
 
 ## 1. Design Principles & Non-Negotiable Trust Invariants
 
-1. **Only `feijoa check` decides:**
-   Every batch run elaborates, validates and kernel-checks the sources it loads. It reads no stored result.
-2. **Verified in-memory incremental prefix reuse (`feijoa lsp`):**
-   Inside a long-lived `feijoa lsp` process, the server retains the actual in-memory Lean `CheckState` (`sig`, `syms`, `ledger`, `revDecls`), `SurfaceMetaEnv`, and `List GlobalInfo` produced by prior runs of `checkModList` / `checkModDecls` in the same process. Resuming from a verified prefix (`checkCoreModules_resume_sound` / `checkDeclPrefix_resume_sound`) avoids re-checking unchanged imported modules (`Prelude.fj`, `UniversePoly.fj`) and unchanged leading declarations of the edited buffer—cutting tail-edit latency on 80–100-declaration files (`LoopSpace.fj`, `Identity.fj`) to interactive speeds while remaining backed by Lean soundness theorems.
+1. **Batch checking.** Ordinary `feijoa check` elaborates the sources and checks every module in the import graph. With `--core`, it reads proposed core modules from [object files](object-files.md) and still validates and kernel-checks them against the source.
+2. **Incremental checking.** The server retains `CheckState`, `SurfaceMetaEnv`, and `List GlobalInfo` from checks in the same process. It can resume from an unchanged, checked prefix of modules or declarations. Matching object files can save elaboration on first use. The server still checks the imported modules.
 3. **Total code across all mainline layers (ADR-04, Gate `[5/7]`):**
    Every module under `Feijoa/CLI/` and `Feijoa/LSP/` obeys `scripts/verify.sh` Gate `[5/7]`: zero `partial`, `unsafe`, `sorry`, `admit`, `axiom`, `native_decide`, `implemented_by`, `extern`, `csimp`, or `opaque`. Pure JSON parsing uses explicit fuel; the stdio server loop in `Feijoa/LSP/IO.lean` uses Lean's total `IO` `repeat` loop (`forIn Lean.Loop.mk`).
 4. **Strict DAG placement (Gate `[5/7]`):**
@@ -73,7 +65,7 @@ Feijoa has no disk cache. Until 2026-12-27, `feijoa check --cache-dir` stored ea
 feijoa lsp [--root DIR]... [--objects DIR]... [--program-digest HEX] [--fuel N] [--max-imports N]
 ```
 
-Communicates over `stdin`/`stdout` using standard **LSP 3.17 JSON-RPC 2.0** (`Content-Length: N\r\n\r\n<body>`). All protocol diagnostics and internal errors stay strictly off `stdout` (using `stderr` only for CLI usage errors).
+The server exchanges LSP 3.17 JSON-RPC 2.0 messages over stdin and stdout using `Content-Length: N\r\n\r\n<body>` framing. Diagnostics travel in protocol messages such as `textDocument/publishDiagnostics`. Unframed CLI usage errors go to stderr.
 
 `--objects DIR` reads the interface files and core files in `DIR` at the start, so that the first check need not elaborate the imports. It still checks them. The server uses only files that the program with the digest `--program-digest` made, and it needs that digest because it does not compute its own ([design](object-files.md#step-2-read-the-files-that-bazel-made)).
 
@@ -123,12 +115,12 @@ When a document `M` changes (`didChange`):
 
 ### 4.5 Agent-Usable Bridges (`tools/`, Milestone `M7.6`)
 
-Raw stdio LSP (`Content-Length` framing + interleaved `publishDiagnostics` notifications) is awkward for shell-oriented coding agents because each shell tool call exits and discards the warm in-memory `modPrefixCache`/`declPrefixCache` (`~1.2 s` cold open vs. `~7 ms` incremental tail edit). Feijoa therefore provides **zero-dependency Python 3 stdlib** agent interfaces under `tools/` wrapping a persistent `.bazel/bin/bin/feijoa lsp` worker:
+Both Python clients use the standard library. A persistent worker retains checked prefixes between requests. The [guide](../guide.md#2-interactive-proof-authoring-lsp-warm-cli-daemon--mcp) shows how to check a file, inspect goals, and try an edit in memory.
 
 | File | Role |
 | --- | --- |
 | `tools/feijoa_lsp_client.py` | Shared pure-stdlib `FeijoaLspSession` managing a persistent `feijoa lsp` child process: exact UTF-8 `Content-Length` framing, thread-safe request/response correlation, unsolicited `publishDiagnostics` capture, automatic mtime-based workspace disk sync (pushing `didOpen`/`didChange` for edited imported modules so cross-file edits stay live), 1-based ↔ 0-based coordinate conversion, and in-memory speculative `try_edit` without touching disk (auto-reconciling real disk state before checking other files). If the program lies in Bazel's output folder, the client passes the object files of `lib/` and `examples/` beside it with `--objects`. |
-| `tools/feijoa-lsp-ctl.py` | Persistent Unix-domain-socket daemon CLI (`0o700` per-user runtime dir, idle auto-exit timeout, automatic stale-socket recovery) giving any shell-capable agent `< 10 ms` warm one-liners: `check`, `goals`, `try` (`--append` / `--replace` / `--stdin`), `status`, and `stop` (all supporting `--json`). |
+| `tools/feijoa-lsp-ctl.py` | Persistent Unix-domain-socket daemon CLI (`0o700` per-user runtime dir, idle auto-exit timeout, automatic stale-socket recovery) with commands `check`, `goals`, `try` (`--append` / `--replace` / `--stdin`), `status`, and `stop` (all supporting `--json`). |
 | `tools/feijoa-mcp.py` | Zero-dependency **Model Context Protocol (MCP)** stdio JSON-RPC 2.0 server (auto-detecting newline-delimited JSON and `Content-Length` framing) backed by `FeijoaLspSession`, exposing 3 typed native tools to MCP-capable agents (`feijoa_check`, `feijoa_goals`, `feijoa_try_edit`) with clean EOF/SIGTERM child shutdown. |
 
 **Agent coordinate convention:** Every line and column that `tools/feijoa-lsp-ctl.py` and `tools/feijoa-mcp.py` report is **1-based**, matching `feijoa check` diagnostics and standard line-numbered file readers, converted from LSP 0-based coordinates internally.
