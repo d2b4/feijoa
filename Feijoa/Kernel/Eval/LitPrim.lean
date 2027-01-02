@@ -95,15 +95,15 @@ theorem const2_step (hSig : SigWf S) {c : DeclId} {ls : List Lvl} {b : Tm 0 0} {
 /-- A recursion into `Nat` over a numeral has the value `g cnt` when `g` follows its steps. -/
 theorem natRec_values {z : Tm d n} {s : Tm d (n + 2)} {g : Nat → Nat}
     (hz : HasType S Φ Γ z .nat) (hs : HasType S Φ (.snoc (.snoc Γ .nat) .nat) s .nat)
-    (h0 : TmEq S Φ Γ z (.natLit (g 0)) .nat)
-    (hstep : ∀ i, TmEq S Φ Γ (s.tsubst2 (.natLit i) (.natLit (g i))) (.natLit (g (i + 1))) .nat) :
-    ∀ cnt : Nat, TmEq S Φ Γ (.natRec .nat z s (.natLit cnt)) (.natLit (g cnt)) .nat
-  | 0 => by
+    (h0 : TmEq S Φ Γ z (.natLit (g 0)) .nat) : ∀ cnt : Nat,
+    (∀ i, i < cnt → TmEq S Φ Γ (s.tsubst2 (.natLit i) (.natLit (g i))) (.natLit (g (i + 1))) .nat) →
+      TmEq S Φ Γ (.natRec .nat z s (.natLit cnt)) (.natLit (g cnt)) .nat
+  | 0, _ => by
       have hΓ := hz.ctxWf
       have hC : TyWf S Φ (.snoc Γ .nat) .nat := .nat (.snoc hΓ (.nat hΓ))
       exact ((TmEq.natRec_cong hC (.refl hC) (.refl hz) (.refl hs) (.natLit_zero hΓ)).trans
         (TmEq.natRec_zero hC hz hs)).trans h0
-  | cnt + 1 => by
+  | cnt + 1, hstep => by
       have hΓ := hz.ctxWf
       have hC : TyWf S Φ (.snoc Γ .nat) .nat := .nat (.snoc hΓ (.nat hΓ))
       have hk : HasType S Φ Γ (.natLit cnt) .nat := .natLit cnt hΓ
@@ -117,8 +117,8 @@ theorem natRec_values {z : Tm d n} {s : Tm d (n + 2)} {g : Nat → Nat}
       have h3 : TmEq S Φ Γ (s.tsubst2 (.natLit cnt) (.natRec .nat z s (.natLit cnt)))
           (s.tsubst2 (.natLit cnt) (.natLit (g cnt))) .nat :=
         hs.tsubst_cong hΓ (SubValid.pair2 (B := .nat) hΓ hk hR)
-          (SubEq.pair2 (B := .nat) hΓ (.refl hk) (natRec_values hz hs h0 hstep cnt))
-      exact h1.trans (h2.trans (h3.trans (hstep cnt)))
+          (SubEq.pair2 (B := .nat) hΓ (.refl hk) (natRec_values hz hs h0 cnt fun i hi => hstep i (by omega)))
+      exact h1.trans (h2.trans (h3.trans (hstep cnt (Nat.lt_succ_self cnt))))
 
 /-- The value of an operation at two numbers. -/
 def LitOp.eval : LitOp → Nat → Nat → Nat
@@ -155,8 +155,8 @@ theorem addConst_sound (hSig : SigWf S) {c : DeclId} {ls : List Lvl} (hc : isAdd
   obtain ⟨hz, hs, h2⟩ := natRec_scrut hSig (h1'.hasTypes hSig).2 ha
   refine h1'.trans (h2.trans ?_)
   rw [Nat.add_comm x y]
-  exact natRec_values (g := fun i => y + i) hz hs hb
-    (fun i => (TmEq.natLit_succ (y + i) hΓ).sym) x
+  exact natRec_values (g := fun i => y + i) hz hs hb x
+    (fun i _ => (TmEq.natLit_succ (y + i) hΓ).sym)
 
 theorem tsubst2_shift2 (a u v : Tm d n) : a.tshift.tshift.tsubst2 u v = a := by
   rw [← tsubst_lift_single, ← Tm.tshift_tsubst, Tm.tsubst1_tshift]
@@ -200,7 +200,7 @@ theorem mulConst_sound (hSig : SigWf S) {c : DeclId} {ls : List Lvl} (hc : isMul
   obtain ⟨hz, hs, h2⟩ := natRec_scrut hSig (h1'.hasTypes hSig).2 ha
   refine h1'.trans (h2.trans ?_)
   rw [Nat.mul_comm x y]
-  refine natRec_values (g := fun i => y * i) hz hs (TmEq.natLit_zero hΓ).sym (fun i => ?_) x
+  refine natRec_values (g := fun i => y * i) hz hs (TmEq.natLit_zero hΓ).sym x (fun i _ => ?_)
   have hty := HasType.tsubst2 (C := .nat) hΓ hs (.natLit i hΓ) (.natLit (y * i) hΓ)
   rw [litStepOp_tsubst2] at hty ⊢
   have := addConst_sound hSig hadd hty hb (.refl (.natLit _ hΓ))
@@ -302,7 +302,7 @@ theorem natRec_litOp_sound (hSig : SigWf S) {z a : Tm d n} {s : Tm d (n + 2)} {o
     TmEq S Φ Γ (.natRec .nat z s (.natLit cnt)) (.natLit (op.iter x cnt r)) .nat := by
   have hΓ := hz.ctxWf
   obtain ⟨c, ls, hop, rfl⟩ := litStepOp_spec h
-  refine natRec_values (g := fun i => op.iter x i r) hz hs ?_ (fun i => ?_) cnt
+  refine natRec_values (g := fun i => op.iter x i r) hz hs ?_ cnt (fun i _ => ?_)
   · simp only [LitOp.iter_zero]; exact hzv
   have hty := HasType.tsubst2 (C := .nat) hΓ hs (.natLit i hΓ) (.natLit (op.iter x i r) hΓ)
   simp only [LitOp.iter_succ]

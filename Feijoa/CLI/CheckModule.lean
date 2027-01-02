@@ -98,7 +98,7 @@ def diagnosticOfCheckModuleErr : CheckModuleErr → Diagnostic
         stage := .cli, kind := .io }
 
 structure CheckModuleArgs where
-  fuel : Nat := 1024
+  fuel : Nat := Kernel.defaultFuel
   /-- Report an error as JSON. A successful run prints nothing either way. -/
   json : Bool := false
   file : Option System.FilePath := none

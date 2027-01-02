@@ -312,14 +312,23 @@ def GlueWay.triesAll : GlueWay → Bool
   | _ => false
 
 /-- How the literal evaluator computes additions, products, powers, truncated subtractions and
-    divisions of numbers. `checkDecl` uses closed forms. The other way is kept to state that nothing
-    is lost: whatever a comparison accepts with it, it accepts with closed forms and the same fuel
+    divisions of numbers. `checkDecl` uses closed forms. The other ways are kept to state that nothing
+    is lost: whatever a comparison accepts with a way, it accepts with each later one and the same fuel
     (`Feijoa.Kernel.convTm_le`; `docs/design/numerals.md` §6.2). -/
 inductive LitWay where
   /-- By their definitions, one step at a time. -/
   | unrolled
+  /-- By the closed forms of `Feijoa.Kernel.NoLoops`, as until 2027-01: a call whose arguments need a recursion
+      with no closed form is unrolled. -/
+  | noLoops
   /-- By the closed forms of `Feijoa.Kernel.Eval.LitBase`. -/
   | closed
+
+/-- The place of a way in this order. -/
+def LitWay.rank : LitWay → Nat
+  | .unrolled => 0
+  | .noLoops => 1
+  | .closed => 2
 
 /-- Which evaluator finds head normal forms (`headTm`, `headTy`). `checkDecl` uses the one that shares.
     The other is kept as its specification, and to state that both give the same answers
@@ -446,19 +455,23 @@ class GlueCmp.HeadLe (c₁ c₂ : GlueCmp) : Prop extends GlueCmp.SameGlue c₁ 
   head : c₁.head = .shared → c₂.head = .shared
 
 /-- `c₂` accepts at least what `c₁` accepts, with the same fuel: it finds the same head normal forms,
-    and uses closed forms if `c₁` does. An instance argument for the same reason as `GlueCmp`. -/
+    and its way of computing numbers is the same or a later one. An instance argument for the same reason as `GlueCmp`. -/
 class GlueCmp.Le (c₁ c₂ : GlueCmp) : Prop extends GlueCmp.HeadLe c₁ c₂ where
-  lit : c₁.lit = .closed → c₂.lit = .closed
+  lit : c₁.lit.rank ≤ c₂.lit.rank
 
 instance GlueCmp.Le.closed (g : GlueWay) (w : HeadWay) :
     GlueCmp.Le ⟨g, .unrolled, w⟩ ⟨g, .closed, w⟩ :=
-  { glue := rfl, head := id, lit := fun _ => rfl }
+  { glue := rfl, head := id, lit := Nat.zero_le _ }
+
+instance GlueCmp.Le.noLoops (g : GlueWay) (w : HeadWay) :
+    GlueCmp.Le ⟨g, .noLoops, w⟩ ⟨g, .closed, w⟩ :=
+  { glue := rfl, head := id, lit := Nat.le_succ 1 }
 
 instance GlueCmp.Le.shared (g : GlueWay) (l : LitWay) :
     GlueCmp.Le ⟨g, l, .terms⟩ ⟨g, l, .shared⟩ :=
-  { glue := rfl, head := fun _ => rfl, lit := id }
+  { glue := rfl, head := fun _ => rfl, lit := Nat.le_refl _ }
 
-instance GlueCmp.Le.refl (c : GlueCmp) : GlueCmp.Le c c := { glue := rfl, head := id, lit := id }
+instance GlueCmp.Le.refl (c : GlueCmp) : GlueCmp.Le c c := { glue := rfl, head := id, lit := Nat.le_refl _ }
 
 /-- Normalize a type and the types inside it, with `wTy` and `wTm` the weak-head normalizers. The
     parts that are terms, such as the ends of a path type, are only normalized at the head. -/

@@ -65,7 +65,7 @@ Pass `--interface` once for each direct and transitive import. For `check --core
 
 For native compilation and the optional `--verify` check, see the [worked example](testing.md#3-standalone-compilation--native-verification-recipe).
 
-**Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error, `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `IMPORT_LIMIT_EXCEEDED`, `TIMEOUT` or `EXTRACT_GAVE_UP`).
+**Exit codes** (see [docs/testing.md](testing.md#2-cli-exit-codes--output-channels)): `0` accepted, `1` type/syntax/goal/validation/extraction error, `2` CLI usage or I/O error (for `check`, also an unexpected exception or output that could not be written), `3` resource budget reached (`OUT_OF_FUEL`, `STACK_LIMIT`, `IMPORT_LIMIT_EXCEEDED`, `TIMEOUT` or `EXTRACT_GAVE_UP`).
 
 ---
 

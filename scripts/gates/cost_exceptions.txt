@@ -3,6 +3,8 @@
 #   KIND FINGERPRINT MODULE: NAME | REASON
 # as `bash scripts/gates/cost_coverage.sh` prints it. The reason names the issue for the bound, or starts with
 # "Accepted: " and says why there can be none.
+loops 728274e4 Feijoa.Kernel.Eval.LitBase: Feijoa.Kernel.litArith | #730: each call takes one of `arithSteps` steps, so there are at most 16,385 calls. A call can unfold a definition and substitute in it, and these have no bound yet in a size that evaluation keeps small. Before this change it was on the list of gaps, among the functions that can double.
+branches bd553d95 Feijoa.Kernel.Eval.LitBase: Feijoa.Kernel.NoLoops.litArith | Accepted: no command runs it. It is the function that litArith replaced, kept to state that nothing is lost (`litCall?_noLoops`, `convTm_noLoops`)
 branches ae75b2d2 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convNeutWith | Accepted: it is the specification of the comparison, which runs the user's program. It is one of three, with convTmWith and convTyWith
 branches 8477a92a Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTmWith | Accepted: as convNeutWith
 branches e43783b1 Feijoa.Kernel.Conv.Core: Feijoa.Kernel.convTyWith | Accepted: as convNeutWith

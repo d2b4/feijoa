@@ -10,6 +10,7 @@
 #   D9     the agent daemon refuses a socket directory it does not own
 #   D10    a wall-clock budget bounds what `--fuel` (a depth budget) cannot
 #   #594 products, powers, differences and quotients of literals in closed form
+#   #635 differences and quotients of numbers that a recursion computes
 #   #595 a type is compared as written before it is evaluated, so a large inequality has a short proof
 #   M10.0n decimal literals compute at the default fuel, keep dimension and level slots, and stop
 #          at the literal budget with OUT_OF_FUEL
@@ -769,6 +770,46 @@ rc_square=$?
 set -e
 [[ "$rc_square" -eq 3 ]] || fail "a number too long for the budget must stop with exit 3, got $rc_square"
 
+echo "  -> [#635] Differences and quotients of numbers that a recursion computes, at the default fuel"
+# Reads lib/.
+cat > "$lit/Rec.fj" <<'FJ'
+module Rec
+
+import Foundations.Naturals
+
+def fact (n : Nat) : Nat := match n with | zero => 1 | succ k => mul (succ k) (fact k) end
+theorem wilson : nat_mod (fact 6) 7 = 6 := <i> 6
+theorem wilsonLong : nat_mod (fact 1008) 1009 = 1008 := <i> 1008
+theorem factDiv : nat_div (fact 10) (fact 8) = 90 := <i> 90
+theorem factSub : sub (fact 8) 40000 = 320 := <i> 320
+-- A step that uses its result twice, a function of a number, and a case distinction on a computed number.
+def twice (n : Nat) : Nat := match n with | zero => 1 | succ k => add (twice k) (succ (twice k)) end
+def square (n : Nat) : Nat := mul n n
+def pick (n : Nat) : Nat := match n with | zero => 5000 | succ k => mul k 5000 end
+theorem twiceMod : nat_mod (twice 40) 1000 = 551 := <i> 551
+theorem squareSub : sub (square 1000) 999000 = 1000 := <i> 1000
+theorem pickSub : sub (pick (square 3)) 39999 = 1 := <i> 1
+-- A recursion inside a step, whose value depends on the index and on the result so far.
+def pile (n : Nat) : Nat := match n with | zero => 0 | succ k => add (fact k) (pile k) end
+theorem pileMod : nat_mod (pile 9) 1000 = 234 := <i> 234
+-- The definition never looks at `x` here, and a loop from 0 would.
+def late (x n : Nat) : Nat := match n with
+  | zero => x
+  | succ k => match k with | zero => 5 | succ j => succ (late x k) end end
+theorem lateSub (x : Nat) : sub (late x 3) 3 = 4 := <i> 4
+theorem lateOther (x : Nat) : sub 3 (late x 3) = 0 := <i> 0
+FJ
+timeout 20 "$feijoa_bin" check --root lib "$lit/Rec.fj" > /dev/null || fail "a difference or quotient of a computed number must need no fuel per unit (#635)"
+for eq in 'nat_mod (fact 6) 7 = 5 := <i> 5' 'sub (fact 8) 40000 = 321 := <i> 321'; do
+  (sed 's/^module Rec$/module RecWrong/' "$lit/Rec.fj"; printf 'theorem wrong : %s\n' "$eq") > "$lit/RecWrong.fj"
+  set +e
+  "$feijoa_bin" check --json --root lib "$lit/RecWrong.fj" > /dev/null 2> "$lit/wrong.err"
+  rc_wrong=$?
+  set -e
+  [[ "$rc_wrong" -eq 1 ]] || fail "a false equation must be rejected with exit 1, got $rc_wrong: $eq"
+  grep -q '"code":"PATH_BOUNDARY_MISMATCH"' "$lit/wrong.err" || fail "unexpected diagnostic for $eq: $(cat "$lit/wrong.err")"
+done
+
 echo "  -> [#595] Two spellings of one type are compared before either is evaluated"
 # Reads lib/.
 cat > "$lit/Order.fj" <<'FJ'
@@ -783,6 +824,17 @@ theorem chain (n : Nat) (p : leq n 998244353) : leq n 1000000007 :=
   leq_trans n 998244353 1000000007 p big
 FJ
 timeout 20 "$feijoa_bin" check --root lib "$lit/Order.fj" > /dev/null || fail "a large inequality must need no fuel per unit (#595)"
+# A comparison that is evaluated takes up to two levels of fuel for each unit, so these numbers need more than the
+# default (#595). Then it takes 0.1 s.
+cat > "$lit/Compare.fj" <<'FJ'
+module Compare
+
+import Foundations.Naturals
+
+theorem below : leq 5000 6000 := tt
+theorem least : nat_min 5000 6000 = 5000 := <i> 5000
+FJ
+timeout 20 "$feijoa_bin" check --fuel 16384 --root lib "$lit/Compare.fj" > /dev/null || fail "--fuel 16384 must allow comparing 5000 with 6000 (#595)"
 # The false inequality has no such proof.
 printf 'module Wrong\n\nimport Foundations.Naturals\n\ntheorem t : leq 1000000007 998244353 := leq_of_sub_zero 1000000007 998244353 (<i> 0)\n' > "$lit/Wrong.fj"
 set +e
@@ -1241,6 +1293,30 @@ r_zero = subprocess.run([feijoa, "check", "--fuel", "0", "--json", str(p14)], ca
 assert r_zero.returncode == 3, ("P14 zero fuel exit code", r_zero.returncode, r_zero.stderr)
 err_zero = json.loads(r_zero.stderr)
 assert err_zero.get("code") == "OUT_OF_FUEL", ("P14 zero fuel code", err_zero)
+
+# 5b. With a raised --fuel a recursion can go deeper than the stack holds. Lean then aborts the process,
+# and `feijoa` reports STACK_LIMIT and exits 3 (#640). Below that depth the answer is the checker's.
+deep = out_dir / "Deep.fj"
+def deep_run(n, fuel):
+    deep.write_text("module Deep\n\ndef neg (b : Bool) : Bool :=\n  match b with\n  | true => false\n  | false => true\n  end\n\n"
+                    "def f (n : Nat) : Bool :=\n  match n with\n  | zero => true\n  | succ k => neg (f k)\n  end\n\n"
+                    f"theorem t : Path Bool (f {n}) true := <i> true\n")
+    r = subprocess.run([feijoa, "check", "--fuel", str(fuel), "--json", str(deep)], capture_output=True, text=True, timeout=60)
+    return r.returncode, r.stderr and json.loads(r.stderr).get("code")
+assert deep_run(3000000, 20000000) == (3, "STACK_LIMIT"), deep_run(3000000, 20000000)
+assert deep_run(3000000, 100000) == (3, "OUT_OF_FUEL"), deep_run(3000000, 100000)
+assert deep_run(20000, 100000) == (0, ""), deep_run(20000, 100000)
+assert deep_run(20001, 100000) == (1, "PATH_BOUNDARY_MISMATCH"), deep_run(20001, 100000)
+# Another abort is not reported so. Under a limit on memory the system refuses the second thread, and the check runs
+# without it. A limit that leaves no room for `--timeout-ms`, which needs a thread, is reported in the words of the system.
+deep.write_text("module Deep\n\ndef x : Nat := zero\n")
+def small_run(*options):
+    r = subprocess.run(["bash", "-c", 'ulimit -v 4000000; exec "$0" "$@"', feijoa, "check", "--json", *options, str(deep)],
+                       capture_output=True, text=True, timeout=60)
+    return r.returncode, r.stderr
+assert small_run("--fuel", "2000") == (0, ""), small_run("--fuel", "2000")
+code, err = small_run("--fuel", "2000", "--timeout-ms", "20000")
+assert code == 0 or "STACK_LIMIT" not in err, (code, err)
 
 # 6. >128 colliding _w0.._w128 globals with wildcard lambda (Issue #21 item 2).
 w128 = out_dir / "W128.fj"

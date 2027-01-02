@@ -26,7 +26,7 @@ open Feijoa.Frontend.ObjectFile
 /-- CLI configuration for `feijoa lsp`. -/
 structure LspConfig where
   rootDirs : List System.FilePath := []
-  fuel : Nat := 1024
+  fuel : Nat := Kernel.defaultFuel
   maxFiles : Nat := 4096
   /-- Directories with the interface files and core files that a build wrote. -/
   objectDirs : List System.FilePath := []

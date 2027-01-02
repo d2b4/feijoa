@@ -212,8 +212,9 @@ The name plays no part, and a definition that differs in any place is unrolled
 - **An argument that the definition skips is not computed.** `sub x y` is `0` as soon as the head of
   `x` is `0`, however long it would take to find `x` in another way. So the closed form of a
   difference or a quotient is used only when `litArith` finds the arguments from numerals, `succ`,
-  sums, products, powers, differences and quotients, with definitions of two numbers unfolded, in at
-  most 4,096 steps and 1,024 calls deep. These limits do not depend on `--fuel`. Any other call goes
+  sums, products, powers, differences, quotients and [other recursions into
+  `Nat`](#an-argument-that-a-recursion-computes-635), with definitions of one or two numbers unfolded, in
+  at most 16,384 steps and 1,024 calls deep. These limits do not depend on `--fuel`. Any other call goes
   on by its definition. `litArith` asks for an argument only where the definition uses it: `y` in
   `sub x y` if `x` is not `0`, and in `nat_div_mod x y q u`
 
@@ -239,22 +240,53 @@ The name plays no part, and a definition that differs in any place is unrolled
   before 2,000 steps. `--fuel` promises no bound on time: it bounds the depth of recursion.
 - **Nothing is lost.** The evaluator can also run without closed forms (`LitWay.unrolled`), and
   whatever it finds then, it finds with them and the same fuel (`evalNatLit_closed`). The same holds
-  for the comparison of terms and types (`convTm_closed`, `convTy_closed`), and `checkDecl` accepts
-  what either way accepts (`checkDecl_of_with`, pinned as the others). The proof shows that the definitions, unfolded by the
+  for the comparison of terms and types (`convTm_closed`, `convTy_closed`). It can run with the closed
+  forms that the checker had before #635 as well (`LitWay.noLoops`, whose functions are kept in the namespace
+  `NoLoops`), and again loses nothing with the same fuel (`litCall?_noLoops`, `evalNatLit_noLoops`,
+  `convTm_noLoops`, `convTy_noLoops`). `checkDecl` accepts what any of the three ways accepts
+  (`checkDecl_of_with`, pinned as the others). The proof for `LitWay.unrolled` shows that the definitions, unfolded by the
   normalizer, go to the value of the closed form or run out of fuel (`Arith.whnf` in
   `Feijoa/Kernel/Eval/LitArith.lean`, `Feijoa/Kernel/Eval/LitWay.lean`). A closed form never costs more
   budget than the iterations that it replaces (`litIter_litOp`). The relation `LitEval` and the
   completeness theorems about it did not change.
 - **What stays slow.** A step with the arguments in the other order (`add ih a`, `mul ih a`) is
-  iterated, at one cheap step for each unit. A difference or a quotient of a number that another
-  recursion computes, such as `nat_mod (fact 6) 7`, or of a number that is over the size
-  limit above, is unrolled, a level of fuel for each unit
-  ([#635](https://github.com/d2b4/feijoa/issues/635)). `nat_gcd` counts its first argument down, so
-  `nat_gcd (nat_pow 2 300) 12` runs out of fuel, while `nat_gcd 12 (nat_pow 2 10000)` is computed. A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
-  into a type, a sum or a function and still takes a level of fuel for each unit
+  iterated, at one cheap step for each unit. A difference or a quotient of a number that is over the size
+  limit above, or that `litArith` cannot find in its 16,384 steps, is unrolled, a level of fuel for each
+  unit. A factorial takes about 14 steps for each unit, so `sub (fact 1000) 5` is computed and
+  `sub (fact 1200) 5` is not. `nat_gcd` counts its first argument down, so
+  `nat_gcd (nat_pow 2 300) 12` runs out of the default fuel ([#775](https://github.com/d2b4/feijoa/issues/775)),
+  while `nat_gcd 12 (nat_pow 2 10000)` is computed. A comparison (`leq`, `nat_leq_dec`, `nat_min`) recurses
+  into a type, a sum or a function and still takes up to two levels of fuel for each unit
   ([#595](https://github.com/d2b4/feijoa/issues/595)). So does the elaborator, which has its own
   evaluator. A proof of a large inequality goes through a difference, which is computed at once:
   `leq_of_sub_zero 998244353 1000000007 (<i> 0)`, or `lt_of_sub_zero` for the strict order.
+
+#### An argument that a recursion computes (#635)
+
+In `nat_mod (fact 6) 7` the dividend comes from a recursion of the user. `litArith` evaluates it with an
+environment `ρ` that holds the values of variables (`NatEnv`):
+
+- **A step that uses the result so far** is evaluated for `0`, `1`, … up to the number, with the index and
+  the result as the values of its two variables. The terms are not substituted, so a step costs what its
+  term is long.
+- **A step that does not use it** (`unshift1?`), as in a case distinction, is evaluated once, for the last
+  index.
+- **The proof** adds these two rules to the relation `ArithE S ρ t v`, "`t` has the value `v` if its variables
+  have the values in `ρ`". `ArithE.tsubst` says that a term keeps its value if each variable is replaced by
+  a term with the value of that variable. The normalizer replaces the recursive result by the recursive
+  call, and the evaluator without closed forms replaces it by a numeral, so this one theorem gives both
+  `Arith.whnf` and `litAll_arith`.
+- **The closed forms of before** put a numeral into the term where `litArith` now keeps a value beside it.
+  `litCall?_noLoops` follows both on one term and shows that `litArith` finds the same number, within its limits.
+  The evaluators meet such a call at different places, and one may then go on by the definition where the other
+  has a number. So the proof also needs that a term has only one value (`ArithE.unique`).
+- **What it costs.** The loop takes at most `(w + 2) * cnt + 1` steps for `cnt` rounds that take `w` each
+  (`arithIter_steps_le`), and `litArith` stops after 16,384 steps in all. It can now take all its steps
+  before it gives up, where it gave up at once before. In a recursion whose step has a difference of a
+  number that needs more steps than that, the checker took 1.3 to 1.4 times as long as before.
+- **Alternative.** To keep numerals in place of the environment, one needs that a term keeps its value if a
+  numeral in it is replaced. A term does not show which of its numerals came from the recursion, so that
+  statement needs a relation between terms with a case for each of about 60 constructors.
 
 **What others do.** [Lean's kernel](../bibliography.md#lean-4-natural-numbers) computes these
 operations with GMP, and finds them by name. [Agda](../bibliography.md#agda-built-in-naturals) binds
@@ -399,6 +431,8 @@ print a literal in decimal and leave `succ` chains as written.
   greatest common divisor of large literals at the default fuel, arguments that the definitions skip,
   also in recursions of 10,000 steps, a number too long to compute, in 4 GB of address space,
   a false value for each kind, and repeated powers past the budget.
+- `tests/boundaries.sh`, block `[#635]`: factorials and other recursions as arguments of a difference or a
+  quotient, a recursion inside a step, one that skips an argument that is unknown, and two false values.
 - `tests/extraction.sh`: certified entries computing `nat_pow 2 n` natively (`1024` at `n = 10`,
   `1` at the boundary `n = 0`), adding a literal above `2^64` (`2^64 + 1`), and returning a
   value of the type family `Tup 2`.
@@ -411,7 +445,8 @@ print a literal in decimal and leave `succ` chains as written.
   check of the printed literals in `tests/boundaries.sh`.
 - `Feijoa/Audit.lean`: `evalNatLit_sound` and `evalNatLit_mono` join the pins, and every
   existing pin keeps its statement. `evalNatLit_closed`, `convTm_closed`, `convTy_closed` and
-  `checkDecl_of_with` joined with #594.
+  `checkDecl_of_with` joined with #594, and `litCall?_noLoops`, `evalNatLit_noLoops`, `convTm_noLoops` and
+  `convTy_noLoops` with #635.
 
 ## 10. Open questions and later stages
 

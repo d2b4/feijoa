@@ -32,7 +32,7 @@ Diagnostics go to stderr. Warnings such as `ERASED_ASSUMPTIONS` and `ERASED_INPU
 | `0` | The requested operation succeeded. | A completed check, successful extraction, or a successful correspondence check. |
 | `1` | Feijoa rejected the input or the proof has open goals. | `AMBIGUOUS_MODULE`, `SURFACE_STMT_MISMATCH`, `UNSOLVED_HOLE`, `LIVE_CUBICAL_OP`, `INVALID_RUN_INPUT`. |
 | `2` | Usage, I/O, or output failure. | Conflicting options, unreadable files, or `EMIT_CORE_FAILED`. |
-| `3` | A resource limit interrupted the command. | `OUT_OF_FUEL`, `IMPORT_LIMIT_EXCEEDED`, `TIMEOUT`, `EXTRACT_GAVE_UP`. |
+| `3` | A resource limit interrupted the command. | `OUT_OF_FUEL`, `STACK_LIMIT`, `IMPORT_LIMIT_EXCEEDED`, `TIMEOUT`, `EXTRACT_GAVE_UP`. |
 
 | Command | Standard output |
 | --- | --- |

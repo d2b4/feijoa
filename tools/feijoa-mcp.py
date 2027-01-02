@@ -219,7 +219,7 @@ def _dispatch_tool(
         return _tool_err(str(exc))
 
 
-def run_mcp_server(root_dir: Path, feijoa_bin: str, fuel: int, extra_roots: Optional[List[Path]] = None,
+def run_mcp_server(root_dir: Path, feijoa_bin: str, fuel: Optional[int], extra_roots: Optional[List[Path]] = None,
                    fallback_dir: Optional[Path] = None) -> int:
     session = FeijoaLspSession(root_dir=root_dir, feijoa_bin=feijoa_bin, fuel=fuel, extra_roots=extra_roots or [],
                                fallback_dir=fallback_dir)
@@ -327,7 +327,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Import root; repeatable (default: the repo's lib/, with examples/surface if present, else the "
              "working directory, searched for modules lib/ does not offer, as `feijoa check --root lib` does)",
     )
-    p.add_argument("--fuel", type=int, default=1024, help="Kernel checking fuel (default: 1024)")
+    p.add_argument("--fuel", type=int, default=None, help="Kernel checking fuel (default: the program's own)")
     p.add_argument("--bin", dest="feijoa_bin", default=None, help="Path to compiled feijoa executable")
     ns = p.parse_args(argv)
 

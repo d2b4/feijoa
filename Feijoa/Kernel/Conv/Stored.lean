@@ -225,8 +225,8 @@ def Question.stored (fuel : Nat) (S : Sig) : (q : Question) → Stored q.Answer
     says. -/
 def GlueCmp.stores (c : GlueCmp) : Bool :=
   match c.lit, c.head with
-  | .closed, .shared => true
-  | _, _ => false
+  | .unrolled, _ | _, .terms => false
+  | _, .shared => true
 
 /-- Answer `q`, with a table, or as `convTyWith` and the others say. -/
 def answer (fuel : Nat) (S : Sig) (q : Question) : CheckOutcome q.Answer :=

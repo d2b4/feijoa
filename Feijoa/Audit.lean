@@ -12,6 +12,7 @@ import Feijoa.Cost.Search
 import Feijoa.Cost.MatcherSizes
 import Feijoa.Cost.Evaluator
 import Feijoa.Cost.ElabLet
+import Feijoa.Cost.Literals
 import Feijoa.Cost.ETmSteps
 import Feijoa.Cost.Tables
 import Feijoa.Cost.StoredConv
@@ -1005,6 +1006,11 @@ example : ∀ {d n d0 m0 n0 : Nat} (s : FastTSub d0 m0 n0) (dd td : Nat) (hd : d
     (hn : n0 + td = n) (t : Tm d n), Tm.tsubstFastAt.steps s dd td hd hn t ≤ (s.weight + 3) * t.size :=
   @Feijoa.Syntax.Tm.tsubstFastAt_steps_le
 
+example : ∀ {step : Nat → Nat → Nat → Option (Nat × Nat)} {step_steps : Nat → Nat → Nat → Nat} {w : Nat},
+    (∀ i r b, step_steps i r b ≤ w) → ∀ cnt i r b : Nat,
+      Feijoa.Kernel.arithIter.steps step step_steps cnt i r b ≤ (w + 2) * cnt + 1 :=
+  @Feijoa.Kernel.arithIter_steps_le
+
 example : ∀ {α : Type} (depth h : Nat) (t : Feijoa.Frontend.Trie α),
     Feijoa.Frontend.Trie.get.steps depth h t ≤ depth + 1 :=
   @Feijoa.Frontend.Trie.get_steps_le
@@ -1676,6 +1682,7 @@ example :
 #print axioms Feijoa.Syntax.FastTSub.applyVar_steps_le
 #print axioms Feijoa.Syntax.Ty.tsubstFastAt_steps_le
 #print axioms Feijoa.Syntax.Tm.tsubstFastAt_steps_le
+#print axioms Feijoa.Kernel.arithIter_steps_le
 #print axioms Feijoa.Frontend.Trie.get_steps_le
 #print axioms Feijoa.Frontend.Trie.insert_steps_le
 #print axioms Feijoa.Frontend.Trie.ofList_steps_le
@@ -2324,7 +2331,43 @@ example :
           (Feijoa.Kernel.convTy (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ A B) :=
   @Feijoa.Kernel.convTy_closed
 
--- What the check of a declaration accepts with either way of comparing annotations, either way of
+-- The same for the closed forms that the checker had until 2027-01 (`LitWay.noLoops`): each call that they computed
+-- is computed, with the same number, and no answer of the literal evaluator or of a comparison is lost.
+example :
+    ∀ {d n : Nat} (g : Feijoa.Kernel.GlueWay) (w : Feijoa.Kernel.HeadWay) (S : Feijoa.Syntax.Sig)
+      (t : Feijoa.Syntax.Tm d n) {v : Nat},
+      Feijoa.Kernel.litCall? (cmp := ⟨g, .noLoops, w⟩) S t = some v →
+        Feijoa.Kernel.litCall? (cmp := ⟨g, .closed, w⟩) S t = some v :=
+  @Feijoa.Kernel.litCall?_noLoops
+
+example :
+    ∀ (g : Feijoa.Kernel.GlueWay) (w : Feijoa.Kernel.HeadWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat}
+        (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n) (t : Feijoa.Syntax.Tm d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.evalNatLit (cmp := ⟨g, .noLoops, w⟩) f₁ S Φ Γ t)
+          (Feijoa.Kernel.evalNatLit (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ t) :=
+  @Feijoa.Kernel.evalNatLit_noLoops
+
+example :
+    ∀ (g : Feijoa.Kernel.GlueWay) (w : Feijoa.Kernel.HeadWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n)
+        (t u : Feijoa.Syntax.Tm d n) (A : Feijoa.Syntax.Ty d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.convTm (cmp := ⟨g, .noLoops, w⟩) f₁ S Φ Γ t u A)
+          (Feijoa.Kernel.convTm (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ t u A) :=
+  @Feijoa.Kernel.convTm_noLoops
+
+example :
+    ∀ (g : Feijoa.Kernel.GlueWay) (w : Feijoa.Kernel.HeadWay) {f₁ f₂ : Nat}, f₁ ≤ f₂ →
+      ∀ (S : Feijoa.Syntax.Sig) {d n : Nat} (Φ : Feijoa.Syntax.FaceCtx d) (Γ : Feijoa.Syntax.Ctx d n)
+        (A B : Feijoa.Syntax.Ty d n),
+        Feijoa.Kernel.OutcomeLe
+          (Feijoa.Kernel.convTy (cmp := ⟨g, .noLoops, w⟩) f₁ S Φ Γ A B)
+          (Feijoa.Kernel.convTy (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ A B) :=
+  @Feijoa.Kernel.convTy_noLoops
+
+-- What the check of a declaration accepts with either way of comparing annotations, each way of
 -- computing numbers and either evaluator, the check that runs accepts with the same fuel.
 example :
     ∀ [Feijoa.Kernel.GlueCmp] {fuel : Nat} {S : Feijoa.Syntax.Sig} {d : Feijoa.Syntax.Decl},
@@ -2410,6 +2453,10 @@ example :
 #print axioms Feijoa.Kernel.evalNatLit_closed
 #print axioms Feijoa.Kernel.convTm_closed
 #print axioms Feijoa.Kernel.convTy_closed
+#print axioms Feijoa.Kernel.litCall?_noLoops
+#print axioms Feijoa.Kernel.evalNatLit_noLoops
+#print axioms Feijoa.Kernel.convTm_noLoops
+#print axioms Feijoa.Kernel.convTy_noLoops
 #print axioms Feijoa.Kernel.checkDeclHead_shared
 #print axioms Feijoa.Kernel.checkDeclHead_ev
 #print axioms Feijoa.Kernel.checkDecl_of_with

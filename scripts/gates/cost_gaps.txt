@@ -63,7 +63,6 @@ branches aca50f8b Feijoa.Kernel.Eval.Base: Feijoa.Kernel.normTyWith
 branches 42d64210 Feijoa.Kernel.Eval.Base: Feijoa.Kernel.whnfTm
 branches 5c621de2 Feijoa.Kernel.Eval.Base: Feijoa.Kernel.whnfTy
 branches f1557e4e Feijoa.Kernel.Eval.LitBase: Feijoa.Kernel.litAll
-branches 4bb23a76 Feijoa.Kernel.Eval.LitBase: Feijoa.Kernel.litArith
 branches 578e9d94 Feijoa.Kernel.Eval.Shared.Eval: Feijoa.Kernel.Shared.eval
 branches b975e1c0 Feijoa.Kernel.Eval.Shared.Eval: Feijoa.Kernel.Shared.evalTy
 branches f4888722 Feijoa.Kernel.Eval.Shared.Table: Feijoa.Kernel.Shared.Table.read

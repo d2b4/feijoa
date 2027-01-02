@@ -109,12 +109,7 @@ private theorem litRec_tren [cmp : GlueCmp] (h : Undoable ρ) (S : Sig) (z : Tm 
         · rfl
         · have hrec : litRecIter ev' (z.tren ρ) (s.tren (TRen.lift2 ρ)) (k + 1) b = litRecIter ev z s (k + 1) b := by
             simp only [litRecIter, hev, litIter_tren hev]
-          cases cmp.lit with
-          | unrolled => exact hrec
-          | closed =>
-              cases litStepOp? S s with
-              | none => exact hrec
-              | some p => simp only [Option.map, litOpIter, hev]
+          cases cmp.lit <;> cases litStepOp? S s <;> first | exact hrec | simp only [Option.map, litOpIter, hev]
 
 end
 
@@ -167,20 +162,22 @@ private theorem isArithCall_tren (ρ : TRen m n) (S : Sig) (t : Tm d n) : isArit
   | unOp op p => cases op <;> first | rfl | (simp only [Tm.tren, isArithCall, divModArgs?_tren, Option.isSome_map])
   | _ => rfl
 
+/-! ### The closed forms of `LitWay.noLoops` -/
+
 section
 variable {ev : Nat → Nat → Tm d n → Option (Nat × Nat)} {ev' : Nat → Nat → Tm d m → Option (Nat × Nat)}
   (hev : ∀ w b t, ev' w b (t.tren ρ) = ev w b t)
 include hev
 
-private theorem litArithDivMod_tren (S : Sig) (p : Tm d n) (fst : Bool) (w b : Nat) :
-    litArithDivMod S ev' (p.tren ρ) fst w b = litArithDivMod S ev p fst w b := by
-  simp only [litArithDivMod, divModArgs?_tren]
+private theorem NoLoops.litArithDivMod_tren (S : Sig) (p : Tm d n) (fst : Bool) (w b : Nat) :
+    NoLoops.litArithDivMod S ev' (p.tren ρ) fst w b = NoLoops.litArithDivMod S ev p fst w b := by
+  simp only [NoLoops.litArithDivMod, divModArgs?_tren]
   cases divModArgs? S p with
   | none => rfl
   | some p => simp only [Option.map, arithIf, hev]
 
-private theorem litArithRec_tren (h : Undoable ρ) (S : Sig) (z : Tm d n) (s : Tm d (n + 2)) (t : Tm d n) (w cnt b : Nat) :
-    litArithRec S (ev' w) (z.tren ρ) (s.tren (TRen.lift2 ρ)) (t.tren ρ) w cnt b = litArithRec S (ev w) z s t w cnt b := by
+private theorem NoLoops.litArithRec_tren (h : Undoable ρ) (S : Sig) (z : Tm d n) (s : Tm d (n + 2)) (t : Tm d n) (w cnt b : Nat) :
+    NoLoops.litArithRec S (ev' w) (z.tren ρ) (s.tren (TRen.lift2 ρ)) (t.tren ρ) w cnt b = NoLoops.litArithRec S (ev w) z s t w cnt b := by
   cases cnt with
   | zero => exact hev _ _ _
   | succ k =>
@@ -193,11 +190,11 @@ private theorem litArithRec_tren (h : Undoable ρ) (S : Sig) (z : Tm d n) (s : T
       have e2 : (s.tren (TRen.lift2 ρ)).tsubst2Fast (.natLit k) (.natRec .nat (z.tren ρ) (s.tren (TRen.lift2 ρ)) (.natLit k)) =
           (s.tsubst2Fast (.natLit k) (.natRec .nat z s (.natLit k))).tren ρ :=
         tsubst2Fast_tren ρ s (.natLit k) (.natRec .nat z s (.natLit k))
-      simp only [litArithRec, hs, ht, e1, e2, hev, h.tm_inj, litStepOp?_tren h]
+      simp only [NoLoops.litArithRec, hs, ht, e1, e2, hev, h.tm_inj, litStepOp?_tren h]
       cases litStepOp? S s <;> simp only [Option.map, hev]
 
-private theorem litArithStep_tren (h : Undoable ρ) (S : Sig) (w b : Nat) (t : Tm d n) :
-    litArithStep S ev' w b (t.tren ρ) = litArithStep S ev w b t := by
+private theorem NoLoops.litArithStep_tren (h : Undoable ρ) (S : Sig) (w b : Nat) (t : Tm d n) :
+    NoLoops.litArithStep S ev' w b (t.tren ρ) = NoLoops.litArithStep S ev w b t := by
   have hc (body : Tm 0 0) : ev' w b body.closedShiftFast = ev w b body.closedShiftFast := by
     rw [Tm.closedShiftFast_eq, Tm.closedShiftFast_eq, ← hev, Tm.closedShift_tren]
   cases t with
@@ -205,11 +202,11 @@ private theorem litArithStep_tren (h : Undoable ρ) (S : Sig) (w b : Nat) (t : T
   | unOp op t =>
       cases op <;> first
         | rfl
-        | exact litArithDivMod_tren hev S t true w b
-        | exact litArithDivMod_tren hev S t false w b
+        | exact NoLoops.litArithDivMod_tren hev S t true w b
+        | exact NoLoops.litArithDivMod_tren hev S t false w b
         | exact congrArg (fun o => arithThen o fun v b => some (v + 1, b)) (hev w b t)
   | ann e _ => exact hev w b e
-  | const c ls => simp only [Tm.tren, litArithStep]; cases constBody? S c ls <;> first | rfl | exact hc _
+  | const c ls => simp only [Tm.tren, NoLoops.litArithStep]; cases constBody? S c ls <;> first | rfl | exact hc _
   | natRec C z s t =>
       cases C with
       | leaf a =>
@@ -217,7 +214,7 @@ private theorem litArithStep_tren (h : Undoable ρ) (S : Sig) (w b : Nat) (t : T
             | rfl
             | (simp only [Tm.tren, Ty.tren, litArithStep, hev]
                congr 1; funext cnt b
-               exact litArithRec_tren hev h S z s t w cnt b)
+               exact NoLoops.litArithRec_tren hev h S z s t w cnt b)
       | _ => rfl
   | binOp op f y =>
       cases op with
@@ -259,14 +256,151 @@ private theorem litArithStep_tren (h : Undoable ρ) (S : Sig) (w b : Nat) (t : T
 
 end
 
-private theorem litArith_tren (h : Undoable ρ) (S : Sig) : ∀ (g w b : Nat) (t : Tm d n),
-    litArith S g w b (t.tren ρ) = litArith S g w b t
+private theorem NoLoops.litArith_tren (h : Undoable ρ) (S : Sig) : ∀ (g w b : Nat) (t : Tm d n),
+    NoLoops.litArith S g w b (t.tren ρ) = NoLoops.litArith S g w b t
   | 0, _, _, _ => rfl
   | _ + 1, _, 0, _ => rfl
-  | g + 1, w, b + 1, t => litArithStep_tren (litArith_tren h S g) h S w b t
+  | g + 1, w, b + 1, t => NoLoops.litArithStep_tren (NoLoops.litArith_tren h S g) h S w b t
+
+/-! ### With values of variables -/
+
+/-- The values that the variables of `t` have, from those of the variables of `t.tren ρ`. -/
+private def NatEnv.pull (η : NatEnv m) (ρ : TRen m n) : NatEnv n := fun x => η (ρ x)
+
+private theorem NatEnv.pull_push (η : NatEnv m) (ρ : TRen m n) (k : Nat) :
+    (η.push k).pull (TRen.lift ρ) = (η.pull ρ).push k := by
+  funext x; refine Fin.cases rfl (fun _ => rfl) x
+
+private theorem unshift1?_tren (h : Undoable ρ) (s : Tm d (n + 1)) :
+    unshift1? (s.tren (TRen.lift ρ)) = (unshift1? s).map (Tm.tren ρ) := by
+  have e : (s.tren (TRen.lift ρ)).tsubst1Fast .zero = (s.tsubst1Fast .zero).tren ρ := by
+    rw [Tm.tsubst1Fast_eq, Tm.tsubst1Fast_eq, Tm.tsubst1_tren]; rfl
+  have e2 (t : Tm d n) : (t.tren ρ).tshift = t.tshift.tren (TRen.lift ρ) := Tm.tshift_tren ρ t
+  simp only [unshift1?, e, e2, Tm.beqFast_eq, Tm.tshiftFast_eq, decide_eq_true_eq]
+  by_cases hs : (s.tsubst1Fast .zero).tshift = s
+  · rw [ite_eq_left hs, ite_eq_left (by rw [hs])]; rfl
+  · rw [ite_eq_right hs, ite_eq_right (fun e => hs ((h.lift.tm_inj _ _).mp e))]; rfl
+
+section
+variable {ev : ArithEval d} (hev : ∀ {m n : Nat} {ρ : TRen m n}, Undoable ρ → ∀ (w b : Nat) (η : NatEnv m) (t : Tm d n),
+  ev w b η (t.tren ρ) = ev w b (η.pull ρ) t)
+include hev
+
+private theorem litArithDivMod_tren (h : Undoable ρ) (S : Sig) (η : NatEnv m) (p : Tm d n) (fst : Bool) (w b : Nat) :
+    litArithDivMod S ev η (p.tren ρ) fst w b = litArithDivMod S ev (η.pull ρ) p fst w b := by
+  simp only [litArithDivMod, divModArgs?_tren]
+  cases divModArgs? S p with
+  | none => rfl
+  | some p => simp only [Option.map, arithIf, hev h]
+
+private theorem litArithRec_tren (h : Undoable ρ) (S : Sig) (η : NatEnv m) (z : Tm d n) (s : Tm d (n + 2)) (w cnt b : Nat) :
+    litArithRec S ev η (z.tren ρ) (s.tren (TRen.lift2 ρ)) w cnt b = litArithRec S ev (η.pull ρ) z s w cnt b := by
+  cases cnt with
+  | zero => exact hev h _ _ _ _
+  | succ k =>
+      have h2 : Undoable (TRen.lift2 ρ) := h.lift.lift
+      have hs : s.tren (TRen.lift2 ρ) = .succ (.var 0) ↔ s = .succ (.var 0) := h2.tm_inj s (.succ (.var 0))
+      have hu : unshift1? (s.tren (TRen.lift2 ρ)) = (unshift1? s).map (Tm.tren (TRen.lift ρ)) := unshift1?_tren h.lift s
+      simp only [litArithRec, hs, hev h, litStepOp?_tren h, hu]
+      cases litStepOp? S s with
+      | some p => simp only [Option.map, hev h]
+      | none =>
+          cases unshift1? s with
+          | some t => simp only [Option.map, hev h.lift, NatEnv.pull_push]
+          | none =>
+              have e (i r b : Nat) : ev w b ((η.push i).push r) (s.tren (TRen.lift2 ρ)) =
+                  ev w b (((η.pull ρ).push i).push r) s := by
+                rw [← NatEnv.pull_push, ← NatEnv.pull_push]; exact hev h2 w b _ s
+              simp only [Option.map, e]
+
+private theorem litArithStep_tren (h : Undoable ρ) (S : Sig) (w b : Nat) (η : NatEnv m) (t : Tm d n) :
+    litArithStep S ev w b η (t.tren ρ) = litArithStep S ev w b (η.pull ρ) t := by
+  have hc (body : Tm 0 0) : ev w b η body.closedShiftFast = ev w b (η.pull ρ) body.closedShiftFast := by
+    rw [Tm.closedShiftFast_eq, Tm.closedShiftFast_eq, ← hev h, Tm.closedShift_tren]
+  have he (body : Tm 0 0) : (body.closedShiftFast : Tm d m) = (body.closedShiftFast : Tm d n).tren ρ := by
+    rw [Tm.closedShiftFast_eq, Tm.closedShiftFast_eq, Tm.closedShift_tren]
+  cases t with
+  | var x => rfl
+  | leaf a => cases a <;> rfl
+  | unOp op t =>
+      cases op <;> first
+        | rfl
+        | exact litArithDivMod_tren hev h S η t true w b
+        | exact litArithDivMod_tren hev h S η t false w b
+        | exact congrArg (fun o => arithThen o fun v b => some (v + 1, b)) (hev h w b η t)
+  | ann e _ => exact hev h w b η e
+  | const c ls => simp only [Tm.tren, litArithStep]; cases constBody? S c ls <;> first | rfl | exact hc _
+  | natRec C z s t =>
+      cases C with
+      | leaf a =>
+          cases a <;> first
+            | rfl
+            | (simp only [Tm.tren, Ty.tren, litArithStep, hev h]
+               congr 1; funext cnt b
+               exact litArithRec_tren hev h S η z s w cnt b)
+      | _ => rfl
+  | binOp op f y =>
+      cases op with
+      | app =>
+          simp only [Tm.tren, litArithStep, subArg?_tren]
+          cases subArg? S f with
+          | some x => simp only [Option.map, hev h]
+          | none =>
+              cases f with
+              | const c ls =>
+                  simp only [Tm.tren, Option.map]
+                  cases constBody? S c ls with
+                  | none => rfl
+                  | some body =>
+                      simp only [he body]
+                      cases (body.closedShiftFast : Tm d n) with
+                      | lam A t => cases A with
+                        | leaf a => cases a with
+                          | nat =>
+                              refine Eq.trans (congrArg (ev w b η) ?_) (hev h w b η (t.tsubst1Fast y))
+                              rw [Tm.tsubst1Fast_eq, Tm.tsubst1Fast_eq, Tm.tsubst1_tren]
+                          | _ => rfl
+                        | _ => rfl
+                      | _ => rfl
+              | binOp op g x => cases op with
+                | app => cases g with
+                  | const c ls =>
+                      simp only [Tm.tren, Option.map]
+                      cases constBody? S c ls with
+                      | none => rfl
+                      | some body =>
+                          simp only [he body]
+                          cases (body.closedShiftFast : Tm d n) with
+                          | lam A t => cases A with
+                            | leaf a => cases a with
+                              | nat => cases t with
+                                | lam A t => cases A with
+                                  | leaf a => cases a with
+                                    | nat =>
+                                        exact (congrArg (ev w b η) (tsubst2Fast_tren ρ t x y)).trans (hev h w b η _)
+                                    | _ => rfl
+                                  | _ => rfl
+                                | _ => rfl
+                              | _ => rfl
+                            | _ => rfl
+                          | _ => rfl
+                  | _ => rfl
+                | _ => rfl
+              | _ => rfl
+      | _ => rfl
+  | _ => rfl
+
+end
+
+private theorem litArith_tren (S : Sig) : ∀ (g : Nat) {m n : Nat} {ρ : TRen m n}, Undoable ρ → ∀ (w b : Nat) (η : NatEnv m)
+    (t : Tm d n), litArith S g w b η (t.tren ρ) = litArith S g w b (η.pull ρ) t
+  | 0, _, _, _, _, _, _, _, _ => rfl
+  | _ + 1, _, _, _, _, _, 0, _, _ => rfl
+  | g + 1, _, _, _, h, w, b + 1, η, t => litArithStep_tren (litArith_tren S g) h S w b η t
 
 private theorem litCall?_tren [cmp : GlueCmp] (h : Undoable ρ) (S : Sig) (t : Tm d n) : litCall? S (t.tren ρ) = litCall? S t := by
-  simp only [litCall?, isArithCall_tren, litArith_tren h]
+  simp only [litCall?, isArithCall_tren, NoLoops.litArith_tren h, litArith_tren S _ h]
+  rfl
 
 /-! ## The evaluator -/
 

@@ -1293,13 +1293,13 @@ private theorem Same.visit {q : Question} {x y : Stored q.Answer} (h : Same x fu
       dsimp only at h ⊢
       rw [h]
 
-/-- More fuel changes no answer. -/
-private theorem stored_same [cmp : GlueCmp] (S : Sig) :
-    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ → Calls.Lift Same (.stored f₁ S) fun _ => .stored f₂ S
+/-- More fuel changes no answer, and a later way of computing numbers does not either. -/
+private theorem stored_same [GlueCmp.Le w₁ w₂] (S : Sig) :
+    ∀ {f₁ f₂ : Nat}, f₁ ≤ f₂ → Calls.Lift Same (.stored (cmp := w₁) f₁ S) fun _ => .stored (cmp := w₂) f₂ S
   | 0, _, _ => ⟨fun _ {_ _} _ _ _ _ _ h => absurd rfl (h _), fun _ {_ _} _ _ _ _ _ _ h => absurd rfl (h _),
       fun _ {_ _} _ _ _ _ _ h => absurd rfl (h _)⟩
   | f₁ + 1, f₂ + 1, hle => by
-      have h := (stored_same S (Nat.le_of_succ_le_succ hle)).next same_lifts (.of_le (c₁ := cmp) (c₂ := cmp) (Nat.le_of_succ_le_succ hle)) S
+      have h := (stored_same S (Nat.le_of_succ_le_succ hle)).next same_lifts (.of_le (c₁ := w₁) (c₂ := w₂) (Nat.le_of_succ_le_succ hle)) S
       exact {
         ty := fun fast _ _ Φ Γ A B => .visit (q := .ty fast Φ Γ A B) (h.ty fast Φ Γ A B)
         tm := fun fast _ _ Φ Γ t u A => .visit (q := .tm fast Φ Γ t u A) (h.tm fast Φ Γ t u A)
@@ -1318,16 +1318,16 @@ private theorem direct_le_stored [cmp : GlueCmp] (fuel : Nat) (S : Sig) (q : Que
   | outOfFuel _ => trivial
   | _ => have ⟨F, h⟩ := h (fun _ h => by cases h); exact (h F (Nat.le_refl F) Stored.start trivial).1
 
-private theorem stored_le [cmp : GlueCmp] {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) (q : Question) :
-    OutcomeLe (q.stored f₁ S Stored.start).1 (q.stored f₂ S Stored.start).1 := by
-  have h : Same (q.stored f₁ S) fun _ => q.stored f₂ S := by
-    have h := stored_same S hle
+private theorem stored_le [GlueCmp.Le w₁ w₂] {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) (q : Question) :
+    OutcomeLe (q.stored (cmp := w₁) f₁ S Stored.start).1 (q.stored (cmp := w₂) f₂ S Stored.start).1 := by
+  have h : Same (q.stored (cmp := w₁) f₁ S) fun _ => q.stored (cmp := w₂) f₂ S := by
+    have h := stored_same (w₁ := w₁) (w₂ := w₂) S hle
     cases q with
     | ty fast Φ Γ A B => exact h.ty fast Φ Γ A B
     | tm fast Φ Γ t u A => exact h.tm fast Φ Γ t u A
     | neut fast Φ Γ t u => exact h.neut fast Φ Γ t u
   have h := h Stored.start
-  generalize q.stored f₁ S Stored.start = r at h ⊢
+  generalize q.stored (cmp := w₁) f₁ S Stored.start = r at h ⊢
   obtain ⟨o, T⟩ := r
   cases o with
   | outOfFuel _ => trivial
@@ -1346,7 +1346,7 @@ private theorem answer_agrees [cmp : GlueCmp] (fuel : Nat) (S : Sig) (q : Questi
   · exact stored_agrees S fuel q
   · exact direct_agrees S fuel q
 
-private theorem stores_iff {w : GlueCmp} : w.stores = true ↔ w.lit = .closed ∧ w.head = .shared := by
+private theorem stores_iff {w : GlueCmp} : w.stores = true ↔ w.lit ≠ .unrolled ∧ w.head = .shared := by
   obtain ⟨g, l, s⟩ := w
   cases l <;> cases s <;> simp [GlueCmp.stores]
 
@@ -1360,12 +1360,13 @@ private theorem answer_le [hw : GlueCmp.Le w₁ w₂] {f₁ f₂ : Nat} (hle : f
       exact hd.trans (direct_le_answer (cmp := w₂) f₂ S q)
   | true =>
       have ⟨l₁, h₁⟩ := stores_iff.mp h
-      have e : w₁ = w₂ := by
-        have := hw.glue; have := hw.lit l₁; have := hw.head h₁
-        cases w₁; cases w₂; simp_all
-      subst e
+      have h₂ : w₂.stores = true := by
+        refine stores_iff.mpr ⟨fun l₂ => ?_, hw.head h₁⟩
+        have hl := hw.lit
+        rw [l₂] at hl
+        cases l : w₁.lit <;> first | exact l₁ l | (rw [l] at hl; exact absurd hl (by decide))
       unfold answer
-      rw [h]
+      rw [h, h₂]
       exact stored_le hle S q
 
 private theorem answer_ev {f₁ : Nat} {f₂ : Nat → Nat} (hle : MoreFuel w₁ w₂ f₁ f₂) (S : Sig) (q : Question) :
@@ -1448,23 +1449,38 @@ theorem convTy_le {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
 
 /-- **Nothing is lost:** more fuel does not change an answer of the comparison, and neither does the
     way of computing with numbers or of sharing. What is accepted by unrolling every operation
-    (`LitWay.unrolled`) is accepted with closed forms, with the same fuel. -/
+    (`LitWay.unrolled`), or with the closed forms of before (`LitWay.noLoops`), is accepted with closed forms, with
+    the same fuel. -/
 theorem convTm_le {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) :
     OutcomeLe (convTm (cmp := w₁) f₁ S Φ Γ t u A) (convTm (cmp := w₂) f₂ S Φ Γ t u A) :=
   answer_le hle S (.tm true Φ Γ t u A)
 
-/-- `convTy_le` for the two ways of computing with numbers. -/
+/-- `convTy_le` for the definitions alone and the closed forms. -/
 theorem convTy_closed (g : GlueWay) (w : HeadWay) {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (A B : Ty d n) :
     OutcomeLe (convTy (cmp := ⟨g, .unrolled, w⟩) f₁ S Φ Γ A B)
       (convTy (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ A B) :=
   convTy_le hle S Φ Γ A B
 
-/-- `convTm_le` for the two ways of computing with numbers. -/
+/-- `convTm_le` for the definitions alone and the closed forms. -/
 theorem convTm_closed (g : GlueWay) (w : HeadWay) {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
     (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) :
     OutcomeLe (convTm (cmp := ⟨g, .unrolled, w⟩) f₁ S Φ Γ t u A)
+      (convTm (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ t u A) :=
+  convTm_le hle S Φ Γ t u A
+
+/-- `convTy_le` for the closed forms of before and those of now. -/
+theorem convTy_noLoops (g : GlueWay) (w : HeadWay) {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
+    (Φ : FaceCtx d) (Γ : Ctx d n) (A B : Ty d n) :
+    OutcomeLe (convTy (cmp := ⟨g, .noLoops, w⟩) f₁ S Φ Γ A B)
+      (convTy (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ A B) :=
+  convTy_le hle S Φ Γ A B
+
+/-- `convTm_le` for the closed forms of before and those of now. -/
+theorem convTm_noLoops (g : GlueWay) (w : HeadWay) {f₁ f₂ : Nat} (hle : f₁ ≤ f₂) (S : Sig) {d n : Nat}
+    (Φ : FaceCtx d) (Γ : Ctx d n) (t u : Tm d n) (A : Ty d n) :
+    OutcomeLe (convTm (cmp := ⟨g, .noLoops, w⟩) f₁ S Φ Γ t u A)
       (convTm (cmp := ⟨g, .closed, w⟩) f₂ S Φ Γ t u A) :=
   convTm_le hle S Φ Γ t u A
 

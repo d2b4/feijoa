@@ -444,7 +444,7 @@ structure ServerStateInv (objects : List ElabMemo) (st : ServerState) : Prop whe
   declCacheOk : ∀ e ∈ st.declPrefixCache, DeclPrefixEntryInv objects e
   snapsOk : ∀ snap ∈ st.docSnapshots, snap.checkedOk = true → AcceptedSnapshotSound snap
 
-theorem initServerState_inv (fuel : Nat := 1024) : ServerStateInv [] (initServerState fuel) where
+theorem initServerState_inv (fuel : Nat := Kernel.defaultFuel) : ServerStateInv [] (initServerState fuel) where
   objectsEq := rfl
   modCacheOk := fun _ h => nomatch h
   elabMemoOk := fun _ h => nomatch h

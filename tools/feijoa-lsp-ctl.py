@@ -65,7 +65,7 @@ def _runtime_dir() -> Path:
     return d
 
 
-def default_socket_path(roots: List[Path], fallback: Optional[Path], fuel: int, feijoa_bin: str) -> Path:
+def default_socket_path(roots: List[Path], fallback: Optional[Path], fuel: Optional[int], feijoa_bin: str) -> Path:
     """One daemon per configuration. The roots and the fallback are separate fields of the key:
     `--root lib --root W` (two roots, where two offers are refused) and the default for a file in
     `W` (root `lib`, fallback `W`) must not share a daemon (PR #1 re-review)."""
@@ -98,7 +98,7 @@ def _run_daemon(
     sock_path: Path,
     roots: List[Path],
     feijoa_bin: str,
-    fuel: int,
+    fuel: Optional[int],
     idle_timeout: int,
     fallback_dir: Optional[Path] = None,
 ) -> int:
@@ -226,7 +226,7 @@ def _ensure_daemon(
     sock_path: Path,
     roots: List[Path],
     feijoa_bin: str,
-    fuel: int,
+    fuel: Optional[int],
     idle_timeout: int,
     fallback_dir: Optional[Path] = None,
 ) -> None:
@@ -254,8 +254,7 @@ def _ensure_daemon(
     cmd += [
         "--bin",
         feijoa_bin,
-        "--fuel",
-        str(fuel),
+        *(["--fuel", str(fuel)] if fuel is not None else []),
         "--idle-timeout",
         str(idle_timeout),
     ]
@@ -322,7 +321,7 @@ def _common_parser(root_dest: str) -> argparse.ArgumentParser:
     common.add_argument("--root", dest=root_dest, action="append", default=argparse.SUPPRESS,
                         help="Import root; repeatable (default: the repository's lib/, with the file's "
                              "directory searched for modules lib/ does not offer)")
-    common.add_argument("--fuel", type=int, default=argparse.SUPPRESS, help="Kernel checking fuel (default: 1024)")
+    common.add_argument("--fuel", type=int, default=argparse.SUPPRESS, help="Kernel checking fuel (default: the program's own)")
     common.add_argument("--bin", dest="feijoa_bin", default=argparse.SUPPRESS, help="Path to compiled feijoa executable")
     common.add_argument("--socket", default=argparse.SUPPRESS, help="Explicit Unix socket path for the daemon")
     common.add_argument("--idle-timeout", type=int, default=argparse.SUPPRESS, help=f"Daemon idle exit seconds (default: {DEFAULT_IDLE_TIMEOUT})")
@@ -374,7 +373,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ns = parser.parse_args(argv)
 
     explicit_roots = (getattr(ns, "top_root", None) or []) + (getattr(ns, "root", None) or []) or None
-    fuel = getattr(ns, "fuel", 1024)
+    fuel = getattr(ns, "fuel", None)
     feijoa_bin_arg = getattr(ns, "feijoa_bin", None)
     explicit_sock = getattr(ns, "socket", None)
     idle_timeout = getattr(ns, "idle_timeout", DEFAULT_IDLE_TIMEOUT)

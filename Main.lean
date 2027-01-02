@@ -40,7 +40,8 @@ Exit codes:
 - `0`: success
 - `1`: lex / parse / import / resolution / kernel / extraction error, `extract --run` arguments that do not decode (or LSP `exit` before `shutdown`)
 - `2`: CLI usage or OS file I/O error
-- `3`: fuel, import-loader or wall-clock budget exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED` / `TIMEOUT`)
+- `3`: fuel, import-loader or wall-clock budget exhaustion (`OUT_OF_FUEL` / `IMPORT_LIMIT_EXCEEDED` / `TIMEOUT`), or a
+  full stack under a raised `--fuel` (`STACK_LIMIT`)
 -/
 
 private def usageText : String :=
@@ -88,7 +89,7 @@ private def usageText : String :=
   "  0  success\n" ++
   "  1  check, extraction, or extract --run argument error (or LSP exit before shutdown)\n" ++
   "  2  CLI usage or file I/O error\n" ++
-  "  3  fuel, import-loader or wall-clock budget exhausted (OUT_OF_FUEL / IMPORT_LIMIT_EXCEEDED / TIMEOUT)\n"
+  "  3  fuel, stack, import-loader or wall-clock budget exhausted (OUT_OF_FUEL / STACK_LIMIT / IMPORT_LIMIT_EXCEEDED / TIMEOUT)\n"
 
 private def emitDiag (jsonMode : Bool) (d : Diagnostic) : IO UInt32 := do
   if jsonMode then
@@ -108,6 +109,11 @@ private def timeoutDiag (ms : Nat) : Diagnostic :=
     message := s!"wall-clock budget of {ms} ms (--timeout-ms) exhausted before the command finished; --fuel bounds recursion depth, not total work"
     kind := .resource }
 
+private def stackDiag (code : UInt32) : Diagnostic :=
+  { severity := .error, stage := .cli, code := "STACK_LIMIT",
+    message := s!"the process stopped with exit code {code}: with this --fuel, the recursion went deeper than its stack holds; a smaller --fuel ends with OUT_OF_FUEL instead"
+    kind := .resource }
+
 /-- `--emit-core` or `--emit-core-dir` met a module that cannot be printed faithfully
     (`prettyCoreModuleChecked`). Nothing is written for that run. -/
 private def emitCoreDiag (msg : String) : Diagnostic :=
@@ -115,7 +121,7 @@ private def emitCoreDiag (msg : String) : Diagnostic :=
     message := s!"{msg}; nothing was emitted", kind := .io }
 
 private structure CheckArgs where
-  fuel : Nat := 1024
+  fuel : Nat := Feijoa.Kernel.defaultFuel
   maxImports : Nat := 4096
   json : Bool := false
   emitCore : Bool := false
@@ -161,7 +167,7 @@ private def parseCheckArgs (acc : CheckArgs) : List String → Except String Che
         | some _ => .error s!"unexpected extra positional argument '{arg}'"
 
 private structure ExtractArgs where
-  fuel : Nat := 1024
+  fuel : Nat := Feijoa.Kernel.defaultFuel
   maxImports : Nat := 4096
   json : Bool := false
   verify : Bool := false
@@ -834,7 +840,7 @@ private def runWithTimeout {α : Type} (pol : ExitPolicy α) (args : List String
           let flushed ← flushOutput
           IO.Process.exit (pol.code (if reported && flushed then pol.timeout else pol.crash)).toUInt8
 
-def main (args : List String) : IO UInt32 := do
+private def command (args : List String) : IO UInt32 := do
   match args with
   | [] | ["--help"] | ["-h"] | ["help"] =>
       IO.print usageText
@@ -848,3 +854,53 @@ def main (args : List String) : IO UInt32 := do
   | "resolve" :: rest => runResolve rest
   | cmd :: rest =>
       emitDiag (hasJsonFlag (cmd :: rest)) (usageDiag s!"unknown command '{cmd}' (expected 'check', 'check-module', 'elaborate', 'extract', 'join', 'lsp', or 'resolve')")
+
+/-- Whether `args` raise `--fuel` above its default. -/
+private def raisesFuel (args : List String) : Bool :=
+  (args.zip args.tail).any fun (option, n) => option == "--fuel" && n.toNat?.any (Feijoa.Kernel.defaultFuel < ·)
+
+/-- Marks the process that `withStackLimit` starts, and holds the number of the one that started it. -/
+private def stackLimitVar : String := "FEIJOA_STACK_LIMIT"
+
+/-- End this process within a second after the process `pid`, where the system has `/proc`. So a caller
+    that kills `feijoa` leaves nothing behind. -/
+private def endAfter (pid : String) : IO Unit := do
+  repeat do
+    IO.sleep 1000
+    unless ← System.FilePath.pathExists s!"/proc/{pid}" do IO.Process.exit 3
+
+/-- Whether `err` has the line that Lean's run-time system prints when a stack is full. -/
+private def saysStackFull (err : String) : Bool := (err.splitOn "Stack overflow detected").length > 1
+
+/-- Whether `err` has the line that Lean's run-time system prints when the system refuses a thread. -/
+private def saysNoThread (err : String) : Bool := (err.splitOn "failed to create thread").length > 1
+
+/-- Run a command that recurses as deeply as `--fuel` allows. Lean aborts a process whose stack is
+    full, and nothing inside that process can report it (#640). So with a raised `--fuel` the command
+    runs in a process of its own, and an abort there becomes the diagnostic `STACK_LIMIT`, exit `3`.
+    That process has one more thread, for `endAfter`. Under a limit on memory the system can refuse it,
+    which aborts the process too, before the command starts. Then the command runs without that thread. -/
+private def withStackLimit (args : List String) (run : IO UInt32) : IO UInt32 := do
+  if let some parent ← IO.getEnv stackLimitVar then
+    if parent.isNat && (← System.FilePath.pathExists "/proc/self") then
+      let _ ← IO.asTask (prio := .dedicated) (endAfter parent)
+    IO.Process.exit (← run).toUInt8
+  else if !raisesFuel args then run
+  else
+    let attempt (parent : String) : IO (UInt32 × String) := do
+      let child ← IO.Process.spawn {
+        cmd := (← IO.appPath).toString, args := args.toArray, env := #[(stackLimitVar, parent)]
+        stdin := .inherit, stdout := .inherit, stderr := .piped }
+      let err ← child.stderr.readToEnd
+      return (← child.wait, err)
+    let first ← attempt (toString (← IO.Process.getPID))
+    let (code, err) ← if first.1 == 134 && saysNoThread first.2 then attempt "none" else pure first
+    if code == 139 || (code == 134 && saysStackFull err) then emitDiag (hasJsonFlag args) (stackDiag code)
+    else
+      IO.eprint err
+      return code
+
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | "check" :: _ | "extract" :: _ | "elaborate" :: _ | "check-module" :: _ => withStackLimit args (command args)
+  | _ => command args

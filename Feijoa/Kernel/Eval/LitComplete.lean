@@ -577,7 +577,7 @@ theorem litAll_complete_budget {S : Sig} {fuel : Nat} {t : Tm 0 0} {v d i : Nat}
     ∃ b', budget - i ≤ b' ∧ litAll S [] .nil fuel budget t = .ok (some (v, b')) := by
   let c : GlueCmp := ⟨cmp.glue, .unrolled, cmp.head⟩
   have hsame : GlueCmp.HeadLe cmp c := { glue := rfl, head := id }
-  have hc : GlueCmp.Le c cmp := { glue := rfl, head := id, lit := fun h => by cases h }
+  have hc : GlueCmp.Le c cmp := { glue := rfl, head := id, lit := Nat.zero_le _ }
   obtain ⟨b', hb', h⟩ := litAll_complete_unrolled (cmp := c) rfl
     (LitEval.way (c₁ := cmp) (c₂ := c) he) hfuel hbud
   have hle := litAll_le (c₁ := c) (c₂ := cmp) (S := S) (Φ := []) (Γ := .nil) (Nat.le_refl fuel) t
